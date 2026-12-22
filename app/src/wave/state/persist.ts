@@ -352,10 +352,13 @@ export function referencedNames(view: WaveViewState): string[] {
   return [...out];
 }
 
+/** The same signal of the same test in the file of another simulator: Verilator writes an outer scope `TOP`, Icarus does not. */
+export const otherPath = (path: string): string => (path.startsWith("TOP.") ? path.slice(4) : `TOP.${path}`);
+
 /** Not applied when the kind or the x axis and timescale differ, or when more than half of what the view shows is missing. */
 export function matchView(view: WaveViewState, data: DataIdentity): { ok: boolean; missing: string[] } {
   const wanted = referencedNames(view);
-  const missing = wanted.filter((name) => !data.names.has(name));
+  const missing = wanted.filter((name) => !data.names.has(name) && !(data.kind === "digital" && data.names.has(otherPath(name))));
   const ok = view.kind === data.kind && view.timescale === data.timescale && missing.length * 2 <= wanted.length;
   return { ok, missing };
 }

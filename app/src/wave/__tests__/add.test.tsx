@@ -60,7 +60,7 @@ describe("W3b2-A3 adding signals (SIG-03)", () => {
     expect(rowNames(host)).toEqual(["clk", "rst", "a", "clk2", "q [5]", "q [6]"]);
     expect([...host.querySelectorAll<HTMLElement>('.wave-names [role="option"]')].map((el) => el.dataset.row).slice(-2)).toEqual(["top.sub.q [5]", "top.sub.q [6]"]);
     // onProbe receives the path without the range.
-    await dbl(host.querySelector('.wave-names [data-row="top.sub.q [5]"]')!);
+    await click(host.querySelector('.wave-names [data-row="top.sub.q [5]"]')!);
     expect(onProbe).toHaveBeenCalledWith("top.sub.q");
   });
 

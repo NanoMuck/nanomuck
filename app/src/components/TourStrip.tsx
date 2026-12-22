@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, CircleDashed, GraduationCap, LoaderCircle, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { showCheckCard } from "../ide/checkWish";
 import { openDoc } from "../ide/docs";
 import { samplesOf, type TourLesson } from "../learning/ideLessons";
@@ -11,6 +11,13 @@ import "./tour-strip.css";
 /** A text of a lesson: the names between two stars are drawn bold, as they stand on screen. */
 export function Marked({ text }: { text: string }): ReactNode {
   return text.split("**").map((part, index) => index % 2 ? <b key={index}>{part}</b> : part);
+}
+
+/** What one could answer to the question of a lesson: only for a person who asks for it. The question stays in sight, to compare. */
+export function LessonAnswer({ text }: { text: string }) {
+  const [shown, setShown] = useState(false);
+  return <div className="tour-answer">{shown && <p><Marked text={text} /></p>}
+    <Button aria-expanded={shown} onClick={() => setShown(!shown)}>{shown ? "Hide the answer" : "Show the answer"}</Button></div>;
 }
 
 const steps = (count: number) => `${count} ${count === 1 ? "step" : "steps"}`;
@@ -97,32 +104,38 @@ export function TourStrip({ inside, from = tour }: { inside?: "microfabrication"
     ? { label: sayIt ? "I did this" : done ? last ? "Finish lesson" : "Continue" : "Skip step", run: () => from.pass(sayIt ? "said" : undefined) }
     : next ? { label: "Next lesson", run: () => from.start(next.id) } : { label: "All lessons", run: allLessons };
 
+  /** While the step is open the button that helps with it is the main one; skipping is only the way past it. */
+  const skips = forward.label === "Skip step", helps = skips ? "primary" : undefined;
+
   return <section ref={section} tabIndex={-1} className="tour-strip" aria-label="Current lesson">
     <div className="tour-where"><GraduationCap size={16} aria-hidden="true" /><b>{lesson.title}</b>
       <span>{step ? `Step ${lesson.steps.indexOf(step) + 1} of ${lesson.steps.length}` : "End of this lesson"}</span></div>
     {/* One live line. Not atomic: a new step is read whole, a step that was just done only says "Done". */}
     <div role="status" aria-atomic="false" className="tour-now">
       <p className="tour-say">{step ? <Marked text={step.say} /> : `${lessonWords(count)}.`}</p>
-      {now && <p className="tour-state" data-tone={now.tone}><Sign size={14} aria-hidden="true" className={now.tone === "wait" ? "tour-wait" : undefined} />{now.text}</p>}
+      {/* The notes share the line of the state: a row of their own would move the whole window. */}
+      <div className="tour-line">
+        {now && <p className="tour-state" data-tone={now.tone}><Sign size={14} aria-hidden="true" className={now.tone === "wait" ? "tour-wait" : undefined} />{now.text}</p>}
+        {step && first ? <p className="tour-note"><Marked text={first} /></p> : step && state.is === "project" && sample && <p className="tour-note">A sample that fits: {sample.name}.</p>}
+        {!step && <p className="tour-note">This is guided practice, not a scored pass.</p>}
+        {problem && <p className="tour-note">{problem}</p>}
+      </div>
     </div>
-    {problem && <p className="tour-note">{problem}</p>}
-    {step && first ? <p className="tour-note"><Marked text={first} /></p> : step && state.is === "project" && sample && <p className="tour-note">A sample that fits: {sample.name}.</p>}
-    {!step && <p className="tour-note">This is guided practice, not a scored pass.</p>}
     <div className="tour-actions">
       {step ? <>
         <Popover key={`about-${step.id}`} label="About this step" trigger="About this step" className="tour-link" onDocs={step.page ? () => openDoc(step.page!) : undefined}><Marked text={step.more} /></Popover>
         <Popover key={`stuck-${step.id}`} label="If it does not work" trigger="If it does not work" className="tour-link" onDocs={step.page ? () => openDoc(step.page!) : undefined}><Marked text={step.stuck} /></Popover>
         {/* Inside a dialog these would open something behind it. */}
-        {!inside && state.is === "project" && !first && <Button onClick={() => from.execute(sample ? "file.examples" : "file.new-project")}>{sample ? "Examples" : "New project"}</Button>}
-        {!inside && state.is === "tools" && <Button onClick={() => from.execute("tools.readiness")}>Set up tools</Button>}
-        {!inside && step.go && state.is !== "project" && state.is !== "tools" && <Button onClick={() => { if (step.card) showCheckCard(step.card); from.execute(step.go!); }}>Show me</Button>}
+        {!inside && state.is === "project" && !first && <Button variant={helps} onClick={() => from.execute(sample ? "file.examples" : "file.new-project")}>{sample ? "Examples" : "New project"}</Button>}
+        {!inside && state.is === "tools" && <Button variant={helps} onClick={() => from.execute("tools.readiness")}>Set up tools</Button>}
+        {!inside && step.go && state.is !== "project" && state.is !== "tools" && state.is !== "browser" && <Button variant={helps} onClick={() => { if (step.card) showCheckCard(step.card); from.execute(step.go!); }}>Show me</Button>}
         {lesson.steps[0] !== step && <Button variant="ghost" onClick={press(from.back)}>Go back</Button>}
         {sayIt && <Button variant="ghost" onClick={press(() => from.pass())}>Skip step</Button>}
       </> : <>
-        <Popover label="One question before you go on" trigger="One question" className="tour-link" onDocs={() => openDoc("learning")}>{lesson.question}</Popover>
+        <Popover panel label="One question before you go on" trigger="One question" className="tour-link" onDocs={() => openDoc("learning")}><div className="tour-question"><p>{lesson.question}</p><LessonAnswer text={lesson.answer} /></div></Popover>
         <Button variant="ghost" onClick={press(from.back)}>Go back</Button>
       </>}
-      <Button ref={primary} variant="primary" onClick={press(forward.run)}>{forward.label}</Button>
+      <Button ref={primary} variant={skips ? "ghost" : "primary"} className="tour-forward" onClick={press(forward.run)}>{forward.label}</Button>
       {!inside && forward.label !== "All lessons" && <Button variant="ghost" onClick={allLessons}>All lessons</Button>}
       <IconButton label="Close the lesson" icon={<X size={16} aria-hidden="true" />} variant="ghost" onClick={close} />
     </div>

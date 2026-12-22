@@ -30,23 +30,74 @@ describe("bounded original NAND learning engine", () => {
     expect(evaluateChip(one.replace("b=b", "b=false"), { a: 1, b: 1 }).outputs.out).toBe(1);
   });
   it.each([
-    ["missing output driver", "CHIP Bad { IN a,b; OUT out; PARTS: }", /undriven/],
-    ["unknown net", one.replace("a=a", "a=unknown"), /undriven/],
-    ["unknown chip", one.replace("Nand(", "Mystery("), /Unknown chip/],
-    ["unknown pin", one.replace("a=a", "oops=a"), /unknown pin/],
-    ["missing pin", one.replace("a=a, ", ""), /connect pin/],
+    ["missing output driver", "CHIP Bad { IN a,b; OUT out; PARTS: }", /^Nothing drives out yet\. Connect it to the output of a gate\.$/],
+    ["unknown net", one.replace("a=a", "a=unknown"), /^Line 1: There is no wire called unknown\. Use an input \(a, b\) or a wire that the output of a gate drives\./],
+    ["unknown chip", one.replace("Nand(", "Mystery("), /^Line 1: There is no chip called Mystery here\. You can use Nand\.$/],
+    ["unknown pin", one.replace("a=a", "oops=a"), /^Line 1: Nand has the pins a, b and out\. There is no pin oops\.$/],
+    ["missing pin", one.replace("a=a, ", ""), /^Line 1: Connect the pin a of Nand too/],
     ["duplicate connection", one.replace("a=a", "a=a, a=b"), /twice/],
-    ["duplicate drivers", one.replace("}", "Nand(a=a,b=b,out=out); }"), /multiple drivers/],
-    ["driving an input", one.replace("out=out", "out=a"), /drives an input/],
-    ["driving a constant", one.replace("out=out", "out=true"), /constant/],
-    ["feedback", one.replace("a=a", "a=out"), /feedback/],
-    ["bus unsupported", one.replace("IN a", "IN a[16]"), /scalar/],
-    ["syntax", one.replace("PARTS:", "PARTS"), /Line 1/],
-    ["trailing input", one + " rubbish", /Unexpected/],
-    ["duplicate interface", one.replace("IN a, b", "IN a, a"), /unique/],
+    ["duplicate drivers", one.replace("}", "Nand(a=a,b=b,out=out); }"), /^Line 1: Two outputs drive out\./],
+    ["driving an input", one.replace("out=out", "out=a"), /^Line 1: a is an input of Probe\./],
+    ["driving a constant", one.replace("out=out", "out=true"), /^Line 1: true is a fixed value\./],
+    ["feedback", one.replace("a=a", "a=out"), /circle/],
+    ["bus unsupported", one.replace("IN a", "IN a[16]"), /^Line 1: The sign "\[" cannot be used here/],
+    ["syntax", one.replace("PARTS:", "PARTS"), /^Line 1: A ":" is missing before Nand\.$/],
+    ["trailing input", one + " rubbish", /^Line 1: There is more text after the last "}"/],
+    ["duplicate interface", one.replace("IN a, b", "IN a, a"), /^Line 1: The name a stands twice/],
   ])("rejects %s", (_label, source, error) => expect(() => evaluateChip(source, { a: 0, b: 0 })).toThrow(error));
+  it.each<[string, string, string]>([
+    ["a ; behind a gate", "out=out);", "out=out)"],
+    ["a ) behind the pins", "out=out);", "out=out"],
+    ["a , between two pins on two lines", "b=in,", "b=in"],
+  ])("names the line where %s is missing, not the line after it", (_what, whole, without) => {
+    const lines = ["CHIP Not {", "    IN in;", "    OUT out;", "    PARTS:", "    // a note", "", "    Nand(a=in, b=in,", "      out=out);", "}", ""].join("\n");
+    expect(lines).toContain(whole);
+    const at = lines.slice(0, lines.indexOf(whole)).split("\n").length, sign = whole.slice(without.length, without.length + 1);
+    expect(() => parseChip(lines.replace(whole, without))).toThrow(`A "${sign}" is missing at the end of line ${at}.`);
+  });
+  it.each([
+    ["IN a, b;", "IN a b;", 'Line 1: A "," or ";" is missing before b.'],
+    ["IN a, b;", "IN a, b\n", 'A ";" is missing at the end of line 1.'],
+    ["IN a, b;", "IN a, b,", "Line 1: A name is missing before OUT."],
+    ["a=a, b=b", "a=a b=b", 'Line 1: A "," is missing before b.'],
+    ["out=out);", "out=out;", 'Line 1: A ")" is missing before ";".'],
+    ["a=a,", "a=,", 'Line 1: A name is missing before ",".'],
+    ["a=a,", "a,", 'Line 1: A "=" is missing before ",".'],
+    ["PARTS:", "parts:", "Line 1: Write PARTS here, not parts."],
+    ["out=out); }", "out=out);", 'Line 1: The "}" at the end is missing.'],
+    ["out=out); }", "out=out);; }", 'Line 1: The ";" does not belong here. A gate begins with its name, as in Nand(a=a, b=b, out=out);'],
+    ["a=a,", "a=a, a=b,", "Line 1: The pin a of Nand is connected twice."],
+  ])("says for %s written as %s what to do", (right, wrong, message) => {
+    expect(one).toContain(right);
+    expect(() => parseChip(one.replace(right, wrong))).toThrow(new LearningError(message));
+  });
+  it("says what to do with an empty text, a number and a sign of another language", () => {
+    expect(() => parseChip(" \n// a note\n")).toThrow(new LearningError("Line 1: The text is empty. A gate begins with CHIP and its name."));
+    expect(() => parseChip(one.replace("b=b", "\nb=0"))).toThrow(new LearningError("Line 2: A name cannot begin with a number. For a fixed 0 write false, for a fixed 1 write true."));
+    expect(() => parseChip(one.replace("b=b", "b=b+a"))).toThrow(new LearningError('Line 1: The sign "+" cannot be used here. A name has letters, numbers and _ only.'));
+    expect(() => parseChip(one.replace("IN a", "IN true"))).toThrow(new LearningError("Line 1: true is a fixed value and cannot be the name of a pin."));
+  });
+  it("says in plain words how a gate's name is written", () => {
+    const with_ = (type: string, library = {}) => () => evaluateChip(one.replace("Nand(", `${type}(`), { a: 0, b: 0 }, library);
+    expect(with_("nand")).toThrow("Line 1: Write Nand with a capital N, not nand.");
+    expect(with_("NAND")).toThrow("Line 1: Write Nand, not NAND. Capital and small letters count.");
+    const adder = { HalfAdder: one.replace("Probe", "HalfAdder"), Not: one.replace("Probe", "Not") };
+    expect(with_("halfAdder", adder)).toThrow("Write HalfAdder with a capital H, not halfAdder.");
+    expect(with_("halfadder", adder)).toThrow("Write HalfAdder, not halfadder. Capital and small letters count.");
+    expect(with_("Or", adder)).toThrow("There is no chip called Or here. You can use Nand, HalfAdder and Not.");
+  });
+  it("names the line of the gate, and the chip when the mistake is in an earlier one", () => {
+    expect(() => evaluateChip("CHIP Not {\n IN in;\n OUT out;\n PARTS:\n Nand(a=in, x=in, out=out);\n}", { in: 0 })).toThrow("Line 5: Nand has the pins a, b and out. There is no pin x.");
+    const wrap = "CHIP Top { IN a,b; OUT out; PARTS: Probe(a=a,b=b,out=out); }";
+    expect(() => evaluateChip(wrap, { a: 0, b: 0 }, { Probe: "CHIP Probe { IN a,b; OUT out; PARTS: }" })).toThrow("In your chip Probe: Nothing drives out yet. Connect it to the output of a gate.");
+    expect(() => evaluateChip(wrap, { a: 0, b: 0 }, { Probe: one.replace("b=b", "c=b") })).toThrow("In your chip Probe, line 1: Nand has the pins a, b and out. There is no pin c.");
+  });
+  it("says that gates inside gates go too deep, which is not a gate that uses itself", () => {
+    const library = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`L${i}`, `CHIP L${i} { IN a,b; OUT out; PARTS: ${i === 39 ? "Nand" : `L${i + 1}`}(a=a,b=b,out=out); }`]));
+    expect(() => evaluateChip("CHIP Top { IN a,b; OUT out; PARTS: L0(a=a,b=b,out=out); }", { a: 0, b: 0 }, library)).toThrow(/^(?!.*use itself).*more than 32 gates inside each other/);
+  });
   it("rejects errors in unused logic too", () => {
-    expect(() => evaluateChip(one.replace("}", "Nand(a=missing,b=b,out=unused); }"), { a: 1, b: 1 })).toThrow(/undriven/);
+    expect(() => evaluateChip(one.replace("}", "Nand(a=missing,b=b,out=unused); }"), { a: 1, b: 1 })).toThrow(/no wire called missing/);
   });
   it("rejects absent, extra and nonbinary inputs", () => {
     expect(() => evaluateChip(one, { a: 1 })).toThrow(/needs a 0 or 1/);
@@ -55,9 +106,9 @@ describe("bounded original NAND learning engine", () => {
   });
   it("rejects recursive hierarchy, library name mismatch and primitive override", () => {
     const recursive = "CHIP Recursive { IN a,b; OUT out; PARTS: Recursive(a=a,b=b,out=out); }";
-    expect(() => evaluateChip(recursive, { a: 0, b: 0 })).toThrow(/Recursive/);
+    expect(() => evaluateChip(recursive, { a: 0, b: 0 })).toThrow("Line 1: A gate cannot use itself. Build Recursive from other gates.");
     expect(() => evaluateChip(one.replace("Nand(", "Other("), { a: 0, b: 0 }, { Other: one })).toThrow(/names must match/);
-    expect(() => evaluateChip(one.replace("Probe", "Nand"), { a: 0, b: 0 })).toThrow(/fixed primitive/);
+    expect(() => evaluateChip(one.replace("Probe", "Nand"), { a: 0, b: 0 })).toThrow(/Nand is built in/);
   });
   it("handles special JS property names as data, never object prototypes", () => {
     const source = "CHIP Safe { IN __proto__, constructor; OUT toString; PARTS: Nand(a=__proto__,b=constructor,out=toString); }";
@@ -76,7 +127,7 @@ describe("bounded original NAND learning engine", () => {
     expect(() => evaluateChip("CHIP Bounded { IN a,b; OUT out; PARTS: Layer12(a=a,b=b,out=out); }", { a: 1, b: 1 }, library)).toThrow(/2048 primitive/);
   });
   it("requires matching exercise interfaces and valid expected bits", () => {
-    expect(() => verifyTruthTable(one, { inputs: ["different"], outputs: ["out"], expected: () => ({ out: 0 }) })).toThrow(/lesson interface/);
+    expect(() => verifyTruthTable(one, { inputs: ["different"], outputs: ["out"], expected: () => ({ out: 0 }) })).toThrow(/Leave the lines IN and OUT/);
     expect(() => verifyTruthTable(one, { inputs: ["a", "b"], outputs: ["out"], expected: () => ({}) })).toThrow(/must be 0 or 1/);
   });
 });

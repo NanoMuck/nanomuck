@@ -3,7 +3,7 @@
 NanoMuck works with every open PDK that has a real fabrication route, and says what
 it supports on each one. This page is the reference for that. A short form is
 in the daemon registry (`daemon/nanomuckd/pdks.py`), served at `GET /api/v1/pdks`,
-and shown in the IDE: search (Ctrl+Shift+P) for **Process nodes**. That panel also shows what is
+and shown in the IDE: search (Ctrl+Shift+P) for **Process nodes**. It answers first which one to take; **All details** in it shows what is
 installed in your runtime. Where its words and this page differ, this page is newer.
 
 > **Verified** means NanoMuck ran the step with real tools on that node and the

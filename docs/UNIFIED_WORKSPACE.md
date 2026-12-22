@@ -28,7 +28,7 @@ check jobs, and native-session failures. Report navigation is available for reco
 jobs; precise source/geometry locations require structured output from the tool and are
 not guessed from arbitrary log text.
 
-Project build settings remain the shared schema-driven parameter editor. Modified
+Project settings remain the shared schema-driven parameter editor. Modified
 sections show a rerun notice before applying. Units are shown for explicitly unit-named
 fields, schema defaults only when supplied, and LibreLane variables retain their actual
 catalogue defaults and units. Device geometry stays in native tools, not a duplicate

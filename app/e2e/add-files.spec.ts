@@ -99,7 +99,7 @@ test("the plus button makes a circuit and its testbench, and a file from this co
 
 test("every (i) of the forms says its sentence, and the names of the fields stay as they were", async ({ page }) => {
   await open(page, "Marks", "counter");
-  for (const [title, name, field] of [["Add files", "Add files", "File name"], ["IDE settings", "IDE settings", "Theme"], ["Project settings", "Project build settings", "design.top"]] as const) {
+  for (const [title, name, field] of [["Add files", "Add files", "File name"], ["IDE settings", "IDE settings", "Theme"], ["Project settings", "Project settings", "design.top"]] as const) {
     await runCommand(page, title);
     const form = page.getByRole("dialog", { name });
     const marks = form.locator(".field-help-mark");
@@ -127,8 +127,8 @@ test("the cells to leave out are ticked in a list and kept in the project", asyn
   writeFileSync(join(run, "53-odb-cellfrequencytables", "cell.rpt"), "│ sky130_fd_sc_hd__nor4_1 │ 3 │\n│ sky130_fd_sc_hd__buf_1 │ 12 │\n");
 
   await runCommand(page, "Project settings");
-  const form = page.getByRole("dialog", { name: "Project build settings" });
-  await form.getByRole("checkbox", { name: "Override overrides" }).check();
+  const form = page.getByRole("dialog", { name: "Project settings" });
+  await form.getByRole("checkbox", { name: "Set: Advanced LibreLane variables" }).check();
   await form.getByRole("button", { name: "Leave out cells…" }).click();
   const picker = page.getByRole("dialog", { name: "Leave out cells" });
   await expect(picker.getByRole("alert")).toBeVisible();

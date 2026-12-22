@@ -9,6 +9,7 @@ from nanomuckd import build_evidence, failures, project_trust
 from nanomuckd.design_hierarchy import wrong_clock
 from nanomuckd.events import EventHub
 from nanomuckd.flows import FlowAdapter, FlowFailed
+from nanomuckd.flows.base import NOW
 from nanomuckd.freshness import settings_digest
 from nanomuckd.jobs import memory_watch
 from nanomuckd.jobs.build_slot import BuildSlot
@@ -343,6 +344,8 @@ class FlowJobManager:
 
         async def on_log(line: str) -> None:
             await self._append_log(job, line)
+            if line.startswith(NOW):   # the pipeline page reads it from the saved record
+                await self._update(job)
 
         async def on_memory(line: str) -> None:
             settings = (project.descriptor.get("asic") or {}).get("overrides") or {}

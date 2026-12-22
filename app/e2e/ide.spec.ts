@@ -14,6 +14,7 @@ test("design suite exports portable inputs and imports a colleague bundle withou
   await openWorkflow(page, "Design", "Design suite");
   const suite = page.getByRole("region", { name: "Design suite", exact: true });
   await expect(suite.getByRole("button", { name: "RTL combination" })).toBeVisible();
+  await suite.locator("summary", { hasText: /^All tools/ }).click(); // no tool is ticked in a new project, so all are folded
   await expect(suite.getByText("Icarus Verilog", { exact: false }).first()).toBeVisible();
   await suite.getByRole("button", { name: "AI assistant", exact: true }).click();
   await expect(suite.getByRole("button", { name: "Ask AI — no tool execution" })).toBeDisabled();
@@ -168,8 +169,8 @@ test("engineering workbenches dock and connect missing prerequisites to settings
   await checks.getByRole("tab", { name: "Analog characterization" }).click();
   const cace = checks.locator("article").filter({ hasText: "CACE characterization" });
   await expect(cace).toContainText("Needs setup");
-  await cace.getByRole("button", { name: "Set up in Project build settings" }).click();
-  const settings = page.getByRole("dialog", { name: "Project build settings" });
+  await cace.getByRole("button", { name: "Set up in Project settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Project settings" });
   await expect(settings).toBeVisible();
   await expect(settings.locator('[data-settings-section="characterization"]')).toHaveAttribute("open", "");
   await settings.getByRole("button", { name: "Close", exact: true }).click();
@@ -439,6 +440,7 @@ test("the process nodes panel lists every node and marks ASAP7 as learning only"
   await createProject(page, "counter", "E2E Nodes");
   await openTool(page, "Process nodes…");
   const panel = page.getByRole("dialog", { name: "Process nodes" });
+  await panel.locator("summary").first().click();
   await expect(panel.locator("tbody tr")).toHaveCount(5, { timeout: 30_000 });
   await expect(panel).toContainText("GlobalFoundries GF180MCU");
   await expect(panel).toContainText("IHP SG13G2");
@@ -486,7 +488,7 @@ test("the design hierarchy ties RTL instances to their SRAM placements and opens
   await panel.getByRole("button", { name: /^b0_0 gf180mcu_fd_ip_sram/ }).first().click();
   await expect(panel).toContainText("Placed at (560, 3530) µm, orientation N");
   await panel.getByRole("button", { name: "Simulation view" }).click();
-  await expect(panel).toContainText("18 modules, 19 instances");
+  await expect(panel).toContainText("19 modules, 20 instances");   // the test and all below it
   await panel.getByPlaceholder("Filter by instance or module…").fill("rename");
   await panel.getByRole("button", { name: /^u_rename ooo_rename/ }).click();
   await panel.getByRole("button", { name: /^Open definition/ }).click();
@@ -663,18 +665,23 @@ test("beginner NAND labs run without a project: live gates, a failing exercise, 
   await lab.getByRole("button", { name: "Check prediction", exact: true }).click();
   await expect(lab.getByRole("status")).toContainText("Correct. Both inputs");
   await lab.getByRole("button", { name: "Start NAND explorer", exact: true }).click();
+  await expect(lab.getByLabel("Output out")).toHaveText("?");   // first the prediction, then the answer
+  await lab.getByRole("button", { name: "Show the answer", exact: true }).click();
   await expect(lab.getByLabel("Output out")).toHaveText("1");
   await lab.getByRole("button", { name: "Input a is 0" }).click();
   await lab.getByRole("button", { name: "Input b is 0" }).click();
-  await expect(lab.getByLabel("Output out")).toHaveText("0");
+  await expect(lab.getByLabel("Output out")).toHaveText("?");
   await lab.getByRole("button", { name: "Predict out 0", exact: true }).click();
   await lab.getByRole("button", { name: "Check my prediction", exact: true }).click();
+  await expect(lab.getByLabel("Output out")).toHaveText("0");
   await expect(lab.getByRole("status")).toContainText("Your prediction matches your circuit");
   await lab.getByRole("button", { name: "Input a is 1" }).click();
   await expect(lab.getByRole("status")).toHaveCount(0);
   const wirePicker = lab.getByLabel("Inspect learning wire");
   const outputWire = await wirePicker.locator("option").allTextContents();
   await wirePicker.selectOption(outputWire.find(name => name.endsWith("/out"))!);
+  await expect(lab.getByLabel("Selected wire connections")).toContainText("out=?");
+  await lab.getByRole("button", { name: "Show the answer", exact: true }).click();
   await expect(lab.getByLabel("Selected wire connections")).toContainText("out=1");
   await expect(lab.getByLabel("Live NAND gate diagrams").getByRole("img")).toHaveCount(1);
   await page.screenshot({ path: "test-results/nand-immersive-experiment.png" });
@@ -722,7 +729,7 @@ test("learning journey opens actual tools and explains missing project prerequis
   await expect(lab).toHaveCount(0);
   await createProject(page, "counter", "E2E Learning bridge");
   await expect(strip.locator(".tour-state")).toHaveText("Done.");
-  await openTool(page, "Learn: build a computer from NAND…");
+  await openTool(page, "Learn: first gates from NAND…");
   await lab.getByRole("button", { name: "Learn the IDE", exact: true }).click();
   await lessons.getByRole("button", { name: /^Panels, stages and the next step/ }).click();
   await lab.getByRole("button", { name: "Start this lesson" }).click();
@@ -854,20 +861,20 @@ test("the palette keeps the workflow descriptions, and the gear opens the IDE se
   const option = palette.getByRole("option").filter({ hasText: "Project settings" }).first();
   await expect(option).toContainText("Sources, constraints and build parameters");
   await option.click();
-  await expect(page.getByRole("dialog", { name: "Project build settings" })).toBeVisible();
-  await page.getByRole("dialog", { name: "Project build settings" }).getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Project settings" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Project settings" }).getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const preferences = page.getByRole("dialog", { name: "IDE settings", exact: true });
   await expect(preferences.getByRole("heading", { name: "IDE settings", exact: true })).toBeVisible();
   await expect(preferences.getByLabel("Projects folder", { exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Project build settings" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Project settings" })).toHaveCount(0);
 });
 
 test("project settings explain portable paths and protect invalid edits without browser popups", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await createProject(page, "counter", "Settings validation");
   await openWorkflow(page, "Design", "Project settings");
-  const settings = page.getByRole("dialog", { name: "Project build settings", exact: true });
+  const settings = page.getByRole("dialog", { name: "Project settings", exact: true });
   let browserDialogs = 0;
   page.on("dialog", dialog => { browserDialogs++; void dialog.dismiss(); });
   await settings.getByLabel("design.sources", { exact: true }).fill("../outside.sv");
@@ -911,6 +918,7 @@ test("learning entry is readable in every theme and works without a daemon conne
   await expect(page.getByRole("region", { name: "Learning workbench" })).toBeVisible();
   const showMap = page.getByRole("button", { name: "Show course map", exact: true });
   if (await showMap.isVisible()) await showMap.click();
+  await page.getByText("Go on elsewhere (official course)", { exact: true }).click();
   await page.getByRole("button", { name: /^3\. Memory/ }).click();
   await expect(page.getByRole("heading", { name: "Project 3: Memory", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Checkpoints", exact: true })).toBeVisible();

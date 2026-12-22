@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { click, mountDocument, pointer, press, VCD_2, type Mounted } from "./doc-support";
 import { timeToX } from "../view/viewport";
-import { dispatch, key, messageOf, selectKeys, setCursor } from "./digital-support";
+import { cursorLine, dispatch, key, makeSimpleVcd, messageOf, selectKeys, setCursor } from "./digital-support";
 import { typeInto } from "./tree-support";
 
 let mounted: Mounted | null = null;
@@ -113,6 +113,50 @@ describe("W4-A4 named markers (MRK-03, MRK-06, NAV-04)", () => {
     expect(store.getState().cursors.a).toBe(15);
     await press(still!, "Escape");
     expect(host.querySelector('input[aria-label="Time"]')).toBeNull();
+  });
+
+  it("a plain number counts in the unit of the ruler, which stands beside the field, and a time after the end says where the wave ends", async () => {
+    mounted = await mountDocument({ source: makeSimpleVcd([{ id: "!", name: "clk" }], [[0, ["0!"]], [3_600_010, ["1!"]], [10_000_000, ["0!"]]]) });
+    const { host, store } = mounted;
+    const open = async (): Promise<HTMLInputElement> => { await key(host, "g"); return host.querySelector<HTMLInputElement>('input[aria-label="Time"]')!; };
+    const unit = () => host.querySelector(".wave-goto-unit")!.textContent;
+    let input = await open();
+    expect(input.size, "the example is not cut off").toBeGreaterThanOrEqual(input.placeholder.length);
+    expect(unit()).toBe("A number alone means ms.");
+    await typeInto(input, "3");
+    await press(input, "Enter");
+    expect(store.getState().cursors.a).toBe(3_000_000);
+    // 400 ns late in the wave: the ruler still counts in ms.
+    await dispatch(store, { type: "view/set", view: { from: 3_600_000, to: 3_600_400 } });
+    input = await open();
+    expect(unit()).toBe("A number alone means ms.");
+    await typeInto(input, "3.6002");
+    await press(input, "Enter");
+    expect(store.getState().cursors.a).toBe(3_600_200);
+    expect(cursorLine(host)).toBe("Cursor 3.6002 ms");
+    await setCursor(store, 3_600_013);
+    expect(cursorLine(host)).toBe("Cursor 3.600013 ms");
+    input = await open();
+    await typeInto(input, "99 ms");
+    await press(input, "Enter");
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe("The wave ends at 10 ms.");
+    expect(host.querySelector('input[aria-label="Time"]')).not.toBeNull();
+    expect(store.getState().cursors.a).toBe(3_600_013);
+    await typeInto(input, "10 ms");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await press(input, "Enter");
+    expect(store.getState().cursors.a).toBe(10_000_000);
+  });
+
+  it("two markers and the flags of a narrow view keep their own numbers", async () => {
+    mounted = await mountDocument({ source: makeSimpleVcd([{ id: "!", name: "clk" }], [[0, ["0!"]], [10_000_000, ["1!"]]]) });
+    const { host, store } = mounted;
+    await dispatch(store, { type: "view/set", view: { from: 4_530_500, to: 4_530_540 } }, { type: "markers/set", markers: [{ name: "M1", time: 4_530_511 }, { name: "M2", time: 4_530_512 }] });
+    await setCursor(store, 4_530_513);
+    await setCursor(store, 4_530_514, "b");
+    expect(cursorLine(host)).toMatch(/^A 4\.530513 ms {2}B 4\.530514 ms {2}Δ 1 ns/);
+    await key(host, "M", { shiftKey: true });
+    expect([...host.querySelectorAll("[data-marker] .wave-link")].map((el) => el.textContent)).toEqual(["4.530511 ms", "4.530512 ms"]);
   });
 
   it("W4-A4 a key is matched by the character it types before the physical key: ? on a US layout opens the sheet, / opens the filter", async () => {

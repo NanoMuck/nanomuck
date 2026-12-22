@@ -116,7 +116,7 @@ export interface RowView {
   /** The radix in effect: the row's, else hex for a bus and none for a scalar. */
   radix: Radix | undefined;
   names: Record<string, string> | null;
-  /** 1 to 8, an index into the trace palette: the row's own, else cycling in row order (SIG-12). */
+  /** 1 to 8, an index into the trace palette: the row's own (the store gives every signal one), else cycling in row order (SIG-12). */
   color: number;
   alias: boolean;
   /** The file has no such signal (a saved view from another run). */

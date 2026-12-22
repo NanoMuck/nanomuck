@@ -27,7 +27,7 @@ export const TAUGHT: Readonly<Record<string, Taught>> = {
   "panel.go.suite": { step: "mixed.signal" },
   "panel.go.characterization": { step: "check.panel" },
   "panel.go.design-health": { step: "results.improve" },
-  "panel.go.learning": { page: "learning", says: "Build a computer from NAND" },
+  "panel.go.learning": { page: "learning", says: "First gates from NAND" },
   "panel.go.native": { step: "layout.native" },
   "panel.expand": { step: "panels.expand" },
   "panel.close": { page: "runReview", says: "Close panels to hide them" },
@@ -145,7 +145,7 @@ export const TAUGHT: Readonly<Record<string, Taught>> = {
   "terminal.new-here": { page: "workspace", says: "**Open terminal here**" },
   "terminal.new-run": { not: "The same terminal, started in the folder of the newest build; its name in the search box says so." },
   // learning and help
-  "tools.learning": { page: "learning", says: "Learn: build a computer from NAND" },
+  "tools.learning": { page: "learning", says: "Learn: first gates from NAND" },
   "help.learn": { page: "learning", says: "**Learn the IDE**" },
   "help.learn-step": { page: "learning", says: "**Go to the current lesson step**" },
   "help.first-run": { step: "window.page" },

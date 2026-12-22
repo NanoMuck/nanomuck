@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { currentStep, duration } from "./FlowPanel";
+import { currentStep, doingNow, duration } from "./FlowPanel";
 
 describe("flow progress", () => {
   it("finds the newest LibreLane step in the job log", () => {
@@ -27,6 +27,15 @@ describe("flow progress", () => {
     ];
     expect(currentStep(logs, "asic-1")).toEqual({ number: 31, name: "openroad-repairdesignpostgpl" });
     expect(currentStep(logs.slice(4), "asic-1")).toEqual({ number: 31, name: "openroad-repairdesig" });
+  });
+
+  it("finds what a running build does after its last step", () => {
+    const now = (text: string) => `[nanomuck] Now: ${text} Since 2026-10-11T00:00:00Z.`;
+    const logs = ["runs/asic-1/80-misc-reportmanufacturability/x", now("drawing the picture of the finished layout."), now("checking the metal fill. This can take several minutes."), "Running 'KLayout.DRC'"];
+    expect(doingNow({ status: "running", logs })).toEqual({ text: "checking the metal fill. This can take several minutes.", since: "2026-10-11T00:00:00Z" });
+    expect(doingNow({ status: "failed", logs })).toBeNull();
+    expect(doingNow({ status: "running", logs: ["[nanomuck] Now: x"] })).toBeNull();
+    expect(doingNow(null)).toBeNull();
   });
 
   it("formats durations", () => {

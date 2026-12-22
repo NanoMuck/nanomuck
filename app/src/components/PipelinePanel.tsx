@@ -783,7 +783,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
     : starting ? "Starting the run…"
     : loading && !record ? "Reading the recorded run…"
     : live && inLine ? "The build waits in line."
-    : live ? (current ? `Running: ${current.label}.` : "Running: waiting for the first stage to start.")
+    : live ? (current ? `Running: ${current.label}.${record?.now ? ` Now: ${record.now.text}` : ""}` : "Running: waiting for the first stage to start.")
     : outcomeText;
   const busy = starting || live || liveRun !== null || launched !== null;
   const pickerValue = runs.some(run => run.id === selected) ? selected : "latest";
@@ -897,6 +897,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
               </span>
             </div>
             {progress && <p className="pl-progress" data-testid="run-progress">{progress}</p>}
+            {progress && record.now && <p data-testid="run-now">Now: {record.now.text} {formatSeconds(Math.max(0, (now - Date.parse(record.now.since)) / 1000))} so far.</p>}
             {inLine && <div className="pl-run-row">
               <button type="button" className="pl-btn" title="Starts this build beside the one that runs" onClick={() => void startNow(inLine)}><Play size={13} aria-hidden="true" /> Start now</button>
               <span className="pl-muted">Two builds at once can need more memory than Linux has. Then both get slow.</span>

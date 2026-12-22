@@ -2,16 +2,16 @@ import { When } from "./When";
 import { formatWhen } from "../ide/dates";
 import { plural } from "../ide/diagnostics";
 import { minutesSince } from "../ide/closing";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import { Modal, NumberInput, useNumberProblems } from "../ui";
+import { Button, EmptyState, Modal, NumberInput, useNumberProblems } from "../ui";
 import {
   EVIDENCE_LABELS, LIVE_STATUSES, STATUS_LABELS, artifactSummary, baselineCandidate, candidateProblem, formatDelta, formatMetric, formatSetting,
   groupArtifacts, measurement, splitColumns, metricDelta, parseCandidateValues, shortHash, statusCounts,
 } from "../experiments/format";
 import type {
   AnalogMeasurementSpec, Experiment, ExperimentCandidate, ExperimentCatalogue, ExperimentPlan, ExperimentRequest,
-  ExperimentWorkflow, Job, JobArtifact, ProjectInfo, PromotionPreview,
+  ExperimentScalar, ExperimentWorkflow, Job, JobArtifact, ProjectInfo, PromotionPreview,
 } from "../types";
 import { Help } from "./FieldHelp";
 
@@ -25,8 +25,13 @@ export interface ExperimentsPanelProps {
   onOpenNative: (tool: "klayout" | "openroad", path: string) => void;
   onOpenFile: (path: string) => void;
   onInspectSteps?: (job: Job) => void;
+  /** Closes this window and opens Project settings. */
+  onSettings?: () => void;
   onClose: () => void;
 }
+
+/** The value of the project, else the one its round brings; missing when only the tools know it. */
+const inUse = (parameter: ExperimentCatalogue["workflows"][number]["parameters"][number]) => parameter.baseline ?? (parameter as { inUse?: ExperimentScalar | null }).inUse ?? null;
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -50,13 +55,24 @@ export function ExperimentsPanel(props: ExperimentsPanelProps) {
     void Promise.all([api.experimentCatalogue(project.descriptorPath), api.listExperiments(project.descriptorPath)])
       .then(([nextCatalogue, nextExperiments]) => {
         if (!alive) return;
-        setCatalogue(nextCatalogue);
+        setCatalogue((newer) => newer ?? nextCatalogue);
         setExperiments(nextExperiments);
         if (nextExperiments.length) { setSelectedId((current) => current ?? nextExperiments[0].id); setTab("results"); }
       })
       .catch((reason) => { if (alive) setError(message(reason)); });
     return () => { alive = false; };
   }, [project.descriptorPath]);
+
+  const blocked = Boolean(catalogue && !catalogue.workflows.some((workflow) => workflow.supported));
+  // What can start and the values in use come from the project: look again when it changes or the window comes back.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opened.current) { opened.current = true; return; }
+    if (hidden) return;
+    let alive = true;
+    void api.experimentCatalogue(project.descriptorPath).then((next) => { if (alive) setCatalogue(next); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [project, hidden]);
 
   const anyLive = experiments.some((experiment) => LIVE_STATUSES.includes(experiment.status));
   useEffect(() => {
@@ -76,7 +92,7 @@ export function ExperimentsPanel(props: ExperimentsPanelProps) {
         </nav></div>
       <div className="runtime-body experiments-body">
         {error && <p role="alert" className="runtime-error">{error}</p>}
-        {tab === "setup" && (catalogue
+        {tab === "setup" && (catalogue && blocked ? <NoExperiments project={project} catalogue={catalogue} onSettings={props.onSettings} /> : catalogue
           ? <ExperimentSetup project={project} catalogue={catalogue} beforeRun={props.beforeRun} onCreated={async (created) => {
             await refresh(); setSelectedId(created.id); setTab("results");
           }} />
@@ -104,6 +120,17 @@ export function ExperimentsPanel(props: ExperimentsPanelProps) {
       </div>
     </div>
   </Modal>;
+}
+
+/** In place of the form when no workflow can run: what is missing, and the way there. */
+function NoExperiments({ project, catalogue, onSettings }: { project: ProjectInfo; catalogue: ExperimentCatalogue; onSettings?: () => void }) {
+  const ring = Boolean(project.descriptor.asic && "chip" in project.descriptor);   // the settings do not help here
+  return <div className="experiments-none">
+    <EmptyState title="No experiment can run here yet" line={ring ? "Experiments cannot run on a chip with a pad ring yet. Use a copy of the project without the pad ring."
+      : "Build experiments need a chip build or an analog circuit in this project."}
+      action={!ring && onSettings && <Button variant="primary" onClick={onSettings}>Open Project settings</Button>} />
+    <ul className="experiment-reasons">{catalogue.workflows.map((workflow) => <li key={workflow.id}><strong>{workflow.label}:</strong> {workflow.reason}</li>)}</ul>
+  </div>;
 }
 
 function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project: ProjectInfo; catalogue: ExperimentCatalogue; beforeRun: () => Promise<void>; onCreated: (experiment: Experiment) => Promise<void> }) {
@@ -150,8 +177,8 @@ function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project
       });
     }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
-    // requestKey captures every field of the request.
-  }, [requestKey, problem]);
+    // requestKey captures every field of the request; a new catalogue means that the project can have changed.
+  }, [requestKey, problem, catalogue]);
 
   const start = async () => {
     if (!request || !plan || plan.errors.length) return;
@@ -179,7 +206,7 @@ function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project
         {workflow.parameters.map((parameter) => <div key={parameter.id} className={`experiment-parameter ${parameter.applicable ? "" : "inapplicable"}`}>
           <Help id="experiment.vary" row><label className="setting-enable">
             <input type="checkbox" aria-label={`Vary ${parameter.label}`} disabled={!parameter.applicable} checked={Boolean(enabled[parameter.id]) && parameter.applicable} onChange={(event) => setEnabled({ ...enabled, [parameter.id]: event.target.checked })} />
-            <span><strong>{parameter.label}</strong>{parameter.unit && !parameter.unit.includes("|") && <em> ({parameter.unit})</em>} · current {formatSetting(parameter.baseline, parameter.unit)}</span>
+            <span><strong>{parameter.label}</strong>{parameter.unit && !parameter.unit.includes("|") && <em> ({parameter.unit})</em>} · {inUse(parameter) === null ? `current ${formatSetting(null)}` : `${formatSetting(inUse(parameter), parameter.unit)} is what the project uses now`}</span>
           </label></Help>
           <small>{parameter.description} <code>{parameter.consumedBy}</code>{rangeText(parameter)}</small>
           {parameter.note && <small className="experiment-note">{parameter.note}</small>}

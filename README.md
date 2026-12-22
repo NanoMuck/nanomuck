@@ -10,7 +10,7 @@ Netgen, ngspice, Xschem and Verilator do the engineering. NanoMuck installs and
 pins them, drives them reproducibly, shows every step, and reports their results
 without embellishment.
 
-> **Status: 0.5.0-rc.7, a release candidate for Windows 11 x64, unsigned.** What it contains, and what it does
+> **Status: 0.5.0-rc.8, a release candidate for Windows 11 x64, unsigned.** What it contains, and what it does
 > not, is in [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md). Digital RTL → GDS, analog labs and build
 > experiments work with real tools on Windows (managed WSL2) and Linux. Builds are
 > accepted **fail-closed**: a missing, skipped or disabled check blocks acceptance.
@@ -41,7 +41,7 @@ without embellishment.
 | Design on other open nodes: GF180MCU and IHP SG13G2 (RTL → GDS and transistor-level SPICE, all corners; a sample for each), and ASAP7 as a learning-only flow through OpenROAD-flow-scripts; see what each node supports and what is installed | Search for **Process nodes** | [Process nodes](docs/PDKS.md) |
 | See and debug every flow step; stop after a step; eject/re-run one step | Search for **Inspect ASIC run steps** | [RTL → GDS](docs/RTL_TO_GDS.md#3-seeing-and-debugging-every-step) |
 | Open each DRC finding at its location in KLayout; check timing constraints and clock-domain crossings as build checks; start an SDC from the real ports | Build checklist → Show locations; search for **Create timing constraints** | [RTL → GDS](docs/RTL_TO_GDS.md#3-seeing-and-debugging-every-step) |
-| Own any of LibreLane's ~410 variables, type-checked | Project build settings → Advanced LibreLane variables | [Parameter ownership](docs/RTL_TO_GDS.md#2-parameters-who-owns-what) |
+| Own any of LibreLane's ~410 variables, type-checked | Project settings → Advanced LibreLane variables | [Parameter ownership](docs/RTL_TO_GDS.md#2-parameters-who-owns-what) |
 | Sweep parameters and compare runs with provenance | Search for **Build experiments** | [Experiments](docs/EXPERIMENTS.md) |
 | Design an exploratory thin-film resistor using process provenance, live mask geometry, KLayout width/spacing checks and GDS review export (not lab approval) | In a Thin-film Resistor Lab project, search for **Microfabrication process** | [Microfabrication workspace](docs/MICROFABRICATION.md) |
 | Harden a block once and place several copies as macros, also inside the pad-ring chip; the top build uses only accepted, current block builds | Search for **Build block**, then for **Build ASIC** | [Multi-block assembly](docs/RTL_TO_GDS.md#multi-block-assembly-hardened-digital-macros) |

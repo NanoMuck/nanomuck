@@ -71,7 +71,7 @@ describe("W5a-A3 axes", () => {
     expect(status()).toBe("21 points are not shown on a log axis");
     await click(m.host.querySelector('[data-chip="plot-abs"]')!);
     await m.frame();
-    expect(status()).toBe("1 points are not shown on a log axis");
+    expect(status()).toBe("1 point is not shown on a log axis");
     expect(m.store.getState().analog.edits.present.lanes[0]!.abs).toBe(true);
     expect(labels(await m.repaint())).toContain("|A|");
     expect(m.host.querySelector('[data-chip="plot-abs"]')).toBeNull();

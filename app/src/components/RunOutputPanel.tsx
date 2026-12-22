@@ -58,6 +58,16 @@ function duration(job: Job): string | null {
   return Number.isFinite(seconds) && seconds >= 0 ? (seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.round(seconds / 60)} min`) : null;
 }
 
+const SIMULATORS: Record<string, string> = { verilator: "Verilator", iverilog: "Icarus Verilog" };
+
+/** The program of the run and its version. The button above may start another simulator, so the name of this one is said. */
+function toolOfRun(job: Job): string {
+  const [tool, version = ""] = Object.entries(job.toolVersions ?? {})[0] ?? [];
+  const name = SIMULATORS[tool ?? ""];
+  if (!name) return version;
+  return `with ${version.toLowerCase().includes(name.toLowerCase()) ? version : version && version !== "unknown" ? `${name} ${version}` : name}`;
+}
+
 function titles(domain: RunDomain, layoutRun: LayoutRun, job: Job): [string, string] {
   const layout = domain === "layout", wave = job.artifacts.some(isWave);
   if (job.status === "succeeded") {
@@ -174,7 +184,7 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
           <strong>{historical ? "Last recorded run" : "This session"}</strong>
           {historical && recorded?.state === "stale" && <span className="ro-stale" title={recorded.staleReason}>Out of date{recorded.staleReason ? `: ${recorded.staleReason}` : ""}</span>}
           {circuit && <span className="ro-muted" title="The circuit that this run simulated">{circuit}</span>}
-          <small>{formatWhen(shown.createdAt)}{duration(shown) ? ` · ${duration(shown)}` : ""} · {Object.values(shown.toolVersions ?? {})[0] ?? ""}</small>
+          <small>{formatWhen(shown.createdAt)}{duration(shown) ? ` · ${duration(shown)}` : ""}{toolOfRun(shown) && ` · ${toolOfRun(shown)}`}</small>
         </div>
         <div className={`simulation-result ${look}`}>
           {look === "succeeded" ? <CheckCircle2 size={22} /> : look === "failed" ? <AlertTriangle size={22} /> : <Activity size={22} />}

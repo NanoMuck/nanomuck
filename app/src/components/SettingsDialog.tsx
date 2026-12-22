@@ -1,18 +1,20 @@
 import { useRef, useEffect, useState } from "react";
+import { ask } from "../ide/ask";
 import { DEFAULT_PREFERENCES, normalizePreferences, type Preferences } from "../ide/preferences";
 import { THEME_LABELS, applyTheme, type ThemeName } from "../ide/theme";
 import { PaletteChoice } from "./PaletteChoice";
 import { UpdateSettings, type UpdatesHandle } from "./UpdateSettings";
 import { Modal, NumberInput, useNumberProblems } from "../ui";
+import { holdInView } from "../ui/sectionView";
 import { Help } from "./FieldHelp";
 
 // `updates` (UPD-2, docs/UPDATES.md) is the window's update controller; its choices are saved as they are made, not by Save settings.
-export function SettingsDialog({ preferences, onSave, onClose, updates, part }: { preferences: Preferences; onSave: (preferences: Preferences) => void; onClose: () => void; updates?: UpdatesHandle; part?: "updates" }) {
+export function SettingsDialog({ preferences, onSave, onClose, updates, part, onProjectSettings }: { preferences: Preferences; onSave: (preferences: Preferences) => void; onClose: () => void; updates?: UpdatesHandle; part?: "updates"; /** Opens the settings of the open project; left out while none is open. */ onProjectSettings?: () => void }) {
   const updatesPart = useRef<HTMLDivElement>(null);
   useEffect(() => { // asked for by name: the dialog begins there and not at the colours
-    if (part !== "updates") return;
-    updatesPart.current?.scrollIntoView?.({ block: "start" });
+    if (part !== "updates") return undefined;
     updatesPart.current?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus({ preventScroll: true });
+    return updatesPart.current ? holdInView(updatesPart.current) : undefined;
   }, [part]);
   const [draft, setDraft] = useState(preferences);
   const numbers = useNumberProblems();
@@ -23,9 +25,14 @@ export function SettingsDialog({ preferences, onSave, onClose, updates, part }: 
   const preview = (look: Partial<Pick<Preferences, "theme" | "palette">>) => { const next = { ...draft, ...look }; setDraft(next); void applyTheme(next.theme, next.palette); };
   const cancel = () => { void applyTheme(preferences.theme, preferences.palette); onClose(); };
   const dirty = numbers.reason !== null || JSON.stringify(draft) !== JSON.stringify(preferences);
+  const toProject = async () => {
+    if (dirty && await ask({ title: "Unsaved settings", message: "The changes in IDE settings are not saved.", yes: "Discard and open", no: "Go back", danger: "yes" }) !== "yes") return;
+    cancel(); onProjectSettings?.();
+  };
   return <Modal open title="IDE settings" size={640} onClose={cancel} dirty={dirty} secondary="Cancel" primary={{ label: "Save settings", disabledReason: numbers.reason ?? undefined, onSelect: () => { onSave(normalizePreferences(draft)); onClose(); } }}><div className="project-settings ide-settings">
     <div className="runtime-body">
-      <p>Editor and terminal preferences for this computer. Project build settings live in <strong>Project switcher → Project settings</strong>.</p>
+      <p>These settings belong to this PC. The clock, the files and the tools of a chip stand in the settings of its project.{!onProjectSettings && " Open a project and click its name at the top."}</p>
+      {onProjectSettings && <div className="dialog-bar"><button type="button" onClick={() => void toProject()}>Open Project settings</button></div>}
       <fieldset><legend>Appearance</legend>
         <Help id="ide.theme"><label>Theme<select aria-label="Theme" value={draft.theme} onChange={(event) => preview({ theme: event.target.value as ThemeName })}>{(Object.keys(THEME_LABELS) as ThemeName[]).map((theme) => <option key={theme} value={theme}>{THEME_LABELS[theme]}</option>)}</select></label></Help>
         <PaletteChoice value={draft.palette} theme={draft.theme} onChoose={(palette) => preview({ palette })} />

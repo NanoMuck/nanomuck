@@ -204,6 +204,8 @@ RUNS_NO_PROJECT_CODE: dict[str, list[str]] = {
         "PUT /api/v1/mnt/process",
         "POST /api/v1/mnt/runs",
         "PUT /api/v1/mnt/runs/{run_id}/row",
+        "PUT /api/v1/mnt/runs/{run_id}/title",
+        "POST /api/v1/mnt/runs/{run_id}/trash",
         "POST /api/v1/pipelines/external-outcome",
         "POST /api/v1/projects",
         "POST /api/v1/projects/check",

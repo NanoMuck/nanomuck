@@ -150,6 +150,11 @@
   overflow: hidden;
 }
 
+/* The time ruler and three rows stay, whatever opens below them. */
+.wave-body:not(.wave-analog-body) {
+  min-height: min(124px, 50%);
+}
+
 .wave-names,
 .wave-values {
   position: relative;
@@ -197,6 +202,11 @@
 .wave-row {
   gap: 6px;
   color: var(--wave-text);
+  user-select: none;
+}
+
+.wave-row input {
+  user-select: text;
 }
 
 .wave-row.is-nested {
@@ -547,7 +557,9 @@
 
 .wave-row-menu .ui-menu-list > [data-swatch] {
   position: relative;
+  display: flex;
   flex: 0 0 26px;
+  align-items: center;
   justify-content: center;
   width: 26px;
   min-width: 26px;
@@ -908,7 +920,7 @@
 
 /* ---- W4: the digital features: dock, find and go to, marker table, measure panel, chevrons, overview strip. Tokens only. ---- */
 .wave-dock {
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -981,6 +993,15 @@
   font-family: var(--font-mono);
 }
 
+.wave-dock-row > .wave-input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wave-goto-unit {
+  color: var(--wave-text-muted);
+}
+
 .wave-find-status {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1033,10 +1054,16 @@
   overflow: visible;
 }
 
+/* One line in a wide window: name, numbers, what they mean, close. */
+.wave-dock > .wave-measure .wave-dock-title {
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+
 .wave-measure-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 28px;
+  gap: 4px 20px;
   margin: 4px 0;
 }
 
@@ -1103,6 +1130,19 @@
   padding-left: 36px;
 }
 
+/* The bits of a bus: right of the square of their bus, which stands behind its triangle. */
+.wave-row.is-bit {
+  padding-left: 46px;
+}
+
+.wave-row.is-bit[data-depth="2"] {
+  padding-left: 58px;
+}
+
+.wave-row.is-bit[data-depth="3"] {
+  padding-left: 74px;
+}
+
 .wave-cursor-text {
   white-space: pre;
 }
@@ -1143,6 +1183,7 @@
 .wave-chevron::before {
   content: "";
   display: block;
+  width: 0;   /* else it turns round the middle of the button */
   margin: auto;
   border-top: 4px solid transparent;
   border-bottom: 4px solid transparent;

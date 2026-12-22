@@ -27,8 +27,14 @@ it("gives every lesson original concepts, recovery guidance and primary-source r
     expect(lesson.references.length).toBeGreaterThan(0);
     expect(lesson.references.every(reference => reference.url.startsWith("https://"))).toBe(true);
   }
-  const { host, click, end } = await show();
+  const { host, button, click, end } = await show();
   try {
+    await click("Make a project and edit a file");
+    expect(host.textContent).not.toContain("The trash is a folder inside the project");
+    await click("Show the answer");
+    expect(host.textContent).toContain("The trash is a folder inside the project, and Restore last trashed item brings the file back.");
+    await click("Find your way");
+    expect(button("Show the answer")).toBeDefined(); // another lesson hides its own answer again
     await click("Make a project and edit a file");
     expect(host.querySelector('nav[aria-label="Mission references"] a')?.getAttribute("href")).toBe("https://www.nand2tetris.org/project01");
     await click("Thin film: process, device, coupon");

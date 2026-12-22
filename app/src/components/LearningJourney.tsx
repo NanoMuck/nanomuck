@@ -3,7 +3,7 @@ import { GROUPS, LESSONS, lessonOf, samplesOf } from "../learning/ideLessons";
 import { needsFirst, PROJECT_NEEDS } from "../learning/tourFacts";
 import { countLesson, tour, useTour, type Tour } from "../learning/tourStore";
 import { ExternalLink } from "./ExternalLink";
-import { lessonWords, Marked, offeredSample } from "./TourStrip";
+import { LessonAnswer, lessonWords, Marked, offeredSample } from "./TourStrip";
 
 const ENDED = { seen: "done", said: "done", skipped: "skipped" } as const;
 
@@ -50,7 +50,7 @@ export function LearningJourney({ onStart, from = tour }: { onStart?: () => void
       <h4>Read · understand the idea</h4><p>{lesson.concept}</p>
       <nav aria-label="Mission references">{lesson.references.map(reference => <p key={reference.url}><ExternalLink {...reference} arrow /></p>)}</nav>
       <p className="learn-warning"><b>Know the boundary:</b> {lesson.caution}</p>
-      <h4>Explain · before moving on</h4><p>{lesson.question}</p>
+      <h4>Explain · before moving on</h4><p>{lesson.question}</p><LessonAnswer key={lesson.id} text={lesson.answer} />
     </section>
   </article>;
 }

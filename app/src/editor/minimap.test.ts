@@ -23,5 +23,7 @@ it("wraps a text to read and closes no single quote in Verilog, whatever the set
   const settings = { wordWrap: false, minimap: true };
   expect(editorOptionsFor("docs/design.md", settings)).toMatchObject({ wordWrap: "on", minimap: { enabled: false } });
   expect(editorOptionsFor("rtl/top.sv", settings)).toMatchObject({ wordWrap: "off", minimap: { enabled: true }, autoClosingQuotes: "never", autoSurround: "brackets" });
-  expect(editorOptionsFor("tb/run.cir", { wordWrap: true, minimap: false })).toEqual({ wordWrap: "on", minimap: minimapOptions(false) });
+  expect(editorOptionsFor("tb/run.cir", { wordWrap: true, minimap: false })).toEqual({ wordWrap: "on", minimap: minimapOptions(false), dropIntoEditor: { enabled: false }, colorDecorators: false });
+  // A tab that is let go over the text must not move the cursor there.
+  for (const path of ["docs/design.md", "rtl/top.sv"]) expect(editorOptionsFor(path, settings).dropIntoEditor, path).toEqual({ enabled: false });
 });

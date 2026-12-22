@@ -11,7 +11,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 vi.mock("../api/client", () => ({ HTTP_BASE: "", api: { prepareAiFile: vi.fn(), approveAiFile: vi.fn(), rejectAiFile: vi.fn(), startSta: vi.fn(), exportSignalHandoff: vi.fn() } }));
 vi.mock("../ide/signalHandoff", async original => ({ ...await original<typeof import("../ide/signalHandoff")>(), signalDefaults: vi.fn(async () => ({ highVolts: 1.8, run: null, signals: [], more: 0 })) }));
 const project = { root: "/lab", descriptorPath: "/lab/lab.sbproj", descriptor: { name: "lab", design: { top: "counter" } } } as ProjectInfo;
-async function setup(mode: "tools" | "ai") {
+async function setup(mode: "ai" | "timing" | "waves" | "signal") {
   vi.clearAllMocks();
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host), beforeAction = vi.fn(async () => {});
@@ -49,12 +49,12 @@ it("rejects without applying and does not imply GTKWave is integrated", async ()
     expect(api.rejectAiFile).toHaveBeenCalledWith("rejected");
     expect(api.approveAiFile).not.toHaveBeenCalled();
   } finally { await ui.close(); }
-  const tools = await setup("tools");
+  const tools = await setup("waves");
   try { expect(tools.button("Open native GTKWave").disabled).toBe(true); }
   finally { await tools.close(); }
 });
 it("requires trusted input consent for OpenSTA and sends explicit inputs", async () => {
-  const ui = await setup("tools");
+  const ui = await setup("timing");
   vi.mocked(api.startSta).mockResolvedValue({ id: "sta-test" } as Awaited<ReturnType<typeof api.startSta>>);
   try {
     await ui.set("Gate netlist", "mapped.nl.v"); await ui.set("Liberty files (one per line)", "cells.lib\nother.lib"); await ui.set("SDC constraints", "constraints/design.sdc");
@@ -66,7 +66,7 @@ it("requires trusted input consent for OpenSTA and sends explicit inputs", async
   } finally { await ui.close(); }
 });
 it("opens the dialog for a digital signal, which asks for no run and no path", async () => {
-  const ui = await setup("tools");
+  const ui = await setup("signal");
   try {
     for (const typed of ["Simulation run ID", "Hierarchical scalar signal"]) expect(ui.host.textContent).not.toContain(typed);
     await act(async () => ui.button("Use a digital signal in an analog circuit…").click());
@@ -82,7 +82,7 @@ it("launches native GTKWave only on explicit valid-waveform action", async () =>
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host), onNative = vi.fn(), beforeAction = vi.fn(async () => {});
   try {
-    await act(async () => root.render(<SuiteAdvanced project={project} mode="tools" beforeAction={beforeAction} onNative={onNative} />));
+    await act(async () => root.render(<SuiteAdvanced project={project} mode="waves" beforeAction={beforeAction} onNative={onNative} />));
     const button = [...host.querySelectorAll("button")].find(node => node.textContent === "Open native GTKWave")!;
     const input = [...host.querySelectorAll("label")].find(node => node.textContent === "VCD or FST path")!.querySelector("input")!;
     expect(button.disabled).toBe(true);

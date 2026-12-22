@@ -12,6 +12,7 @@ vi.mock("../../api/client", async importOriginal => {
   return { ...actual, api: { ...actual.api, processProfile: async () => ({ configured: false }) } };
 });
 const { MntWorkbench } = await import("./MntWorkbench");
+const { forgetPlaces } = await import("./place");
 
 const field = (name: string, label: string, type: StepField["type"], more: Partial<StepField> = {}): StepField => ({ name, label, type, unit: "", required: false, choices: [], minimum: null, maximum: null, above: null, maximumLetters: 256, default: null, empty: null, ...more });
 const nm = (name: string, label: string, required: boolean) => field(name, label, "number", { unit: "nm", required, above: 0, maximum: 1e7 });
@@ -37,6 +38,7 @@ const picture = (process: ProcessDoc) => ({ lengthUm: 200, zMinNm: -10, zMaxNm: 
 
 const onDirty = vi.fn();
 beforeEach(() => {
+  forgetPlaces();
   vi.resetAllMocks();
   service.materials.mockResolvedValue({ note: "", materials: [] });
   service.showcase.mockResolvedValue({ projects: [] });
@@ -64,6 +66,13 @@ async function open(process: ProcessDoc) {
   await press("Process");
 }
 const pick = (name: string) => press(listed().find(item => item!.includes(name))!);
+
+it("the fields of a mask say that its stretches do not come from the mask set", async () => {
+  await open(full);
+  await pick("Print");
+  await press("Change step");
+  expect(document.querySelector(".mnt-stretches")!.textContent).toContain("Type the stretches here: they are not taken from the mask set in Masks.");
+});
 
 it("a first film is added to an empty process and saved without a letter of JSON", async () => {
   await open(blank);

@@ -181,8 +181,10 @@ in a table with two columns was read as 4 and 5.
     modelled (warned when R² < 0.95).
   * The area is that of the fitted function.
   * No parameter uncertainties are given. Instrument broadening is not removed.
-  * At most 20,000 points. A best fit with its peak outside the measured range is refused, for example
-    for a dip instead of a peak.
+  * At most 20,000 points. A best fit with its peak outside the measured range is refused.
+* **A dip**, for example the reflection of a coating: choose *dip* in *Peak or dip*. The curve is then fitted
+  upside down and turned back, so height and area are below zero. Without a choice a peak is fitted, and a
+  curve that has its highest point at the edge is refused with this hint.
 * **Sources:** K. Levenberg, Quarterly of Applied Mathematics 2, 164 (1944). D. W. Marquardt, J. SIAM
   11, 431 (1963).
 * **Examples:** an exact Gaussian (x0 = 10.3, σ = 1.5, A = 1000, c = 50) and an exact Lorentzian

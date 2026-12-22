@@ -6,7 +6,7 @@ release folder): checking the file, the Windows warning, upgrading, and removing
 If you read this page next to the installer (there it is called `TESTER_GUIDE.md`), its links do not open. The same pages
 are in the folder `docs` of the file `nanomuck-<version>-source.zip`, which came with the installer.
 
-**Current release: 0.5.0-rc.7, an unsigned Windows release candidate** for Windows 11 x64. It is a candidate for a
+**Current release: 0.5.0-rc.8, an unsigned Windows release candidate** for Windows 11 x64. It is a candidate for a
 long-term release; no long-term release exists yet. The [release notes](RELEASE_NOTES.md) say what is new, what was
 checked and what was not.
 
@@ -71,7 +71,7 @@ New versions are on [the release page of the project](https://github.com/nanomuc
 The command palette (**Find an action** in the top bar, `Ctrl+Shift+P`) opens every panel and
 command named below; the [workspace guide](user-guide/WORKSPACE.md) describes the window.
 
-1. **Check the file.** Compare `Get-FileHash .\NanoMuck_0.5.0-rc.7_x64-setup.exe` with `SHA256SUMS.txt` and
+1. **Check the file.** Compare `Get-FileHash .\NanoMuck_0.5.0-rc.8_x64-setup.exe` with `SHA256SUMS.txt` and
    the build manifest of the same release. Windows will warn that the publisher is unknown (unsigned): do not
    turn off Windows security.
 2. **Install** (current user, no administrator). Over an earlier version: save, let builds finish, close NanoMuck
@@ -203,8 +203,8 @@ Development/command-line launches keep their output in their terminal.
 ## Arrange your workspace
 
 Open **Design suite** from the command palette (or **View → Panels**). Its
-**Tools & workflow** tab offers explicit Icarus/Verilator runs, package-version
-preview and native GTKWave. GTKWave must be installed separately in WSL: use Runtime
+**Tools & workflow** page offers explicit Icarus/Verilator runs, **Tool versions** a
+package-version preview, and **GTKWave** the native viewer. GTKWave must be installed separately in WSL: use Runtime
 setup or the supported exact-version installer. Enter a saved project VCD/FST path,
 open native GTKWave, select signals and Append them. No simulation rerun is required.
 

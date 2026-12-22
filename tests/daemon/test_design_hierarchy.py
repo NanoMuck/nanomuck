@@ -118,7 +118,10 @@ def test_riscv_tutorial_hierarchy_ties_macros_to_their_placement(tmp_path: Path)
     assert core["file"] == "rtl/ooo/rv32_core.sv" and len(core["children"]) == 10
     sim = client.get("/api/v1/projects/hierarchy",
                      params={"descriptorPath": path, "view": "simulation"}).json()
-    assert sim["instances"] == body["instances"] - 16 and sim["issues"] == []
+    assert sim["top"] == "chip_tb" and sim["issues"] == [] and sim["unused"] == []
+    dut = next(child for child in sim["tree"]["children"] if child["module"] == "chip_core")
+    ram = next(child for child in dut["children"][0]["children"] if child["instance"] == "u_ram")
+    assert not any(item["kind"] == "macro" for item in ram["children"][0]["children"])
     # A placement that names no instance is caught before a build, in the target panel too.
     descriptor = json.loads(Path(path).read_text(encoding="utf-8"))
     descriptor["target"]["srams"][0]["instance"] = "u_soc.u_ram.u_icopy.b9_9"
@@ -129,6 +132,146 @@ def test_riscv_tutorial_hierarchy_ties_macros_to_their_placement(tmp_path: Path)
     assert any("b1_0: SRAM macro has no placement" in issue for issue in broken["issues"])
     status = client.get("/api/v1/targets/waferspace", params={"descriptorPath": path}).json()
     assert any("b9_9" in error for error in status["errors"])
+
+
+BENCH = """`timescale 1ns/1ps
+module dice_tb;
+  reg clk = 0, rst = 1; wire [2:0] face; integer i, errors = 0;
+  dice #(.SEED(3)) dut (.clk(clk), .rst(rst), .face(face));
+  watch u_watch (.clk(clk));
+  always #5 clk = ~clk;
+  task check(input [2:0] want); if (face !== want) begin errors = errors + 1; end endtask
+  task automatic pulse(int n); repeat (n) @(posedge clk); endtask
+  initial begin : run
+    $dumpfile("wave.vcd"); $dumpvars(0, dice_tb);
+    pulse (2); rst = 0; #1 check (3'd1);
+    for (i = 0; i < 6; i = i + 1) begin @(negedge clk); wait (face != 0); check(face); end
+    if (errors == 0) $display("PASS"); else $fatal(1, "FAIL");
+    $finish;
+  end
+endmodule
+module watch (input clk); endmodule
+"""
+
+
+def _dice(tmp_path: Path, **design: Any) -> tuple[ProjectService, Any, Path]:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Dice", "counter")
+    root, path = Path(project.root), Path(project.descriptorPath)
+    (root / "rtl").mkdir()
+    (root / "rtl" / "dice.v").write_text(
+        "module dice #(parameter SEED = 1) (input clk, input rst, output [2:0] face);\n"
+        "  lfsr u_lfsr (.clk(clk), .q(face));\nendmodule\n", encoding="utf-8")
+    (root / "rtl" / "lfsr.v").write_text(
+        "module lfsr (input clk, output [2:0] q); assign q = 1; endmodule\n"
+        "module spare; endmodule\n", encoding="utf-8")
+    (root / "tb" / "dice_tb.v").write_text(BENCH, encoding="utf-8")
+    (root / "tb" / "lfsr_tb.v").write_text(
+        "module lfsr_tb; reg clk; wire [2:0] q; lfsr dut (clk, q); endmodule\n", encoding="utf-8")
+    descriptor = json.loads(path.read_text(encoding="utf-8"))
+    descriptor["design"] = {"top": "dice", "sources": ["rtl/dice.v", "rtl/lfsr.v"],
+                            "testbenches": ["tb/dice_tb.v", "tb/lfsr_tb.v"], **design}
+    descriptor["simulation"] = {"engine": "verilator", "top": "dice_tb", "trace": True}
+    path.write_text(json.dumps(descriptor), encoding="utf-8")
+    return projects, projects.open(str(path)), path
+
+
+def test_the_simulation_view_starts_at_the_test(tmp_path: Path) -> None:
+    projects, project, path = _dice(tmp_path)
+    synthesis = hierarchy(project, projects)
+    assert (synthesis["top"], synthesis["tree"]["module"], synthesis["unused"]) == (
+        "dice", "dice", ["spare"])
+    assert not {"dice_tb", "watch"} & synthesis["definitions"].keys()
+
+    seen = hierarchy(project, projects, "simulation")
+    assert seen["top"] == "dice_tb" and seen["issues"] == [] and seen["warnings"] == []
+    assert [(one["path"], one["module"], one["kind"]) for one in seen["tree"]["children"]] == [
+        ("dice_tb.dut", "dice", "module"), ("dice_tb.u_watch", "watch", "module")]
+    assert seen["tree"]["file"] == "tb/dice_tb.v" and seen["instances"] == 4
+    assert seen["tree"]["children"][0]["children"][0]["path"] == "dice_tb.dut.u_lfsr"
+    # What the test does not use is still a part of the design, and another test is no waste.
+    assert seen["unused"] == ["spare"]
+    descriptor = json.loads(path.read_text(encoding="utf-8"))
+    descriptor["simulation"]["top"] = "lfsr_tb"
+    path.write_text(json.dumps(descriptor), encoding="utf-8")
+    part = hierarchy(projects.open(str(path)), projects, "simulation")
+    assert part["instances"] == 2 and part["unused"] == ["spare"]
+
+
+UNITS_BENCH = """
+interface dice_if #(parameter W = 3) (input logic clk); logic rst; logic [W-1:0] face; endinterface
+program drive (input clk); endprogram
+checker chk (logic clk); endchecker
+primitive mymux (output y, input a, b); table 0 0 : 0; 1 1 : 1; endtable endprimitive
+module dice_tb;
+  logic clk = 0; wire y;
+  virtual interface other_if seen;
+  covergroup cg (int a) @(posedge clk); endgroup
+  covergroup cg2 (int a); coverpoint a; endgroup
+  dice dut (.clk(clk), .rst(bus.rst), .face(bus.face));
+  sequence s1 (x); x; endsequence : s1
+  dice_if bus (clk);
+  drive p (clk);
+  chk c1 (clk);
+  mymux m1 (y, clk, clk);
+endmodule
+"""
+
+
+def test_what_a_test_file_defines_beside_modules_is_not_missing(tmp_path: Path) -> None:
+    projects, project, path = _dice(tmp_path)
+    bench = Path(project.root) / "tb" / "dice_tb.v"
+    bench.write_text(UNITS_BENCH, encoding="utf-8")
+    seen = hierarchy(project, projects, "simulation")
+    assert (seen["issues"], seen["warnings"]) == ([], [])
+    assert [(one["instance"], one["kind"]) for one in seen["tree"]["children"]] == [
+        ("dut", "module"), ("bus", "interface"), ("p", "program"), ("c1", "checker"),
+        ("m1", "primitive")]
+    bus = seen["tree"]["children"][1]
+    assert (bus["file"], bus["line"], bus["connections"]) == ("tb/dice_tb.v", 2, {"clk": "clk"})
+    # The window calls each of these a module, and in the build the test is not there.
+    assert not {"dice_if", "drive", "chk", "mymux"} & seen["definitions"].keys()
+    assert seen["modules"] == 5 and seen["unused"] == ["spare"]
+
+    # A type that is only named defines nothing.
+    bench.write_text(UNITS_BENCH.replace("dice_if bus", "other_if bus"), encoding="utf-8")
+    assert hierarchy(project, projects, "simulation")["issues"] == [
+        "dice_tb.bus: module other_if is not defined in any source"]
+
+
+def test_a_module_can_have_the_name_of_a_word_that_only_systemverilog_keeps() -> None:
+    top = parse("module top; checker u_c (.a(1)); sequence u_s (1); endmodule", "a.v", set())[0]
+    assert [one.module for one in top.instances] == ["checker", "sequence"]
+
+
+def test_the_simulation_view_of_a_project_without_a_test_is_the_design(tmp_path: Path) -> None:
+    projects, project, path = _dice(tmp_path)
+    descriptor = json.loads(path.read_text(encoding="utf-8"))
+    del descriptor["simulation"]
+    path.write_text(json.dumps(descriptor), encoding="utf-8")
+    seen = hierarchy(projects.open(str(path)), projects, "simulation")
+    assert seen["top"] == "dice" and seen["tree"]["module"] == "dice"
+    descriptor["simulation"] = {"engine": "verilator", "top": "dise_tb", "trace": True}
+    path.write_text(json.dumps(descriptor), encoding="utf-8")
+    wrong = hierarchy(projects.open(str(path)), projects, "simulation")
+    assert wrong["tree"] is None and wrong["warnings"] == [
+        "The top of the test dise_tb is not defined in the test files"]
+    assert hierarchy(projects.open(str(path)), projects)["warnings"] == []
+
+
+@pytest.mark.parametrize("template", [
+    "counter", "inference-mac", "multi-block", "tiny8-processor", "ws-chip", "mcu-chip",
+    "chip-blocks", "ttihp-mcu", "sine-dac"])
+def test_the_simulation_view_of_a_template_has_no_findings(tmp_path: Path, template: str) -> None:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Demo", template)
+    before = hierarchy(project, projects)
+    seen = hierarchy(project, projects, "simulation")
+    design, top = project.descriptor["design"]["top"], project.descriptor["simulation"]["top"]
+    assert seen["tree"]["module"] == seen["top"] == top
+    assert any(one["module"] == design for one in seen["tree"]["children"])
+    assert (seen["issues"], seen["warnings"]) == (before["issues"], before["warnings"]) == ([], [])
+    assert set(seen["unused"]) <= set(before["unused"])
 
 
 def test_own_blocks_are_tied_to_their_placement(tmp_path: Path) -> None:

@@ -16,7 +16,8 @@ from nanomuckd.number_text import NumberText, with_point
 # The parts of a project by the titles they have in Project settings.
 PARTS = {"design": "RTL inputs", "simulation": "Digital simulation", "asic": "Digital ASIC build"}
 KINDS = {"string": "text", "number": "a number", "integer": "a whole number",
-         "boolean": "true or false", "array": "a list", "object": "a group of settings"}
+         "boolean": "true or false", "array": "a list", "object": "a group of settings",
+         "null": "null"}
 FORMS = ("10u", "v(out)", "top", "vin", "NAME", "ui[0]", "input_PAD[0]")
 LONGEST = 80  # characters of a value that a message repeats
 
@@ -24,7 +25,7 @@ LONGEST = 80  # characters of a value that a message repeats
 def refusal(error: ValidationError, descriptor: Any) -> str:
     """"<place>: <what is wrong>" for the first problem of a project file."""
     error = _innermost(error)
-    return f"{_place(error, descriptor)}: {_words(error)}"
+    return f"{_place(error, descriptor)}: {words(error)}"
 
 
 def _innermost(error: ValidationError) -> ValidationError:
@@ -80,7 +81,8 @@ def _with_point(value: str) -> str | None:
     return point if point != value and len(point) <= LONGEST else None
 
 
-def _words(error: ValidationError) -> str:
+def words(error: ValidationError) -> str:
+    """What is wrong with one value, as a sentence. The place is left to the caller."""
     value, rule = error.instance, error.validator_value
     text = f'"{value[:LONGEST]}{"..." if len(value) > LONGEST else ""}"' if isinstance(
         value, str) else "This value"

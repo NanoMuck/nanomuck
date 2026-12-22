@@ -120,6 +120,7 @@ async function shown(jobs: Job[], more: object = {}) {
   const cards = () => [...host.querySelectorAll<HTMLDetailsElement>(".result-run")];
   const search = (text: string) => act(async () => {
     const field = host.querySelector<HTMLInputElement>('input[aria-label="Search results"]')!;
+    expect(field.labels?.[0]?.textContent).toBe("Search results"); // the lesson calls the field so
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text); field.dispatchEvent(new Event("input", { bubbles: true }));
   });
   return { host, cards, search, fold: (at: number, open: boolean) => act(async () => { cards()[at]!.open = open; cards()[at]!.dispatchEvent(new Event("toggle")); }),

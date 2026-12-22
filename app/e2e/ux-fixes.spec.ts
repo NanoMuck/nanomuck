@@ -98,9 +98,9 @@ test("the command palette keeps the keyboard's row in view, and a dialog keeps t
   expect(await inView()).toBe(true);
   await page.keyboard.press("Escape");
 
-  // Project build settings with an edit in it: F5, the palette and the stage keys wait for the dialog.
+  // Project settings with an edit in it: F5, the palette and the stage keys wait for the dialog.
   await runCommand(page, "Project settings");
-  const settings = page.getByRole("dialog", { name: "Project build settings" });
+  const settings = page.getByRole("dialog", { name: "Project settings" });
   const field = settings.locator('input[type="text"]:visible:not([readonly])').first();
   await field.fill(`${await field.inputValue()}_edited`);
   const typed = await field.inputValue();

@@ -600,7 +600,7 @@ export interface HierarchyNode {
   instance: string;
   module: string;
   path: string;
-  kind: "module" | "macro" | "cell" | "missing" | "recursive";
+  kind: "module" | "interface" | "program" | "checker" | "primitive" | "macro" | "cell" | "missing" | "recursive";
   connections: Record<string, string>;
   params: Record<string, string>;
   generated: boolean;
@@ -694,6 +694,8 @@ export interface ChipGuideStage {
   detail: string;
   action: string | null;
   evidence: string | null;
+  /** The part of Project settings that the action opens. */
+  section?: string | null;
 }
 
 export interface ChipGuide {

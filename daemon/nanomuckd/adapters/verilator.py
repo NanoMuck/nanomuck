@@ -12,7 +12,7 @@ from pathlib import Path
 
 from nanomuckd.blocks import check_sources, frame_notes, missing_files, no_test
 from nanomuckd.design_suite import short_version
-from nanomuckd.failures import Reason, diagnostics, first_error, sentence
+from nanomuckd.failures import Reason, diagnostics, first_error, sentence, with_syntax_hint
 from nanomuckd.hdl import compiler_options, data_files, stage_data_files
 from nanomuckd.models import Job, JobArtifact, ProjectInfo, ToolStatus
 from nanomuckd.projects import ProjectService
@@ -332,7 +332,7 @@ class VerilatorAdapter:
                 return []
             if result.returncode != 0:
                 raise failed(f"Verilator compilation failed with exit code {result.returncode}",
-                             first_error(compiler.lines, sources.files))
+                             with_syntax_hint(root, first_error(compiler.lines, sources.files)))
 
             run_command = [executable_argument]
             await on_stage("run", run_command)

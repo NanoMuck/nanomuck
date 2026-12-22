@@ -5,7 +5,7 @@
  */
 import { nextRadix } from "../../query/radix";
 import { nextUnionTime, prevUnionTime } from "../../query/digital";
-import { S } from "../../ui/strings";
+import { S, fill } from "../../ui/strings";
 import { ZOOM_BASE } from "../../view/viewport";
 import { canRedo, canUndo } from "../history";
 import { KEYMAP } from "../keymap";
@@ -146,7 +146,7 @@ export const COMMON_COMMANDS: readonly Command[] = [
       const keys = h.state.selection.filter((key) => !h.views.some((view) => view.key === key && view.bitOf !== undefined));
       if (keys.length === 0) { h.announce(S.digital.say.collapseToHide); return; }
       h.dispatch({ type: "rows/remove", keys });
-      h.announce(S.removed.replace("{n}", String(keys.length)));
+      h.announce(fill(S.removed, { n: keys.length }));
     },
   },
   {

@@ -76,13 +76,11 @@ export function UpdateSettings({ updates, now = Date.now() }: { updates: Updates
   const pair = pairNotice(state.pair, state.support?.pair ?? null);
   const channel = settings ? CHANNELS[settings.channel] : null;
   const notes = offer ? displayNotes(offer.notes) : "";
+  const off = shown === "off";
   return (
     <fieldset className="upd" aria-describedby={`${legendId}-where`}>
       <legend>Updates</legend>
-      <p id={`${legendId}-where`} className="upd-muted">
-        These choices are yours, not a project&apos;s, and are saved as soon as you change them.
-        {state.location ? <> They are kept in <code>{state.location}</code>.</> : null}
-      </p>
+      <p id={`${legendId}-where`}>Version {__APP_VERSION__}.{off && " Updates are off."}</p>
       {state.settingsError && <p role="alert" className="upd-alert">{state.settingsError}</p>}
       {state.settingsProblem && <p role="status" className="upd-warn">{state.settingsProblem}</p>}
       <div role="radiogroup" aria-label="How NanoMuck updates itself" className="upd-modes">
@@ -98,21 +96,15 @@ export function UpdateSettings({ updates, now = Date.now() }: { updates: Updates
           </label>
         ))}
       </div>
-      {channel && settings && (
-        <p className="upd-muted">
-          This is NanoMuck {__APP_VERSION__}{BUILD_WORDS && `, ${BUILD_WORDS}`}. Update channel: <strong>{channel.label}</strong>. {settings.channel === "lts" ? LTS_NOTE : channel.meaning} The channel is shown for information; today every update comes from the same place.
-        </p>
-      )}
-      <div className="upd-row" aria-live="polite">
+      {!off && <div className="upd-row" aria-live="polite">
         <span className="upd-status" title={state.lastCheck && Number.isFinite(Date.parse(state.lastCheck.at)) ? whenTitle(state.lastCheck.at) : undefined}>
           {state.loaded ? lastCheckLine(state, now) : "Reading your update settings…"}
         </span>
         <button type="button" className="upd-btn" disabled={!canCheck} onClick={() => void controller.check("manual")}>
           {phase === "checking" ? <><Spinner />Checking…</> : <><RefreshCw size={13} aria-hidden="true" />Check now</>}
         </button>
-      </div>
-      {mode === "off" && <p className="upd-muted">Updates are off: NanoMuck makes no request to look for them, and Check now does nothing.</p>}
-      {mode !== "off" && support && (!support.desktop || !support.configured) && (
+      </div>}
+      {!off && support && (!support.desktop || !support.configured) && (
         <p role="status" className="upd-warn"><CircleDashed size={13} aria-hidden="true" /> {support.reason}</p>
       )}
       {notice && <p role="status" className="upd-note">{notice}</p>}
@@ -167,6 +159,17 @@ export function UpdateSettings({ updates, now = Date.now() }: { updates: Updates
           </div>
         </div>
       )}
+      <details className="upd-more"><summary>More</summary>
+        <p className="upd-muted">
+          These choices are yours, not a project&apos;s, and are saved as soon as you change them.
+          {state.location ? <> They are kept in <code>{state.location}</code>.</> : null}
+        </p>
+        {channel && settings && (
+          <p className="upd-muted">
+            This is NanoMuck {__APP_VERSION__}{BUILD_WORDS && `, ${BUILD_WORDS}`}. Update channel: <strong>{channel.label}</strong>. {settings.channel === "lts" ? LTS_NOTE : channel.meaning} The channel is shown for information; today every update comes from the same place.
+          </p>
+        )}
+      </details>
     </fieldset>
   );
 }

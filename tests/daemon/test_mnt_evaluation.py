@@ -590,6 +590,16 @@ def test_peak_fit_with_fixed_scatter_finds_known_values():
     assert outputs["iterations"] < evaluation.PEAK_MAX_ITERATIONS
 
 
+def test_peak_fit_names_the_units_of_the_data_in_words_and_invents_none():
+    outputs = registry.get("measure-peak-fit").outputs
+    assert {item.key: item.unit for item in outputs} == dict.fromkeys(
+        (item.key for item in outputs), "")
+    assert [item.label for item in outputs[:5]] == [
+        "Centre x0, in the unit of x", "Full width at half maximum, in the unit of x",
+        "Height above background A, in the unit of y", "Area, unit of x times unit of y",
+        "Background c, in the unit of y"]
+
+
 def test_peak_fit_converges_on_exact_data():
     rows = evaluation.example_lorentzian_spectrum()
     xs = [row[0] for row in rows]
@@ -816,6 +826,35 @@ def test_peak_fit_refuses_a_peak_outside_the_data():
     ]
     with pytest.raises(registry.CalculatorError, match="outside the measured range"):
         registry.run("measure-peak-fit", {"spectrum": rows, "shape": "Gaussian"})
+
+
+def test_a_dip_is_fitted_when_it_is_said_and_the_refusal_names_that_choice():
+    # The minimum of a coating: reflectance 0.04 with a dip of 0.03 at 550 nm, FWHM 2.3548 x 40 nm.
+    rows = [[400.0 + 5 * i, 0.04 - 0.03 * math.exp(-((400.0 + 5 * i - 550) ** 2) / (2 * 40**2))]
+            for i in range(61)]
+    for shape in evaluation.PEAK_SHAPES:
+        with pytest.raises(registry.CalculatorError, match="highest point is at the edge") as up:
+            registry.run("measure-peak-fit", {"spectrum": rows, "shape": shape})
+        assert str(up.value).endswith('If your curve has a dip, choose dip in "Peak or dip".')
+    answer = registry.run(
+        "measure-peak-fit", {"spectrum": rows, "shape": "Gaussian", "direction": "dip"})
+    got = {item["key"]: item["value"] for item in answer["outputs"]}
+    assert abs(got["centre"] - 550) < 1e-6 and abs(got["fwhm"] - 94.192801) < 1e-4
+    assert math.isclose(got["height"], -0.03, rel_tol=1e-6)  # the depth, below zero
+    assert math.isclose(got["area"], -0.03 * 40 * math.sqrt(2 * math.pi), rel_tol=1e-6)
+    assert math.isclose(got["background"], 0.04, rel_tol=1e-6)
+    assert not any("negative" in text for text in answer["warnings"])
+    fit = next(curve for curve in answer["series"] if curve["name"] == "fit")
+    assert all(abs(y - row[1]) < 1e-9 for (_, y), row in zip(fit["points"], rows, strict=True))
+    turned = [[x, -y] for x, y in rows]
+    with pytest.raises(registry.CalculatorError, match="lowest point is at the edge") as down:
+        registry.run("measure-peak-fit",
+                     {"spectrum": turned, "shape": "Gaussian", "direction": "dip"})
+    assert "choose dip" not in str(down.value)
+    # Without the choice a peak is fitted, as in a calculation from before.
+    peak = {"spectrum": turned, "shape": "Gaussian"}
+    assert registry.run("measure-peak-fit", peak)["outputs"] == registry.run(
+        "measure-peak-fit", {**peak, "direction": "peak"})["outputs"]
 
 
 def test_peak_fit_limits_the_number_of_points():

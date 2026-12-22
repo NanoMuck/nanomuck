@@ -32,6 +32,25 @@ def test_device_validation(key: str, value: float) -> None:
         validate_device(device)
 
 
+@pytest.mark.parametrize("key,value,said", [
+    ("legs", 500, "Number of legs: It must be at most 64."),
+    ("legs", 3.5, "Number of legs: It must be a whole number."),
+    ("widthUm", 0, "Track width: It must be at least 0.01."),
+    ("sheetResistanceOhm", 0, "Sheet resistance: It must be more than 0."),
+    ("sheetResistanceOhm", "2", "Sheet resistance: It must be a number or null."),
+    ("maskId", "", "Mask layer: It is empty."),
+    ("widthUm", 5.0004,
+     "Track width: Sizes go in steps of 0.001 µm. The nearest to 5.0004 is 5.000."),
+    ("leadUm", 80.0016,
+     "Contact lead length: Sizes go in steps of 0.001 µm. The nearest to 80.0016 is 80.002."),
+    ("gapUm", float("nan"), "Track gap: It must be a number."),
+])
+def test_a_refused_size_is_named_as_in_the_window(key: str, value: object, said: str) -> None:
+    with pytest.raises(ProjectError) as refused:
+        validate_device({**DEFAULT, key: value})
+    assert str(refused.value) == said
+
+
 def test_geometry_is_connected_and_parametric() -> None:
     region = geometry(DEFAULT)
     assert region.size() == 1

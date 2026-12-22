@@ -614,8 +614,34 @@ describe("run steps", () => {
     expect(card("Cycles").textContent).toContain("Match");
     expect(card("Accuracy").textContent).toContain("22 of 24 (91.7%)");
     expect(card("Accuracy").textContent).toContain("23 of 24 (95.8%)");
-    expect(card("Accuracy").textContent).toContain("synthetic glyph set");
+    expect(card("Accuracy").querySelector("h4")!.textContent).toBe("Accuracy on 24 images");       // number and name come from the report
+    expect(card("Accuracy").querySelector("caption")!.textContent).toContain("on these 24 images only");
+    expect(host.textContent).toContain("Accuracy counts only for the images of the reference report.");
+    expect(host.textContent).not.toContain("glyph");
     expect(host.querySelector(step("reference"))!.textContent).toContain("vectors.svh");          // the files the script wrote, with their hashes
+  });
+
+  it("speaks of accuracy only when there is one: a lab of one's own may have no images", async () => {
+    daemon.seedAll();
+    await mount();
+    const accuracy = () => host.querySelector('article[aria-label="Accuracy"]');
+    expect(accuracy()).not.toBeNull();
+    // The report names the images by the words of its own.
+    daemon.report = { ...daemon.report!, images: 60, accuracy: { dataset: "60 handwritten digits", float: { correct: 58, total: 60 } } };
+    await remount({});
+    expect(accuracy()!.querySelector("h4")!.textContent).toBe("Accuracy on 60 images");
+    expect(accuracy()!.textContent).toContain("The report says: 60 handwritten digits");
+    const { accuracy: _, images: __, ...without } = daemon.report as Json;
+    daemon.report = without;
+    await remount({});
+    expect(card("Bit-exact result").textContent).toContain("Verified bit-exact");
+    expect(accuracy()).toBeNull();
+    expect(host.textContent).not.toMatch(/accuracy counts|glyph|24.image/i);
+    // Before the first run the card says what fills it.
+    daemon.report = null; daemon.simulation = null; daemon.generated = Object.fromEntries(Object.keys(daemon.generated).map(path => [path, null]));
+    await remount({});
+    expect(accuracy()!.querySelector("h4")!.textContent).toBe("Accuracy");
+    expect(accuracy()!.textContent).toContain("Run step 1.");
   });
 
   it("shows a failing simulation's mismatches, first mismatch and the reason, and never verified", async () => {

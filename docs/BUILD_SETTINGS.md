@@ -7,6 +7,10 @@ the installed backend. Changes are staged until **Validate & apply**. Reload
 discards pending edits. Invalid configurations and stale dialogs cannot overwrite
 the descriptor. Save/stop native sessions and finish active project runs first.
 
+The parts that your project has stand first. All others are under **Add another part**.
+Each setting has a plain name. The small name beside it is the one in the project file.
+A setting that starts with **Set** may be missing: without its tick the default counts.
+
 ## Digital
 
 - RTL inputs: ordered sources/testbenches, include directories, defines and data dependencies.

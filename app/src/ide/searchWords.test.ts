@@ -9,7 +9,7 @@ import { OTHER_NAMES, otherNames } from "./searchWords";
 const open = Object.fromEntries(PANELS.map(panel => [panel.id, false])) as Record<PanelId, boolean>;
 const state = (patch: Partial<CommandState> = {}): CommandState => ({
   project: true, file: true, workspace: true, dirty: true, busy: false, domain: "digital", hasBench: true, benchTool: true, asic: true, design: true,
-  inferenceLab: true, chip: false, sdc: false, blocks: ["core"], flowJob: "asic", editor: true, outputActive: true, nativeVisible: false, trashed: true, selection: "clk",
+  chip: false, sdc: false, blocks: ["core"], flowJob: "asic", editor: true, outputActive: true, nativeVisible: false, trashed: true, selection: "clk",
   expanded: false, crossProbe: false, embedded: true, stage: "write", theme: "dark", palette: "mint", density: "comfortable", zoom: 110, canZoom: true, open, ...patch,
 });
 const list = (patch: Partial<CommandState> = {}) => paletteEntries({ state: state(patch), context: {} as CommandContext });
@@ -98,7 +98,8 @@ describe("the search over the real list", () => {
   });
   it("shows no row without the word", () => {
     const labels = (query: string) => filterCommands(list(), query).map(entry => entry.label);
-    expect(labels("NAND")).toEqual(["Go to Learn: NAND to computer", "Learn: build a computer from NAND (beginner logic labs)…"]);
+    expect(labels("NAND")).toEqual(["Go to Learn: first gates from NAND", "Learn: first gates from NAND (6 labs)…"]);
+    for (const query of ["build a computer", "nand2tetris"]) expect(["panel.go.learning", "tools.learning"]).toContain(first(query));
     expect(first("delete")).toBe("file.trash");
     expect(first("delete file")).toBe("file.trash");
     for (const query of ["step", "gate", "close project", "export"]) for (const entry of filterCommands(list(), query)) {

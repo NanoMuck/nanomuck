@@ -1,8 +1,8 @@
-# Learn the IDE, and build a computer from NAND
+# Learn the IDE, and build your first gates from NAND
 
 There are two ways to learn here. **Learn the IDE** shows you this window while you work in it. The **NAND labs** teach digital logic from its smallest part and need no project and no chip tools.
 
-On this page: [Learn the IDE](#learn-the-ide), [the lessons](#the-lessons), [a good order](#a-good-order), [build a computer from NAND](#build-a-computer-from-nand).
+On this page: [Learn the IDE](#learn-the-ide), [the lessons](#the-lessons), [a good order](#a-good-order), [first gates from NAND](#first-gates-from-nand-6-labs).
 
 ## Learn the IDE
 
@@ -32,7 +32,7 @@ changes a file. **Go back**, **Skip step** and **All lessons** do what they say.
 
 You can do other things at any time. The strip covers nothing and never takes the keyboard from you. Closed it by mistake? Search for **Go to the current lesson step**. It opens the strip again at the step where you were.
 
-At the end of a lesson there is **One question** to think about, and **Next lesson**. *This is guided practice, not a scored pass*: the lesson does not say that your design is right. The checks of the project say that.
+At the end of a lesson there is **One question** to think about, and **Next lesson**. **Show the answer** below the question shows what one could say, to compare with your own words. *This is guided practice, not a scored pass*: the lesson does not say that your design is right. The checks of the project say that.
 
 **Your progress** stays on this PC, in the storage of the window (`nanomuck.tour.v1`): which steps you did, skipped, and when. It holds no project name and no file. **Start again from step 1** forgets one lesson.
 
@@ -78,20 +78,20 @@ In the two lessons about micro and nano the work is done inside the **Microfabri
 
 If you have never worked with gates and clocks, do the first NAND labs before step 3.
 
-## Build a computer from NAND
+## First gates from NAND (6 labs)
 
-Small labs in the spirit of the course *Nand2Tetris*: every gate is made from one kind of gate, NAND, and checked against its whole truth table.
+Six small labs, after a first look at the NAND gate itself, in the spirit of the course *Nand2Tetris*: every gate is made from one kind of gate, NAND, and checked against its whole truth table.
 
-**Open them:** **New to logic? Build gates from NAND** on the start screen, or search for **Learn: build a computer from NAND**. Everything runs in the window; no project and no Linux is needed. Nothing here becomes a chip. The
+**Open them:** **New to logic? Build gates from NAND** on the start screen, or search for **Learn: first gates from NAND**. Everything runs in the window; no project and no Linux is needed. Nothing here becomes a chip. **Close the course** or Esc leads back to where you came from. The
 text of these labs (`.hdl`) is not Verilog and is not turned into it.
 
 ### A lab
 
 * **Goal** and the idea behind it: what the gate must do and why it matters.
-* **Your HDL**: write the gate under `PARTS:`. You may use `Nand` and the gates you built before. A mistake is shown with its line.
+* **Your HDL**: write the gate under `PARTS:`. You may use `Nand` and the gates you built before. The lines are numbered. A message below the text says what is wrong, and the number of that line is marked.
 * **Try it**: switch each input. The output of your circuit stands next to the expected one. **Gate trace** lists every NAND that your circuit used, with the wire at each pin.
 * **Truth table**: every combination of inputs, expected and yours. Rows that differ are red. **Try this row** sets the inputs to that row.
-* **Predict → check → explain**: say the output first, then press **Check my prediction**. **Inspect wire** shows which gates touch a wire. In the picture bright wires carry 1 and muted ones 0. It shows at most 12 gates, and it is logic, not a layout.
+* **Predict → check → explain**: say the output first, then press **Check my prediction**. The first lab, **Meet the NAND gate**, shows `?` in place of the answer until you do that, or press **Show the answer**. **Inspect wire** shows which gates touch a wire. In the picture bright wires carry 1 and muted ones 0. It shows at most 12 gates, and it is logic, not a layout.
 * **Show a hint** gives one hint at a time.
 * **Reset to starter…** puts the first text of the lab back. It asks first and says how many later gates stop passing. **Bring my draft back**, or Ctrl+Z in the text, gives you your own text again as long as the panel is open.
 * **Next step** says what to do now: the next lab, or an earlier gate that must work first.
@@ -115,7 +115,8 @@ A lab passes when your **current** text passes every row with your **current** v
 
 ### The full course
 
-**Show course map** shows all twelve projects of the course, from gates to an operating system. Only the small gates of projects 1 and 2 run here. The rest runs in the
+The course goes on to a whole computer with an operating system: twelve projects. Only the small gates of projects 1 and 2 run here. **Show course map** lists them, and
+**Go on elsewhere (official course)** in it opens the list of the other ten. These run in the
 [official Web IDE](https://nand2tetris.github.io/web-ide/) of the authors. Open it in your browser or press **Open it here**. It loads only when you ask and needs the internet. It is a website of other people with its own storage and privacy
 settings.
 

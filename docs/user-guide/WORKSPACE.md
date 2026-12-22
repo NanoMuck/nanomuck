@@ -49,7 +49,7 @@ While a project is open, the run button and the highlighted row of the [Overview
 | State of the project | The button says |
 | --- | --- |
 | No simulation yet, or the files changed since | **Run simulation**, **Run SPICE** or **Verify layout** |
-| The last simulation failed | **Open failing check**: the waveform at the failure time when the run's log names one, else the source line, else the run's trace |
+| The last simulation failed | **Open failing check**: the waveform at the failure time when the run's log names one, else the source line, else the run's trace. For a circuit: **Run output** at the red box with the reason |
 | The simulation passed and no build is recorded | **Build chip** |
 | The last build failed | **Open evidence**: the report of the check that stopped it. If it was the clock, the button then says **Edit clock constraint**. If signals arrive too early (hold), it says **Show the early pins**: a slower clock does not help there |
 | The files changed since the last build, and the simulation passed again | **Re-run build** |
@@ -311,6 +311,9 @@ stays as you left it underneath, and `Esc` closes the page. The pages ship with 
 match its version and need no network or repository access. Links between those pages work
 there; a link to anything else is written out, so you can copy it.
 
+The bar above a page has **Contents** (its chapters), **All pages** (every page of the app) and the field
+**Find on this page**, also with `Ctrl+F`: `Enter` goes to the next place, `Shift+Enter` to the one before.
+
 **Raw output** in a viewer's strip shows an output as the tool wrote it. In a browser, **Open the
 file** downloads the file itself. In the desktop app that link does not work, so NanoMuck shows
 where a saved file is on your PC instead, with **Copy path**.
@@ -341,7 +344,8 @@ in Explorer.
 | `librelane-shell` | A shell with LibreLane's exact tool versions |
 | `librelane-python` | Python inside LibreLane (`librelane.steps eject` / `run`) |
 
-**Where am I?** and **What's running?** in the terminal header open a tab that runs `sb-help` or `sb-ps`.
+**Where am I?** and **What's running?** in the terminal header run `sb-help` or `sb-ps` in one terminal of their own, **Help**. If you have typed in it yourself, the next press opens a new one, so the answer always comes.
+A second terminal of the project gets a number: `Traffic Light`, `Traffic Light 2`. The prompt shows the project and the folder in it, `Traffic Light/rtl $`, and not the name of your PC.
 
 **Run in terminal** on a run step runs its command once: closing the Terminal panel and opening it again, or opening another project, starts a plain shell.
 To stop a run, use **Cancel** in [History](#history-all-runs).

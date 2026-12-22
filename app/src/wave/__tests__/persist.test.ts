@@ -173,6 +173,8 @@ describe("W6-A1 keys and file names", () => {
     expect(matchView(view, { ...data, names: new Set(["a"]) }).ok).toBe(false);
     expect(matchView(view, { ...data, timescale: "1ns" }).ok).toBe(false);
     expect(matchView(view, { ...data, kind: "analog" }).ok).toBe(false);
+    // The same test with another simulator: one writes an outer TOP, the other leaves it out.
+    expect(matchView(view, { ...data, names: new Set(["TOP.a", "TOP.b", "TOP.c", "TOP.d"]) })).toEqual({ ok: true, missing: [] });
     expect(referencedNames(EVERY_FIELD)).toEqual(["TOP.tb.clk", "TOP.tb.count", "TOP.tb.dut.state", "TOP.tb.dut.ovf", "v(out)"]);
   });
 });

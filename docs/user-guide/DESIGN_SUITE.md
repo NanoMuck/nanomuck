@@ -3,8 +3,8 @@
 The **Design suite** holds what does not belong to one step of the work: which tools a project needs, a second simulator, timing without a chip build, the way from a digital
 signal into a circuit simulation, sharing a project, and an optional AI helper.
 
-**Open it:** search (Ctrl+Shift+P) for **Design suite**, or choose it under **Panels** in the menu button. It has three views: **Tools & workflow**, **Share / import** and
-**AI assistant**.
+**Open it:** search (Ctrl+Shift+P) for **Design suite**, or choose it under **Panels** in the menu button. Its first row has six pages: **Tools & workflow**, **Timing by hand**,
+**GTKWave**, **Tool versions**, **Share / import** and **AI assistant**.
 
 On this page: [tools and versions](#tools-combinations-and-versions), [two simulators](#compare-rtl-simulators), [share](#share-on-usb-or-with-a-colleague),
 [digital signals in a circuit simulation](#from-a-digital-simulation-into-a-circuit-simulation), [timing alone](#standalone-timing), [GTKWave](#native-gtkwave),
@@ -14,7 +14,9 @@ On this page: [tools and versions](#tools-combinations-and-versions), [two simul
 
 Most people never need this: without any choice NanoMuck uses the tools that **Runtime setup** installed. Use it when a project needs an extra tool or one exact version.
 
-1. Press one of the combinations, for example **RTL combination** or **ANALOG combination**. It ticks the tools for that kind of work. Change the ticks as you like.
+1. Press one of the combinations, for example **RTL combination** or **ANALOG combination**. It ticks the tools for that kind of work and stays marked, and
+   the line *Chosen* names them. The tools that are not ticked are folded under **Other tools**. Change the ticks as you like.
+   A tool without a tick in a saved combination is switched off: a run of this project that needs it does not start. To go back to no choice, take every tick away and save.
 2. For each tool you can write a **Requested … version**. `auto` takes what is there. A number must appear in the version text of the tool.
    For a GF180MCU project leave Magic on `auto`: NanoMuck then takes the better Magic if it is there ([why](../PDKS.md)).
 3. If a tool is in an unusual place, write its path under **Local … executable**. On Windows this is a path inside Linux, for example `/opt/tool-version/bin/verilator`, not a Windows `.exe`.
@@ -115,6 +117,7 @@ waveform. A signal with more than 100,000 edges is refused, and the export also 
 
 ## Standalone timing
 
+Every chip build already checks the timing. The page **Timing by hand** is only for files from elsewhere.
 This asks OpenSTA for the timing of gates you already have, without a chip build. Enter the **Gate netlist**, the **Top module**, the **Liberty files** of the cells, the **SDC constraints** and, if you have
 one, the **SPEF parasitics**. A timing file is a program, so tick that you trust the inputs. Then press **Run standalone timing** and read the report in Results.
 
@@ -123,15 +126,15 @@ For the timing of a finished chip build use **Timing paths** in [Characterizatio
 
 ## Native GTKWave
 
-The viewer of NanoMuck reads `.vcd` files ([Waveforms](WAVEFORMS.md)). For `.fst` files, or if you prefer GTKWave: enter the path of the file under **VCD or FST path** and press **Open native
-GTKWave**. **Runtime setup** does not bring GTKWave: when it is missing, the answer beside the button says so, and **Install GTKWave…** leads to [its installation](#install-a-tool-version). Unfold the hierarchy, choose signals and press *Append*. Close it with **Stop session**. Cross-probe does not work there.
+The viewer of NanoMuck reads `.vcd` files ([Waveforms](WAVEFORMS.md)). For `.fst` files, or if you prefer GTKWave, open the page **GTKWave**: enter the path of the file under **VCD or FST path** and press **Open native
+GTKWave**. **Runtime setup** does not bring GTKWave: when it is missing, the answer beside the button says so, and **Install GTKWave…** leads to the page **Tool versions** ([its installation](#install-a-tool-version)). Unfold the hierarchy, choose signals and press *Append*. Close it with **Stop session**. Cross-probe does not work there.
 
 ## Install a tool version
 
-**Install an exact repository package version** installs one package from Ubuntu's own list: OpenSTA, Icarus, GTKWave, ngspice, Yosys, Verilator, KLayout or Magic. LibreLane and the kits come from **Runtime
+On the page **Tool versions**, **Install an exact repository package version** installs one package from Ubuntu's own list: OpenSTA, Icarus, GTKWave, ngspice, Yosys, Verilator, KLayout or Magic. LibreLane and the kits come from **Runtime
 setup** only.
 
-1. Choose the tool and press **Find available versions — no changes**. If nothing is listed, Ubuntu does not offer it; install it yourself and enter its path above.
+1. Choose the tool and press **Find available versions — no changes**. If nothing is listed, Ubuntu does not offer it; install it yourself and enter its path on the page **Tools & workflow**.
 2. Choose a version and press **Preview installation — no changes**. Read what would be added and changed.
 3. Tick that you approve exactly this plan, then start it.
 

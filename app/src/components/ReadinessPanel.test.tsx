@@ -327,7 +327,7 @@ describe("checking this PC before installing", () => {
 
   it("asks only when asked, with the folder the user typed", async () => {
     const onPreflight = vi.fn();
-    await show(<ReadinessPanel {...props({ onPreflight, preflight: idle })} />);
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME(), onPreflight, preflight: idle })} />);
     expect(container.querySelector(".rd-checks")).toBeNull();
     expect(container.textContent).toContain("nothing is installed or changed");
     await click(button("Check this PC"));
@@ -338,7 +338,7 @@ describe("checking this PC before installing", () => {
   });
 
   it("shows every check with its state in words, its message and its next step", async () => {
-    await show(<ReadinessPanel {...props({ onPreflight: vi.fn(), preflight: { status: "done", value: pre(), error: null } })} />);
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME(), onPreflight: vi.fn(), preflight: { status: "done", value: pre(), error: null } })} />);
     const items = all<HTMLElement>(".rd-check");
     expect(items.map(item => item.dataset.state)).toEqual(["ok", "blocked", "attention", "unknown"]);
     expect(items.map(item => item.querySelector(".ui-chip")!.textContent)).toEqual(["OK", "Fix first", "Worth a look", "Not checked"]);
@@ -352,7 +352,7 @@ describe("checking this PC before installing", () => {
   });
 
   it("offers the suggested and the roomier folder, and explains the disk minimum on request", async () => {
-    await show(<ReadinessPanel {...props({ onPreflight: vi.fn(), preflight: { status: "done", value: pre(), error: null } })} />);
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME(), onPreflight: vi.fn(), preflight: { status: "done", value: pre(), error: null } })} />);
     const input = container.querySelector("input")!;
     expect(input.placeholder).toBe("C:\\Users\\Ada\\AppData\\Local\\NanoMuck\\wsl");
     await click(button("Use the suggested folder"));
@@ -367,20 +367,58 @@ describe("checking this PC before installing", () => {
   it("carries the folder of a passing check into Runtime Setup, and offers no way forward while something must be fixed first", async () => {
     const onUseLocation = vi.fn();
     const passing = pre({ canStart: true, summary: "This PC is ready for setup.", location: "D:\\NanoMuck\\wsl", checks: [] });
-    await show(<ReadinessPanel {...props({ onPreflight: vi.fn(), onUseLocation, preflight: { status: "done", value: passing, error: null } })} />);
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME(), onPreflight: vi.fn(), onUseLocation, preflight: { status: "done", value: passing, error: null } })} />);
     await click(button("Continue to Runtime Setup with this folder"));
     expect(onUseLocation).toHaveBeenCalledExactlyOnceWith("D:\\NanoMuck\\wsl");
-    await show(<ReadinessPanel {...props({ onPreflight: vi.fn(), onUseLocation, preflight: { status: "done", value: pre(), error: null } })} />);
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME(), onPreflight: vi.fn(), onUseLocation, preflight: { status: "done", value: pre(), error: null } })} />);
     expect(container.textContent).not.toContain("Continue to Runtime Setup");
-    await show(<ReadinessPanel {...props({ onPreflight: vi.fn(), preflight: { status: "done", value: passing, error: null } })} />);
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME(), onPreflight: vi.fn(), preflight: { status: "done", value: passing, error: null } })} />);
     expect(container.textContent).not.toContain("Continue to Runtime Setup");        // the host did not provide it
   });
 
+  it("is folded at the end, and leads to no setup, when the Linux part is there", async () => {
+    const passing = pre({ canStart: true, summary: "Setup can start. Worth a look: Memory.", location: "D:\\NanoMuck\\wsl" });
+    for (const state of ["ready", "attention"] as const) {
+      await show(<ReadinessPanel {...props({ report: report({ runtime: { state } }), onPreflight: vi.fn(), onUseLocation: vi.fn(), preflight: { status: "done", value: passing, error: null } })} />);
+      const fold = container.querySelector<HTMLDetailsElement>("details.rd-section")!;
+      expect([fold.open, fold.querySelector("summary")!.textContent]).toEqual([false, "Check this PC again"]);
+      expect(fold.parentElement!.lastElementChild).toBe(fold);
+      expect(fold.querySelectorAll(".rd-check")).toHaveLength(4);
+      for (const words of ["Check this PC before installing", "Continue to Runtime Setup", "Setup can start"]) expect(container.textContent).not.toContain(words);
+    }
+    await show(<ReadinessPanel {...props({ report: null, loading: true, onPreflight: vi.fn(), preflight: idle })} />); // not known yet: nothing that goes away again
+    expect(container.textContent).not.toContain("Check this PC");
+    await show(<ReadinessPanel {...props({ report: null, error: "No answer.", onPreflight: vi.fn(), preflight: idle })} />);
+    expect(container.textContent).toContain("Check this PC before installing");
+  });
+
+  it("is folded while tools answer late or a setup runs, and keeps the folder that was typed", async () => {
+    const passing = pre({ canStart: true, summary: "Setup can start.", location: "D:\\NanoMuck\\wsl" });
+    const host = (runtime: Partial<ReadinessComponent> & { state: ComponentState }) => show(<ReadinessPanel {...props({ report: report({ runtime }), onPreflight: vi.fn(), onUseLocation: vi.fn(), preflight: { status: "done", value: passing, error: null } })} />);
+    await host({ state: "blocked" });
+    await type(container.querySelector("input")!, "E:\\chips\\wsl");
+    for (const state of ["unknown", "working"] as const) {
+      await host({ state });
+      expect(container.querySelector<HTMLDetailsElement>("details.rd-section")?.open, state).toBe(false);
+      for (const words of ["Check this PC before installing", "Continue to Runtime Setup", "Setup can start"]) expect(container.textContent).not.toContain(words);
+      expect(container.querySelector("input")!.value).toBe("E:\\chips\\wsl");
+    }
+    await host({ state: "blocked" });
+    expect(container.querySelector("details.rd-section")).toBeNull();
+    expect(container.querySelector("input")!.value).toBe("E:\\chips\\wsl");
+    button("Continue to Runtime Setup with this folder");
+  });
+
   it("shows progress and errors", async () => {
-    await show(<ReadinessPanel {...props({ onPreflight: vi.fn(), preflight: { status: "loading", value: null, error: null } })} />);
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME(), onPreflight: vi.fn(), preflight: { status: "loading", value: null, error: null } })} />);
     expect(button(/Checking this PC/).disabled).toBe(true);
-    await show(<ReadinessPanel {...props({ onPreflight: vi.fn(), preflight: { status: "error", value: null, error: "The service did not answer." } })} />);
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME(), onPreflight: vi.fn(), preflight: { status: "error", value: null, error: "The service did not answer." } })} />);
     expect(container.querySelector('[role="alert"]')!.textContent).toBe("The service did not answer.");
+  });
+
+  it("shows the sentence of a part whole, however long it is", async () => {
+    await show(<ReadinessPanel {...props({ report: NO_RUNTIME() })} />);
+    expect(card("runtime").querySelector(".rd-summary")!.textContent).toBe("Windows Subsystem for Linux (WSL) is not installed, so there is nowhere to run the design tools.");
   });
 
   it("is left out when the host does not provide it", async () => {

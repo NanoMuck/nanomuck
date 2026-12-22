@@ -21,7 +21,7 @@ this guide does not start them automatically. Save/stop native sessions delibera
 ## Step-by-step workflow
 
 1. Create this example in File → Examples, give your copy a meaningful name and choose a short local path. Open this GUIDE.md from Explorer; read the existing README for specialist details.
-2. Inspect the file map above and Project build settings. Confirm the configured top/bench, models, units and input paths before launching tools.
+2. Inspect the file map above and Project settings. Confirm the configured top/bench, models, units and input paths before launching tools.
 3. Open layout/sky130_inv.mag in the configured native layout tool. Run DRC + LVS, inspect actual rule findings and netlist comparison, then run the configured post-layout transient (and RC transient where supported). Keep schematic, extracted netlist and reference cell names consistent.
 4. Open Results library and Run review to select the exact readable run name/date. Inspect reports, metrics, warnings and outputs at every relevant step. Use Improve design / Problems to distinguish current findings from historical failures.
 5. Save source and settings edits, change one variable at a time, rerun the affected checks and compare against the baseline. Old results may remain visible but become stale. Reopen saved outputs without launching another build.

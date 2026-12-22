@@ -120,6 +120,19 @@ describe("W5a-A5 cursors and readouts", () => {
     expect((await press(slider, "Escape")).defaultPrevented).toBe(false);
   });
 
+  it("the trace that is chosen when a file opens does not use up Escape; one that somebody chose does", async () => {
+    m = await mountAnalog({ source: RC_TRAN });
+    const state = () => m!.store.getState().analog;
+    const slider = m.host.querySelector<HTMLElement>('[role="slider"]')!;
+    expect(state().selected).toBe("v(in)");
+    expect((await press(slider, "Escape")).defaultPrevented).toBe(false);
+    await press(slider, "ArrowDown");
+    expect(state().selected).not.toBeNull();
+    expect((await press(slider, "Escape")).defaultPrevented).toBe(true);
+    expect(state().selected).toBeNull();
+    expect((await press(slider, "Escape")).defaultPrevented).toBe(false);
+  });
+
   it("W5a-A5 arrows choose the trace, Space toggles it, but a focused button keeps its Space", async () => {
     m = await mountAnalog({ source: RC_TRAN });
     await press(m.plot(), "ArrowDown");

@@ -107,6 +107,10 @@ in the **exp(−r²/α²)** convention (not exp(−r²/2σ²)).
   whole number, and when the iteration does not converge (for example a forward range α wide
   compared with the pitch, where no set of positive doses evens out the centres). Warnings when
   α ≥ β and when α exceeds half the space between lines (bridging risk).
+- **A row of more than 301 lines:** all lines more than 3 β from both ends get the same dose. Calculate
+  301 lines with an isolated reference line and take the dose of the middle line, number 151. This holds when
+  the pitch is at least β / 50. Without the reference line the target is the mean of the whole row, so the
+  dose factors change with its length.
 - **Sources:** T. H. P. Chang, "Proximity effect in electron-beam lithography", *J. Vac. Sci.
   Technol.* 12, 1271 (1975) (double-Gaussian PSF); M. Parikh, "Corrections to proximity effects in
   electron beam lithography. I. Theory", *J. Appl. Phys.* 50, 4371 (1979) (self-consistent

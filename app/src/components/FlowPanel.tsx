@@ -7,6 +7,7 @@ import { api } from "../api/client";
 import { failedAlready } from "./EarlyFinding";
 import { KeyParameters } from "./KeyParameters";
 import { memoryWarning } from "./MemoryWarning";
+import { RunOutputs } from "./RunOutputs";
 import { buildLayout } from "../ide/buildOutput";
 import { useUnsaved } from "../ide/unsaved";
 import type { BuildCheck, FlowAdapterStatus, FlowStage, Job, JobArtifact, Problem, ProjectInfo, Waiver } from "../types";
@@ -39,6 +40,15 @@ export function currentStep(logs: string[], jobId: string): { number: number; na
 export function waitsFor(job: Pick<Job, "status" | "logs"> | null): string | null {
   const line = job?.status === "queued" ? job.logs.filter(item => item.startsWith("[nanomuck] Waits ")).at(-1) : undefined;
   return line?.slice("[nanomuck] ".length) ?? null;
+}
+
+/** What a build does after the last step of its tool, and since when, as the service says it in the log (flows/base.py). */
+export function doingNow(job: Pick<Job, "status" | "logs"> | null): { text: string; since: string } | null {
+  for (let index = job?.status === "running" ? job.logs.length - 1 : -1; index >= 0; index--) {
+    const found = job!.logs[index].startsWith("[nanomuck] Now: ") && /^\[nanomuck\] Now: (.+) Since (\S+Z)\.$/.exec(job!.logs[index]);
+    if (found) return { text: found[1], since: found[2] };
+  }
+  return null;
 }
 
 /** The word above a failed build's message. A build that no check stopped says just that: the service calls those "runtime" and "unknown". */
@@ -123,7 +133,7 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target
   const cpuBlocked: DisabledState = cpuReason ? { disabled: true, disabledReason: cpuReason } : {};
   const step = job && running ? currentStep(job.logs, job.id) : null;
   const memory = memoryWarning(job);
-  const waits = waitsFor(job);
+  const waits = waitsFor(job), now = doingNow(job);
   const ends = stopping(job);
   const already = failedAlready(problems, job);
   // The step of the timing analysis has ended, which the log calls a success. Its result is not one.
@@ -225,7 +235,8 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target
         {stages.map((stage) => <div className={`flow-stage ${stage.status}`} key={stage.id}><i /><span>{stage.label}</span><small>{stage.status}{stage.startedAt && stage.status !== "idle" ? ` · ${duration(stage.startedAt, stage.completedAt)}` : ""}</small></div>)}
       </div>
       {ends && <div className="flow-now" aria-live="polite"><strong>Stopping</strong><span>{ends}</span></div>}
-      {job && running && !waits && !ends && <div className="flow-now" aria-live="polite"><strong>{step ? `Step ${step.number} · ${step.name}` : "Starting…"}</strong><span>running for {duration(job.startedAt ?? job.createdAt, null)}</span></div>}
+      {now && !ends && <div className="flow-now" aria-live="polite"><strong>Now: {now.text}</strong><span>for {duration(now.since, null)}</span></div>}
+      {job && running && !waits && !ends && <div className="flow-now" aria-live="polite"><strong>{now ? "Last checks" : step ? `Step ${step.number} · ${step.name}` : "Starting…"}</strong><span>running for {duration(job.startedAt ?? job.createdAt, null)}</span></div>}
       {job && !running && job.startedAt && <div className="flow-now done"><span>Took {duration(job.startedAt, job.completedAt)}</span></div>}
       {job && <div className="flow-job"><span className={`job-status ${job.status}`}>{job.stage === "partial" ? "partial run" : job.status}</span><span>{Math.round(job.progress * 100)}%</span><code>{job.id}</code>{onInspectSteps && <button className="inspect-steps" onClick={() => onInspectSteps(job)}><ListTree size={12} /> Inspect steps</button>}</div>}
       {job?.stage === "partial" && <div className="flow-error"><strong>Partial run</strong><span>Stopped after {job.runOptions?.toStep ?? "the requested step"} by request. No final GDS or signoff was produced.</span></div>}
@@ -239,7 +250,7 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target
         {metrics.cellCount !== null && <span>Cells <b>{metrics.cellCount}</b></span>}
         {metrics.drcCount !== null && <span>DRC <b>{metrics.drcCount}</b></span>}
       </div>}
-      {job?.artifacts.length ? <div className="flow-artifacts"><strong>Build outputs</strong>{outputs.map((artifact) => <button key={artifact.path} onClick={() => onOpenOutput(job, artifact)}>{artifact.name}</button>)}</div> : null}
+      {job?.artifacts.length ? <div className="flow-artifacts"><strong>Build outputs</strong><RunOutputs key={job.id} job={job} artifacts={outputs} onOpen={(artifact) => onOpenOutput(job, artifact)} /></div> : null}
       {job?.logs.length ? <details className="flow-logs"><summary><ChevronDown size={12} /> Technical log</summary><pre>{job.logs.join("\n")}</pre></details> : null}
     </aside>
   );

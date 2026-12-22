@@ -586,3 +586,21 @@ def test_no_example_of_any_calculator_is_called_unusual() -> None:
         for example in calc["examples"]:
             warnings = registry.run(calc["id"], example["inputs"])["warnings"]
             assert not [text for text in warnings if "outside the usual" in text], calc["id"]
+
+
+def test_the_doping_depth_says_which_fields_its_choices_do_not_use() -> None:
+    calc = registry.get("diffusion-junction-depth")
+    used = {item["key"]: item["usedWhen"] for item in calc.describe()["inputs"]}
+    assert {key: when and tuple(when.values()) for key, when in used.items()} == {
+        **dict.fromkeys(used),
+        "surface_cm3": ("profile", "constant-source"),
+        "dose_cm2": ("profile", "limited-source"),
+        "d0_cm2_s": ("dopant", "custom"),
+        "ea_ev": ("dopant", "custom"),
+    }
+    values = {"dopant": "boron", "profile": "constant-source", "temperature_c": 1000,
+              "time_min": 60, "background_cm3": 1e16, "surface_cm3": 1e20}
+    alone = registry.run(calc.id, values)
+    assert registry.run(calc.id, {**values, "dose_cm2": "abc", "d0_cm2_s": 5, "ea_ev": 3}) == alone
+    with pytest.raises(registry.MissingInputs, match="Dose"):
+        registry.run(calc.id, {**values, "profile": "limited-source"})

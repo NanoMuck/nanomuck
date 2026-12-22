@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import { plural } from "../ide/diagnostics";
 import { projectNameProblem } from "../ide/projectName";
 import type { ProjectInfo } from "../types";
 import { Modal, NumberInput, ProblemLine, useNumberProblems } from "../ui";
 import { Help } from "./FieldHelp";
+import { FileLocation } from "./FileLocation";
 
 export const HANDOFF_TITLE = "FPGA to ASIC handoff";
 
@@ -41,6 +43,8 @@ const PAIRS: [keyof Form, keyof Form][] = [["clock", "period"], ["benches", "ben
 const wholePairs = (keys: (keyof Form)[]) => keys.filter(key => PAIRS.every(pair => !pair.includes(key) || pair.every(one => keys.includes(one))));
 const LOOKING = "Looking through the folder…";
 
+/** What the export wrote, with the names of the files that are in it and of the board files that are not. */
+type Exported = Awaited<ReturnType<typeof api.exportHandoff>> & { included?: string[]; leftOut?: string[] };
 type Finding = Awaited<ReturnType<typeof api.portability>>["findings"][number] & { /** A file of the project that is missing on its list. */ declare?: string };
 
 export function RtlHandoffPanel({ project, onImported, onClose, chooseFolder, beforeRun, beforeImport, onSource, saveProject, onSaved, propose }: {
@@ -56,7 +60,7 @@ export function RtlHandoffPanel({ project, onImported, onClose, chooseFolder, be
   const { root, name, top, sources, benches, benchTop, includes, dependencies, defines, clock, period } = form;
   const numbers = useNumberProblems();
   const [review, setReview] = useState<Awaited<ReturnType<typeof api.portability>> | null>(null);
-  const [archive, setArchive] = useState<string | null>(null);
+  const [archive, setArchive] = useState<Exported | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "done"; text: string } | null>(null);
   const [formOpen, setFormOpen] = useState(true); // the menu entry that opens this window asks for an import
   const [arrived, setArrived] = useState(false);
@@ -169,9 +173,14 @@ export function RtlHandoffPanel({ project, onImported, onClose, chooseFolder, be
           <h3 ref={reviewed} tabIndex={-1}>{project.descriptor.name} · portability review</h3>
           <div className="characterization-actions">
             <button disabled={busy} onClick={() => void run(async () => { await beforeRun(); setReview(await api.portability(project.descriptorPath)); setArchive(null); })}>Check portability</button>
-            <button disabled={busy} onClick={() => void run(async () => { await beforeRun(); const result = await api.exportHandoff(project.descriptorPath); setArchive(`${project.root}/${result.path}`); })}>Export RTL handoff ZIP</button>
+            <button disabled={busy} onClick={() => void run(async () => { await beforeRun(); const result = await api.exportHandoff(project.descriptorPath); setArchive(result); })}>Export RTL handoff ZIP</button>
           </div>
-          {archive && <p role="status">Archive saved locally: <code>{archive}</code>. Review redistribution rights before sharing. This is not a submission package.</p>}
+          {archive && <div className="handoff-saved">
+            <p role="status">Saved: {plural(archive.files, "file", "files")}.{archive.leftOut?.length ? ` Left out: ${archive.leftOut.join(", ")}. ${archive.leftOut.length === 1 ? "It belongs" : "They belong"} to the FPGA board, and a chip does not use ${archive.leftOut.length === 1 ? "it" : "them"}.` : ""}</p>
+            <FileLocation root={project.root} path={archive.path} />
+            {archive.included && <details><summary>Files in the archive</summary><ul>{archive.included.map(name => <li key={name}><code>{name}</code></li>)}</ul></details>}
+            <p>Review redistribution rights before sharing. This is not a submission package.</p>
+          </div>}
           {review && <>
             <p>{review.status === "no-text-blockers" ? "No text-scan blockers found. Native checks are still required." : "Resolve or review the findings below before attempting an ASIC build."}</p>
             {review.findings.map((finding: Finding, index) => <div className="signoff-check" key={index}>

@@ -1116,6 +1116,37 @@ def surface_profile(section: Section) -> list[list[float]]:
     ]
 
 
+def films(section: Section) -> dict[str, Any]:
+    """The films on the front of the wafer in the middle of the cut, from the top down: the order in
+    which light meets them. An open gap has the material None. ``layers`` is None where no wafer is
+    left. ``everywhere``: the same films stand on the whole cut."""
+
+    def above(col: Column) -> list[tuple[str | None, float]] | None:
+        wafer = max((k for k, seg in enumerate(col) if SUBSTRATE in seg.info), default=None)
+        if wafer is None:
+            return None
+        parts: list[list[Any]] = []
+        z = col[wafer].z1
+        for seg in col[wafer + 1 :]:
+            if seg.z0 - z > EPS:
+                parts.append([None, seg.z0 - z])
+            if parts and parts[-1][0] == seg.mat:
+                parts[-1][1] += seg.z1 - seg.z0
+            else:
+                parts.append([seg.mat, seg.z1 - seg.z0])
+            z = seg.z1
+        return [(mat, round(thickness, 3)) for mat, thickness in reversed(parts)]
+
+    middle = section.n // 2
+    here = above(section.columns[middle])
+    return {
+        "xUm": round(section.x(middle), 6),
+        "everywhere": all(above(col) == here for col in section.columns),
+        "layers": here
+        and [{"material": mat, "thicknessNm": thickness} for mat, thickness in here],
+    }
+
+
 def simulate(process: dict) -> dict[str, Any]:
     """Apply every step; return the cross-section after each one."""
     masks = {mask["id"]: mask for mask in process.get("masks", [])}
@@ -1171,6 +1202,7 @@ def simulate(process: dict) -> dict[str, Any]:
         "zMinNm": min(z_values) if z_values else 0.0,
         "zMaxNm": max(z_values) if z_values else 0.0,
         "kohAngleDeg": KOH_ANGLE_DEG,
+        "films": films(section),
         "label": "formula",
         "scope": "Drawn with one simple geometric rule per step (shown with the step). It explains "
         "the order of the steps; it is not a physical process simulation.",

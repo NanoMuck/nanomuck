@@ -4,6 +4,7 @@ import hashlib
 import json
 import posixpath
 import re
+import time
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -515,7 +516,14 @@ def portability(project, projects):
     }
 
 
+MANIFEST = "nanomuck-handoff-manifest.json"
+RESERVED = {"NANOMUCK-HANDOFF.md", MANIFEST, "wafersmith-handoff-manifest.json"}
+BOARD_FILES = (".xdc", ".qsf", ".pcf", ".ucf", ".lpf")   # pins and clocks of an FPGA board
+
+
 def export_handoff(project, projects):
+    from nanomuckd.import_proposal import names_in  # it needs this file first
+
     review = portability(project, projects)
     paths = set(review["inputs"])
     descriptor_name = Path(project.descriptorPath).relative_to(project.root).as_posix()
@@ -525,7 +533,7 @@ def export_handoff(project, projects):
     snapshots = {}
     total = 0
     for name in sorted(paths):
-        if name in {"NANOMUCK-HANDOFF.md", "wafersmith-handoff-manifest.json"}:
+        if name in RESERVED:
             raise ProjectError("Input conflicts with a reserved handoff filename")
         path = projects._inside_root(project.root, name)
         if not path.is_file():
@@ -537,10 +545,14 @@ def export_handoff(project, projects):
     # Snapshot consistency: do not export a report for inputs edited during packaging.
     if review["fingerprint"] != projects.input_fingerprint(project):
         raise ProjectError("Inputs changed during export; retry after saving")
+    there, _ = names_in(Path(project.root), time.monotonic() + 2)
+    left_out = sorted(name for name in there
+                      if name.lower().endswith(BOARD_FILES) and name not in snapshots)[:20]
     manifest = {
         "schemaVersion": 1,
         "readyForTapeout": False,
         "review": review,
+        "leftOut": left_out,
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in snapshots.items()},
     }
     name = f".wafersmith/exports/handoff-{uuid4().hex[:12]}.zip"
@@ -550,10 +562,12 @@ def export_handoff(project, projects):
         for path, data in snapshots.items():
             archive.writestr(path, data)
         archive.writestr("NANOMUCK-HANDOFF.md", GUIDE)
-        archive.writestr("wafersmith-handoff-manifest.json", json.dumps(manifest, indent=2))
+        archive.writestr(MANIFEST, json.dumps(manifest, indent=2))
     return {
         "path": name,
         "readyForTapeout": False,
         "files": len(snapshots),
+        "included": sorted(snapshots),
+        "leftOut": left_out,
         "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
     }

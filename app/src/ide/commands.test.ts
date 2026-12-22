@@ -18,7 +18,7 @@ import {
 const closed = Object.fromEntries(PANELS.map(panel => [panel.id, false])) as Record<PanelId, boolean>;
 const state = (patch: Partial<CommandState> = {}): CommandState => ({
   project: true, file: true, workspace: true, dirty: false, busy: false, domain: "digital", hasBench: true, benchTool: true, asic: true, design: true,
-  inferenceLab: true, chip: false, sdc: false, blocks: [], flowJob: "none", editor: true, outputActive: false, nativeVisible: false, trashed: false, selection: "",
+  chip: false, sdc: false, blocks: [], flowJob: "none", editor: true, outputActive: false, nativeVisible: false, trashed: false, selection: "",
   expanded: false, crossProbe: false, embedded: false, stage: "write", theme: "dark", palette: "mint", density: "comfortable", zoom: 100, canZoom: true, open: closed, ...patch,
 });
 const nothing = state({ project: false, file: false, workspace: false, hasBench: false, benchTool: false, asic: false, design: false, editor: false });
@@ -175,7 +175,7 @@ describe("the menu button: File, Edit, Run, Tools, Terminal, View and Help", () 
     expect(panels.every(node => node.checked === false && node.command.startsWith("panel.toggle."))).toBe(true);
     const bare = rows(submenu(appMenu(nothing), "Panels").items);
     expect(bare.find(node => node.label === "Explorer")?.reason).toBe("Open a project first.");
-    expect(bare.find(node => node.label === "Learn: NAND to computer")?.reason).toBe(true);
+    expect(bare.find(node => node.label === "Learn: first gates from NAND")?.reason).toBe(true);
     const open = rows(submenu(appMenu(state({ asic: false, open: { ...closed, flow: true } })), "Panels").items);
     expect(open.find(node => node.command === "panel.toggle.flow")).toMatchObject({ checked: true, reason: true });
     expect(open.find(node => node.command === "panel.toggle.pipeline")?.reason).toBe("This project has no ASIC flow.");
@@ -243,11 +243,11 @@ describe("what each command does when it runs", () => {
     ["ide.settings", ['openDialog("ide-settings")']], ["tools.updates", ['openDialog("updates")']], ["project.settings", ["openProjectSettings()"]],
     ["tools.runtime", ["openRuntimeSetup()"]], ["tools.recheck", ["recheckTools()"]], ["tools.readiness", ["openSetup()"]],
     ["tools.diagnostics", ['openDiagnostics("repair")']], ["tools.diagnostics-bundle", ['openDiagnostics("bundle")']],
-    ["tools.suite", ["mount:suite", "activate:suite@centre"]], ["tools.characterization", ["mount:characterization", "activate:characterization@centre"]],
+    ["tools.suite", ["chooseTools()"]], ["tools.characterization", ["mount:characterization", "activate:characterization@centre"]],
     ["tools.signal-to-analog", ['openDialog("signal-to-analog")']],
     ["tools.lint", ["mount:characterization", "activate:characterization@centre"]],
     ["tools.results", ['showResults("outputs")']], ["tools.run-review", ['showResults("review")']],
-    ["tools.microfabrication", ['openDialog("microfabrication")']], ["tools.learning", ["mount:learning", "activate:learning@centre"]],
+    ["tools.microfabrication", ['openDialog("microfabrication")']], ["tools.learning", ['openDialog("learn-nand")']],
     ["tools.xschem", ['launchTool("xschem")']], ["tools.magic", ['launchTool("magic")']], ["tools.klayout", ['launchTool("klayout")']], ["tools.openroad", ['launchTool("openroad")']],
     ["terminal.new", ['openTerminal("root")']], ["terminal.new-here", ['openTerminal("file-folder")']], ["terminal.new-run", ['openTerminal("latest-run")'], { flowJob: "asic" }],
     ["terminal.toggle", ["mount:terminal", "activate:terminal@bottom"]],

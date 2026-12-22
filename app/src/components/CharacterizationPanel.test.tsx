@@ -47,7 +47,7 @@ describe("characterization workbench", () => {
     expect(formal.textContent).toContain("Needs setup");
     expect(button(formal, "Run formal checks").disabled).toBe(true);
     expect(formal.textContent).toContain("Needs formal properties (digitalVerification.formal).");
-    await act(async () => { button(formal, "Set up in Project build settings").click(); });
+    await act(async () => { button(formal, "Set up in Project settings").click(); });
     expect(onSettings).toHaveBeenCalledWith("digitalVerification");
     expect(host().querySelector('#eng-tab-digital .ui-chip')!.textContent).toBe("2");   // formal and equivalence
   });
@@ -111,6 +111,19 @@ describe("characterization workbench", () => {
     expect(formal.textContent).toMatch(/^Last run: Failed The rule full_empty is broken\./);
     expect(card("Clock / reset review").querySelector(".eng-last")!.textContent).toMatch(/^Last run: Needs review 2 crossings to review\./);
   });
+  it("begins a chosen run with what its report says, and explains a finished run only without that", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([job("lint-2", "rtl_lint", "succeeded", "2026-10-13T00:00:00Z"), job("lint-1", "rtl_lint", "succeeded", "2026-10-12T00:00:00Z")]);
+    const results = [{ kind: "rtl_lint", label: "RTL lint", state: "passed", checked: true, detail: "RTL lint passed: no warnings.", job: "lint-2" }] as unknown as ProjectResult[];
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} results={results} />);
+    await act(async () => { button(card("RTL lint"), "Open run").click(); });
+    const first = () => host().querySelector('[aria-label="Selected run"] p')!.textContent;
+    expect(first()).toBe("RTL lint passed: no warnings.");
+    expect(host().querySelector('[aria-label="Selected run"]')!.textContent).not.toContain("A finished run means");
+    const select = host().querySelector<HTMLSelectElement>('select[aria-label="Saved runs"]')!;
+    await act(async () => { select.value = "lint-1"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(first()).toMatch(/^A finished run means/);   // nobody has read the report of an older run
+  });
+
   it("drops a polling answer for a run that is no longer selected", async () => {
     vi.useFakeTimers();
     const saved = job("lint-old", "rtl_lint", "succeeded");

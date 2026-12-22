@@ -29,6 +29,29 @@ describe("RTL handoff boundaries", () => {
   });
 });
 
+describe("the exported archive", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  const project = { root: "C:\\Projects\\light", descriptorPath: "C:\\Projects\\light\\light.nanomuck",
+    descriptor: { schemaVersion: 1, name: "Light", design: { top: "core", sources: ["core.sv"], testbenches: [] } } } as ProjectInfo;
+  const saved = { path: ".wafersmith/exports/handoff-1.zip", readyForTapeout: false as const, files: 2, sha256: "aa", included: ["core.sv", "light.nanomuck"] };
+  const exportIt = async (more: object) => {
+    vi.spyOn(api, "exportHandoff").mockResolvedValue({ ...saved, ...more });
+    await mount(<RtlHandoffPanel project={project} {...callbacks} />);
+    await click([...document.querySelectorAll("button")].find(item => item.textContent === "Export RTL handoff ZIP")!);
+    return document.querySelector(".handoff-saved")!;
+  };
+  it("says what is in it, what is left out, and where it is", async () => {
+    const box = await exportIt({ leftOut: ["constraints/board.xdc"] });
+    expect(box.querySelector('[role="status"]')!.textContent).toBe("Saved: 2 files. Left out: constraints/board.xdc. It belongs to the FPGA board, and a chip does not use it.");
+    expect(box.querySelector(".file-location code")!.textContent).toBe("C:\\Projects\\light\\.wafersmith\\exports\\handoff-1.zip");
+    expect([...box.querySelectorAll("button")].map(item => item.textContent)).toContain("Copy path");
+    expect([...box.querySelectorAll("details li")].map(item => item.textContent)).toEqual(["core.sv", "light.nanomuck"]);
+  });
+  it("names nothing as left out when nothing is", async () => {
+    expect((await exportIt({ leftOut: [] })).querySelector('[role="status"]')!.textContent).toBe("Saved: 2 files.");
+  });
+});
+
 describe("closing the handoff (ux-3)", () => {
   afterEach(() => { vi.restoreAllMocks(); });
   const escape = () => press(document.querySelector('[role="dialog"]')!, "Escape");

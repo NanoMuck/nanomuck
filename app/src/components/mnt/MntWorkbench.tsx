@@ -7,6 +7,7 @@ import { calcMemory } from "./calcMemory";
 import { CalculatorSection } from "./CalculatorSection";
 import { MaskSection } from "./MaskSection";
 import { MaterialsSection } from "./MaterialsSection";
+import { useKept, type Place } from "./place";
 import { RunSection } from "./RunSection";
 import { StepForm, stepName, withStep, type OpenStep } from "./StepForm";
 import { draftOf, ownColors, parseJson, Problem, revisionAfter, sideWords, useLoad, Warnings, type Draft } from "./shared";
@@ -16,7 +17,7 @@ import { Help } from "../FieldHelp";
 import { UndoButtons } from "../UndoButtons";
 import type { ProcessProfile } from "../MicrofabricationPanel";
 
-type Section = "showcase" | "process" | "calculators" | "materials" | "masks" | "runs";
+type Section = Place["section"];
 const SECTIONS: [Section, string, string][] = [
   ["showcase", "Projects", "Ten example projects to start from"], ["process", "Process", "The steps in the cleanroom, drawn one after the other"],
   ["calculators", "Design", "Calculators with their formula, limits and sources"], ["materials", "Materials", "Material values with their sources"],
@@ -41,7 +42,7 @@ export function MntWorkbench(props: WorkbenchProps) {
 }
 
 function Workbench({ project, onNative, onProfileChanged, onSaved, onDirty, profile }: WorkbenchProps) {
-  const [section, setSection] = useState<Section>("showcase");
+  const [section, setSection] = useKept(project.descriptorPath, "section", "showcase");
   const [library, libraryError, reloadLibrary] = useLoad<MaterialsLibrary>(() => mntApi.materials(), []);
   // Unsaved edits live here, so that looking something up in another section does not lose them.
   const [processDraft, setProcessDraft] = useState<Draft | null>(null);
@@ -60,7 +61,7 @@ function Workbench({ project, onNative, onProfileChanged, onSaved, onDirty, prof
     <nav className="micro-tabs" aria-label="Micro and nano stages">{SECTIONS.map(([key, label, help]) => <button key={key} title={help} className={section === key ? "selected" : ""} aria-pressed={section === key} onClick={() => setSection(key)}>{label}</button>)}</nav>
     {section === "showcase" && <ShowcaseSection project={project} onStarted={() => { onSaved?.(); setSection("process"); }} onCalculator={openCalculator} />}
     {section === "process" && <ProcessSection project={project} colors={colors} names={names} draft={processDraft} setDraft={setProcessDraft} open={openStep} setOpen={setOpenStep} onSaved={onSaved} />}
-    {section === "calculators" && <CalculatorSection memory={calculator} project={project} />}
+    {section === "calculators" && <CalculatorSection memory={calculator} project={project} names={names} />}
     {section === "materials" && <MaterialsSection project={project} library={library} libraryError={libraryError} reloadLibrary={reloadLibrary} onProfileChanged={onProfileChanged} />}
     {section === "masks" && <MaskSection project={project} onNative={onNative} draft={maskDraft} setDraft={setMaskDraft} profile={profile} onSaved={onSaved} />}
     {section === "runs" && <RunSection project={project} onSaved={onSaved} />}
@@ -193,8 +194,9 @@ function ProcessSection({ project, colors, names, draft, setDraft, open: opened,
   const [simError, setSimError] = useState<string | null>(null);
   /** What came of "Draw without saving", for the place under its button; the picture itself is far above. */
   const [pressed, setPressed] = useState<{ text: string; bad?: boolean } | null>(null);
-  const [index, setIndex] = useState<number | null>(null); // null: the last step
-  const [view, setView] = useState<View>("front");
+  const [index, setIndex] = useKept(project.descriptorPath, "step", null); // null: the last step
+  const [view, setView] = useKept(project.descriptorPath, "view", "front");
+  const [textOpen, setTextOpen] = useKept(project.descriptorPath, "processText", false);
   const [message, setMessage] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -328,9 +330,10 @@ function ProcessSection({ project, colors, names, draft, setDraft, open: opened,
       <CrossSection simulation={simulation.result} index={current} colors={colors} names={names} view={view} />
       {snap && <div aria-live="polite"><p><strong>{snap.title}.</strong> {snap.note}</p>{snap.rule && <p><strong>How it is drawn:</strong> {snap.rule}</p>}
         {(snap.notes ?? []).map((note, i) => <p key={i}>{note}</p>)}<Warnings items={snap.warnings} /></div>}</div></div>
+      {!open && ((doc ?? saved).masks ?? []).length > 0 && <p><small>The masks of this process are stretches along the cut, typed for the drawing. They are not taken from the mask set in Masks.</small></p>}
       <p><small>{simulation.result.scope}</small></p>
     </>}
-    <details><summary>Edit the process as text</summary>
+    <details open={textOpen} onToggle={event => setTextOpen(event.currentTarget.open)}><summary>Edit the process as text</summary>
       <textarea className="process-json" aria-label="Process JSON" spellCheck={false} readOnly={busy || open !== null} title={open ? off : undefined} value={text} onChange={event => history.change(event.target.value, "text")} onBlur={history.endStep} />
       <Problem text={parsed.error} />
       <div className="micro-actions"><button disabled={!parsed.value || busy} onClick={() => void draw(parsed.value, Boolean(draft), true)}>Draw without saving</button></div>

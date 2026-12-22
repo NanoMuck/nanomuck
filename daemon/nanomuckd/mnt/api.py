@@ -95,6 +95,16 @@ class RunRowRequest(BaseModel):
     expectedSha256: str
 
 
+class RunTitleRequest(BaseModel):
+    descriptorPath: str
+    title: str
+    expectedSha256: str
+
+
+class RunTrashRequest(BaseModel):
+    descriptorPath: str
+
+
 def bad_request(error: Exception) -> HTTPException:
     return HTTPException(status_code=400, detail=str(error))
 
@@ -304,6 +314,21 @@ def build_router(
                 project, projects, run_id, request.number, request.changes, request.expectedSha256
             )
         )
+
+    @router.put(f"{PREFIX}/runs/{{run_id}}/title")
+    def runs_title(run_id: str, request: RunTitleRequest) -> Any:
+        project = open_project(request.descriptorPath)
+        return guarded(
+            lambda: runcards.rename(
+                project, projects, run_id, request.title, request.expectedSha256
+            )
+        )
+
+    # POST, not DELETE: the page of the desktop window may only send GET, POST and PUT (app.py)
+    @router.post(f"{PREFIX}/runs/{{run_id}}/trash")
+    def runs_trash(run_id: str, request: RunTrashRequest) -> Any:
+        project = open_project(request.descriptorPath)
+        return guarded(lambda: runcards.remove(project, projects, run_id))
 
     @router.get(f"{PREFIX}/runs/{{run_id}}/print", response_class=HTMLResponse)
     def runs_print(run_id: str, descriptorPath: str = Query()) -> HTMLResponse:

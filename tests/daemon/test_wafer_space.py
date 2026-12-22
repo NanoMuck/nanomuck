@@ -105,15 +105,27 @@ def test_slot_and_precheck_checks(tmp_path: Path) -> None:
     passed = ws.precheck_check("", 0, steps)  # the console tail is not needed to pass
     assert isinstance(passed, BuildCheck) and passed.status == "passed"
     assert "All 7 precheck steps ran and all 2 checks are clear" in passed.detail
-    assert ws.precheck_check("", 1, steps).status == "failed"
+    # Every check is clear, so it was the last step itself that failed.
+    killed = ws.precheck_check("[ERROR] KLayout.WriteLayout: subprocess failed with code 137", 1,
+                               steps)
+    assert killed.status == "failed" and killed.detail == (
+        "The precheck stopped (exit 1) at its last step, klayout-writelayout: 2 of 2 checks are "
+        "clear. [ERROR] KLayout.WriteLayout: subprocess failed with code 137")
     (steps / "flow.log").write_text("Check for Magic DRC errors clear.\n", encoding="utf-8")
-    assert ws.precheck_check("", 0, steps).status == "failed"  # one checker not clear
+    found = ws.precheck_check("", 0, steps)
+    assert found.status == "failed"  # one checker not clear
+    assert found.detail == ("The precheck ran to its end and found a problem: "
+                            "1 of 2 checks are clear.")
     (steps / "07-klayout-writelayout").rmdir()  # stopped before the end
     (steps / "flow.log").write_text("Check for Magic DRC errors clear.\n"
                                     "Check for KLayout DRC errors clear.\n", encoding="utf-8")
     failed = ws.precheck_check("[10:00:00] ERROR    The precheck failed with the following", 1,
                                steps)
-    assert failed.status == "failed" and "after checker-klayoutdrc" in failed.detail
+    assert failed.status == "failed" and failed.detail == (
+        "The precheck stopped (exit 1) after checker-klayoutdrc: 2 of 2 checks are clear. "
+        "[10:00:00] ERROR    The precheck failed with the following")
+    assert ws.precheck_check("", 1, None).detail == (
+        "The precheck stopped (exit 1) before its first step.")
 
 
 def test_wafer_space_projects_build_with_the_chip_flow(tmp_path: Path) -> None:

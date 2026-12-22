@@ -1,11 +1,33 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from typing import Any
 
 from nanomuckd.failures import Reason
 from nanomuckd.models import FlowAdapterStatus, Job, ProjectInfo
+
+# What a build does after the last step of its tool, and since when. FlowPanel.tsx (doingNow)
+# looks for these words too.
+NOW = "[nanomuck] Now: "
+NOW_LINE = re.compile(re.escape(NOW) + r"(?P<text>.+) Since (?P<since>\S+Z)\.")
+
+
+def now_line(doing: str) -> str:
+    """The line in the log before a check that can take minutes."""
+    return f"{NOW}{doing} Since {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}."
+
+
+def doing_now(job: dict[str, Any]) -> dict[str, str] | None:
+    """What a saved build that runs does now, by the last such line of its log."""
+    if job.get("status") != "running":
+        return None
+    said = (NOW_LINE.fullmatch(line) for line in reversed(job.get("logs") or []))
+    found = next((one for one in said if one), None)
+    return found.groupdict() if found else None
 
 
 class FlowFailed(RuntimeError):

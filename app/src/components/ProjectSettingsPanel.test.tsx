@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import schema from "../../../schemas/project.schema.json";
 import { api } from "../api/client";
+import { SETTING_HELP, SETTING_NAME } from "../ide/settingHelp";
 import type { ProjectFile, ProjectInfo } from "../types";
 import { initialSetting, kitNames, kitWarning, portablePathProblem, ProjectSettingsPanel, resolveSetting, settingProblem, unsupportedPattern, type SettingSchema } from "./ProjectSettingsPanel";
 
@@ -30,6 +31,7 @@ async function mount(onClose = vi.fn(), opened = project, files?: ProjectFile[])
   await act(async () => root.render(<ProjectSettingsPanel project={opened} files={files} beforeSave={async () => {}} onSaved={async () => {}} onClose={onClose} />));
   return { host, root, onClose };
 }
+const ticksIn = (host: HTMLElement, section: string) => [...host.querySelectorAll(`[data-settings-section="${section}"] .setting-enable`)].map(item => item.textContent);
 const confirmation = (host: HTMLElement) => host.querySelector<HTMLElement>('[role="alertdialog"]');
 /** The dialog's own question when it is closed with unsaved changes (ui/Modal). */
 const closing = (host: HTMLElement) => host.querySelector<HTMLElement>('[role="group"][aria-label="Unsaved changes"]');
@@ -43,6 +45,7 @@ describe("Project settings", () => {
     try {
       await act(async () => root.render(<ProjectSettingsPanel project={project} initialSection="monteCarlo" beforeSave={async () => {}} onSaved={async () => {}} onClose={() => {}} />));
       expect(host.querySelector<HTMLDetailsElement>('[data-settings-section="monteCarlo"]')!.open).toBe(true);
+      expect(host.querySelector<HTMLDetailsElement>("details[data-settings-more]")!.open).toBe(true); // it stands among the parts to add
       expect(host.querySelector('[aria-label="monteCarlo.samples"]')).toBeNull();
       expect(api.saveSettings).not.toHaveBeenCalled();
     } finally { await act(async () => root.unmount()); }
@@ -56,7 +59,9 @@ describe("Project settings", () => {
       expect(section.querySelector('[aria-label="chip.pins"]')).toBeNull(); // those belong to Chip & pads
       expect(button(section, "Remove section")).toBeUndefined();
       expect(host.querySelector('[aria-label="Fields to correct"]')).toBeNull();
-      await act(async () => host.querySelector<HTMLInputElement>('[aria-label="chip.metalFill"]')!.click());
+      const fill = host.querySelector<HTMLSelectElement>('[aria-label="chip.metalFill"]')!;
+      expect([fill.value, [...fill.options].map(option => option.textContent)]).toEqual(["false", ["Default (on)", "On", "Off"]]);
+      await act(async () => { fill.value = "true"; fill.dispatchEvent(new Event("change", { bubbles: true })); });
       vi.mocked(api.saveSettings).mockResolvedValue(project);
       await act(async () => button(host, "Validate & apply").click());
       expect((vi.mocked(api.saveSettings).mock.calls[0][1] as unknown as { chip: unknown }).chip).toEqual({ ...chip, metalFill: true });
@@ -88,6 +93,21 @@ describe("Project settings", () => {
     expect(api.saveSettings).toHaveBeenCalledWith(project, project.descriptor);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("changed on disk");
     await act(async () => { root.unmount(); });
+  });
+  it("puts the section that was asked for at the top, and again when the parts above it grow", async () => {
+    vi.mocked(api.settingsSchema).mockResolvedValue(schema as unknown as SettingSchema);
+    vi.mocked(api.openProject).mockResolvedValue(project);
+    const seen: { section: string | undefined; how: unknown }[] = [], grown: (() => void)[] = [], before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: HTMLElement, how?: unknown) { seen.push({ section: this.dataset.settingsSection, how }); };
+    vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { grown.push(callback); } observe() {} disconnect() {} });
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint); const root = createRoot(mountPoint);
+    try {
+      await act(async () => root.render(<ProjectSettingsPanel project={project} initialSection="monteCarlo" beforeSave={async () => {}} onSaved={async () => {}} onClose={() => {}} />));
+      expect(seen[0]).toEqual({ section: "monteCarlo", how: { block: "start" } });
+      const times = seen.length;
+      await act(async () => grown.at(-1)!());
+      expect(seen.length).toBe(times + 1);
+    } finally { Element.prototype.scrollIntoView = before; vi.unstubAllGlobals(); await act(async () => root.unmount()); mountPoint.remove(); }
   });
   it("brings the answer of Apply into view: a refusal every time, and the success", async () => {
     const { host, root } = await mount();
@@ -142,7 +162,7 @@ describe("Project settings", () => {
   describe("the fields and the process follow the round", () => {
     const withTarget = (target: object, asic: object | undefined = project.descriptor.asic) => ({ ...project, descriptor: { ...project.descriptor, asic, target } }) as unknown as ProjectInfo;
     const section = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-settings-section="target"]')!;
-    const offered = (host: HTMLElement) => [...section(host).querySelectorAll(".setting-enable")].map(item => item.textContent!.replace("Override ", ""));
+    const offered = (host: HTMLElement) => [...section(host).querySelectorAll(".setting-field")].map(item => item.querySelector("code")!.textContent).filter(name => name !== "profile");
     const pick = (host: HTMLElement, name: string, value: string) => act(async () => { const field = host.querySelector<HTMLSelectElement>(`[aria-label="${name}"]`)!; field.value = value; field.dispatchEvent(new Event("change", { bubbles: true })); });
     const value = (host: HTMLElement, name: string) => host.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!.value;
 
@@ -171,7 +191,7 @@ describe("Project settings", () => {
         expect(document.activeElement).toBe(host.querySelector('[aria-label="target.profile"]')); // the button is gone
         expect(api.saveSettings).not.toHaveBeenCalled();
         // The cells of wafer.space hang on the supply domain.
-        await act(async () => [...section(host).querySelectorAll<HTMLElement>(".setting-enable")].find(item => item.textContent === "Override domain")!.querySelector("input")!.click());
+        await act(async () => [...section(host).querySelectorAll<HTMLElement>(".setting-enable")].find(item => item.textContent === "Set: Supply domain domain")!.querySelector("input")!.click());
         await pick(host, "target.domain", "3v3");
         expect(note()!.textContent).toContain("with the cells gf180mcu_as_sc_mcu7t3v3");
       } finally { await act(async () => root.unmount()); }
@@ -282,6 +302,107 @@ describe("Project settings", () => {
     expect(unsupportedPattern("^[a-z]+$")).toBe(false);
     expect(portablePathProblem("src/top.sv", { $defs: { relativePath: { not: { pattern: "(" } } } })).toBeNull();
   });
+  it("says every rule of the project file in words, with no pattern on the screen", () => {
+    const root = schema as unknown as SettingSchema, seen = new Set<string>();
+    const walk = (node: SettingSchema) => {
+      const found = resolveSetting(node, root);
+      if (found.pattern && !seen.has(found.pattern)) {
+        seen.add(found.pattern);
+        const said = settingProblem(node, root, "?? ??")!;
+        expect(said, found.pattern).not.toContain(found.pattern);
+        expect(said, found.pattern).toMatch(/^"\?\? \?\?" does not fit\. [A-Z].*\.$/);
+      }
+      Object.values(found.properties ?? {}).forEach(walk);
+    };
+    Object.values(root.properties!).forEach(walk);
+    expect(seen.size).toBeGreaterThan(5);
+    expect(settingProblem(root.properties!.simulation.properties!.top, root, "two words")).toBe('"two words" does not fit. A name starts with a letter or _ and has only letters, digits and _. No spaces.');
+    expect(settingProblem(root.properties!.analog.properties!.analysis.properties!.stop, root, "5ms")).toBe('"5ms" does not fit. Write a number and at most one size letter, without the unit, for example 10n, 1.5u or 5m.');
+    expect(settingProblem({ type: "string", pattern: "^x+$", description: "Some x, for example xxx." }, root, "y")).toBe('"y" does not fit. Some x, for example xxx.');
+  });
+  it("offers to take a setting away only where it may be missing", async () => {
+    const { host, root } = await mount(vi.fn(), { ...project, descriptor: { ...project.descriptor, asic: { ...project.descriptor.asic!, sdc: "asic/top.sdc" } } });
+    const said = (name: string) => document.getElementById(`${name}-problem`)!.textContent;
+    await act(async () => edit(host.querySelector<HTMLInputElement>('[aria-label="design.top"]')!, ""));
+    await act(async () => edit(host.querySelector<HTMLInputElement>('[aria-label="asic.sdc"]')!, ""));
+    expect(said("design.top")).toBe("Fill this in.");
+    expect(said("asic.sdc")).toBe("Enter a path relative to the project folder, or take the tick away.");
+    await act(async () => root.unmount());
+  });
+  it("takes the words Settings saved away as soon as something is changed", async () => {
+    const { host, root } = await mount();
+    vi.mocked(api.saveSettings).mockImplementation(async (owner, descriptor) => ({ ...owner, descriptor }));
+    const top = () => host.querySelector<HTMLInputElement>('[aria-label="simulation.top"]')!;
+    for (const [next, field] of [["two words", top], ["40", () => period(host)], ["", () => period(host)]] as const) {
+      await act(async () => button(host, "Validate & apply").click());
+      expect(host.querySelector(".settings-answer")!.textContent).toMatch(/^Settings saved\./);
+      await act(async () => edit(field(), next));
+      expect(host.querySelector(".settings-answer"), next).toBeNull();
+      if (field === top) await act(async () => edit(top(), "counter_tb"));
+    }
+    await act(async () => root.unmount());
+  });
+  it("a yes or no that may be missing is one choice, and one that must be there has its box before its name", async () => {
+    const chip = { dieArea: [0, 0, 2000, 2000], pins: [], supplies: [], metalFill: false };
+    const { host, root } = await mount(vi.fn(), { ...project, descriptor: { ...project.descriptor, chip } as unknown as ProjectInfo["descriptor"] });
+    const pick = (name: string, value: string) => act(async () => { const field = host.querySelector<HTMLSelectElement>(`[aria-label="${name}"]`)!; field.value = value; field.dispatchEvent(new Event("change", { bubbles: true })); });
+    const fill = host.querySelector<HTMLSelectElement>('[aria-label="chip.metalFill"]')!;
+    expect(fill.closest("label")!.className).toBe("setting-choice");
+    expect(fill.closest(".setting-field")!.querySelector("input")).toBeNull(); // no second box for the same question
+    await pick("chip.metalFill", ""); await pick("chip.sealRing", "false");
+    vi.mocked(api.saveSettings).mockResolvedValue(project);
+    await act(async () => button(host, "Validate & apply").click());
+    const { metalFill: _gone, ...rest } = chip;
+    expect((vi.mocked(api.saveSettings).mock.calls[0][1] as unknown as { chip: object }).chip).toStrictEqual({ ...rest, sealRing: false });
+    const trace = host.querySelector<HTMLInputElement>('[aria-label="simulation.trace"]')!;
+    expect(trace.closest("label")!.classList.contains("setting-enable")).toBe(true);
+    expect(trace.closest("label")!.firstElementChild).toBe(trace);
+    await act(async () => root.unmount());
+  });
+  it("has a plain name for every field, and the words of the schema for none", () => {
+    const root = schema as unknown as SettingSchema, chip = ["sealRing", "metalFill", "edgeSpacing", "resetPin", "resetActiveLow"];
+    const paths: string[] = [];
+    const walk = (node: SettingSchema, path: string) => {
+      const found = resolveSetting(node, root);
+      if (path.includes(".")) { paths.push(path); expect(SETTING_NAME[path], path).toMatch(/^[A-Z]/); expect(SETTING_HELP[path] ?? found.description === undefined ? "said" : "schema", path).toBe("said"); }
+      Object.entries(found.properties ?? {}).forEach(([key, child]) => { if (path !== "chip" || chip.includes(key)) walk(child, `${path}.${key}`); });
+    };
+    ["microfabrication", "design", "simulation", "digitalVerification", "asic", "chip", "analog", "layout", "characterization", "monteCarlo", "target", "signoff"].forEach(key => walk(root.properties![key], key));
+    expect(Object.keys(SETTING_NAME).filter(path => !paths.includes(path))).toEqual([]);
+  });
+  it("speaks in plain names, keeps the name of the file beside them, and shows a fixed program as text", async () => {
+    const analog = { engine: "ngspice", netlist: "analog/rc.spice", analysis: { type: "transient", stop: "5m", step: "1u", signals: ["v(out)"] } };
+    const { host, root } = await mount(vi.fn(), { ...project, descriptor: { ...project.descriptor, analog } as unknown as ProjectInfo["descriptor"] });
+    const ticks = [...host.querySelectorAll(".setting-enable")].map(item => item.textContent);
+    expect(ticks).toContain("Set: Process pdk");
+    expect(ticks).toContain("Set: Data files the design or the test reads dependencies");
+    expect(host.textContent).not.toMatch(/Override |Schema default|librelane for the|\[xMin/);
+    expect(host.querySelector('[aria-label="analog.engine"]')).toBeNull();
+    expect(host.querySelector('[data-settings-section="analog"] .setting-fixed')!.textContent).toBe("Simulator engine ngspice");
+    expect(host.querySelector('[data-settings-section="simulation"] .setting-fixed')!.textContent).toBe("Simulator engine verilator");
+    expect(host.querySelector('[data-settings-section="design"] fieldset > legend')!.textContent).toBe("RTL inputs design");
+    expect([...host.querySelectorAll('[data-settings-section="design"] button')].map(item => item.textContent)).toContain("About Circuit files");
+    await act(async () => button(host, "Configure Digital verification").click());
+    expect(ticksIn(host, "digitalVerification")).toContain("Set up formal checks formal");
+    await act(async () => edit(host.querySelector<HTMLInputElement>('[aria-label="simulation.top"]')!, "two words"));
+    expect(host.querySelector('[aria-label="Fields to correct"] li')!.textContent).toMatch(/^Top module of the test simulation\.top — "two words"/);
+    await act(async () => root.unmount());
+  });
+  it("lists the parts of the project first, and brings a part that is added or removed to the eye", async () => {
+    const { host, root } = await mount();
+    const more = () => host.querySelector<HTMLDetailsElement>("details[data-settings-more]")!;
+    const inside = (key: string) => more().contains(host.querySelector(`[data-settings-section="${key}"]`));
+    expect([inside("design"), inside("asic"), inside("monteCarlo"), inside("layout")]).toEqual([false, false, true, true]);
+    expect(more().open).toBe(false);
+    expect(more().querySelector("summary")!.textContent).toContain("Statistical variation");
+    await act(async () => button(host, "Configure Statistical variation").click());
+    expect(inside("monteCarlo")).toBe(false);
+    const added = host.querySelector<HTMLDetailsElement>('[data-settings-section="monteCarlo"]')!;
+    expect([added.open, document.activeElement === added.querySelector("summary")]).toEqual([true, true]);
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove Statistical variation section"]')!.click());
+    expect([inside("monteCarlo"), document.activeElement === more().querySelector("summary")]).toEqual([true, true]);
+    await act(async () => root.unmount());
+  });
   it("closes a clean panel immediately", async () => {
     const { host, root, onClose } = await mount();
     await act(async () => button(host, "Close").click());
@@ -295,7 +416,7 @@ describe("Project settings", () => {
     await act(async () => button(host, "Close").click());
     expect(onClose).not.toHaveBeenCalled();
     expect(closing(host)?.textContent).toContain("Discard unsaved project settings changes?");
-    expect(host.querySelector('[role="dialog"] h2')?.textContent).toBe("Project build settings");
+    expect(host.querySelector('[role="dialog"] h2')?.textContent).toBe("Project settings");
     await act(async () => button(host, "Keep editing").click());
     expect(closing(host)).toBeNull();
     expect(period(host).value).toBe("40");

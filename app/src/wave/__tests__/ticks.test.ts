@@ -26,7 +26,7 @@ function labelled(ticks: Tick[]): Tick[] {
 
 describe("W1b-A9 linear ticks", () => {
   for (const spacing of [80, 40]) {
-    it(`W1b-A9: nice 1-2-5 ticks, at least ${spacing} px apart, labels never overlap, one unit per ruler, 6 digits at most (widths 120 to 2,000 px)`, () => {
+    it(`W1b-A9: nice 1-2-5 ticks, at least ${spacing} px apart, labels never overlap, one unit per ruler, no more digits than the step needs (widths 120 to 2,000 px)`, () => {
       for (const [min, max, unit] of RANGES) {
         for (const widthPx of WIDTHS) {
           const where = `[${min}, ${max}] ${unit} at ${widthPx} px`;
@@ -39,13 +39,15 @@ describe("W1b-A9 linear ticks", () => {
             expect(t.value, where).toBeGreaterThanOrEqual(min - 1e-9 * Math.abs(max - min));
             expect(t.value, where).toBeLessThanOrEqual(max + 1e-9 * Math.abs(max - min));
             if (set.ticks.length > 1) expect(Math.abs(scale(t.value) - Math.round(scale(t.value))), where).toBeLessThan(1e-6);
-            expect(Number(Number(t.bare).toPrecision(6)), `${where}: ${t.bare}`).toBe(Number(t.bare));
+            const digits = Math.max(6, Math.ceil(Math.log10(Math.max(Math.abs(min), Math.abs(max)) / set.step!)) + 1);
+            expect(Number(Number(t.bare).toPrecision(digits)), `${where}: ${t.bare}`).toBe(Number(t.bare));
             expect(t.px, where).toBeGreaterThanOrEqual(-1e-6);
             expect(t.px, where).toBeLessThanOrEqual(widthPx + 1e-6);
             // One unit per ruler: every label ends with the ruler's unit and no non-zero label reads below 1.
             if (set.unit !== "") expect(t.text.endsWith(` ${set.unit}`), `${where}: ${t.text}`).toBe(true);
             if (["s", "V", "A", "Hz"].includes(unit) && t.value !== 0) expect(Math.abs(Number(t.bare)), `${where}: ${t.text}`).toBeGreaterThanOrEqual(1 - 1e-9);
           }
+          expect(new Set(set.ticks.map((t) => t.text)).size, `${where}: every number is there once`).toBe(set.ticks.length);
           for (let i = 1; i < set.ticks.length; i++) {
             const a = set.ticks[i - 1]!;
             const b = set.ticks[i]!;
@@ -65,6 +67,15 @@ describe("W1b-A9 linear ticks", () => {
     expect(narrow.unit).toBe("µs");
     expect(narrow.ticks[0]!.text).toBe("123 µs");
     expect(narrow.ticks.every((t) => t.text.endsWith(" µs"))).toBe(true);
+  });
+
+  it("one clock step late in a long wave still has a different number at every mark", () => {
+    const deep = niceTicks({ min: 4.53051e-3, max: 4.53052e-3, widthPx: 1000, unit: "s", measure });
+    expect(deep.unit).toBe("ms");
+    expect(deep.ticks.map((t) => t.bare)).toEqual(["4.53051", "4.530511", "4.530512", "4.530513", "4.530514", "4.530515", "4.530516", "4.530517", "4.530518", "4.530519", "4.53052"]);
+    const volts = niceTicks({ min: 1.80000001, max: 1.80000005, widthPx: 200, unit: "V", minSpacingPx: 40, measure });
+    expect(new Set(volts.ticks.map((t) => t.text)).size).toBe(volts.ticks.length);
+    expect(volts.ticks.length).toBeGreaterThan(1);
   });
 
   it("W1b-A9: odd inputs give ticks or none, never an exception (equal ends, reversed ends, non-finite)", () => {

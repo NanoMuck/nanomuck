@@ -177,19 +177,17 @@ def _in_problems(job: dict[str, Any], files_now: dict[str, str]) -> str:
     return f" {'. '.join(said)}: see Problems." if said else ""
 
 
-def _semicolon(root: Path, reason: failures.Reason, job: dict[str, Any],
-               files_now: dict[str, str]) -> str | None:
-    """The hint on a missing ``;``: only while the file is the one that the run has read."""
+def _syntax_hint(root: Path, reason: failures.Reason, job: dict[str, Any],
+                 files_now: dict[str, str]) -> str | None:
+    """The hint on a taken word or a missing ``;``: only while the file is the one that the run
+    has read."""
     if not reason.file or reason.severity != "error":
         return None
     read = (job.get("inputFingerprint") or {}).get(reason.file)
     if not read or read != files_now.get(reason.file):
         return None
-    try:
-        text = (root / reason.file).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    return failures.semicolon_hint(reason, text)
+    hinted = failures.with_syntax_hint(root, reason)
+    return hinted and hinted.hint
 
 
 def _leads_to(reason: failures.Reason, otherwise: str) -> dict[str, Any]:
@@ -574,8 +572,8 @@ def overview(project: ProjectInfo, projects: ProjectService,
             simulation["status"] == "failed" and old(simulation)) else {}
         for item in located[:MAX_LOCATED]:
             if not item.hint:
-                item = replace(item, hint=_semicolon(Path(project.root), item, simulation,
-                                                      files_now))
+                item = replace(item, hint=_syntax_hint(Path(project.root), item, simulation,
+                                                        files_now))
             add(**{"source": "simulation", "severity": item.severity, "message": item.message,
                    "job": simulation["id"], "hint": item.hint, **_leads_to(item, "open.file"),
                    **(past or home(item.message))})

@@ -1,11 +1,12 @@
 """The MNT process file: one file at the centre (MNT plan, section 4).
 
-``mnt/process.json`` inside the project holds the substrate, the cut line, the masks (as intervals
-along the cut, and optionally the GDS layer they come from) and the ordered steps. Masks,
-cross-section, run cards and reports read this one file; its digest (SHA-256 of the canonical JSON)
-is recorded by every result that used it, so a result whose digest differs from the current one is
-shown as out of date. Saving uses the same protection as the process profile: the caller sends the
-SHA-256 it read and a changed document needs a new revision.
+``mnt/process.json`` inside the project holds the substrate, the cut line, the masks (typed
+intervals along the cut) and the ordered steps. Cross-section, run cards and reports read this one
+file. The mask set (``mnt/masks.json``) is a document of its own: nothing takes the intervals from
+it or compares the two. The digest of the process (SHA-256 of the canonical JSON) is recorded by
+every result that used it, so a result whose digest differs from the current one is shown as out of
+date. Saving uses the same protection as the process profile: the caller sends the SHA-256 it read
+and a changed document needs a new revision.
 
 The project descriptor is not changed: the file lives at a fixed project-relative path, so old
 projects open unchanged and a project without the file simply has no process yet.

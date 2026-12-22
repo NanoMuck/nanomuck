@@ -32,6 +32,8 @@ export const MAX_VISIBLE_WORDS = 12;
 export const EXEMPT = [
   '[data-workspace-panel="design"]', '[data-workspace-panel="terminal"]', '[data-workspace-panel="simulation"]',
   '[data-workspace-panel="native"]', '[data-workspace-panel^="output:"]', ".monaco-editor", ".xterm", "pre",
+  // What is wrong with this PC, and what a fix does: these sentences come from the service and are never cut in the middle.
+  ".rd-summary", ".dg-problem", ".dg-safe", ".dg-steps",
 ].join(", ");
 
 /**

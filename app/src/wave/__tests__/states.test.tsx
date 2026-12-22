@@ -171,6 +171,6 @@ describe("W3b1-A3 the states in a document, the host's callbacks, and a project 
     const chips = issueChips([{ kind: "skipped-line", line: 9, message: "x" }, { kind: "skipped-line", line: 4, message: "y" }, { kind: "time-order", line: 7, message: "z" }], 3, { name: "run.vcd", end: "10 ns" });
     expect(chips.map((c) => c.label)).toEqual(["2 lines skipped", "Time order fixed"]);
     expect(chips[0]!.text).toBe("2 lines were not valid VCD. First: line 4.");
-    expect(chips[1]!.text).toBe("1 timestamps went backwards and were clamped.");
+    expect(chips[1]!.text).toBe("1 timestamp went backwards and was clamped.");
   });
 });

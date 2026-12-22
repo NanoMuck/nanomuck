@@ -8,6 +8,7 @@ import { Modal, NumberInput, ProblemLine, useNumberProblems } from "../ui";
 import { ExternalLink } from "./ExternalLink";
 import { Help, HelpMark } from "./FieldHelp";
 import { FileLocation } from "./FileLocation";
+import { PadPicker } from "./PadPicker";
 import "./wafer-space.css";
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -208,10 +209,6 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
     blockSizes[block.instance] = lefs[block.lef]?.find((item) => item.cell === block.cell)?.size ?? status?.blockSizes?.[block.instance] ?? (saved && saved.lef === block.lef && saved.cell === block.cell ? status?.blockSizes?.[saved.instance] ?? null : null);
   });
   const asyncInputs = new Set(draft?.asyncInputs ?? []);
-  const toggleAsync = (pad: string) => {
-    const next = new Set(asyncInputs); if (next.has(pad)) next.delete(pad); else next.add(pad);
-    update({ asyncInputs: (status?.pads ?? []).filter((item) => next.has(item)) });
-  };
   const slot = status?.slots.find((item) => item.name === (draft?.slot ?? "0p5x0p5"));
   const build = status?.build, built = Boolean(build && build.state !== "none"), closed = status?.closed;
   // The word of the record, not the state: a build that is out of date already runs all the same.
@@ -300,7 +297,7 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
         </div>
         <Help id="ws.cob" row><label className="ws-check"><input type="checkbox" checked={Boolean(draft.cob)} onChange={(event) => update({ cob: event.target.checked })} />Chip-on-board packaging (the precheck also checks the ID cells and the pad mask)</label></Help>
         <Help id="ws.sram" row><label className="ws-check"><input type="checkbox" checked={Boolean(draft.sram)} disabled={srams.length > 0} onChange={(event) => update({ sram: event.target.checked })} />Keep the template's two example SRAM macros (<code>sram_0</code>, <code>sram_1</code>)</label></Help>
-        <small>Clock: {clock ? `${clock} ns (${(1000 / clock).toFixed(2)} MHz)` : "not set"} — change it in Project build settings → Digital ASIC build. The domain's standard-cell library must match <code>asic.scl</code> ({status.domains.find((item) => item.name === (draft.domain ?? "5v"))?.scl}).</small>
+        <small>Clock: {clock ? `${clock} ns (${(1000 / clock).toFixed(2)} MHz)` : "not set"} — change it in Project settings → Digital ASIC build. The domain's standard-cell library must match <code>asic.scl</code> ({status.domains.find((item) => item.name === (draft.domain ?? "5v"))?.scl}).</small>
       </section>
 
       {slot && <section className="tt-section"><strong>Floorplan and pads</strong>
@@ -358,8 +355,8 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
       </section>
 
       <section className="tt-section"><strong>Asynchronous inputs</strong>
-        <small>Inputs that change at any time (reset button, UART RX, switches) and pass through a synchroniser in your RTL. For these pads only the hold check against the clock is dropped (<code>set_false_path -hold</code>); setup stays timed. Leave a pad unticked unless your RTL synchronises it.</small>
-        <div className="ws-pads">{(status.pads ?? []).map((pad) => <label key={pad} className="ws-check"><input type="checkbox" checked={asyncInputs.has(pad)} onChange={() => toggleAsync(pad)} />{pad}</label>)}</div>
+        <small>A button, a switch or a serial line can change at any time, also in the moment of a clock edge. Tick a pad only if your design passes it through two registers first. Then the hold check of this pad is left out. Shift and click ticks a range.</small>
+        <PadPicker pads={status.pads ?? []} chosen={draft.asyncInputs ?? []} onChange={(asyncInputs) => update({ asyncInputs })} />
       </section>
 
       <section className="tt-section">

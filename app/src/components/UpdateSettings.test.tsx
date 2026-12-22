@@ -140,10 +140,10 @@ describe("the Updates section of the settings", () => {
     await act(async () => { radios()[2].click(); await flush(); });
     expect(radios().map(radio => radio.checked)).toEqual([false, false, true]);         // shown while it is being saved
     expect(world.controller.getState().settings?.mode).toBe("notify");                 // the saved choice is still notify
-    expect(button("Check now")?.disabled).toBe(true);                                   // but turning updates off counts at once
+    expect(button("Check now")).toBeUndefined();                                        // but turning updates off counts at once
     await act(async () => { finish({ ...world.stored, settings: { mode: "off", channel: "lts", automaticChecks: false } }); await flush(); });
     expect(radios().map(radio => radio.checked)).toEqual([false, false, true]);
-    expect(button("Check now")?.disabled).toBe(true);
+    expect(button("Check now")).toBeUndefined();
   });
 
   it("says the choice could not be saved and keeps the old one", async () => {
@@ -157,6 +157,17 @@ describe("the Updates section of the settings", () => {
   it("shows what is wrong with the saved file when the service says so", async () => {
     await show({ problem: "The saved update mode 'always' is not one this version knows; 'notify' is used until you choose one." });
     expect(container.querySelector("[role=status].upd-warn")?.textContent).toContain("is not one this version knows");
+  });
+
+  it("says in one line which version this is, and folds the channel and the place of the file", async () => {
+    await show({ mode: "off" });
+    expect(container.querySelector("legend")!.nextElementSibling!.textContent).toBe(`Version ${__APP_VERSION__}. Updates are off.`);
+    const more = container.querySelector<HTMLDetailsElement>("details")!;
+    expect([more.open, more.querySelector("summary")!.textContent]).toEqual([false, "More"]);
+    for (const words of ["Update channel", "promoted", "updates.json"]) { expect(more.textContent).toContain(words); expect(text().replace(more.textContent!, "")).not.toContain(words); }
+    await click(radios()[0]);
+    expect(container.querySelector("legend")!.nextElementSibling!.textContent).toBe(`Version ${__APP_VERSION__}.`);
+    expect(button("Check now")!.disabled).toBe(false);
   });
 
   it("shows the update channel as information only, and the build in the words of its own version", async () => {
@@ -199,10 +210,10 @@ describe("the last check and Check now", () => {
 
   it("does not check, and says so, when updates are off", async () => {
     const world = await show({ mode: "off" });
-    expect(button("Check now")?.disabled).toBe(true);
-    await click(button("Check now"));
+    expect(button("Check now")).toBeUndefined(); // no button that does nothing
+    expect(text()).not.toContain("Not checked yet.");
     expect(world.calls).toEqual([]);
-    expect(text()).toContain("Updates are off: NanoMuck makes no request to look for them, and Check now does nothing.");
+    expect(text()).toContain("Updates are off.");
   });
 
   it("does not check, and says why, in a build that cannot verify updates", async () => {

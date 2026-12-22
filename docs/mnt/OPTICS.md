@@ -36,6 +36,12 @@ formulas with a real, measured sample.
 
 ## Thin-film stack (`optics-film-stack`)
 
+The first row of *Layers* is the film that the light meets first. A process lists its films the other way round, the
+first film on the wafer first. *Take my films* fills the table from the saved process of the project, turned the right
+way: the films on the front of the wafer after the last step, in the middle of the cut. It fills in how thick they are.
+The names stand below the buttons, and n and k stay empty for you, as they depend on the wavelength and on your film.
+The table from before comes back with *Bring back my numbers*, also while you fill in n and k.
+
 This is the characteristic-matrix method at normal incidence, following Born & Wolf, *Principles of
 Optics*, 7th ed., 1999, section 1.6, and H. A. Macleod, *Thin-Film Optical Filters*, 4th ed., 2010,
 chapter 2.
@@ -197,6 +203,9 @@ otherwise the dip would fall between two points.
 * The first-order grating equation is n_clad·sin θ = n_eff − λ/Λ. θ is measured from the normal and
   is positive in the direction of the guided wave.
 * Solved for the period: Λ = λ/(n_eff − n_clad·sin θ).
+
+*Solve for* decides which of the two fields counts, period or angle. The other one is switched off, and its number
+stays for later.
 
 The calculator warns:
 

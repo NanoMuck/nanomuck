@@ -32,6 +32,7 @@ from nanomuckd.jobs import FlowJobManager, JobManager
 from nanomuckd.models import Job, RuntimeStatus
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime
+from nanomuckd.targets import tinytapeout, wafer_space
 
 
 class FakeFlowRuntime(Runtime):
@@ -275,6 +276,60 @@ def test_preview_validates_parameters_units_and_run_limit(tmp_path: Path, pdk: P
     asic = next(w for w in catalogue["workflows"] if w["id"] == "asic")
     clock = next(p for p in asic["parameters"] if p["id"] == "asic.clock.periodNs")
     assert clock["unit"] == "ns" and clock["baseline"] == 10
+
+
+@pytest.mark.parametrize("template, now", [("tt-counter", 60), ("ttihp-counter", 60),
+                                           ("ws-chip", 35)])
+def test_a_run_with_the_value_of_the_round_is_built_once(
+        tmp_path: Path, pdk: Path, template: str, now: int) -> None:
+    density = "asic.tuning.PL_TARGET_DENSITY_PCT"
+    projects = ProjectService()
+    manager, _, _ = build(FakeFlowRuntime(), projects)
+    project = projects.create(str(tmp_path), "Round", template)
+    if project.descriptor["asic"].get("overrides"):   # their check needs an installed LibreLane
+        plain = json.loads(json.dumps(project.descriptor))
+        del plain["asic"]["overrides"]
+        project = projects.save_settings(project.descriptorPath, project.descriptor, plain)
+    listed = next(item for item in manager.catalogue(project)["workflows"] if item["id"] == "asic")
+    known = {item["id"]: (item["baseline"], item["inUse"]) for item in listed["parameters"]}
+    period = project.descriptor["asic"]["clock"]["periodNs"]
+    assert known == {density: (None, now), "asic.tuning.FP_CORE_UTIL": (None, None),
+                     "asic.tuning.SYNTH_STRATEGY": (None, None),
+                     "asic.clock.periodNs": (period, period)}
+    # The configuration that the flow gets is the same with this value and without one.
+    target = wafer_space if template == "ws-chip" else tinytapeout
+    named = json.loads(json.dumps(project.descriptor))
+    named["asic"].setdefault("tuning", {})["PL_TARGET_DENSITY_PCT"] = now
+    assert target.flow_config(named) == target.flow_config(project.descriptor)
+
+    asked = [{"id": density, "values": [40, now, 70]}]
+    plan = manager.plan(project, request(project, parameters=asked))
+    assert [(one["id"], one["label"], one["isBaseline"]) for one in plan["candidates"]] == [
+        ("baseline", f"Baseline · Placement density {now} %", True),
+        ("c01", "Placement density 40 %", False), ("c02", "Placement density 70 %", False)]
+    assert plan["candidates"][0]["settings"] == {density: None} and plan["errors"] == []
+    said = [line for line in plan["warnings"] if "Placement density" in line]
+    assert said == [f"Placement density {now} % is what the project uses now, so it is built once, "
+                    "as the baseline."]
+    # With two parameters only the run that changes neither of them is the baseline.
+    both = manager.plan(project, request(project, parameters=[
+        *asked, {"id": "asic.clock.periodNs", "values": [period, period + 5]}]))
+    assert both["runCount"] == 6 and [one["id"] for one in both["candidates"]] == [
+        "baseline", "c01", "c02", "c03", "c04", "c05"]
+    alone = manager.plan(project, request(project, parameters=asked, includeBaseline=False))
+    assert alone["runCount"] == 3 and not any("built once" in line for line in alone["warnings"])
+
+
+def test_a_value_that_only_the_tools_know_is_not_named(tmp_path: Path, pdk: Path) -> None:
+    projects = ProjectService()
+    manager, _, _ = build(FakeFlowRuntime(), projects)
+    project = auto_floorplan_project(tmp_path, projects)
+    listed = next(item for item in manager.catalogue(project)["workflows"] if item["id"] == "asic")
+    assert next(item for item in listed["parameters"]
+                if item["id"] == "asic.tuning.FP_CORE_UTIL")["inUse"] is None
+    plan = manager.plan(project, request(project))
+    assert plan["runCount"] == 4
+    assert any("the flow uses its own" in line for line in plan["warnings"])
 
 
 def test_preview_rejects_includes_that_escape_the_project(tmp_path: Path, pdk: Path) -> None:
@@ -707,6 +762,8 @@ def test_experiment_routes_preview_without_running_tools(tmp_path: Path) -> None
                            params={"descriptorPath": project.descriptorPath})
     assert catalogue.status_code == 200
     assert [w["id"] for w in catalogue.json()["workflows"]] == ["asic", "analog", "mixed"]
+    period = catalogue.json()["workflows"][0]["parameters"][-1]
+    assert period["id"] == "asic.clock.periodNs" and period["inUse"] == period["baseline"] > 0
 
     body = {"descriptorPath": project.descriptorPath, "name": "Sweep", "workflow": "asic",
             "parameters": [{"id": "asic.tuning.PL_TARGET_DENSITY_PCT", "values": [40, 60]}]}

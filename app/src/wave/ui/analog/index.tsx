@@ -193,7 +193,7 @@ function PlotDocument(props: AnalogDocumentProps) {
     if (open.current.legend) { setLegendOpen(false); return true; }
     const analog = store.getState().analog;
     if (analog.cursors.b !== null) { store.dispatch(analogActions.cursor("b", null)); return true; }
-    if (analog.selected !== null) { store.dispatch(analogActions.select(null)); return true; }
+    if (analog.selected !== null) { store.dispatch(analogActions.select(null)); return !analog.given; }
     return false;
   }, [store]);
 

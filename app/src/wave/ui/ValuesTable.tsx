@@ -6,7 +6,7 @@
  * live region of the document is here too: it announces the cursor time and the values that changed, debounced at 300 ms.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { formatTime } from "../model/time";
+import { formatTime, timeDigits } from "../model/time";
 import type { DigitalModel } from "../model/types";
 import { changeAt, changeTime, lowerBound, nextChange, upperBound } from "../query/digital";
 import { formatValue } from "../query/radix";
@@ -43,7 +43,7 @@ export function ValuesTable(props: ValuesTableProps) {
   const rows = useMemo(() => views.map((v, i) => ({ v, label: labels[i] ?? v.label })).filter(({ v }) => v.kind === "signal" && !v.missing), [views, labels]);
   const focus = rows.find(({ v }) => v.key === props.focusKey) ?? rows.find(({ v }) => props.selected.has(v.key)) ?? rows[0] ?? null;
   const at = cursor ?? 0;
-  const timeText = (ticks: number) => formatTime(ticks, model.timescale);
+  const timeText = (ticks: number) => formatTime(ticks, model.timescale, { significant: timeDigits(ticks, view.to - view.from) });
 
   // The change list: the changes of one row inside the view, found by two binary searches.
   useEffect(() => { setChangeLimit(TABLE_PAGE); }, [focus?.v.key]);

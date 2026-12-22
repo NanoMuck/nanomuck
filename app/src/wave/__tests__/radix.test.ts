@@ -185,6 +185,13 @@ describe("W1a-A8: radix formatting (FMT-01, FMT-02, FMT-05)", () => {
     const table = parseNamesTable("0 IDLE\n0x1 FETCH\n0b10 DECODE\nbad line here\n\n300  Two words ");
     expect(table.names).toEqual({ "0": "IDLE", "1": "FETCH", "2": "DECODE", "300": "Two words" });
     expect(table.errors.map((e) => e.line)).toEqual([4]);
+    // An equals sign or a colon between them is no part of the name, one inside the name is.
+    expect(parseNamesTable("2 = TWO\n3=THREE\n4: FOUR\n0x5 :FIVE\n6 A=B").names).toEqual({ "2": "TWO", "3": "THREE", "4": "FOUR", "5": "FIVE", "6": "A=B" });
+    expect(parseNamesTable("2 =\nabc\n= 3\n7").errors.map((e) => e.line)).toEqual([1, 2, 3, 4]);
+    // A value that the signal can never have is an error of its own.
+    const narrow = parseNamesTable("7 SEVEN\n9 = NINE\n0x8 EIGHT", 3);
+    expect(narrow.names).toEqual({ "7": "SEVEN" });
+    expect(narrow.errors).toEqual([{ line: 2, text: "9 = NINE", kind: "wide", value: "9" }, { line: 3, text: "0x8 EIGHT", kind: "wide", value: "0x8" }]);
     expect(parseNamesJson('{"TOP.cpu.state": {"0": "IDLE", "0x2": "RUN", "x": "bad"}}', "TOP.cpu.state")!.names).toEqual({ "0": "IDLE", "2": "RUN" });
     expect(parseNamesJson("not json", "a")).toBeNull();
     expect(parseNamesJson('{"a": 1}', "a")).toBeNull();

@@ -22,7 +22,7 @@ this guide does not start them automatically. Save/stop native sessions delibera
 ## Step-by-step workflow
 
 1. Create this example in File → Examples, give your copy a meaningful name and choose a short local path. Open this GUIDE.md from Explorer; read the existing README for specialist details.
-2. Inspect the file map above and Project build settings. Confirm the configured top/bench, models, units and input paths before launching tools.
+2. Inspect the file map above and Project settings. Confirm the configured top/bench, models, units and input paths before launching tools.
 3. Search (Ctrl+Shift+P) for **Simulate RTL**, or press F5. Open the waveform artifact inside the IDE; use the expected observations below and read the testbench assertions/log. A waveform alone is not proof of correctness.
 4. Build the reusable block(s) first: count4. Inspect their matching LEF, GDS, netlist and timing views before top-level placement; any block edit invalidates its hardened outputs.
 5. Review the 10 ns clock and real I/O/reset assumptions. Use Build ASIC for the configured physical flow. Do not loosen constraints or auto-waive findings to manufacture a clean result.

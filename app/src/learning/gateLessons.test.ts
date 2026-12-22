@@ -10,7 +10,7 @@ describe("original beginner exercise content", () => {
       expect(parsed.parts).toEqual([]);
       expect(parsed.inputs).toEqual(lesson.inputs);
       expect(parsed.outputs).toEqual(lesson.outputs);
-      expect(() => verifyTruthTable(lesson.starter, lesson)).toThrow(/undriven/);
+      expect(() => verifyTruthTable(lesson.starter, lesson)).toThrow(/^Nothing drives \w+ yet/);
       expect(lesson.hints.length).toBeGreaterThanOrEqual(2);
     }
   });

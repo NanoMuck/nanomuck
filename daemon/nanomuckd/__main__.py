@@ -12,6 +12,8 @@ import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 
+from nanomuckd import listening
+
 # The desktop shell sets this to 1 for the service it starts (src-tauri/src/launch_trust.rs).
 SERVICE_LOG = "NANOMUCK_SERVICE_LOG"
 LOG_LIMIT = 5 * 1024 * 1024
@@ -96,12 +98,15 @@ def configure_windowless_stdio() -> bool:
 
 class DroppedConnections(logging.Filter):
     """Leaves out what Python's event loop on Windows logs now and then when the window drops a
-    connection (a reload does). It is harmless and reads like a crash. Only this shape: WinError
-    10054 from asyncio's own two functions, with no other error behind it. Every other trace
-    stays."""
+    connection (a reload does). It is harmless and reads like a crash. Only two shapes: WinError
+    10054 from asyncio's own two functions, with no other error behind it, and a connection that
+    was gone before it was taken (listening.py waits for the next one). Every other trace stays."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         error, trace = record.exc_info[1:] if record.exc_info else (None, None)
+        if listening.gone(error) and any(
+                frame.f_code.co_name == "accept_coro" for frame, _ in traceback.walk_tb(trace)):
+            return False
         if (not isinstance(error, ConnectionResetError) or getattr(error, "winerror", 0) != 10054
                 or error.__context__ is not None):
             return True
@@ -117,6 +122,8 @@ def main() -> None:
 
     from nanomuckd import service_life
     from nanomuckd.app import app
+
+    listening.keep_listening()
 
     if to_file:
         # People attach this file to reports. The lines of single requests (the window sends them

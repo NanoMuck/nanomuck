@@ -1,5 +1,5 @@
 import { PanelTools } from "./PanelTools";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { Job, JobArtifact, ProjectOverview } from "../types";
 import { duration } from "./FlowPanel";
@@ -25,7 +25,7 @@ export function ResultsBrowser({ root, descriptorPath, revision, overview, filte
   onPin: (job: Job, artifact: JobArtifact) => void;
 }) {
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(""), field = useId();
   const [category, setCategory] = useState("All");
   const [runId, setRunId] = useState("all");
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +96,8 @@ export function ResultsBrowser({ root, descriptorPath, revision, overview, filte
       : { title: "No matching outputs.", line: "Run a configured workflow or clear the filters." };
   return <aside className="results-browser" aria-label="Project results">
     <PanelTools info="Recorded outputs from all project runs. Historical outputs may be out of date; check Overview before relying on them." infoLabel="About results" infoDocs="runReview"><button type="button" onClick={() => setRefresh(value => value + 1)}>Refresh</button></PanelTools>
-    <input aria-label="Search results" placeholder="Find a waveform, netlist, report…" value={query} onChange={event => setQuery(event.target.value)} />
+    <label htmlFor={field}>Search results</label>
+    <input id={field} aria-label="Search results" placeholder="Find a waveform, netlist, report…" value={query} onChange={event => setQuery(event.target.value)} />
     <select aria-label="Results run" value={runId} onChange={event => setRunId(event.target.value)}><option value="all">All recorded runs</option>{cards.map(({ job, heading }) => <option key={job.id} value={job.id} title={runName(job)}>{[heading.title, heading.when, wordOf(job).label, duration(job.startedAt, job.completedAt)].filter(Boolean).join(" · ")}</option>)}</select>
     <select aria-label="Result format" value={category} onChange={event => setCategory(event.target.value)}>{["All", "Waveforms", "Layouts", "Netlists", "Reports"].map(item => <option key={item}>{item}</option>)}</select>
     {!loading && <small>{files === 0 && !filtered ? "0 outputs" : `${files} matching ${outputs(files)}`}{earlier.total > 0 && (runId === "all" ? " in this folder" : " in the chosen run")}</small>}

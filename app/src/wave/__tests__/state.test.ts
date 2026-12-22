@@ -15,6 +15,74 @@ const ready = (rows: ViewRow[], end = 1000) => {
 };
 const paths = (rows: readonly ViewRow[]) => rows.map((r) => (r.type === "signal" ? r.path : r.type));
 
+describe("a window that gets lower", () => {
+  const many = (n: number) => ready(Array.from({ length: n }, (_, i) => sig(`s${i}`)));
+  it("keeps the chosen row in sight when it was in sight, and scrolls to no row the person scrolled away from", () => {
+    const store = many(20);
+    // 300 px: the ruler and 8.5 rows. The seventh row is in sight, then a panel takes half of the height.
+    store.dispatch({ type: "select", keys: ["s6"] });
+    store.dispatch({ type: "pane/size", width: 600, height: 150 });
+    expect(store.getState().scrollTop).toBe(7 * 32 - (150 - 28));
+    // The panel closes: the row is still in sight and nothing jumps.
+    store.dispatch({ type: "pane/size", width: 600, height: 300 });
+    expect(store.getState().scrollTop).toBe(7 * 32 - (150 - 28));
+    store.dispatch({ type: "scroll", top: 10 * 32 });
+    store.dispatch({ type: "pane/size", width: 600, height: 150 });
+    expect(store.getState().scrollTop).toBe(10 * 32);
+  });
+  it("comes back as it was after it was hidden: a hidden pane reports no size, and its rows do not move", () => {
+    const store = many(20);
+    store.dispatch({ type: "select", keys: ["s3"] });
+    for (const top of [0, 40]) {
+      store.dispatch({ type: "scroll", top });
+      store.dispatch({ type: "pane/size", width: 0, height: 0 });
+      expect(store.getState().scrollTop).toBe(top);
+      store.dispatch({ type: "pane/size", width: 600, height: 300 });
+      expect(store.getState().scrollTop).toBe(top);
+      expect(store.getState().pane).toEqual({ width: 600, height: 300 });
+    }
+  });
+  it("keeps the chosen row in sight also when it got lower while it was hidden", () => {
+    const store = many(20);
+    store.dispatch({ type: "select", keys: ["s6"] });
+    store.dispatch({ type: "pane/size", width: 0, height: 0 });
+    store.dispatch({ type: "pane/size", width: 600, height: 150 });
+    expect(store.getState().scrollTop).toBe(7 * 32 - (150 - 28));
+  });
+  it("leaves the scroll alone without a chosen row", () => {
+    const store = many(20);
+    store.dispatch({ type: "pane/size", width: 600, height: 150 });
+    expect(store.getState().scrollTop).toBe(0);
+  });
+});
+
+describe("a signal keeps its colour", () => {
+  const colors = (rows: readonly ViewRow[]): (string | number | undefined)[] => rows.flatMap((row) => (row.type === "group" ? colors(row.rows) : row.type === "signal" ? [row.path, row.color] : []));
+  const now = (store: ReturnType<typeof ready>) => colors(store.getState().edits.present.rows);
+  it("wherever it goes in the list, and when others leave or come", () => {
+    const store = ready([sig("a"), sig("b"), sig("c")]);
+    expect(now(store)).toEqual(["a", 1, "b", 2, "c", 3]);
+    store.dispatch({ type: "rows/move", keys: ["c"], delta: -1 });
+    expect(now(store)).toEqual(["a", 1, "c", 3, "b", 2]);
+    store.dispatch({ type: "rows/remove", keys: ["a"] });
+    expect(now(store)).toEqual(["c", 3, "b", 2]);
+    // A new row takes a colour that no other row has, as long as there is one.
+    store.dispatch({ type: "rows/add", rows: [sig("d"), sig("e")], after: "c" });
+    expect(now(store)).toEqual(["c", 3, "d", 1, "e", 4, "b", 2]);
+  });
+  it("a saved view without colours gets them once, in its order and in its groups; a chosen colour stays", () => {
+    const store = ready([]);
+    store.dispatch({ type: "rows/replace", record: false, rows: [sig("a"), { type: "group", name: "g", collapsed: true, rows: [sig("b"), sig("c", { color: 7 })] }, ...Array.from({ length: 8 }, (_, i) => sig(`s${i}`))] });
+    expect(now(store)).toEqual(["a", 1, "b", 2, "c", 7, "s0", 3, "s1", 4, "s2", 5, "s3", 6, "s4", 8, "s5", 1, "s6", 2, "s7", 3]);
+  });
+  it("the default colour is the one of its place, given once", () => {
+    const store = ready([sig("a"), sig("b"), sig("c")]);
+    store.dispatch({ type: "rows/color", keys: ["b"], color: 6 });
+    store.dispatch({ type: "rows/color", keys: ["b"], color: undefined });
+    expect(now(store)).toEqual(["a", 1, "b", 2, "c", 3]);
+  });
+});
+
 describe("W3b-1 state: rows, selection, moves", () => {
   it("add skips rows already shown, inserts after a row and selects what came in", () => {
     const store = ready([sig("a"), sig("b"), sig("c")]);
@@ -46,9 +114,9 @@ describe("W3b-1 state: rows, selection, moves", () => {
     expect(store.getState().selection).toEqual(["a", "c"]);
     store.dispatch({ type: "rows/color", keys: store.getState().selection, color: 4 });
     store.dispatch({ type: "rows/radix", keys: store.getState().selection, radix: "oct" });
-    expect(store.getState().edits.present.rows).toEqual([sig("a", { color: 4, radix: "oct" }), sig("b"), sig("c", { color: 4, radix: "oct" })]);
+    expect(store.getState().edits.present.rows).toEqual([sig("a", { color: 4, radix: "oct" }), sig("b", { color: 2 }), sig("c", { color: 4, radix: "oct" })]);
     store.dispatch({ type: "rows/color", keys: ["a"], color: undefined });
-    expect("color" in store.getState().edits.present.rows[0]!).toBe(false);
+    expect(store.getState().edits.present.rows[0]).toEqual(sig("a", { color: 1, radix: "oct" }));
   });
 
   it("groups and dividers flatten in order; a collapsed group shows its header only", () => {

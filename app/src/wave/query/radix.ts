@@ -234,8 +234,11 @@ export function formatValue(store: Store, width: number, i: number, radix: Radix
 export interface NamesParse {
   names: Record<string, string>;
   /** Lines that were not understood, with their 1-based numbers. */
-  errors: { line: number; text: string }[];
+  errors: { line: number; text: string; kind?: NamesErrorKind; value?: string }[];
 }
+
+/** `form`: not a value and a name; `wide`: the signal never has that value; `many`: more names than a row may have. */
+export type NamesErrorKind = "form" | "wide" | "many";
 
 function keyOf(text: string): string | null {
   const t = text.trim();
@@ -247,17 +250,23 @@ function keyOf(text: string): string | null {
   return null;
 }
 
-/** A typed table: one `value name` pair per line, the value in decimal, `0x` hex or `0b` binary. At most 256 names. */
-export function parseNamesTable(text: string): NamesParse {
+/**
+ * A typed table: one `value name` pair per line, the value in decimal, `0x` hex or `0b` binary; `=` or `:` may stand
+ * between them. At most 256 names; `width` is the width of the signal, whose values end there.
+ */
+export function parseNamesTable(text: string, width = Infinity): NamesParse {
   const names: Record<string, string> = Object.create(null) as Record<string, string>;
   const errors: NamesParse["errors"] = [];
   let count = 0;
   text.split(/\r?\n/).forEach((raw, index) => {
     const line = raw.trim();
     if (!line) return;
-    const match = /^(\S+)\s+(.+)$/.exec(line);
+    const bad = (kind: NamesErrorKind, value?: string): void => { errors.push({ line: index + 1, text: raw, kind, ...(value === undefined ? {} : { value }) }); };
+    const match = /^([^\s=:]+)(?:\s*[=:]\s*|\s+)([^=:].*)$/.exec(line);
     const key = match ? keyOf(match[1]!) : null;
-    if (!match || key === null || count >= MAX_NAMES) { errors.push({ line: index + 1, text: raw }); return; }
+    if (!match || key === null) { bad("form"); return; }
+    if (BigInt(key).toString(2).length > width) { bad("wide", match[1]!.length > 24 ? `${match[1]!.slice(0, 24)}…` : match[1]!); return; }
+    if (!(key in names) && count >= MAX_NAMES) { bad("many"); return; }
     if (!(key in names)) count++;
     names[key] = match[2]!.trim().slice(0, 64);
   });

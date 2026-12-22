@@ -977,3 +977,45 @@ def test_a_film_thinner_than_an_atom_is_asked_about(step) -> None:
     assert warned(0.0964) == ["0.0964 nm is thinner than an atom. Did you mean 96.4 nm?"]
     assert warned(0.0001) == ["0.0001 nm is thinner than an atom."]
     assert warned(0.3) == warned(96.4) == []
+
+
+def test_the_films_of_the_process_are_read_from_the_top_down_as_light_meets_them() -> None:
+    def films(steps: list[dict], **more) -> dict:
+        return process.simulate(doc(steps, **more))["films"]
+
+    coating = [dep("a", "al2o3", 82.1), dep("b", "zro2", 129.8), dep("c", "mgf2", 96.4)]
+    assert films(coating, substrate="sio2") == {
+        "xUm": 50.05,
+        "everywhere": True,
+        "layers": [
+            {"material": "mgf2", "thicknessNm": 96.4},
+            {"material": "zro2", "thicknessNm": 129.8},
+            {"material": "al2o3", "thicknessNm": 82.1},
+        ],
+    }
+    assert films([])["layers"] == []
+    # Two films of one material are one film for the light, an oxide counts with its whole
+    # thickness (0.44 of it lies below the old surface), and a film on the back does not count.
+    oxide = {"id": "o", "kind": "oxidize", "thicknessNm": 100, "side": "front"}
+    thick = [oxide, dep("a", "sio2", 50)]
+    assert films([*thick, dep("m", "al", 200, side="back")])["layers"] == [
+        {"material": "sio2", "thicknessNm": 150.0}
+    ]
+    # An open stretch in the middle: the films there are said, and that it is not so everywhere.
+    masks = [{"id": "m", "intervalsAre": "clear", "intervals": [[40.0, 60.0]]}]
+    steps = [dep("a", "sio2", 50), dep("b", "al", 20), *litho("l")]
+    opened = films([*steps, etch("e", "al", "dry-anisotropic", depthNm=20)], masks=masks)
+    assert opened["layers"][-1] == {"material": "sio2", "thicknessNm": 50.0}
+    assert "al" not in {film["material"] for film in opened["layers"]}
+    assert opened["everywhere"] is False
+
+
+def test_an_open_gap_is_a_film_of_nothing_and_a_hole_in_the_wafer_has_no_films() -> None:
+    seg, wafer = process_sim.Seg, {process_sim.SUBSTRATE: True}
+    lifted = [seg(-1000, 0, "si", wafer), seg(500, 700, "au"), seg(700, 720, "ti")]
+    assert process_sim.films(process_sim.Section(1.0, [lifted]))["layers"] == [
+        {"material": "ti", "thicknessNm": 20.0},
+        {"material": "au", "thicknessNm": 200.0},
+        {"material": None, "thicknessNm": 500.0},
+    ]
+    assert process_sim.films(process_sim.Section(1.0, [[seg(0, 5, "au")]]))["layers"] is None

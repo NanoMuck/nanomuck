@@ -9,6 +9,10 @@ import { aResult, aRun, plainFacts } from "../learning/tourFacts.fixture";
 import type { TourFacts } from "../learning/tourFacts";
 import { createTour } from "../learning/tourStore";
 import { TourStrip } from "./TourStrip";
+
+// Vitest replaces CSS imports with an empty string, so the file is read from disk. Node built-ins have no types here.
+// @ts-ignore
+const { readFileSync } = await import("node:fs");
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let end: (() => Promise<void>) | undefined;
@@ -30,7 +34,10 @@ async function strip(lesson: string | null, facts: Partial<TourFacts> = {}, arou
     say: () => host.querySelector(".tour-say")?.textContent,
     state: () => host.querySelector(".tour-state")?.textContent,
     lines: () => host.querySelectorAll('[role="status"]').length,
-    primary: () => host.querySelector<HTMLButtonElement>('.tour-actions [data-variant="primary"]')!,
+    /** The button that goes on, whatever its word is. */
+    primary: () => host.querySelector<HTMLButtonElement>(".tour-actions .tour-forward")!,
+    /** The words of the buttons that stand out. */
+    strong: () => [...host.querySelectorAll('.tour-actions [data-variant="primary"]')].map(item => item.textContent),
   };
 }
 const bench = { simulation: {} } as unknown as TourFacts["descriptor"];
@@ -78,6 +85,37 @@ describe("the strip", () => {
     await click("Go back"); await click("Go back");
     expect(button("Go back")).toBeUndefined();      // the first step has nothing before it
     expect(document.activeElement).toBe(primary());
+  });
+  it("the button that helps stands out, and skipping stays quiet until there is something to say", async () => {
+    const { click, now, strong, button, primary } = await strip("window");
+    expect(strong()).toEqual(["Show me"]);
+    expect(button("Skip step")!.dataset.variant).toBe("ghost");
+    await now({ dialogs: ["palette"] });
+    expect(strong()).toEqual(["Continue"]);
+    await click("Continue");
+    expect(strong()).toEqual(["I did this"]);
+    await click("I did this"); await click("Skip step");
+    expect(primary().textContent).toBe("Skip step");  // the zoom keys, in a browser: nothing here can help
+    expect(strong()).toEqual([]);
+    expect(document.activeElement).toBe(primary());
+    await end!();
+    const without = await strip("simulate", { simulator: false });
+    expect(without.strong()).toEqual(["Examples"]);
+    await without.now({ simulator: false, descriptor: bench }); await without.click("Skip step");
+    expect(without.strong()).toEqual(["Set up tools"]);
+  });
+  it("keeps its height: every note stands in the line of the state, and the rows depend on the width alone", async () => {
+    const { host, click, now } = await strip("simulate");
+    const line = () => host.querySelector(".tour-now .tour-line")!.textContent;
+    expect(line()).toMatch(/^This step needs a project with RTL code\.A sample that fits: Counter Lab\./);
+    await now({ descriptor: bench });
+    while (host.textContent!.includes("Step ")) await click(host.querySelector(".tour-forward")!.textContent!);
+    expect(line()).toMatch(/^This is guided practice, not a scored pass\./);
+    expect([...host.querySelectorAll(".tour-note")].filter(note => !note.closest(".tour-line"))).toEqual([]);
+    const css = (readFileSync("src/components/tour-strip.css", "utf8") as string).replace(/\r/g, "");
+    expect(css).toMatch(/\.tour-now \{[^}]*min-height: calc\(1\.4 \* \(var\(--fs-body\) \+ var\(--fs-caption\)\)\)/);
+    expect(css).toMatch(/@container [^{]*\(max-width: \d+px\) \{ \.tour-actions \{ flex: 1 1 100%/);
+    expect(css).not.toMatch(/\.tour-note \{[^}]*flex/);
   });
   it("a name in a text is drawn bold and not with stars", async () => {
     const { host, click } = await strip("window");
@@ -165,12 +203,18 @@ describe("the end of a lesson", () => {
     expect(primary().textContent).toBe("Skip step");
     await click("Skip step");
     expect(host.textContent).toContain("End of this lesson");
-    expect(host.querySelector('[role="status"]')!.textContent).toBe("1 of 6 steps done, 5 skipped.");
-    expect(host.textContent).toContain("This is guided practice, not a scored pass.");
+    expect(host.querySelector('[role="status"]')!.textContent).toMatch(/^1 of 6 steps done, 5 skipped\.This is guided practice, not a scored pass\./);
     expect(lines()).toBe(1);
     expect(document.activeElement).toBe(primary());
     await click("One question");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain(LESSONS.find(lesson => lesson.id === "setup")!.question);
+    // The answer comes only when it is asked for, and the question stays beside it.
+    const setup = LESSONS.find(lesson => lesson.id === "setup")!, popup = () => document.querySelector('[role="dialog"]')!.textContent;
+    expect(popup()).not.toContain(setup.answer);
+    await click("Show the answer");
+    expect(popup()).toContain(setup.question); expect(popup()).toContain(setup.answer);
+    await click("Hide the answer");
+    expect(popup()).not.toContain(setup.answer);
     await click("Next lesson");
     expect(tour.view().lesson?.id).toBe(LESSONS[LESSONS.findIndex(lesson => lesson.id === "setup") + 1].id);
   });

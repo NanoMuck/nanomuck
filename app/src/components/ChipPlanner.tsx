@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { CircleAlert } from "lucide-react";
+import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { api } from "../api/client";
-import { autoPlan, clockCarrier, CORNER, padLayout, portBits, requiredDie, SIDES, sideUsage, STANDARD_SUPPLIES } from "../chip/plan";
+import { autoPlan, clockCarrier, CORNER, padLayout, pinNameProblem, portBits, requiredDie, SIDES, sideUsage, STANDARD_SUPPLIES } from "../chip/plan";
 import { needsTrust } from "../ide/projectTrust";
 import type { ChipDriveMode, ChipPin, ChipPlanResult, ChipPort, ChipReference, ChipSection, ChipSide, ChipSupplyKind, ProjectInfo } from "../types";
 import { Modal, NumberInput, ProblemLine, useNumberProblems } from "../ui";
@@ -34,6 +35,9 @@ export function ChipPadPreview({ chip }: { chip: ChipSection }) {
   </svg>;
 }
 
+/** The row under a pad whose name is wrong: the sentence needs the whole width of the table. */
+const NameProblem = ({ id, text }: { id: string; text: string }) => <tr className="chip-name-problem"><td colSpan={5}><span id={id} className="ui-field-error"><CircleAlert size={14} aria-hidden="true" /><span>{text}</span></span></td></tr>;
+
 export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild, onOpenTarget, onClose }: {
   project: ProjectInfo; beforeSave: () => Promise<void>; saveProject: typeof api.saveSettings; onSaved: (project: ProjectInfo) => Promise<void>; onBuild: () => void;
   /** Opens the page of the round the project is made for. */ onOpenTarget?: () => void; onClose: () => void;
@@ -58,6 +62,9 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
   const plan = JSON.stringify(saved ?? null);
   const dieNumbers = useNumberProblems(), timingNumbers = useNumberProblems();
   const numberProblem = dieNumbers.reason ?? timingNumbers.reason;
+  const ids = useId(), wrongName = draft && [...draft.pins, ...draft.supplies].map((pad) => pad.name).find(pinNameProblem);
+  const badName = typeof wrongName === "string", nameProblem = badName ? `${wrongName && `${wrongName}: `}${pinNameProblem(wrongName)}` : null;
+  const problem = numberProblem ?? nameProblem;
   const dirty = plan !== JSON.stringify(draft) || numberProblem !== null;
   /** Another plan in the form: a wrong text must not stay in front of a number that is right. */
   const replace = (next: ChipSection | null) => { setDraft(next); dieNumbers.reset(); timingNumbers.reset(); };
@@ -83,13 +90,13 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
 
   const key = JSON.stringify(draft);
   useEffect(() => {
-    if (!draft || waits) { setResult(null); return; }
+    if (!draft || waits || badName) { setResult(null); return; }
     const timer = window.setTimeout(() => {
       void api.chipPlan(project.descriptorPath, draft).then(setResult)
         .catch((reason) => needsTrust(reason) ? setWaits(true) : setResult({ valid: false, error: message(reason) } as ChipPlanResult));
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [key, project.descriptorPath, waits]);
+  }, [key, project.descriptorPath, waits, badName]);
 
   const bits = useMemo(() => ports ? portBits(ports) : [], [ports]);
   const inputBits = bits.filter((bit) => bit.direction === "input").map((bit) => bit.bit);
@@ -144,29 +151,29 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
             </div>
           </fieldset>
           <fieldset><legend>Signal pins ({draft.pins.length})</legend>
-            <div className="table-scroll"><table className="experiment-table compact chip-table"><thead><tr><th>Pin <HelpMark id="chip.pinName" /></th><th>Kind <HelpMark id="chip.pinKind" /></th><th>Core signal <HelpMark id="chip.pinSignal" /></th><th>Side <HelpMark id="chip.pinSide" /></th><th>Drive / ESD <HelpMark id="chip.pinDrive" /></th><th /></tr></thead><tbody>
-              {draft.pins.map((pin, index) => <tr key={index}>
-                <td><input aria-label={`Pin ${index} name`} value={pin.name} onChange={(event) => updatePin(index, { name: event.target.value })} /></td>
+            <div className="table-scroll"><table className="experiment-table compact chip-table"><thead><tr><th>Pin <HelpMark id="chip.pinName" /></th><th>Kind <HelpMark id="chip.pinKind" /></th><th>Core signal <HelpMark id="chip.pinSignal" /><small>Drive / ESD <HelpMark id="chip.pinDrive" /></small></th><th>Side <HelpMark id="chip.pinSide" /></th><th /></tr></thead><tbody>
+              {draft.pins.map((pin, index) => { const wrong = pinNameProblem(pin.name), note = `${ids}-pin-${index}`; return <Fragment key={index}><tr>
+                <td><input aria-label={`Pin ${index} name`} aria-invalid={wrong ? true : undefined} aria-describedby={wrong ? note : undefined} spellCheck={false} value={pin.name} onChange={(event) => updatePin(index, { name: event.target.value })} /></td>
                 <td><select aria-label={`Pin ${pin.name} kind`} value={pin.kind} onChange={(event) => updatePin(index, { kind: event.target.value as ChipPin["kind"], driveMode: event.target.value === "output" || event.target.value === "inout" ? pin.driveMode ?? "push_pull" : undefined })}>{["input", "output", "inout", "analog"].map((kind) => <option key={kind}>{kind}</option>)}</select></td>
                 <td>{pin.kind === "inout" ? <span className="chip-inout">{(["in", "out", "oe"] as const).map((role) => <select key={role} aria-label={`Pin ${pin.name} ${role}`} value={pin[role] ?? ""} onChange={(event) => updatePin(index, { [role]: event.target.value })}><option value="">{role}…</option>{(role === "in" ? inputBits : outputBits).map((bit) => <option key={bit}>{bit}</option>)}</select>)}</span>
-                  : <select aria-label={`Pin ${pin.name} signal`} value={pin.signal ?? ""} onChange={(event) => updatePin(index, { signal: event.target.value })}><option value="">signal…</option>{(pin.kind === "output" ? outputBits : pin.kind === "input" ? inputBits : [...inputBits, ...outputBits]).map((bit) => <option key={bit}>{bit}</option>)}</select>}</td>
-                <td><select aria-label={`Pin ${pin.name} side`} value={pin.side} onChange={(event) => updatePin(index, { side: event.target.value as ChipSide })}>{SIDES.map((side) => <option key={side}>{side}</option>)}</select></td>
-                <td>{pin.kind === "output" || pin.kind === "inout" ? <select aria-label={`Pin ${pin.name} drive mode`} value={pin.driveMode ?? "push_pull"} onChange={(event) => updatePin(index, { driveMode: event.target.value as ChipDriveMode })} title={reference?.driveModes[pin.driveMode ?? "push_pull"]?.description}>{Object.entries(reference?.driveModes ?? {}).map(([mode, info]) => <option key={mode} value={mode}>{mode.replaceAll("_", " ")} · DM={info.dm}</option>)}</select>
+                  : <select aria-label={`Pin ${pin.name} signal`} value={pin.signal ?? ""} onChange={(event) => updatePin(index, { signal: event.target.value })}><option value="">signal…</option>{(pin.kind === "output" ? outputBits : pin.kind === "input" ? inputBits : [...inputBits, ...outputBits]).map((bit) => <option key={bit}>{bit}</option>)}</select>}
+                  <div className="chip-drive">{pin.kind === "output" || pin.kind === "inout" ? <select aria-label={`Pin ${pin.name} drive mode`} value={pin.driveMode ?? "push_pull"} onChange={(event) => updatePin(index, { driveMode: event.target.value as ChipDriveMode })} title={reference?.driveModes[pin.driveMode ?? "push_pull"]?.description}>{Object.entries(reference?.driveModes ?? {}).map(([mode, info]) => <option key={mode} value={mode}>{mode.replaceAll("_", " ")} · DM={info.dm}</option>)}</select>
                   : pin.kind === "analog" ? <span><select aria-label={`Pin ${pin.name} ESD`} value={pin.esd ?? "esd"} onChange={(event) => updatePin(index, { esd: event.target.value as "esd" | "noesd" })}><option value="esd">analog pad with ESD</option><option value="noesd">analog pad, NO ESD</option></select>{pin.esd === "noesd" && <label className="setting-enable"><input type="checkbox" checked={Boolean(pin.acknowledgeNoEsd)} onChange={(event) => updatePin(index, { acknowledgeNoEsd: event.target.checked })} />I accept no ESD protection</label>}</span>
-                  : <small>input · DM=001 · gpiov2 ESD</small>}</td>
+                  : <small>input · DM=001 · gpiov2 ESD</small>}</div></td>
+                <td><select aria-label={`Pin ${pin.name} side`} value={pin.side} onChange={(event) => updatePin(index, { side: event.target.value as ChipSide })}>{SIDES.map((side) => <option key={side}>{side}</option>)}</select></td>
                 <td><button aria-label={`Remove pin ${pin.name}`} onClick={() => update({ ...draft, pins: draft.pins.filter((_, position) => position !== index) })}>×</button></td>
-              </tr>)}
+              </tr>{wrong && <NameProblem id={note} text={wrong} />}</Fragment>; })}
             </tbody></table></div>
             <button onClick={() => update({ ...draft, pins: [...draft.pins, { name: `pin${draft.pins.length}`, kind: "output", side: "north", driveMode: "push_pull" }] })}>Add pin</button>
           </fieldset>
           <fieldset><legend>Supply pads ({draft.supplies.length})</legend>
-            <table className="experiment-table compact chip-table"><tbody>{draft.supplies.map((supply, index) => <tr key={index}>
-              <td><input aria-label={`Supply ${index} name`} value={supply.name} onChange={(event) => update({ ...draft, supplies: draft.supplies.map((item, position) => position === index ? { ...item, name: event.target.value } : item) })} /></td>
+            <table className="experiment-table compact chip-table"><tbody>{draft.supplies.map((supply, index) => { const wrong = pinNameProblem(supply.name), note = `${ids}-supply-${index}`; return <Fragment key={index}><tr>
+              <td><input aria-label={`Supply ${index} name`} aria-invalid={wrong ? true : undefined} aria-describedby={wrong ? note : undefined} spellCheck={false} value={supply.name} onChange={(event) => update({ ...draft, supplies: draft.supplies.map((item, position) => position === index ? { ...item, name: event.target.value } : item) })} /></td>
               <td><select aria-label={`Supply ${supply.name} kind`} value={supply.kind} onChange={(event) => update({ ...draft, supplies: draft.supplies.map((item, position) => position === index ? { ...item, kind: event.target.value as ChipSupplyKind } : item) })}>{Object.keys(reference?.supplies ?? Object.fromEntries(STANDARD_SUPPLIES.map((item) => [item.kind, 1]))).map((kind) => <option key={kind}>{kind}</option>)}</select></td>
               <td><select aria-label={`Supply ${supply.name} side`} value={supply.side} onChange={(event) => update({ ...draft, supplies: draft.supplies.map((item, position) => position === index ? { ...item, side: event.target.value as ChipSide } : item) })}>{SIDES.map((side) => <option key={side}>{side}</option>)}</select></td>
               <td><small>{reference?.supplies[supply.kind]?.description}</small></td>
               <td><button aria-label={`Remove supply ${supply.name}`} onClick={() => update({ ...draft, supplies: draft.supplies.filter((_, position) => position !== index) })}>×</button></td>
-            </tr>)}</tbody></table>
+            </tr>{wrong && <NameProblem id={note} text={wrong} />}</Fragment>; })}</tbody></table>
             <button onClick={() => update({ ...draft, supplies: [...draft.supplies, { name: `vccd${draft.supplies.length}`, kind: "vccd", side: "east" }] })}>Add supply pad</button>
           </fieldset>
         </div>
@@ -178,15 +185,15 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
             return <tr key={side} className={usage[side] > available ? "over" : ""}><td>{side}</td><td>{usage[side]}</td><td>{Math.round(available)}</td></tr>;
           })}</tbody></table>}
           <div className={`chip-validation ${untimed ? "warn" : result?.valid ? "ok" : "bad"}`} role="status">
-            {!result ? waits ? "Not checked yet." : "Validating against the core ports and the PDK pad library…" : result.valid ? <>
+            {badName ? "Not checked yet. Correct the pin name first." : !result ? waits ? "Not checked yet." : "Validating against the core ports and the PDK pad library…" : result.valid ? <>
               {untimed ? <><strong>The plan has no clock pin</strong>: it can be built, but the timing of the chip is then not checked. It has </> : <><strong>Plan is valid</strong>: </>}{result.plan?.pads.length} pads, ring depth {result.plan?.ringDepth} µm, core area {result.plan?.coreArea.map((value) => Math.round(value)).join(", ")} µm{result.plan?.clockPort ? `, clock on ${result.plan.clockPort}` : ""}.
               {result.plan?.warnings.map((warning) => <small key={warning}>{warning}</small>)}
             </> : <><strong>Not buildable yet</strong>: {result.error}</>}
           </div>
           <p className="muted">Pads are the foundry sky130_ef_io cells, which include ESD structures. The wrapper ties each gpiov2 ENABLE_H high through the pad's own TIE_HI_ESD (no power-on reset): a documented power-sequencing limitation. Seal ring and metal fill are skipped by LibreLane because this SKY130 install has no scripts for them. None of this is foundry ESD/latch-up signoff.</p>
-          <ProblemLine text={numberProblem} />
+          <ProblemLine text={problem} />
           <footer className="candidate-actions">
-            <button className="primary" disabled={busy || !dirty || numberProblem !== null} title={numberProblem ?? undefined} onClick={() => void save()}>{busy ? "Saving…" : dirty ? "Save chip plan" : "Saved"}</button>
+            <button className="primary" disabled={busy || !dirty || problem !== null} title={problem ?? undefined} onClick={() => void save()}>{busy ? "Saving…" : dirty ? "Save chip plan" : "Saved"}</button>
             <button disabled={busy || dirty || !result?.valid} onClick={onBuild}>Build chip (LibreLane Chip flow)</button>
             {saved && <button disabled={busy} onClick={() => replace(saved)}>Discard edits</button>}
             {ports && <button disabled={busy} onClick={() => replace(autoPlan(ports, draft.top, clockPort))}>Re-create from core ports</button>}

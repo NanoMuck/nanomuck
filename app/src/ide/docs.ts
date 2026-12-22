@@ -22,6 +22,7 @@ export const DOC_PAGES = {
   firstRun: "user-guide/FIRST_RUN.md",
   fpgaToAsic: "FPGA_TO_ASIC.md",
   inferenceLab: "INFERENCE_LAB.md",
+  install: "user-guide/INSTALL.md",
   learning: "user-guide/LEARNING.md",
   localTrust: "LOCAL_TRUST.md",
   microfabrication: "MICROFABRICATION.md",
@@ -62,6 +63,7 @@ const SOURCES: Record<DocPage, () => Promise<{ default: string }>> = {
   firstRun: () => import("../../../docs/user-guide/FIRST_RUN.md?raw"),
   fpgaToAsic: () => import("../../../docs/FPGA_TO_ASIC.md?raw"),
   inferenceLab: () => import("../../../docs/INFERENCE_LAB.md?raw"),
+  install: () => import("../../../docs/user-guide/INSTALL.md?raw"),
   learning: () => import("../../../docs/user-guide/LEARNING.md?raw"),
   localTrust: () => import("../../../docs/LOCAL_TRUST.md?raw"),
   microfabrication: () => import("../../../docs/MICROFABRICATION.md?raw"),
@@ -83,6 +85,17 @@ const SOURCES: Record<DocPage, () => Promise<{ default: string }>> = {
   waveforms: () => import("../../../docs/user-guide/WAVEFORMS.md?raw"),
   workspace: () => import("../../../docs/user-guide/WORKSPACE.md?raw"),
 };
+
+/** Every page with a short name, in the groups of the reader's list "All pages". */
+export const DOC_GROUPS: readonly { name: string; pages: readonly (readonly [DocPage, string])[] }[] = [
+  { name: "Start here", pages: [["firstRun", "First run"], ["install", "Install, upgrade, remove"], ["learning", "Learn the IDE, first gates"], ["examples", "Examples"], ["firstChip", "Build your first chip"]] },
+  { name: "The window and your projects", pages: [["workspace", "The window"], ["projects", "Projects"], ["runReview", "Panels and run review"]] },
+  { name: "Digital design", pages: [["simulation", "Simulation"], ["waveforms", "Waveforms"], ["asicFlow", "ASIC flow"], ["buildSettings", "Build settings"], ["rtlToGds", "From RTL to GDS"], ["designRepair", "Improve design"],
+    ["openEvidence", "Open evidence"], ["experiments", "Build experiments"], ["buildPerformance", "Build speed"], ["characterization", "Characterization and signoff"], ["fpgaToAsic", "From FPGA to ASIC"], ["designSuite", "Design suite"], ["inferenceLab", "Inference lab"]] },
+  { name: "Analog, micro and nano", pages: [["analogWorkbench", "Analog workbench"], ["mnt", "MNT workbench"], ["mntCourse", "Course: micro and nano"], ["microfabrication", "Microfabrication"], ["coupons", "Resistor test coupons"]] },
+  { name: "Have a chip made", pages: [["pdks", "Process nodes (PDKs)"], ["tinyTapeout", "Tiny Tapeout"], ["waferSpace", "wafer.space"]] },
+  { name: "This PC and help", pages: [["troubleshootingAll", "Troubleshooting"], ["troubleshooting", "Repair and diagnostics"], ["runtimeSetup", "Runtime setup"], ["toolchainPinning", "Fixed tool versions"], ["updates", "Updates"], ["localTrust", "Access token and local trust"]] },
+];
 
 /** The text of a page, as shipped with this build. */
 export const loadDoc = (page: DocPage): Promise<string> => SOURCES[page]().then(module => module.default);

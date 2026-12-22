@@ -19,7 +19,8 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,7 @@ from nanomuckd.models import EventEnvelope, Job, ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.run_names import run_word
 from nanomuckd.runtime import Runtime
+from nanomuckd.targets import tinytapeout, wafer_space
 
 
 class ExperimentError(ValueError):
@@ -199,6 +201,7 @@ class ExperimentManager:
             supported, reason = self._workflow_support(workflow.id, descriptor)
             parameters = []
             if supported:
+                in_use = self._in_use(descriptor, workflow.parameters)
                 for spec in workflow.parameters:
                     applicable, note = applicability(spec, descriptor)
                     parameters.append({
@@ -207,6 +210,7 @@ class ExperimentManager:
                         "note": note,
                         "caution": caution(spec, descriptor, self.projects, project.root),
                         "baseline": get_path(descriptor, spec.path),
+                        "inUse": in_use[spec.id],
                     })
             workflows.append({
                 "id": workflow.id,
@@ -237,6 +241,19 @@ class ExperimentManager:
         }
 
     # ------------------------------------------------------------------ planning
+    @staticmethod
+    def _in_use(descriptor: dict[str, Any], specs: Iterable[ParameterSpec]) -> dict[str, Any]:
+        """What a build takes now, by parameter: the value of the project, else the one that the
+        round (Tiny Tapeout, wafer.space) brings. None when only the tools know it."""
+        config: dict[str, Any] = {}
+        with suppress(ValueError, KeyError, OSError):   # the target's own check says what is wrong
+            for target in (tinytapeout, wafer_space):
+                if target.target_of(descriptor):
+                    config = target.flow_config(descriptor)
+        return {spec.id: config.get(spec.path[-1])
+                if (own := get_path(descriptor, spec.path)) is UNSET
+                and spec.path[:2] == ("asic", "tuning") else own for spec in specs}
+
     @staticmethod
     def _apply(descriptor: dict[str, Any], specs: dict[str, ParameterSpec],
                settings: dict[str, Any]) -> dict[str, Any]:
@@ -345,11 +362,15 @@ class ExperimentManager:
 
         ids = [spec.id for spec, _ in chosen]
         baseline_settings = {spec.id: get_path(descriptor, spec.path) for spec, _ in chosen}
+        in_use = self._in_use(descriptor, [spec for spec, _ in chosen])
+        runs = [dict(zip(ids, combination, strict=True))
+                for combination in itertools.product(*(values for _, values in chosen))]
+        if request.includeBaseline and in_use != baseline_settings and in_use in runs:
+            runs.remove(in_use)
+            warnings.append(f"{self._label(specs, in_use)} is what the project uses now, so it is "
+                            "built once, as the baseline.")
         candidates: list[dict[str, Any]] = []
-        for index, combination in enumerate(
-            itertools.product(*(values for _, values in chosen)), start=1
-        ):
-            settings = dict(zip(ids, combination, strict=True))
+        for index, settings in enumerate(runs, start=1):
             candidate_descriptor = self._apply(descriptor, specs, settings)
             try:
                 self.projects._validate(candidate_descriptor)  # noqa: SLF001
@@ -365,7 +386,7 @@ class ExperimentManager:
         if request.includeBaseline and not any(c["isBaseline"] for c in candidates):
             candidates.insert(0, {
                 "id": "baseline",
-                "label": f"Baseline · {self._label(specs, baseline_settings)}",
+                "label": f"Baseline · {self._label(specs, in_use)}",
                 "isBaseline": True,
                 "settings": baseline_settings,
                 "descriptorSha256": descriptor_hash(descriptor),
@@ -374,7 +395,7 @@ class ExperimentManager:
             for candidate in candidates:
                 candidate["isBaseline"] = False
             warnings.append("No baseline run: deltas will be unavailable.")
-        unnamed = [specs[key].label for key, value in baseline_settings.items() if value is None]
+        unnamed = [specs[key].label for key, value in in_use.items() if value is None]
         if unnamed and request.includeBaseline:
             warnings.append(
                 f"{' and '.join(unnamed)}: the project names no value, so the flow uses its own. "

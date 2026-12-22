@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { LESSONS } from "./ideLessons";
 import { aResult, aRun, plainFacts } from "./tourFacts.fixture";
+import type { ProjectRun } from "../types";
 import { CHECKS, follow, originOf, PROJECT_NEEDS, runSince, sameFacts, stepState, type CheckName, type ProjectNeed, type TourFacts } from "./tourFacts";
 
 const start = plainFacts();
 const descriptor = (value: object) => value as unknown as TourFacts["descriptor"];
+
+/** The three estimates that follow the simulation in "Run steps 1 to 3" of the inference lab, newest first. */
+const ESTIMATES = (last: ProjectRun["status"], count = 3) => Array.from({ length: count }, (_, index) => aRun(`synth-${count - index}`, "digital_verification", index ? "succeeded" : last, { support: true }));
 
 /** For every check: a change of the window that makes it true, and (where the plain window already fulfils it) the window before. */
 const HOLDS: Record<CheckName, Partial<TourFacts> | [before: Partial<TourFacts>, after: Partial<TourFacts>]> = {
@@ -23,8 +27,7 @@ const HOLDS: Record<CheckName, Partial<TourFacts> | [before: Partial<TourFacts>,
   overview: { panels: ["overview"] }, results: { panels: ["results"] }, outputs: { panels: ["results"] }, review: { panels: ["results"], resultsView: "review" },
   problems: { panels: ["problems"] }, history: { panels: ["problems"], dock: "runs" }, runOutput: { panels: ["simulation"] }, characterization: { panels: ["characterization"] },
   designHealth: { panels: ["design-health"] }, flow: { panels: ["flow"] }, suite: { panels: ["suite"] }, terminal: { panels: ["terminal"] }, inference: { panels: ["inference"] },
-  readiness: { dialogs: ["readiness"] }, diagnostics: { panels: ["setup"], setupView: "health" },
-  runtime: { dialogs: ["runtime"] }, nodes: { dialogs: ["process-nodes"] }, settings: { dialogs: ["ide-settings"] }, projectSettings: { dialogs: ["settings"] }, hierarchy: { dialogs: ["hierarchy"] },
+  readiness: { dialogs: ["readiness"] }, nodes: { dialogs: ["process-nodes"] }, settings: { dialogs: ["ide-settings"] }, projectSettings: { dialogs: ["settings"] }, hierarchy: { dialogs: ["hierarchy"] },
   handoff: { dialogs: ["handoff"] }, bundleImport: { dialogs: ["bundle-import"] }, microfabrication: { dialogs: ["microfabrication"] }, chipGuide: { dialogs: ["chip-guide"] },
   steps: { dialogs: ["steps"] }, compare: { dialogs: ["compare"] }, experiments: { dialogs: ["experiments"] },
   wave: { output: "counter.vcd" }, curve: { output: "waveforms.csv" }, layoutOutput: { output: "counter.gds" }, signal: { signal: "clk" }, magic: { native: "magic" }, evidence: { evidence: true },
@@ -35,7 +38,7 @@ const HOLDS: Record<CheckName, Partial<TourFacts> | [before: Partial<TourFacts>,
   built: { results: [aResult("asic_flow", "review")] }, buildClean: { results: [aResult("asic_flow", "passed")] },
   spice: { results: [aResult("analog_simulation", "passed")] }, spiceStale: { results: [aResult("analog_simulation", "stale")] }, spiceFailed: { results: [aResult("analog_simulation", "failed")] }, spiceAgain: { runs: [aRun("spice-2", "analog_simulation", "succeeded")] },
   spread: { runs: [aRun("mc-1", "monte_carlo", "succeeded")] }, layoutVerified: { results: [aResult("layout_verification", "passed")] }, parasitics: { results: [aResult("post_layout_simulation", "passed")] },
-  packaged: { runs: [aRun("micro-1", "microfabrication", "succeeded")] }, simulatedAgain: { runs: [aRun("sim-2", "simulation", "succeeded")] },
+  packaged: { runs: [aRun("micro-1", "microfabrication", "succeeded")] }, labRan: { runs: [...ESTIMATES("succeeded"), aRun("sim-2", "simulation", "succeeded")] },
 };
 
 describe("the checks", () => {
@@ -44,6 +47,16 @@ describe("the checks", () => {
     const from = plainFacts(before), to = plainFacts(after);
     expect(CHECKS[name](from, from)).toBe(false);
     expect(CHECKS[name](to, from)).toBe(true);
+  });
+  it("a file that goes to the trash or comes back once more counts, also when it was so already as the step began", () => {
+    const here = plainFacts({ timesTrashed: 1, timesRestored: 1 }), gone = plainFacts({ timesTrashed: 2, timesRestored: 1, trashed: true, files: [{ path: "README.md" }] });
+    const back = plainFacts({ timesTrashed: 2, timesRestored: 2 });
+    for (const now of [here, gone]) expect(CHECKS.fileRestored(now, here)).toBe(false);
+    expect(CHECKS.fileRestored(back, here)).toBe(true);
+    expect(CHECKS.fileTrashed(gone, here)).toBe(true);
+    // In the trash one step too early: it comes back, and goes again.
+    for (const now of [gone, back]) expect(CHECKS.fileTrashed(now, gone)).toBe(false);
+    expect(CHECKS.fileTrashed({ ...gone, timesTrashed: 3, timesRestored: 2 }, gone)).toBe(true);
   });
   it("a run of a kind that asks for success does not count when it failed or was cancelled", () => {
     for (const status of ["failed", "cancelled", "running"] as const) {
@@ -117,6 +130,18 @@ describe("what a step says", () => {
     expect(stepState(simulate, going, from, null)).toEqual({ is: "going" });
     expect(stepState(simulate, failed, from, null)).toEqual({ is: "failed" });
     expect(stepState(simulate, again, from, null)).toEqual({ is: "done", how: "now" });
+  });
+  it("the steps of the inference lab are done when the last estimate has ended, not with the simulation before it", () => {
+    const step = LESSONS.flatMap(lesson => lesson.steps).find(item => item.id === "inference.run")!, lab = { files: [{ path: "ai/inference-lab.json" }] }, from = plainFacts(lab);
+    const passed = { results: [aResult("simulation", "passed", { job: "sim-2" })] }, sim = aRun("sim-2", "simulation", "succeeded");
+    const at = (runs: ProjectRun[]) => stepState(step, plainFacts({ ...lab, ...passed, runs }), from, null);
+    expect(at([aRun("sim-2", "simulation", "running")])).toEqual({ is: "going" });
+    expect(at([sim])).toEqual({ is: "open" });
+    expect(at([...ESTIMATES("running", 1), sim])).toEqual({ is: "going" });
+    expect(at([...ESTIMATES("succeeded", 2), sim])).toEqual({ is: "open" });
+    expect(at([...ESTIMATES("failed", 2), sim])).toEqual({ is: "failed" });
+    expect(at([...ESTIMATES("running"), sim])).toEqual({ is: "going" });
+    expect(at([...ESTIMATES("succeeded"), sim])).toEqual({ is: "done", how: "now" });
   });
   it("a build that ended well but was not accepted has failed, and a failure the step asks for is done", () => {
     const build = { done: "built", run: "asic_flow" } as const;

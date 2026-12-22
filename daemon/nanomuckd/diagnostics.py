@@ -71,8 +71,8 @@ from nanomuckd.readiness import SystemHost, describe_error
 
 TOP = "nanomuck-diagnostics"
 ZIP_STAMP = (2020, 1, 1, 0, 0, 0)  # every entry carries this date: the zip is deterministic
-PREVIEW_CHARS = 1600
 MAX_ENTRY_BYTES = 512 * 1024
+PREVIEW_CHARS = MAX_ENTRY_BYTES  # the person is asked to read what is saved: all of it
 MAX_JOB_FILE_BYTES = 4 * 1024 * 1024
 MAX_DAEMON_LOG_READ = 256 * 1024
 SNAPSHOT_SECONDS = 900

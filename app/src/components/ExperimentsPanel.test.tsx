@@ -139,6 +139,73 @@ describe("experiment formatting", () => {
 });
 
 describe("Experiments panel setup", () => {
+  it("names the value that the project uses now, when it is known", async () => {
+    const [asic, ...others] = catalogue.workflows;
+    const known = { ...catalogue, workflows: [{ ...asic, parameters: asic.parameters.map((item) => ({ ...item, baseline: null, inUse: item.id.endsWith("DENSITY_PCT") ? 60 : null })) }, ...others] } as ExperimentCatalogue;
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(known);
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    const { host } = await render();
+    const rows = [...host.querySelectorAll(".experiment-parameter")].map((row) => row.textContent!);
+    const density = rows.find((row) => row.startsWith("Placement density"))!;
+    expect(density).toContain("Placement density (%) · 60 % is what the project uses now");
+    expect(rows.find((row) => row.startsWith("Core utilization"))).toContain("Core utilization (%) · current default");
+  });
+
+  it("names the new value when the project changed, with a new plan, and keeps what was typed", async () => {
+    const [asic, ...others] = catalogue.workflows;
+    const uses = (value: number) => ({ ...catalogue, workflows: [{ ...asic, parameters: asic.parameters.map((item) => ({ ...item, baseline: item.id.endsWith("DENSITY_PCT") ? value : null })) }, ...others] }) as ExperimentCatalogue;
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(uses(60));
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    vi.mocked(api.previewExperiment).mockResolvedValue(plan);
+    const { host, handlers } = await render();
+    expect(api.experimentCatalogue).toHaveBeenCalledTimes(1);
+    await act(async () => { host.querySelector<HTMLInputElement>("[aria-label='Vary Placement density']")!.click(); });
+    await act(async () => { input(host.querySelector<HTMLInputElement>("[aria-label='Placement density candidates']")!, "40, 50"); });
+    await waitForDebounce();
+    expect(api.previewExperiment).toHaveBeenCalledTimes(1);
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(uses(70));
+    await act(async () => { root!.render(<ExperimentsPanel project={{ ...project }} {...handlers} />); });
+    expect(host.textContent).toContain("Placement density (%) · 70 % is what the project uses now");
+    expect(host.querySelector<HTMLInputElement>("[aria-label='Placement density candidates']")!.value).toBe("40, 50");
+    await waitForDebounce();
+    expect(api.previewExperiment).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows what is missing and the way there in place of a form that cannot start", async () => {
+    const none: ExperimentCatalogue = { ...catalogue, workflows: catalogue.workflows.map((item) => ({ ...item, supported: false, parameters: [], reason: item.id === "asic" ? "This project has no digital design with an asic section." : item.reason })) };
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(none);
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    const onSettings = vi.fn(), bare = { ...project, descriptor: { ...project.descriptor, asic: undefined } } as ProjectInfo;
+    const { host, handlers } = await render({ project: bare, onSettings });
+    expect(host.textContent).toContain("Build experiments need a chip build or an analog circuit in this project.");
+    expect([...host.querySelectorAll(".experiment-reasons li")].map((item) => item.textContent)).toEqual([
+      "Digital ASIC · LibreLane Classic: This project has no digital design with an asic section.",
+      "Analog SPICE · ngspice: This project has no analog (ngspice) section.", "Mixed-signal: No general executable mixed-signal workflow exists."]);
+    expect(host.querySelector(".experiment-setup, input")).toBeNull();
+    expect(button(host, "Start experiment")).toBeUndefined();
+    await act(async () => { button(host, "Open Project settings").click(); });
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    // Back from the settings with a chip build: the window looks again, also when it was only hidden.
+    await act(async () => { root!.render(<ExperimentsPanel project={bare} {...handlers} onSettings={onSettings} hidden />); });
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    await act(async () => { root!.render(<ExperimentsPanel project={project} {...handlers} onSettings={onSettings} />); });
+    expect(host.querySelector(".experiment-setup")).not.toBeNull();
+    expect(host.querySelector(".experiment-reasons")).toBeNull();
+  });
+
+  it("sends nobody to the settings for a chip with a pad ring, and shows no button without a way", async () => {
+    const none: ExperimentCatalogue = { ...catalogue, workflows: catalogue.workflows.map((item) => ({ ...item, supported: false, parameters: [] })) };
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(none);
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    const { host } = await render({ project: { ...project, descriptor: { ...project.descriptor, chip: {} } } as unknown as ProjectInfo, onSettings: vi.fn() });
+    expect(host.textContent).toContain("Experiments cannot run on a chip with a pad ring yet. Use a copy of the project without the pad ring.");
+    expect(button(host, "Open Project settings")).toBeUndefined();
+    await act(async () => root!.unmount()); document.body.innerHTML = "";
+    const { host: bare } = await render({ project: { ...project, descriptor: { ...project.descriptor, asic: undefined } } as ProjectInfo });
+    expect(bare.textContent).toContain("Build experiments need a chip build");
+    expect(button(bare, "Open Project settings")).toBeUndefined();
+  });
+
   it("says for which run a queued experiment waits, and for how long, under its name", async () => {
     const since = new Date(Date.now() - 21 * 60_000 - 5_000).toISOString();
     const waits = experiment({ status: "queued", candidates: [candidate("baseline", { isBaseline: true, status: "pending" })], notes: [{ at: since, message: "Waits for Stopwatch (ASIC build). One run of this tool goes at a time.", waitsFor: "Stopwatch (ASIC build)", since }] });

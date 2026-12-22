@@ -127,6 +127,15 @@ it("a build that was told to stop says what still happens, and offers no second 
   expect(button(" Stop flow")).toBeUndefined();
 });
 
+it("a build whose last step has ended says what it checks now and for how long", () => {
+  const since = new Date(Date.now() - 4 * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
+  const LOGS = ["'runs/asic-7/80-misc-reportmanufacturability/x'", `[nanomuck] Now: checking 2 Magic finding(s) at pad cells again on the real layout. This can take several minutes. Since ${since}.`];
+  act(() => root.render(<FlowPanel tool={null} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()}
+    asic={{ flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 } }} job={{ ...build("asic-7", LOGS), progress: 0, createdAt: new Date().toISOString(), startedAt: new Date(Date.now() - 65 * 60_000).toISOString(), stages: [], artifacts: [] } as unknown as Job} />));
+  expect([...host.querySelectorAll(".flow-now")].map(item => item.textContent)).toEqual([
+    "Now: checking 2 Magic finding(s) at pad cells again on the real layout. This can take several minutes.for 4 min", "Last checksrunning for 1 h 05 min"]);
+});
+
 it("does not come to the front for a Linux that only does not answer", () => {
   show(build("asic-4", [SILENT]));
   expect(host.textContent).toBe("");

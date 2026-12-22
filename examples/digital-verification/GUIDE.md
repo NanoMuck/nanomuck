@@ -22,7 +22,7 @@ this guide does not start them automatically. Save/stop native sessions delibera
 ## Step-by-step workflow
 
 1. Create this example in File → Examples, give your copy a meaningful name and choose a short local path. Open this GUIDE.md from Explorer; read the existing README for specialist details.
-2. Inspect the file map above and Project build settings. Confirm the configured top/bench, models, units and input paths before launching tools.
+2. Inspect the file map above and Project settings. Confirm the configured top/bench, models, units and input paths before launching tools.
 3. Search (Ctrl+Shift+P) for **Simulate RTL**, or press F5. Open the waveform artifact inside the IDE; use the expected observations below and read the testbench assertions/log. A waveform alone is not proof of correctness.
 4. Open Results library and Run review to select the exact readable run name/date. Inspect reports, metrics, warnings and outputs at every relevant step. Use Improve design / Problems to distinguish current findings from historical failures.
 5. Save source and settings edits, change one variable at a time, rerun the affected checks and compare against the baseline. Old results may remain visible but become stale. Reopen saved outputs without launching another build.

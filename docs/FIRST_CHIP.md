@@ -1,4 +1,4 @@
-# Make your first chip
+# Build your first chip
 
 This page leads you from a template to a chip design that is built, checked and packed. You need no experience with chips.
 

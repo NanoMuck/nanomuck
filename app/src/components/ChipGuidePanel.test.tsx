@@ -40,4 +40,14 @@ describe("Chip project guide", () => {
     await act(async () => { simulate.click(); });
     expect(onAction).toHaveBeenCalledWith("run.simulate");
   });
+
+  it("opens the part of Project settings in which the missing field stands", async () => {
+    const stage = { number: 2, title: "Define function, interfaces, clocks and supplies", status: "todo", detail: "Missing: the clock port (Project settings, part Digital ASIC build).", action: "tools.settings", evidence: null, section: "asic" };
+    vi.mocked(api.chipGuide).mockResolvedValue({ next: 2, readyToSubmit: false, stages: [stage] } as ChipGuide);
+    const onAction = vi.fn(), mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    await act(async () => { root!.render(<ChipGuidePanel project={project} onAction={onAction} onClose={vi.fn()} />); });
+    await act(async () => { [...document.querySelectorAll("button")].find((item) => item.textContent === "Project settings")!.click(); });
+    expect(onAction).toHaveBeenCalledWith("tools.settings", "asic");
+  });
 });

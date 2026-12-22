@@ -8,7 +8,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DigitalModel } from "../model/types";
-import { formatTime } from "../model/time";
+import { formatTime, timeDigits } from "../model/time";
 import { changeAt } from "../query/digital";
 import { formatValue } from "../query/radix";
 import { LabelCache, drawDigitalRows } from "../render/digital";
@@ -179,7 +179,8 @@ export function WaveCanvas(props: WaveCanvasProps) {
     if (props.hidden) { sched.suspend(); l.wave.release(); l.over.release(); } else { l.wave.restore(); l.over.restore(); sched.resume(); }
   }, [props.hidden]);
 
-  // Esc: a drag, then an open tooltip or popover (the document adds the second cursor and the selection).
+  // Esc: a drag (the document adds the second cursor and the selection). The note under a resting pointer goes too, but it came by itself
+  // and does not use up the key.
   const { registerCancel } = props;
   useEffect(() => registerCancel(0, () => {
     if (!drag.current) return false;
@@ -187,9 +188,8 @@ export function WaveCanvas(props: WaveCanvasProps) {
     return true;
   }), [registerCancel]);
   useEffect(() => registerCancel(1, () => {
-    if (!tipRef.current) return false;
-    setTip(null);
-    return true;
+    if (tipRef.current) setTip(null);
+    return false;
   }), [registerCancel]);
   useEffect(() => () => { if (tipTimer.current) clearTimeout(tipTimer.current); }, []);
 
@@ -216,7 +216,7 @@ export function WaveCanvas(props: WaveCanvasProps) {
     if (!row || row.kind !== "signal" || !row.store || row.store.n === 0) { setTip(null); return; }
     const t = nearestTick(hit.time);
     const i = changeAt(s.model.times, row.store, t);
-    const lines = [fill(S.hoverAt, { time: formatTime(t, s.model.timescale) })];
+    const lines = [fill(S.hoverAt, { time: formatTime(t, s.model.timescale, { significant: timeDigits(t, s.view.to - s.view.from) }) })];
     if (i < 0) lines.push(fill(S.hoverValue, { name: row.label, value: "x" }), S.hoverNoChange);
     else {
       lines.push(fill(S.hoverValue, { name: row.label, value: formatValue(row.store, row.width, i, row.radix, row.names) }));

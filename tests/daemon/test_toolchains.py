@@ -875,7 +875,10 @@ async def test_without_a_lock_a_project_is_unpinned_and_offers_to_pin(tmp_path: 
     assert offer["id"] == "pin" and offer["available"] and offer["bundleId"] == "lts-test"
     assert offer["request"]["body"] == {
         "descriptorPath": world.project.descriptorPath, "bundleId": "lts-test"}
-    assert "nanomuck.lock.json" in offer["effect"] and not world.lock_file.exists()
+    assert offer["effect"] == (  # which runs the record counts for
+        "Writes nanomuck.lock.json into the project. A chip build then refuses other tool "
+        "versions. A simulation runs with any version.")
+    assert not world.lock_file.exists()
 
 
 async def test_an_unpinned_project_whose_toolchain_matches_no_bundle_says_so(
@@ -885,7 +888,9 @@ async def test_an_unpinned_project_whose_toolchain_matches_no_bundle_says_so(
     assert status["state"] == "unpinned" and status["default"] is None
     assert "matches no known bundle" in status["summary"]
     [offer] = status["options"]
-    assert offer["available"] is False and "no bundle to pin to" in offer["reason"]
+    assert offer["available"] is False and offer["reason"] == (
+        "This PC has a mix of tool versions that NanoMuck has no name for. "
+        "Only a named set can be recorded.")
     environment = await world.resolver.resolve(world.project)  # still runs
     assert environment["summary"] == "unpinned: the installed toolchain matches no known bundle"
     assert environment["bundle"] is None and environment["verified"] is False

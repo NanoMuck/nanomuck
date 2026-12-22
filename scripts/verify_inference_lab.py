@@ -1260,13 +1260,13 @@ def step_handoff(lab: Lab, evidence: dict) -> None:
     with zipfile.ZipFile(archive) as zipped:
         names = zipped.namelist()
         guide = zipped.read("NANOMUCK-HANDOFF.md").decode("utf-8")
-        manifest_text = zipped.read("wafersmith-handoff-manifest.json").decode("utf-8")
+        manifest_text = zipped.read("nanomuck-handoff-manifest.json").decode("utf-8")
         contents = {name: hashlib.sha256(zipped.read(name)).hexdigest() for name in names}
     manifest = json.loads(manifest_text)
     check("6. the ZIP carries the sources, the project file, the guide and the manifest",
           {"src/mv_accel.sv", "src/sb_requant.sv", "src/sb_params.svh", "tb/mv_accel_tb.sv",
            "generated/vectors.svh", "generated/weights.svh", "model/weights.json",
-           "NANOMUCK-HANDOFF.md", "wafersmith-handoff-manifest.json"} <= set(names)
+           "NANOMUCK-HANDOFF.md", "nanomuck-handoff-manifest.json"} <= set(names)
           and any(name.endswith(".sbproj") for name in names), str(names))
     check("6. the manifest hashes equal the files in the ZIP and the files in the project",
           all(contents[name] == digest and sha256_file(lab.root / name) == digest

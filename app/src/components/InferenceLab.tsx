@@ -634,8 +634,9 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
       {loadError?.missing
         ? <div className="il-empty">
           <p><strong>This project has no inference lab yet.</strong></p>
-          <p>A lab compares your circuit bit by bit with the same calculation in Python. Beside the circuit and its test bench it needs the file <code>ai/inference-lab.json</code> and a Python file that computes the right numbers.
-            The sample Portable inference MAC has all of them.</p>
+          <p>A lab compares your circuit with a calculation in Python.</p>
+          <p>It needs a circuit, its test bench, <code>ai/inference-lab.json</code> and a Python model.</p>
+          <p>The sample Portable inference MAC has all four.</p>
           <div className="il-actions">
             {onExamples && <button type="button" className="il-primary" onClick={onExamples}>Show the samples</button>}
             <button type="button" onClick={() => openDoc("inferenceLab")}>Read how to add one</button>
@@ -663,6 +664,9 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
   const failureErrors = simulationRun?.state === "failed" ? simulationRun.errors : [];
   const accuracyRows = summary?.reference?.accuracy ?? [];
   const rtlAccuracy = simulation?.rtlAccuracy ?? accuracyRows.find(row => row.id === "rtl") ?? null;
+  /** A lab of one's own may count no accuracy at all: then nothing here speaks of it. */
+  const counted = accuracyRows.length > 0 || rtlAccuracy !== null;
+  const images = summary?.reference?.images ?? rtlAccuracy?.total ?? null;
   const referenceStale = summary?.reference?.stale ?? false;
   const generatedFiles = (summary?.reference?.generated ?? []).filter(file => file.exists && file.sha256 !== null && file.script === (script?.id ?? null));
   const editable = parameters.filter(parameter => parameter.kind !== "fixed");
@@ -860,17 +864,17 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
             </div> : <p className="il-muted">No simulation result yet. Run step 2{compared ? " after step 1" : ""}.</p>}
           </article>
 
-          <article className="il-card" aria-label="Accuracy">
-            <header><h4>Accuracy on this {summary.reference?.images ?? 24}-image synthetic glyph set</h4>{summary.reference && referenceStale && <StatusBadge state={verdict("stale", "Stale", "warn", summary.reference.staleReason ?? "")} />}</header>
-            {accuracyRows.length > 0 ? <div className={referenceStale ? "il-dim" : undefined}><table className="il-table">
-              <caption>Float baseline against the quantised model against the RTL, on the {summary.reference?.images ?? 24} generated images only. This is not an accuracy claim for any other data.{summary.reference?.dataset ? ` The report says: ${summary.reference.dataset}` : ""}</caption>
+          {(counted || (compared && summary.reference?.reportState !== "present")) && <article className="il-card" aria-label="Accuracy">
+            <header><h4>Accuracy{counted && images !== null ? ` on ${images} images` : ""}</h4>{summary.reference && referenceStale && <StatusBadge state={verdict("stale", "Stale", "warn", summary.reference.staleReason ?? "")} />}</header>
+            {counted ? <div className={referenceStale ? "il-dim" : undefined}><table className="il-table">
+              <caption>Float baseline against the quantised model against the RTL{images !== null ? `, on these ${images} images only` : ""}. This is not an accuracy claim for any other data.{summary.reference?.dataset ? ` The report says: ${summary.reference.dataset}` : ""}</caption>
               <thead><tr><th scope="col">Model</th><th scope="col">Correct</th><th scope="col">Source</th></tr></thead>
               <tbody>
                 {accuracyRows.filter(row => row.id !== "rtl").map(row => <tr key={row.id}><th scope="row">{row.label}</th><td>{formatAccuracy(row)}</td><td>Python reference ({summary.reference?.script || "reference script"})</td></tr>)}
                 <tr><th scope="row">RTL (Verilator)</th><td>{formatAccuracy(rtlAccuracy)}</td><td>{rtlAccuracy ? "Verilator bench" : "Not reported by the bench"}</td></tr>
               </tbody>
-            </table></div> : <p className="il-muted">{summary.reference?.reportState === "present" ? "The reference report carries no accuracy figures." : summary.reference?.reportState === "unreadable" ? "The reference report exists but could not be read." : "No reference report yet. Run step 1."}</p>}
-          </article>
+            </table></div> : <p className="il-muted">{summary.reference?.reportState === "unreadable" ? "The reference report exists but could not be read." : "No reference report yet. Run step 1."}</p>}
+          </article>}
 
           <article className="il-card" aria-label="Cycles">
             <header><h4>Cycles: predicted against measured</h4></header>
@@ -953,7 +957,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
           <Help id="lab.restore" row><label className="il-check"><input type="checkbox" checked={sweepRestore} disabled={live} onChange={event => setSweepRestore(event.target.checked)} /> Restore the applied parameters afterwards</label></Help>
           {sweepBlock && sweepSets.length > 0 && <small className="il-blocked">{sweepBlock}</small>}
         </div>
-        {sweepRows.length > 0 && <p id="il-sweep-note" className="il-muted">Cycles are measured by Verilator, cells are Yosys generic estimates, accuracy is on the synthetic glyph set only.</p>}
+        {sweepRows.length > 0 && <p id="il-sweep-note" className="il-muted">Cycles are measured by Verilator, cells are Yosys generic estimates{sweepRows.some(row => row.quantised || row.rtl) ? ", accuracy counts only for the images of the reference report" : ""}.</p>}
         {sweepRows.length > 0 && <div className="il-scroll" role="region" aria-label="Sweep comparison, scrollable" tabIndex={0}><table className="il-table il-sweep-table" aria-label="Sweep comparison" aria-describedby="il-sweep-note">
           <thead><tr><th scope="col">Set</th><th scope="col">Status</th><th scope="col">Cycles / inference</th><th scope="col">Generic cells</th><th scope="col">Mismatches</th><th scope="col">Accuracy (quantised · RTL)</th><th scope="col">Overflow · saturation</th></tr></thead>
           <tbody>{sweepRows.map(row => <tr key={row.set.id} data-state={row.state}>
@@ -970,7 +974,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
         </table></div>}
       </section>
 
-      <p className="il-foot">Results come from the tools named in each record. Estimates are not place-and-route, timing or silicon results. Accuracy refers only to the synthetic glyph set. Nothing here is tapeout-readiness certification.</p>
+      <p className="il-foot">Results come from the tools named in each record. Estimates are not place-and-route, timing or silicon results.{counted && " Accuracy counts only for the images of the reference report."} Nothing here is tapeout-readiness certification.</p>
     </div>
   </section>;
 }

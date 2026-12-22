@@ -6,6 +6,7 @@ import type { ProjectInfo } from "../types";
 import { CouponDesigner } from "./CouponDesigner";
 import { MicrofabricationDesigner, mayLoadSaved } from "./MicrofabricationDesigner";
 import { MntWorkbench } from "./mnt/MntWorkbench";
+import { useKept } from "./mnt/place";
 import { NextRevision, revisionAfter } from "./mnt/shared";
 import { TourStrip } from "./TourStrip";
 import { Answer, Modal, NumberInput, ProblemLine, useNumberProblems, type NumberRule } from "../ui";
@@ -101,7 +102,9 @@ export function MicrofabricationPanel({ project, onClose, onSaved, onNative, onR
   const [refused, setRefused] = useState<{ text: string; at: "values" | "text" } | null>(null); // why a save did not work, and which button asked for it
   const [done, setDone] = useState<{ text: string; at: "values" | "text"; of: string } | null>(null); // the save that worked, said until the draft changes
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<"process" | "device" | "coupon" | "mnt">("process");
+  const [lastTab, setTab] = useKept(project.descriptorPath, "tab", "process");
+  // Tabs 02 and 03 need a profile, and the project can have lost it since.
+  const tab = state && !state.configured && lastTab !== "mnt" ? "process" : lastTab;
   const [editing, setEditing] = useState(false);
   const [deviceDirty, setDeviceDirty] = useState(false);
   const facts = useNumberProblems(); // texts in the fields that are no number: the draft does not have them
@@ -207,7 +210,7 @@ export function MicrofabricationPanel({ project, onClose, onSaved, onNative, onR
       {error && <p role="alert" className="runtime-error">{error} {readAgain}</p>}
       {!state && !error && tab !== "mnt" && <p>Reading process profile…</p>}
       {tab === "mnt" && <MntWorkbench project={project} profile={state?.profile} onNative={onNative} onDirty={setDeviceDirty} onSaved={() => void api.openProject(project.descriptorPath).then(onSaved).catch(() => undefined)} onProfileChanged={profileChanged} />}
-      {state && !state.configured && tab === "process" && <><p>Start with unknown fabrication limits and explicitly assumed teaching-layer assignments. No EDA tools or fabrication commands run.</p><button disabled={busy} onClick={() => void create()}>Create exploratory profile</button><p>Or attach your existing profile under Project build settings → Microfabrication process.</p></>}
+      {state && !state.configured && tab === "process" && <><p>Start with unknown fabrication limits and explicitly assumed teaching-layer assignments. No EDA tools or fabrication commands run.</p><button disabled={busy} onClick={() => void create()}>Create exploratory profile</button><p>Or attach your existing profile under Project settings → Microfabrication process.</p></>}
       {state && profile && tab === "device" && <MicrofabricationDesigner project={project} process={state} onSaved={onSaved} onNative={onNative} onDirty={setDeviceDirty} />}
       {state && profile && tab === "coupon" && <CouponDesigner project={project} process={state} onSaved={onSaved} onNative={onNative} onResults={job => { onClose(); onResults?.(job); }} onDirty={setDeviceDirty} onProfileChanged={profileChanged} />}
       {state && profile && tab === "process" && <>

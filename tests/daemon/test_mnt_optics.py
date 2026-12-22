@@ -372,6 +372,21 @@ def test_grating_round_trip():
     assert period == pytest.approx(630.0, rel=1e-12)
 
 
+def test_the_grating_says_which_field_it_does_not_use_and_leaves_its_number_out():
+    calc = registry.get("optics-grating-coupler")
+    used = {item["key"]: item["usedWhen"] for item in calc.describe()["inputs"]}
+    assert used.pop("period") == {"key": "solve_for", "value": optics.SOLVE_ANGLE}
+    assert used.pop("angle") == {"key": "solve_for", "value": optics.SOLVE_PERIOD}
+    assert set(used.values()) == {None}
+    given = {**GRATING, "solve_for": optics.SOLVE_PERIOD, "angle": 10.0}
+    alone = registry.run("optics-grating-coupler", {**given, "period": None})
+    # neither a number nor a text that is none has a say when the field is not used
+    for period in (999.0, "abc"):
+        assert registry.run("optics-grating-coupler", {**given, "period": period}) == alone
+    with pytest.raises(registry.MissingInputs, match="Grating period"):
+        registry.run("optics-grating-coupler", {**GRATING, "period": None})
+
+
 def test_grating_refusals():
     with pytest.raises(registry.CalculatorError):  # |sin θ| > 1
         registry.run("optics-grating-coupler", {**GRATING, "period": 300.0})

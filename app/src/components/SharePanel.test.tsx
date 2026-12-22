@@ -26,7 +26,7 @@ const lab = (): ShareList => ({
   others: [file("notes.txt"), file(".env", "", "not-shareable", "Hidden files are not shareable")],
 });
 /** A lock state without what a project without one can be pinned to. */
-const nothingToPin = { ...unpinned, options: [{ ...unpinned.options[0], available: false, reason: "The installed toolchain matches no known bundle exactly, so there is no bundle to pin to.", request: null }] };
+const nothingToPin = { ...unpinned, options: [{ ...unpinned.options[0], available: false, reason: "This PC has a mix of tool versions that NanoMuck has no name for. Only a named set can be recorded.", request: null }] };
 
 let close = async () => {};
 async function open(share = true, beforeAction: () => Promise<void> = async () => {}) {
@@ -213,13 +213,15 @@ it("records the tool versions only after a click, then takes the lock into the Z
   vi.mocked(declaredFiles).mockImplementation(async () => { const list = lab(); list.files = list.files.filter(item => item !== lock); return list; });
   const ui = await open();
   expect(ui.text()).toContain("This project does not record its tool versions");
-  expect(ui.text()).toContain("Writes nanomuck.lock.json beside the project");
+  expect(ui.text()).toContain("A chip build then refuses other tool versions. A simulation runs with any version.");
   expect(pinProject).not.toHaveBeenCalled();
   vi.mocked(pinProject).mockImplementation(async () => { vi.mocked(declaredFiles).mockImplementation(async () => lab()); return normalizeLockStatus(matches)!; });
   await ui.press(ui.button("Record them now"));
   expect(pinProject).toHaveBeenCalledExactlyOnceWith({ descriptorPath: project.descriptorPath, bundleId: "lts-test", expectedLockSha256: "absent" });
   expect(ui.ticked()).toContain("nanomuck.lock.json");
   expect(ui.text()).not.toContain("does not record its tool versions");
+  const said = [...document.querySelectorAll('[role="status"]')].find(item => item.textContent === "Recorded in nanomuck.lock.json.");
+  expect(said).toBeDefined();
 });
 
 it("gives the service's reason instead of a button that cannot work", async () => {
@@ -227,7 +229,7 @@ it("gives the service's reason instead of a button that cannot work", async () =
   vi.mocked(getProjectLock).mockResolvedValue(normalizeLockStatus(nothingToPin)!);
   const ui = await open();
   expect(ui.button("Record them now")).toBeUndefined();
-  expect(ui.text()).toContain("They cannot be recorded now: The installed toolchain matches no known bundle exactly");
+  expect(ui.text()).toContain("They cannot be recorded now: This PC has a mix of tool versions that NanoMuck has no name for. Only a named set can be recorded.");
 });
 
 it("opens the one import dialog from here, and says when the files cannot be listed", async () => {

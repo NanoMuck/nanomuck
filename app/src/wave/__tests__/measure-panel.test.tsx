@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import counter from "../../../e2e/fixtures/wave/real/counter.vcd?raw";
 import xz from "../__fixtures__/vcd/11-values-xz.vcd?raw";
-import { mountDocument, type Mounted } from "./doc-support";
+import { click, mountDocument, type Mounted } from "./doc-support";
 import { key, selectKeys, setCursor } from "./digital-support";
 
 let mounted: Mounted | null = null;
@@ -29,8 +29,13 @@ describe("W4-A8 the pulse metrics panel (MEA-01)", () => {
     expect(metric(host, "high")).toBe("5 ns");
     expect(metric(host, "low")).toBe("5 ns");
     expect(metric(host, "cycles")).toBe("1");
-    // The definitions are printed under the numbers.
-    expect(panel(host)!.querySelector(".wave-measure-note")!.textContent).toContain("Duty is high time over the period.");
+    // One line: the numbers stand beside the name, and what they mean is behind the (i).
+    expect(panel(host)!.children).toHaveLength(1);
+    expect(panel(host)!.textContent).not.toContain("Duty is high time over the period.");
+    await click(panel(host)!.querySelector('[aria-label="What the numbers mean"]')!);
+    const meaning = [...document.body.querySelectorAll('[role="dialog"][aria-label="What the numbers mean"] p')].map((p) => p.textContent);
+    expect(meaning[0]).toContain("Duty is high time over the period.");
+    expect(meaning[1]).toContain("Cycles are the complete periods between the cursors.");
     // K again closes the panel.
     await key(host, "k");
     expect(panel(host)).toBeNull();

@@ -8,7 +8,7 @@ have to design first:
 * power-on behaviour and the seal ring;
 * a demo board that supplies power, clock and reset and selects your design.
 
-Your design is one or more tiles with a fixed interface. A beginner starts with [Make your first chip](FIRST_CHIP.md); this page has the details.
+Your design is one or more tiles with a fixed interface. A beginner starts with [Build your first chip](FIRST_CHIP.md); this page has the details.
 
 ## Samples
 

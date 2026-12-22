@@ -53,16 +53,68 @@ describe("learning workbench (real engine)", () => {
     expect(host.textContent).toContain("Correct. Both inputs");
     await act(async () => { button(host, "Start NAND explorer").click(); });
     const output = () => host.querySelector('[aria-label="Output out"]')!.textContent;
-    expect(output()).toBe("1");                                      // a=0, b=0
+    expect(output()).toBe("?");                                      // a=0, b=0: first the prediction, then the answer
+    await act(async () => { button(host, "Show the answer").click(); });
+    expect(output()).toBe("1");
     const parts = [...host.querySelector(".learn-live")!.children].map(part => part.className);
     expect(parts.indexOf("learn-toggles")).toBeLessThan(parts.indexOf("learn-outputs"));        // switch and result stand first, beside the editor
     expect(parts.indexOf("learn-outputs")).toBeLessThan(parts.indexOf("learn-experiment"));
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Input a is 0"]')!.click(); });
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Input b is 0"]')!.click(); });
+    expect(output()).toBe("?");
+    await act(async () => { button(host, "Show the answer").click(); });
     expect(output()).toBe("0");                                      // only 1,1 gives 0
     expect(host.querySelector(".learn-trace")!.textContent).toContain("=");   // pin=net wiring shown
     expect(host.querySelectorAll(".learn-table tbody tr")).toHaveLength(4);
     expect(host.querySelector(".row-current")).not.toBeNull();
+  });
+
+  it("keeps the answer of the explorer back until the prediction is checked, in every place that shows it", async () => {
+    const host = await mount(<LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={memoryStorage().storage} />);
+    await act(async () => { button(host, "Start NAND explorer").click(); });
+    const tile = () => host.querySelector(".learn-outputs > div")!;
+    const rows = () => [...host.querySelectorAll(".learn-table tbody tr")].map(row => [...row.children].slice(0, 4).map(cell => cell.textContent).join(""));
+    const picture = () => host.querySelector(".learn-gate-cards svg")!;
+    const closed = () => {
+      expect(tile().textContent).toBe("out?expected ?");
+      expect(tile().className).toBe("");
+      expect(picture().getAttribute("aria-label")).toMatch(/output \?$/);
+      expect([...picture().querySelectorAll("text")].at(-1)!.textContent).toBe("?");
+      expect(picture().querySelectorAll(".bit-high, .bit-low")).toHaveLength(2);      // the two inputs; the wire behind the gate tells nothing
+      expect(host.querySelector(".learn-trace")).toBeNull();
+    };
+    const press = async (name: string) => { await act(async () => { (host.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`) ?? button(host, name)).click(); }); };
+    closed();
+    expect(rows()).toEqual(["00??", "01??", "10??", "11??"]);
+    expect(host.querySelector(".learn-table [aria-label='row matches']")).toBeNull();
+    const wires = host.querySelector<HTMLSelectElement>('[aria-label="Inspect learning wire"]')!;
+    await act(async () => { wires.value = "NandExplorer/out"; wires.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(host.querySelector('[aria-label="Selected wire connections"]')!.textContent).toContain("out=?");
+    await press("Predict out 1");
+    closed();
+    await press("Check my prediction");
+    expect(host.textContent).toContain("Your prediction matches your circuit.");
+    expect(tile().textContent).toBe("out1expected 1");
+    expect(picture().getAttribute("aria-label")).toMatch(/output 1$/);
+    expect(host.querySelector('[aria-label="Selected wire connections"]')!.textContent).toContain("out=1");
+    expect(host.querySelector(".learn-trace")).not.toBeNull();
+    expect(rows()).toEqual(["0011", "01??", "10??", "11??"]);
+    // Other inputs are a new question; a row that was checked stays open.
+    await press("Input a is 0");
+    closed();
+    expect(rows()).toEqual(["0011", "01??", "10??", "11??"]);
+    expect(button(host, "Show the answer")).toBeDefined();
+    await press("Input a is 1");
+    expect(tile().textContent).toBe("out1expected 1");
+    expect(button(host, "Show the answer")).toBeUndefined();
+    // The labs that are checked show what their circuit does at once, as before.
+    await act(async () => { button(host, /^Turn a bit upside down/).click(); });
+    expect(tile().textContent).toBe("out?expected 1");
+    expect(button(host, "Show the answer")).toBeUndefined();
+    const area = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="HDL source"]')!;
+    await type(area, area.value.replace("PARTS:", "PARTS:\n    Nand(a=in, b=false, out=out);"));
+    expect(tile().textContent).toBe("out1expected 1");
+    expect(host.querySelector(".learn-trace")).not.toBeNull();
   });
 
   it("shows a failing exercise row by row, with the engine's error for broken HDL", async () => {
@@ -79,9 +131,61 @@ describe("learning workbench (real engine)", () => {
     expect(JSON.parse(data[STORAGE_KEY]).drafts.not).toContain("Nand(a=in, b=false, out=out);");   // draft saved
     await type(area, "CHIP Not { IN in; OUT out PARTS: }");
     expect(host.querySelector(".learn-error")!.textContent).toMatch(/line \d+/i);
+    // The line that the message names is marked, and the numbers stand beside a text that does not wrap.
+    const numbers = () => [...host.querySelectorAll(".learn-lines > span")].map(line => line.textContent);
+    const marked = () => [...host.querySelectorAll(".learn-lines > .wrong")].map(line => line.textContent);
+    await type(area, "CHIP Not {\n    IN in;\n    OUT out;\n    PARTS:\n    Nand(a=in, b=in, out=out)\n}\n");
+    expect(area.getAttribute("wrap")).toBe("off");
+    expect(numbers()).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    expect(host.querySelector(".learn-error")!.textContent).toBe('A ";" is missing at the end of line 5.');
+    expect(marked()).toEqual(["5"]);
+    area.scrollTop = 40;
+    await act(async () => { area.dispatchEvent(new Event("scroll")); });
+    expect(host.querySelector(".learn-lines")!.scrollTop).toBe(40);
+    await type(area, area.value.replace("out=out)", "out=out);").replace("Nand", "nand"));
+    expect(marked()).toEqual(["5"]);
+    await type(area, area.value.replace("nand", "Nand"));
+    expect(marked()).toEqual([]);
+    await type(area, "CHIP Not { IN in; OUT out PARTS: }");
     expect(button(host, /^Show a hint \(1 of/)).toBeDefined();
     await act(async () => { button(host, /^Show a hint \(1 of/).click(); });
     expect(host.querySelectorAll(".learn-hints li")).toHaveLength(1);
+  });
+
+  it("shows no error before the first letter, and the advice fits what is wrong", async () => {
+    const { storage } = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ schemaVersion: 1, selected: "not", drafts: {}, passes: { not: { at: "2026-01-01T00:00:00.000Z", hash: "1" } }, hintsShown: {} }) });
+    const fresh = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ schemaVersion: 1, selected: "not", drafts: {}, passes: {}, hintsShown: {} }) });
+    const host = await mount(<LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={fresh.storage} />);
+    const area = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="HDL source"]')!;
+    const advice = () => host.querySelector('[aria-label="Next step"]')!.textContent!;
+    expect(host.querySelector(".learn-error")).toBeNull();
+    expect(host.querySelector('.learn-main [role="alert"]')).toBeNull();
+    expect(host.querySelector(".learn-write")!.textContent).toBe("Write your circuit under PARTS.");
+    expect(advice()).toContain("Add parts under PARTS");
+    const starter = area().value;
+    // A sign is missing: there is no table with rows to compare.
+    await type(area(), starter.replace("PARTS:", "PARTS"));
+    expect(host.querySelector(".learn-write")).toBeNull();
+    expect(host.querySelector(".learn-error")!.getAttribute("role")).toBe("alert");
+    expect(advice()).toContain("Correct the text first: the message above says what is wrong.");
+    expect(advice()).not.toContain("red rows");
+    // A circuit that runs but does the wrong thing has red rows.
+    await type(area(), starter.replace("PARTS:", "PARTS:\n    Nand(a=in, b=false, out=out);"));
+    expect(host.querySelector(".learn-error")).toBeNull();
+    expect(advice()).toContain("Compare the red rows");
+    await type(area(), starter);
+    expect(host.querySelector(".learn-error")).toBeNull();
+    expect(advice()).toContain("Add parts under PARTS");
+    // A gate that waits for an earlier one asks for that one only.
+    await act(async () => { button(host, /^Require both switches/).click(); });
+    expect(host.querySelector(".learn-status")!.textContent).toBe("Needs an earlier chip");
+    expect(host.querySelector(".learn-error, .learn-write")).toBeNull();
+    // Passed once and set back to the starter: there is no message above to point to.
+    await act(async () => { root!.unmount(); });
+    const again = await mount(<LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={storage} />);
+    expect(again.querySelector(".learn-status")!.textContent).toBe("Changed — check fails");
+    expect(again.querySelector(".learn-error")).toBeNull();
+    expect(again.querySelector('[aria-label="Next step"]')!.textContent).toContain("Add parts under PARTS");
   });
 
   it("keeps damaged saved data untouched until the learner chooses", async () => {
@@ -100,6 +204,13 @@ describe("learning workbench (real engine)", () => {
     const { storage } = memoryStorage();
     const host = await mount(<LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={storage} />);
     expect(host.querySelectorAll(".learn-project")).toHaveLength(13);     // 12 projects + official tools
+    // What runs here stands open; the ten projects of the website are folded under a name that says so.
+    const map = host.querySelector(".learn-roadmap")!, elsewhere = map.querySelector("details")!;
+    expect(map.querySelector("h3")!.textContent).toBe("In NanoMuck: 6 labs");
+    expect(elsewhere.open).toBe(false);
+    expect(elsewhere.querySelector("summary")!.textContent).toBe("Go on elsewhere (official course)");
+    expect([...map.querySelectorAll(".learn-project")].filter(item => !elsewhere.contains(item)).map(item => item.querySelector("b")!.textContent)).toEqual(["1. Logic gates from NAND", "2. Arithmetic", "Official Web IDE"]);
+    expect([...elsewhere.querySelectorAll(".learn-project b")].map(item => item.textContent!.split(".")[0])).toEqual(["3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]);
     await act(async () => { button(host, /^3\. Memory/).click(); });
     expect(host.textContent).toContain("does not run in NanoMuck's local engine");
     await act(async () => { button(host, /^Official Web IDE/).click(); });
@@ -188,6 +299,67 @@ describe("where a chosen lesson opens", () => {
       expect(document.activeElement).toBe(host.querySelector("article h2"));
       expect(panel.scrollTop).toBeLessThan(710);
     } finally { measured.mockRestore(); }
+  });
+});
+
+describe("what the menu and the keys do with an open course", () => {
+  const course = (storage: Storage, ide?: { ide: boolean; asked: number }, onClose?: () => void) =>
+    <LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={storage} ide={ide} onClose={onClose} />;
+  const title = (host: HTMLElement) => host.querySelector("article h2")!.textContent;
+
+  it("leaves the lessons about the window for the gates when the gates are asked for", async () => {
+    const { storage } = memoryStorage();
+    const host = await mount(course(storage, { ide: true, asked: 1 }));
+    expect(title(host)).toBe("Learn the IDE");
+    await act(async () => { root!.render(course(storage, { ide: false, asked: 2 })); });
+    expect(title(host)).toBe("Start here: digital design");
+    // A gate was chosen before: it comes back. Asked for once more, it stays.
+    await act(async () => { button(host, /^Turn a bit upside down/).click(); });
+    await act(async () => { root!.render(course(storage, { ide: true, asked: 3 })); });
+    expect(title(host)).toBe("Learn the IDE");
+    await act(async () => { root!.render(course(storage, { ide: false, asked: 4 })); });
+    expect(title(host)).toBe("Turn a bit upside down");
+    await act(async () => { button(host, /^3\. Memory/).click(); });
+    await act(async () => { root!.render(course(storage, { ide: false, asked: 5 })); });
+    expect(title(host)).toBe("Project 3: Memory");
+    // The panel's owner may set the part back without being asked: nothing moves then.
+    await act(async () => { button(host, "Learn the IDE").click(); });
+    await act(async () => { root!.render(course(storage, { ide: false, asked: 5 })); });
+    expect(title(host)).toBe("Learn the IDE");
+  });
+
+  it("closes the course of the whole window with Escape, and with a button that says so", async () => {
+    const { storage } = memoryStorage(), close = vi.fn();
+    const host = await mount(course(storage, undefined, close));
+    const escape = async (on: Element = document.body, before?: (event: KeyboardEvent) => void) => {
+      const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      before?.(event);
+      await act(async () => { on.dispatchEvent(event); });
+      return close.mock.calls.splice(0).length;
+    };
+    expect(host.querySelector(".learn-header strong")!.textContent).toBe("First gates from NAND (6 labs)");
+    expect(await escape()).toBe(1);
+    expect(await escape(document.body, event => event.preventDefault())).toBe(0);     // a popover or a menu had it
+    await act(async () => { button(host, /^Turn a bit upside down/).click(); });
+    const area = host.querySelector("textarea")!;
+    expect(await escape(area)).toBe(0);                                               // while typing nothing goes away
+    const behind = document.createElement("input"); document.body.append(behind);     // a field of the start page, which the course covers
+    expect(await escape(behind)).toBe(1);
+    await type(area, area.value + "// mine");
+    await act(async () => { button(host, "Reset to starter…").click(); });
+    expect(await escape()).toBe(0);                                                   // a question waits for its answer
+    await act(async () => { button(host, "Keep my draft").click(); });
+    expect(await escape()).toBe(1);
+    await act(async () => { button(host, "Close the course").click(); });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("leaves Escape alone in a panel of the workbench", async () => {
+    const host = await mount(course(memoryStorage().storage));
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    await act(async () => { document.body.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(false);
+    expect(button(host, "Close the course")).toBeUndefined();
   });
 });
 

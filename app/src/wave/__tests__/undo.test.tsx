@@ -162,7 +162,7 @@ describe("W3b1-A5 the store: names, colours, order and the 50-step limit", () =>
     store.dispatch({ type: "model/ready", rows: rows(3), bounds: { start: 0, end: 100 }, cursor: 10 });
     const before = store.getState().edits.present.rows;
     store.dispatch({ type: "rows/names", key: "top.s1", names: { "0": "IDLE", "1": "FETCH" } });
-    expect(store.getState().edits.present.rows[1]).toEqual({ type: "signal", path: "top.s1", names: { "0": "IDLE", "1": "FETCH" }, radix: "names" });
+    expect(store.getState().edits.present.rows[1]).toEqual({ type: "signal", path: "top.s1", color: 2, names: { "0": "IDLE", "1": "FETCH" }, radix: "names" });
     store.dispatch({ type: "rows/color", keys: ["top.s0", "top.s2"], color: 5 });
     store.dispatch({ type: "rows/move", keys: ["top.s2"], delta: -1 });
     expect(store.getState().edits.present.rows.map((r) => (r.type === "signal" ? r.path : ""))).toEqual(["top.s0", "top.s2", "top.s1"]);

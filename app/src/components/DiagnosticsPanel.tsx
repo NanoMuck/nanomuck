@@ -161,17 +161,17 @@ function ItemCard({ item, handlers }: { item: RepairItem; handlers: ItemHandlers
           {item.needsRestart !== "none" && <Chip tone="attention">{RESTART_LABEL[item.needsRestart]}</Chip>}
         </div>
       </div>
-      <p className="dg-problem"><Clamp text={item.problem} label="About this problem" docs="troubleshooting" /></p>
+      <p className="dg-problem"><Clamp whole text={item.problem} label="About this problem" docs="troubleshooting" /></p>
       <p className="dg-safe" data-loses={item.canLoseData}>
         <strong>{item.canLoseData ? "May lose data. " : "Loses nothing you saved. "}</strong>
-        <Clamp text={item.dataSafety || (item.canLoseData ? "The service did not say what is kept." : "")} limit={8} label="About what is kept" docs="troubleshooting" />
+        <Clamp whole text={item.dataSafety || (item.canLoseData ? "The service did not say what is kept." : "")} limit={8} label="About what is kept" docs="troubleshooting" />
       </p>
       <EvidenceList item={item} />
       {(item.steps.length > 0 || item.command) && (
         <details className="dg-more">
           <summary>{item.steps.length > 0 ? "What it does" : "Exact command"}</summary>
           {item.command && <CopyCommand argv={item.command} label="Exact command" />}
-          {item.steps.length > 0 && <ol className="dg-steps" aria-label={`What ${item.title} does`}>{item.steps.map((step, index) => <li key={index}><Clamp text={step} label="About this step" docs="troubleshooting" /></li>)}</ol>}
+          {item.steps.length > 0 && <ol className="dg-steps" aria-label={`What ${item.title} does`}>{item.steps.map((step, index) => <li key={index}><Clamp whole text={step} label="About this step" docs="troubleshooting" /></li>)}</ol>}
         </details>
       )}
       {item.interrupts && <p className="dg-warn"><strong>Stops running programs. </strong>{item.interrupts}</p>}
@@ -376,7 +376,7 @@ function EntryRow({ entry, checked, onToggle }: { entry: BundleEntry; checked: b
             {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}Show the redacted text{entry.previewTruncated ? " (the start of it)" : ""}
           </button>
           <div id={body} hidden={!open}>
-            <pre className="dg-pre" tabIndex={0} aria-label={`Redacted text of ${entry.name}`}>{entry.preview}</pre>
+            {open && <pre className="dg-pre" tabIndex={0} aria-label={`Redacted text of ${entry.name}`}>{entry.preview}</pre>}
           </div>
         </>
       )}
@@ -517,7 +517,7 @@ export function BundleSection({ context, heading, onChooseFolder }: SectionProps
     <section className="dg-section" aria-labelledby={heading.id} data-section="bundle">
       <h3 className="dg-h" id={heading.id} ref={heading.ref} tabIndex={-1}>Diagnostics bundle</h3>
       <p className="dg-hint">One zip file for a bug report. <Explain label="About the bundle" docs="troubleshooting">Versions, this PC&apos;s facts, the readiness and tool checks, the setup record and log, the toolchain state and recent run records. It never holds your project files, waveforms, layouts, passwords or keys.</Explain></p>
-      <p className="dg-hint" data-network="true"><ShieldCheck size={13} aria-hidden="true" /> <Clamp text={preview?.network || NETWORK_DEFAULT} label="About sending the bundle" docs="troubleshooting" /></p>
+      <p className="dg-hint" data-network="true"><ShieldCheck size={13} aria-hidden="true" /> <Clamp whole text={preview?.network || NETWORK_DEFAULT} label="About sending the bundle" docs="troubleshooting" /></p>
       <div className="dg-actions">
         <button type="button" className="dg-btn dg-btn-primary" onClick={() => void loadPreview()} disabled={loading || connection !== "connected"}>
           {loading ? <><LoaderCircle size={13} aria-hidden="true" className="dg-spin" />Collecting…</> : preview ? "Preview again" : "Preview what would be saved"}

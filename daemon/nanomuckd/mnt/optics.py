@@ -246,7 +246,7 @@ LAYERS_INPUT = Input(
     help="One row per layer: refractive index n, extinction coefficient k (0 for a transparent "
     "layer), physical thickness in nm. Values for the wavelength range of interest, with their "
     "source (n and k are taken as constant over the sweep). An empty table is the bare "
-    "substrate.",
+    "substrate. A process lists its films the other way round, the first film on the wafer first.",
 )
 N0_INPUT = Input(
     "n_incident",
@@ -1176,6 +1176,7 @@ register(
                 exclusive_minimum=True,
                 optional=True,
                 help="Needed when solving for the angle.",
+                used_when=("solve_for", SOLVE_ANGLE),
             ),
             Input(
                 "angle",
@@ -1185,6 +1186,7 @@ register(
                 maximum=89.0,
                 optional=True,
                 help="Needed when solving for the period.",
+                used_when=("solve_for", SOLVE_PERIOD),
             ),
         ),
         outputs=(

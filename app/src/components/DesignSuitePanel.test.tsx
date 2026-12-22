@@ -35,6 +35,46 @@ it("selects and saves tool combinations with explicit limits and workflow naviga
     await ui.click("Verification & analysis"); expect(ui.onWorkflow).toHaveBeenCalledWith("tools.characterization");
   } finally { await ui.close(); }
 });
+it("marks the chosen combination and names the ticked tools beside it", async () => {
+  const yosys = { id: "yosys", name: "Yosys", domain: "RTL", support: "", url: "https://example.org" };
+  vi.mocked(api.suiteState).mockResolvedValue({ ...structuredClone(initial), catalogue: [...initial.catalogue, yosys], presets: { rtl: ["verilator", "yosys"], formal: ["verilator", "yosys"], analog: [] } });
+  const ui = await setup();
+  const marked = () => [...ui.host.querySelectorAll('button[aria-pressed="true"]')].map(button => button.textContent).filter(name => name!.endsWith("combination"));
+  try {
+    expect(marked()).toEqual([]); // nor the one that has no tools at all
+    expect(ui.host.textContent).toContain("Nothing chosen: every run uses the tools that are there.");
+    await ui.click("FORMAL combination"); // the same two tools as RTL: the pressed one is marked
+    expect(marked()).toEqual(["FORMAL combination"]);
+    expect(ui.host.textContent).toContain("Chosen: Verilator, Yosys");
+    await act(async () => (ui.field("Yosys") as HTMLInputElement).click());
+    expect(marked()).toEqual([]);
+    expect(ui.host.textContent).toContain("Chosen: Verilator.");
+  } finally { await ui.close(); }
+});
+it("is cut into named pages, and a tool that is not ticked is folded away until it is wanted", async () => {
+  vi.mocked(api.suiteState).mockResolvedValue(tools({ verilator: { enabled: true, version: "auto" } }));
+  const ui = await setup();
+  const page = () => [...ui.host.querySelectorAll<HTMLElement>(".suite-page")].filter(part => !part.hidden).map(part => part.querySelector("h3")!.textContent);
+  try {
+    expect([...ui.host.querySelectorAll("nav button")].map(button => button.textContent)).toEqual(["Tools & workflow", "Timing by hand", "GTKWave", "Tool versions", "Share / import", "AI assistant"]);
+    const other = [...ui.host.querySelectorAll("details")].find(part => part.querySelector("summary")!.textContent === "Other tools (2)")!;
+    expect([other.open, other.contains(ui.field("Icarus Verilog")), other.contains(ui.field("Verilator"))]).toEqual([false, true, false]);
+    await act(async () => (ui.field("Icarus Verilog") as HTMLInputElement).click());
+    expect(other.contains(ui.field("Icarus Verilog"))).toBe(true); // it does not jump away under the hand
+    expect(page()).toEqual(["Continue with"]);
+    await ui.click("Timing by hand");
+    expect(page()).toEqual(["Timing by hand (OpenSTA)"]);
+    expect(ui.host.textContent).toContain("Every chip build already checks the timing. Use this form only for files from elsewhere.");
+    await ui.set("Gate netlist", "mapped.v");
+    await ui.click("See timing paths");
+    expect(ui.onWorkflow).toHaveBeenCalledWith("tools.characterization");
+    await ui.click("Tool versions");
+    expect(page()).toEqual(["Install an exact repository package version"]);
+    await ui.click("Timing by hand");
+    const netlist = [...ui.host.querySelectorAll("label")].find(label => label.textContent!.startsWith("Gate netlist"))!;
+    expect(netlist.querySelector("textarea")!.value).toBe("mapped.v"); // what was typed is still there
+  } finally { await ui.close(); }
+});
 it("starts the explicitly selected simulator and identifies its run", async () => {
   vi.mocked(api.startSimulation).mockResolvedValue({ id: "sim-test" } as Awaited<ReturnType<typeof api.startSimulation>>);
   const ui = await setup({ ...project, descriptor: { ...project.descriptor, simulation: { engine: "verilator", top: "counter_tb", trace: true } } });
@@ -149,13 +189,53 @@ it("a simulator that is switched off cannot be started, and says why", async () 
   const ui = await setup(simulated), button = (text: string) => [...ui.host.querySelectorAll("button")].find(item => item.textContent === text)!;
   try {
     expect([button("Simulate with Verilator").disabled, button("Simulate with Icarus").disabled]).toEqual([false, true]);
-    expect(ui.host.textContent).toContain("Icarus Verilog is switched off in this project's tools. Tick it above and save.");
+    // The card stands in the closed fold, so its name is said.
+    expect(ui.host.textContent).toContain("Icarus Verilog is switched off in this project's tools. Tick it above, under Other tools, and save.");
   } finally { await ui.close(); }
+});
+it("saving with every tick taken away switches no tool off", async () => {
+  vi.mocked(api.suiteState).mockResolvedValue(tools({ verilator: { enabled: true, version: "auto" }, iverilog: { enabled: false, version: "auto" }, vvp: { enabled: false, version: "auto" } }, { bindings: { verilator: "/opt/verilator" } }));
+  const ui = await setup(simulated), button = (text: string) => [...ui.host.querySelectorAll("button")].find(item => item.textContent === text)!;
+  try {
+    await act(async () => (ui.field("Verilator") as HTMLInputElement).click());
+    expect(ui.host.textContent).toContain("Nothing chosen: every run uses the tools that are there.");
+    expect(ui.host.textContent).toContain("Not saved yet");
+    await ui.click("Save toolchain");
+    // A path goes too: its field is not on the page without the tick, and a run would still use it.
+    expect(api.saveSuite).toHaveBeenCalledWith("/lab/lab.sbproj", expect.objectContaining({ bindings: {}, manifest: expect.objectContaining({ name: "Test suite", tools: {} }) }));
+    expect(ui.host.textContent).toContain("Nothing chosen: every run uses the tools that are there.");
+    expect(ui.host.textContent).not.toContain("switched off");
+    expect([button("Simulate with Verilator").disabled, button("Simulate with Icarus").disabled]).toEqual([false, false]);
+  } finally { await ui.close(); }
+});
+it("a project whose tools are all switched off says so, and saving once ends it", async () => {
+  vi.mocked(api.suiteState).mockResolvedValue(tools({ verilator: { enabled: false, version: "auto" }, iverilog: { enabled: false, version: "auto" } }));
+  vi.mocked(api.checkSuite).mockResolvedValue({ checks: [], requirementsMatched: null, qualified: false });
+  const ui = await setup(simulated);
+  try {
+    expect(ui.host.textContent).toContain("Switched off: Verilator, Icarus Verilog. A run that needs one of them does not start. Press Save toolchain to switch them on again.");
+    await ui.click("Check saved toolchain");
+    expect(ui.host.textContent).toContain("No tool is ticked, so there is nothing to compare.");
+    expect(ui.host.textContent).not.toContain("uses the tools that are there");
+    await ui.click("Save toolchain");
+    expect(ui.host.textContent).toContain("Nothing chosen: every run uses the tools that are there.");
+    expect(ui.host.textContent).not.toMatch(/switched off/i);
+  } finally { await ui.close(); }
+});
+it("goes to the tool choice when it is asked for, from any other page", async () => {
+  const shown = vi.fn(), panel = (choose: boolean) => <DesignSuitePanel project={project} beforeAction={async () => {}} onWorkflow={vi.fn()} choose={choose} onChooseShown={shown} />;
+  const { host, rerender } = await mount(panel(false));
+  const pressed = () => host.querySelector('nav button[aria-pressed="true"]')!.textContent;
+  await click([...host.querySelectorAll("button")].find(item => item.textContent === "Tool versions")!);
+  expect([pressed(), shown.mock.calls.length]).toEqual(["Tool versions", 0]);
+  await rerender(panel(true));
+  expect([pressed(), shown.mock.calls.length]).toEqual(["Tools & workflow", 1]);
 });
 it("says beside the button that GTKWave is not installed, with the way to install it and the program's own viewer", async () => {
   const onNative = vi.fn(async () => "not-installed" as const), onOpenFile = vi.fn();
   const { host } = await mount(<DesignSuitePanel project={project} beforeAction={async () => {}} onWorkflow={vi.fn()} onNative={onNative} onOpenFile={onOpenFile} />);
   const button = (name: string) => [...host.querySelectorAll("button")].find(item => item.textContent === name);
+  await click(button("GTKWave")!);
   const path = [...host.querySelectorAll("label")].find(label => label.textContent === "VCD or FST path")!.querySelector("input")!;
   await typeText(path, "waves/run.vcd");
   await click(button("Open native GTKWave")!);
@@ -169,6 +249,7 @@ it("says beside the button that GTKWave is not installed, with the way to instal
   const choice = [...host.querySelectorAll("label")].find(label => label.textContent?.startsWith("Tool package"))!.querySelector("select")!;
   expect(choice.value).toBe("gtkwave");
   expect(document.activeElement).toBe(choice);
+  expect(choice.closest<HTMLElement>(".suite-page")!.hidden).toBe(false);
   // The viewer of the program cannot read an .fst file, and another path is another question.
   await typeText(path, "waves/run.fst");
   expect(host.textContent).not.toContain("GTKWave is not installed.");

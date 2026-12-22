@@ -217,7 +217,7 @@ def test_the_precheck_passes_with_proven_false_alarms_only(tmp_path: Path) -> No
                    mr.Review((), alarms[:1]), mr.Review((), alarms[:1], alarms[1:]),
                    mr.Review((), alarms, alarms[:1])):
         failed = ws.precheck_check("", 0, steps, review)
-        assert failed.status == "failed" and "Precheck stopped" not in failed.detail
+        assert failed.status == "failed" and "precheck stopped" not in failed.detail
         assert "NanoMuck is stricter" in failed.detail
 
 
@@ -236,6 +236,9 @@ def test_other_precheck_problems_are_not_excused(tmp_path: Path, flow: str) -> N
 
 def test_a_stopped_precheck_is_not_excused(tmp_path: Path) -> None:
     alarms = mr.Review((), tuple(mr.Finding(mr.WELL_RULE, box) for box in PNP))
-    assert ws.precheck_check("", 1, precheck(tmp_path / "a", WARNED), alarms).status == "failed"
+    stopped = ws.precheck_check("", 1, precheck(tmp_path / "a", WARNED), alarms)
+    assert stopped.status == "failed" and "at its last step" in stopped.detail
+    found = precheck(tmp_path / "c", "2 KLayout DRC errors found.\n")   # a check says why
+    assert "ran to its end and found a problem (exit 1)" in ws.precheck_check("", 1, found).detail
     steps = precheck(tmp_path / "b", WARNED, last="klayout-render")
     assert ws.precheck_check("", 0, steps, alarms).status == "failed"

@@ -4,7 +4,7 @@ Date 2026-12-15. This page is for the owner, who decides about this candidate. I
 checked and how, and what is open. The page belongs to item QUAL-4 of the [LTS release checklist](LTS_RELEASE_CHECKLIST.md), which
 has the details of every item.
 
-**0.5.0-rc.3 to 0.5.0-rc.7 have no review of their own.** Compared with 0.5.0-rc.1 they have a new set of samples, Tiny Tapeout on IHP, circuits
+**0.5.0-rc.3 to 0.5.0-rc.8 have no review of their own.** Compared with 0.5.0-rc.1 they have a new set of samples, Tiny Tapeout on IHP, circuits
 and layouts on four chip processes, whole chips with pads, and lessons about the program itself ([release notes](RELEASE_NOTES.md),
 [earlier versions](RELEASE_HISTORY.md)). 0.5.0-rc.2 was never handed out. This page describes 0.5.0-rc.1, and nothing on it is evidence for a later version.
 

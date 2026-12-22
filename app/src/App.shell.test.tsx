@@ -292,6 +292,33 @@ describe("the create card says what it needs before the click", () => {
     expect(name().value).toBe("My chip"); // typed by the person: it stays
   });
 
+  it("greets somebody without a project with the lessons, and somebody with projects as before", async () => {
+    suggests(true);
+    await startScreen();
+    const strong = () => [...document.querySelectorAll(".welcome-copy button.primary")].map(item => item.textContent!.trim());
+    expect(strong()).toEqual(["Learn the IDE"]);
+    expect([...document.querySelectorAll(".welcome-copy button")].filter(item => item.textContent!.trim() === "Learn the IDE")).toHaveLength(1);
+    expect(document.querySelector(".welcome-copy")!.textContent).toContain("New here? Start with a short lesson.");
+    expect(document.querySelector(".welcome-copy")!.textContent).not.toMatch(/RTL|EDA/);
+    h.impl.createProject = async () => A;
+    await startWith("Examples");
+    await click("Create project");
+    await command("file.close-project");
+    expect(strong()).toEqual(["Open project"]);
+  });
+
+  it("shows the examples with the button that makes the project in sight", async () => {
+    suggests(true);
+    const scrolled: { text: string | null; how: unknown }[] = [], real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, how?: unknown) { scrolled.push({ text: this.textContent, how }); };
+    try {
+      h.impl.createProject = async () => A;
+      await startScreen(); await startWith("Examples"); await click("Create project"); scrolled.length = 0;
+      await command("file.examples"); await settle(30);
+      expect(scrolled).toContainEqual({ text: "Create project", how: { block: "nearest" } });
+    } finally { Element.prototype.scrollIntoView = real; }
+  });
+
   it("names a folder that does not exist and makes it only after the click", async () => {
     suggests(true);
     h.impl.createProject = async () => { throw new RequestError({ message: "The folder D:\\chips does not exist.", status: 400, code: null,
@@ -896,6 +923,9 @@ describe("sharing: another person's tool versions and the share tab", () => {
     await click("AI assistant");
     await command("file.share");
     expect(pressed()).toBe("Share / import");
+    await click("Tool versions");
+    await command("tools.suite"); // "Choose the tools" and "Open the project's tools" run it
+    expect(pressed()).toBe("Tools & workflow");
   });
 });
 
@@ -1904,6 +1934,104 @@ describe("a failed layout check", () => {
   });
 });
 
+it("IDE settings lead to the settings of the open project", async () => {
+  await start();
+  await command("ide.settings");
+  await click("Open Project settings", dialog()!);
+  await settle();
+  expect(dialog()!.textContent).toMatch(/Project (build )?settings/);
+  expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+});
+
+it("a saved project setting is said once, in the form", async () => {
+  h.impl.settingsSchema = async () => ({ type: "object", properties: Object.fromEntries(Object.keys(A.descriptor).map(name => [name, { type: "object", properties: {} }])) });
+  h.impl.saveSettings = async () => A;
+  await start();
+  await command("project.settings"); await settle();
+  await click("Validate & apply", dialog()!); await settle();
+  expect(dialog()!.textContent).toContain("Settings saved.");
+  expect(toast()).toBe("");
+});
+
+it("the lessons of the gates come up in place of the lessons about the window, and the other way", async () => {
+  await start();
+  const page = () => document.querySelector('[aria-label="Learning workbench"] button[aria-pressed="true"]')?.textContent;
+  await command("help.learn"); await settle(30);
+  expect(page()).toBe("Learn the IDE");
+  await command("tools.learning"); await settle();
+  expect(page()).toBe("Start here");
+  await command("help.learn"); await settle();
+  expect(page()).toBe("Learn the IDE");
+});
+
+it("the chip guide opens the part of the project settings in which the missing field stands", async () => {
+  h.impl.settingsSchema = async () => ({ type: "object", properties: Object.fromEntries(["design", "simulation", "asic"].map(name => [name, { type: "object", properties: {} }])) });
+  h.impl.chipGuide = async () => ({ stages: [{ number: 4, title: "Build", status: "todo", detail: "No build settings.", action: "tools.settings", evidence: null, section: "asic" }], next: 4, readyToSubmit: false });
+  await start();
+  await command("tools.guide"); await settle();
+  await click("Project settings", dialog()!); await settle();
+  expect(dialog()!.querySelector<HTMLDetailsElement>('[data-settings-section="asic"]')!.open).toBe(true);
+  expect(dialog()!.querySelector<HTMLDetailsElement>('[data-settings-section="asic"]')!.closest<HTMLDetailsElement>("[data-settings-more]")?.open ?? true).toBe(true);
+});
+
+it("an experiment window that can run nothing leads to the project settings", async () => {
+  h.impl.settingsSchema = async () => ({ type: "object", properties: Object.fromEntries(Object.keys(A.descriptor).map(name => [name, { type: "object", properties: {} }])) });
+  h.impl.experimentCatalogue = async () => ({ defaultMaxRuns: 8, workflows: [{ id: "asic", label: "Chip build", supported: false, reason: "No chip build is set up.", parameters: [] }] });
+  h.impl.listExperiments = async () => [];
+  await start();
+  await command("run.experiments"); await settle();
+  await click("Open Project settings", dialog()!); await settle();
+  expect(dialog()!.textContent).toMatch(/Project (build )?settings/);
+  expect(document.querySelector<HTMLElement>(".experiments-none")!.closest("[hidden]")).not.toBeNull(); // the window stays, out of sight
+});
+
+it("the inference lab opens in a project with a digital design and says how to get one", async () => {
+  vi.stubGlobal("fetch", (url: string) => String(url).includes("/inference/lab?") ? Promise.resolve(new Response(JSON.stringify({ present: false }), { status: 200 })) : new Promise(() => undefined));
+  await start();
+  await command("view.inference-open"); await settle(30);
+  const lab = document.querySelector<HTMLElement>('[data-tile="inference"]')!;
+  expect(lab.textContent).toContain("This project has no inference lab yet.");
+  await click("Show the samples", lab); await settle();
+  expect(document.querySelector('.start-choice button[aria-pressed="true"]')!.textContent).toContain("Examples");
+});
+
+describe("Undo of new timing constraints", () => {
+  const path = "constraints/counter.sdc", asic = { flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd" };
+  const made = async () => {
+    h.impl.openProject = async () => project("alpha", { asic });
+    h.impl.flowStatus = async () => ({ id: "librelane", name: "LibreLane", available: true, detail: "" });
+    h.impl.createSdcTemplate = async () => ({ project: project("alpha", { asic: { ...asic, sdc: path } }), path, ports: 2 });
+    h.impl.saveSettings = async (_owner: unknown, descriptor: Record<string, unknown>) => project("alpha", descriptor);
+    h.impl.fileOperation = async (_project: string, action: string) => ({ trashed: ".wafersmith/trash/1/constraints/counter.sdc", path, ...(action === "trash" ? { project: project("alpha", { asic }), left: [] } : {}) });
+    await start();
+    await command("tools.sdc"); await settle();
+    expect(toast()).toContain(`Created ${path}`);
+  };
+  it("moves the file to the project trash and takes it out of the settings", async () => {
+    await made();
+    await click("Undo", document.querySelector<HTMLElement>(".toast")!); await settle();
+    expect(h.calls.fileOperation).toEqual([[A.descriptorPath, "trash", path, undefined, true]]);
+    expect(toast()).toContain(`Moved ${path} to the project trash. The project settings no longer name it.`);
+  });
+  it("leaves a file that was changed since, and takes only the setting back", async () => {
+    await made();
+    disk[`${A.root}/${path}`] = "# my own times\n";
+    await click("Undo", document.querySelector<HTMLElement>(".toast")!); await settle();
+    expect(h.calls.fileOperation ?? []).toEqual([]);
+    expect(h.calls.saveSettings!.at(-1)![1]).toMatchObject({ asic });
+    expect((h.calls.saveSettings!.at(-1)![1] as { asic: object }).asic).not.toHaveProperty("sdc");
+    expect(toast()).toContain("The file was changed. It stays.");
+  });
+  it("says nothing about a file that is not there any more", async () => {
+    await made();
+    h.impl.readFile = async () => { throw new Error("File not found"); };
+    await click("Undo", document.querySelector<HTMLElement>(".toast")!); await settle();
+    expect(h.calls.fileOperation ?? []).toEqual([]);
+    expect(toast()).toContain(`The project does not use ${path} any more.`);
+    expect(toast()).not.toContain("It stays");
+  });
+});
+
 it("typed circuit settings are still there after a look at another view", async () => {
   h.impl.openProject = async () => project("alpha", { analog: { engine: "ngspice", netlist: "analog/rc.cir", analysis: { type: "transient", step: "1u", stop: "1m", signals: ["V(out)"] } } });
   await start();
@@ -2298,10 +2426,14 @@ describe("Open failing check", () => {
   it("opens the located source line when the log names no time", async () => {
     failed([{ id: "p", source: "simulation", severity: "error", job: "sim-f", file: "constraints/counter.sdc", line: 1, message: "bad" }]);
     h.impl.simEvents = async () => ({ time: null, message: "count mismatch", signals: [] });
-    await start();
-    await press();
-    expect(editor()!.dataset.path).toBe("constraints/counter.sdc");
-    expect(output()).toBeNull();
+    const uncovered: string[] = []; h.handle = { uncover: id => uncovered.push(id) };
+    try {
+      await start();
+      await press();
+      expect(editor()!.dataset.path).toBe("constraints/counter.sdc");
+      expect(output()).toBeNull();
+      expect(uncovered, "not behind an enlarged panel").toEqual(["design"]);
+    } finally { h.handle = null; }
   });
 
   it("a run without files opens Run output, and a missing listed file opens the settings that list it", async () => {
@@ -2313,6 +2445,31 @@ describe("Open failing check", () => {
     jobs["sim-f"] = job("sim-f", { status: "failed", artifacts: [], errorDetails: { stage: "compile", tool: "Verilator", errorCode: null, category: "source", confirmed: true, rawLogReference: null, message: "rtl/gone.sv is not there.", action: "settings.design", file: "rtl/gone.sv" } });
     await act(async () => h.next!.onNext()); await settle();
     expect(document.querySelector('[data-testid="settings"], [role="dialog"]')?.textContent).toBeTruthy();
+  });
+
+  it("shows a failed circuit run at its red box, and not the settings or a file of the run", async () => {
+    h.impl.openProject = async () => project("alpha", { simulation: undefined, analog: { engine: "ngspice", netlist: "analog/rc.cir", analysis: { type: "transient", step: "1u", stop: "1m", signals: ["V(x)"] } } });
+    const said = "There is no signal v(x).";
+    jobs["ana-f"] = job("ana-f", { kind: "analog_simulation", status: "failed", artifacts: [{ name: "circuit.cir", path: ".wafersmith/runs/ana-f/circuit.cir", mediaType: "text/plain" }], error: said,
+      errorDetails: { stage: "simulate", tool: "ngspice", errorCode: null, category: "runtime", confirmed: true, rawLogReference: null, message: said, action: "settings.analog", hint: "Signals of this circuit: v(in), v(out)." } });
+    overview = { results: [{ kind: "analog_simulation", label: "SPICE simulation", status: "failed", state: "failed", detail: "", job: "ana-f" } as never],
+      problems: [{ id: "p", source: "simulation", severity: "error", job: "ana-f", message: `SPICE simulation: ${said}`, action: "settings.analog" }] as never };
+    const scrolled: Element[] = [], real = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
+    const uncovered: string[] = []; h.handle = { uncover: id => uncovered.push(id) };
+    try {
+      disk[`${A.root}/analog/rc.cir`] = "* rc";
+      await start();
+      await command("open.file", { file: "analog/rc.cir" });
+      uncovered.length = 0;
+      await press(); await settle(60);
+      expect(dialog()).toBeNull(); expect(output()).toBeNull();
+      expect(h.focus.at(-1)?.id).toBe("simulation");
+      const box = document.querySelector('[data-tile="simulation"] .simulation-result.failed')!;
+      expect(box.textContent).toContain(`${said}Signals of this circuit: v(in), v(out).`);
+      expect(scrolled).toContain(box);
+      expect(uncovered, "not behind an enlarged panel").toEqual(["simulation"]);
+    } finally { Element.prototype.scrollIntoView = real; h.handle = null; }
   });
 
   it("opens the first trace when neither a time nor a line is known, also if the events route fails", async () => {

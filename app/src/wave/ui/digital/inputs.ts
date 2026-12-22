@@ -3,7 +3,7 @@
  * MRK-06) and a value search over the displayed rows (SRC-01, SRC-05). Pure functions over the model, the row views and the
  * state; the commands and the panels call them and do the dispatching.
  */
-import { formatTime, hasRealUnit, secondsPerTick } from "../../model/time";
+import { formatTime, hasRealUnit, secondsPerTick, timeDigits } from "../../model/time";
 import type { DigitalModel, TimeScale } from "../../model/types";
 import { compilePattern, countMatches, findValue, type FindResult, type Pattern } from "../../query/search";
 import type { RowView } from "../../state/selectors";
@@ -20,7 +20,7 @@ const TIME_PATTERN = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*([a-zµμ]
 export type TimeParse = { ok: true; ticks: number } | { ok: false };
 
 /**
- * `120 ns`, `1.5us`, `1.5 µs`, `120` (a plain number is in `plainUnit`, the unit the view shows) or the name of a marker.
+ * `120 ns`, `1.5us`, `1.5 µs`, `120` (a plain number is in `plainUnit`, the unit of the ruler) or the name of a marker.
  * The result is rounded to the nearest tick. A file without a timescale takes plain numbers only, in ticks.
  */
 export function parseTimeInput(text: string, scale: TimeScale, markers: readonly Marker[], plainUnit: string | null): TimeParse {
@@ -76,9 +76,10 @@ export interface MarkerRow {
 
 const delta = (ticks: number, scale: TimeScale): string => `${ticks < 0 ? "-" : ticks > 0 ? "+" : ""}${formatTime(Math.abs(ticks), scale)}`;
 
-export function markerRows(markers: readonly Marker[], cursor: number | null, scale: TimeScale): MarkerRow[] {
+/** `width`: how many ticks the view shows, for the digits of the times. */
+export function markerRows(markers: readonly Marker[], cursor: number | null, scale: TimeScale, width = NaN): MarkerRow[] {
   return markers.map((marker, index) => ({
-    index, name: marker.name, time: formatTime(marker.time, scale),
+    index, name: marker.name, time: formatTime(marker.time, scale, { significant: timeDigits(marker.time, width) }),
     dPrev: index === 0 ? "-" : delta(marker.time - markers[index - 1]!.time, scale),
     dCursor: cursor === null ? "-" : delta(marker.time - cursor, scale),
   }));
@@ -119,6 +120,16 @@ const hasChanges = (view: RowView): boolean => view.kind === "signal" && !view.m
 function countText(n: number, capped: boolean): string {
   if (capped || n >= COUNT_LIMIT) return S.digital.find.countMany;
   return n === 1 ? S.digital.find.countOne : fill(S.digital.find.countN, { n });
+}
+
+/** A value to type for this row, written as the row shows its values; it fits every bus. */
+export function exampleValue(view: RowView | undefined): string {
+  const kind = view?.store?.kind;
+  if (kind === "real") return "1.5";
+  if (kind === "str") return "ready";
+  if (view?.width === 1) return "1";
+  if (view?.radix === "names") return Object.values(view.names ?? {})[0] ?? "0x3";
+  return view?.radix === "udec" ? "3" : view?.radix === "sdec" ? "1" : view?.radix === "bin" ? "0b11" : view?.radix === "oct" ? "0o3" : "0x3";
 }
 
 /** Runs one search: the next change into a match from the cursor, in the direction asked, wrapping once. */

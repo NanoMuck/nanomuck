@@ -89,7 +89,7 @@ function MaskFields({ mask, lengthUm, also, onChange, guard }: { mask: OpenMask;
       <Row name="to (µm)"><NumberInput label={`Stretch ${index + 1} to`} unit="µm" value={to} onValue={value => stretch(index, [from, value])} {...guard} /></Row>
       <button aria-label={`Remove stretch ${index + 1}`} onClick={() => onChange({ ...mask, intervals: mask.intervals.filter((_, i) => i !== index) })}>Remove</button></div>)}
     <button onClick={() => onChange({ ...mask, intervals: [...mask.intervals, [null, null]] })}>Add a stretch</button>
-    <small>The cut goes from 0 to {lengthUm} µm.{also.length > 0 && ` ${also.join(", ")} ${also.length > 1 ? "use" : "uses"} this mask too and will change with it.`}</small>
+    <small>The cut goes from 0 to {lengthUm} µm. Type the stretches here: they are not taken from the mask set in Masks.{also.length > 0 && ` ${also.join(", ")} ${also.length > 1 ? "use" : "uses"} this mask too and will change with it.`}</small>
   </div>;
 }
 

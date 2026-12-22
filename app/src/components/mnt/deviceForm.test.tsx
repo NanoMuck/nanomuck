@@ -9,6 +9,7 @@ import { maskText } from "./maskText";
 const service = { materials: vi.fn(), showcase: vi.fn(), masks: vi.fn(), maskLibrary: vi.fn(), previewMasks: vi.fn(), saveMasks: vi.fn(), exportMasks: vi.fn() };
 vi.mock("../../api/mntClient", async importOriginal => ({ ...(await importOriginal<typeof import("../../api/mntClient")>()), mntApi: service }));
 const { MntWorkbench } = await import("./MntWorkbench");
+const { forgetPlaces } = await import("./place");
 
 const project = { root: "/lab", descriptorPath: "/lab/film.sbproj", descriptor: { name: "Film" } } as unknown as ProjectInfo;
 const size = (name: string, label: string, unit: string, value: unknown, minimum: number | null) => ({ name, label, unit, default: value, minimum });
@@ -22,6 +23,7 @@ const blank = { schemaVersion: 1, id: "m", name: "Masks", revision: "1.0.0", fie
 const fingers = (id: string, x = 50) => ({ id, type: "interdigitated", x, y: 50, params: { fingers: 10, fingerWidthUm: 10 }, layers: { metal: "m1" } });
 
 beforeEach(() => {
+  forgetPlaces();
   vi.useFakeTimers();
   service.materials.mockResolvedValue({ note: "", materials: [] });
   service.showcase.mockResolvedValue({ projects: [] });

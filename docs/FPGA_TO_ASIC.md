@@ -60,6 +60,8 @@ or evidence that a collaborator's FPGA/ASIC design already works.
    vectors, including reset, stalls, backpressure and precision corner cases.
 10. Export an RTL handoff ZIP. It snapshots selected source/header/data/SDC inputs,
     descriptor, hashes and findings, excluding unrelated files and run directories.
+    The files of the FPGA board (`.xdc`, `.qsf`, `.pcf`) are left out, and the window
+    names them: a chip does not use them. **Show in folder** leads to the ZIP.
     Review licenses before sharing. The ZIP is **not** a foundry submission package.
 
 Use a selected shuttle's official integration/acceptance rules for chip assembly,

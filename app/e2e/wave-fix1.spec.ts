@@ -114,11 +114,12 @@ test("FIX1-3 FIX1-5 FIX1-8 each value stands by its label; the value column and 
     const next = pairs[i + 1];
     if (next && Math.abs(next.top - pair.top) < 4) expect(next.left - pair.right, "the next label is clearly further away").toBeGreaterThanOrEqual(3 * pair.gap);
   }
-  // The definitions are printed under the numbers, in view (the panel is not cut off).
-  await expect(page.locator(".wave-measure-note")).toBeInViewport({ ratio: 1 });
-  const panel = await page.locator(".wave-measure").evaluate((element) => ({ cut: element.scrollHeight - element.clientHeight, note: element.querySelector(".wave-measure-note")!.getBoundingClientRect().bottom, bottom: element.getBoundingClientRect().bottom }));
+  // What the numbers mean is behind the (i); the panel itself is not cut off.
+  const panel = await page.locator(".wave-measure").evaluate((element) => ({ cut: element.scrollHeight - element.clientHeight }));
   expect(panel.cut).toBeLessThanOrEqual(1);
-  expect(panel.note).toBeLessThanOrEqual(panel.bottom + 0.5);
+  await page.getByRole("button", { name: "What the numbers mean" }).click();
+  await expect(page.getByRole("dialog", { name: "What the numbers mean" })).toContainText("Duty is high time over the period.");
+  await page.keyboard.press("Escape");
   if (shots) await page.screenshot({ path: join(shots, "measure-dark.png") });
 });
 

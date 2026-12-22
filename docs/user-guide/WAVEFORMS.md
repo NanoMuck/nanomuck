@@ -16,8 +16,8 @@ from the old viewer is listed at the end.
   new trace gets what the others leave, and never less than 128 MB; closing tabs frees it. An overlaid run or a phase file
   that does not fit is named as not loaded: close other waveforms, then choose the run (or open the result) again.
 - **FST files** are not read here: the viewer says so and offers **Open in GTKWave**.
-- **Cross-probe**: turn on Cross-probe in the strip, then press `Enter` or double-click a signal name to find it in the design.
-  A single click only selects the row. The places stand beside the waves, or below them when the document is narrower than 720 px.
+- **Cross-probe**: turn on Cross-probe in the strip, then click a signal name, or press `Enter` on its row, to find it in the
+  design. The places stand beside the waves, or below them when the document is narrower than 720 px.
 
 ## What you see
 
@@ -64,8 +64,9 @@ the rows (and zooms when every row fits), a drag pans, and in region mode (or wi
 
 Click a name to select a row, `Ctrl` and click to add one, `Shift` and click for a range. Right-click a row (or press the menu key)
 for its menu: radix (hex, unsigned decimal, signed decimal, binary, octal, ASCII), a row of colour swatches (the default and eight
-colours; the left and right arrow keys move along it), copy path and remove. Radix and colour apply to the whole selection. Removing a row only takes it out of the view, never out of the file. Press Enter or
-double-click a name to cross-probe it in the design (with the strip's Cross-probe toggle on).
+colours; the left and right arrow keys move along it), copy path and remove. Radix and colour apply to the whole selection. A signal keeps its colour when you move it or
+take other rows away. Removing a row only takes it out of the view, never out of the file. Press Enter or
+click a name to find it in the design (with the strip's Cross-probe toggle on).
 
 Row edits (rows, order, radix, colour, names) can be undone 50 steps back with `Ctrl+Z`. Moving the cursor, zooming and scrolling are not
 part of that history.
@@ -94,7 +95,7 @@ keeps what was loaded: the rows, zoom, cursors and markers stay as they are, and
 
 ## Groups, dividers and buses
 
-`Ctrl+G` moves the selected rows into a group (`Group 1`, `Group 2`...); `F2` renames it in place. A group has a chevron button with
+`Ctrl+G` moves the selected rows into a group (`Group 1`, `Group 2`...); `F2` or a double click on its name renames it in place. A group has a chevron button with
 `aria-expanded`; closed, it shows one line with its name and `n signals` and nothing is drawn for its rows. A divider (Rows menu, Add
 divider) is a labelled blank row. Groups, dividers and their open or closed state are part of the view and of undo. One level only.
 
@@ -117,18 +118,22 @@ within 1 % of the median; a gated or irregular clock gets the edge count alone. 
 `M` adds a marker (`M1`, `M2`...) at the cursor, at most 200. `[` and `]` or `,` and `.` jump between them, `F2` renames the selected
 marker and `Delete` removes it; drag a marker's flag on the ruler to move it, click it to select it. `Shift+M` opens the marker table: name, time, Δ to the previous marker and Δ to the cursor, at most 100
 rows with `Show more`, and Copy as text puts tab-separated lines on the clipboard. `G` goes to a time: `120 ns`, `1.5us`, `1.5 µs`, a
-plain number in the unit of the ruler, or a marker name.
+plain number in the unit of the ruler (the line behind the field names it), or a marker name. A time after the end is not taken: the
+line then says where the wave ends.
 
 ## Finding a value and naming values
 
-`V` opens the find box for the selected row. `Enter` jumps to the next change into the value (the text follows the row's radix; `x`, `z`
-and `?` stand for one digit), `Shift+Enter` goes the other way, and `F3` and `Shift+F3` go to the later and the earlier match even with
-the box closed. The box counts the matches (`3 matches`, `999+ matches`), says `Wrapped to the first match` or `No match for 0x0F`. With
-All rows it searches every shown row and names the row of the first change into x or z.
+`V` opens the find box for the selected row. `Enter` jumps to the next change into the value. Values with `0x`, `0o` or `0b` and
+value names work in every row; a number without them is read as the row shows its values, and `x`, `z` and `?` stand for one digit.
+`Shift+Enter` goes the other way, and `F3` and `Shift+F3` go to the later and the earlier match even with the box closed. The box
+counts the matches (`3 matches`, `999+ matches`), says `Wrapped to the first match` or `No match for 0x0F`. With All rows it
+searches every shown row and names the row of the first change into x or z.
 
 Rows menu, Value names (or the row menu) takes a table of value and name pairs (`0 IDLE`, `1 FETCH`; decimal, `0x` or `0b`) or a
 small JSON file (`{"TOP.cpu.state": {"0": "IDLE"}}`). The names show in the value column, bus labels, the cursor bar, the hover
 tooltip and the find box; a value without a name keeps the row's radix, x and z are never named, and a row has at most 256 names.
+`2 = TWO` and `2: TWO` are read like `2 TWO`. A line that is not understood, or a value that the signal can never have, is named
+with its line number while you type.
 
 ## Measuring a clock and the overview strip
 
@@ -136,7 +141,8 @@ tooltip and the find box; a value without a name keeps the row's radix, x and z 
 (both included): cycles are the complete periods from the first of them to the last, and period, frequency, duty, high and low
 time are taken over those periods. It needs two rising edges between the cursors. The status line's fraction of cycles is something
 else: the distance Δ in clock periods. With one cursor the panel shows the width of the pulse under it; with none the period
-statistics of the view. Edges that involve x or z are not counted and the panel says how many there were.
+statistics of the view. Edges that involve x or z are not counted and the panel says how many there were. The (i) in the panel
+says what the numbers mean. The ruler and three rows stay in view while a panel is open, and so does the row you chose.
 
 Under the rows a 28 px overview strip shows the whole trace with the changes per bucket (taller bars are busier), the visible window and the cursors and
 markers as ticks. Click it to centre the view, drag the window to pan, drag its ends to zoom. It is one control with the role
@@ -220,6 +226,8 @@ numbers first, each with the levels it used; the span and the definitions stand 
   results name them in a chip). Each testbench keeps its own view of a run's output, although two benches write the same file
   name; a view saved before this is still read until the bench saves its own. A view file written by a newer version of
   NanoMuck is not applied, and Save view leaves it as it is.
+- A saved view of a Verilator run also fits the same test with Icarus, and the other way round, though only Verilator writes an
+  outer scope `TOP`.
 - **Revert view** goes back to the saved view; without one, the whole default view returns (rows, zoom, cursors, markers and
   column widths). It stands beside Save view while there are unsaved changes and is also in Export.
 - **Export** offers Image (PNG), Copy image, CSV (view range or whole trace) and Copy values at the cursors. CSV files of more than
@@ -240,7 +248,7 @@ numbers first, each with the levels it used; the span and the definitions stand 
 ## Not in this version yet
 
 Compared with the old viewer: the cursor no longer follows the mouse (click to place it, hover for a tooltip), not every signal is
-shown at first, and a single click on a name no longer cross-probes.
+shown at first, and a click on a name looks for it in the design only while Cross-probe is on.
 
 ## Not planned for version 2.0
 

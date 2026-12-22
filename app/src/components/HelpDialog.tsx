@@ -1,6 +1,8 @@
 import { Fragment } from "react";
-import type { Health, ToolchainStatus } from "../types";
+import { shortVersion } from "../ide/toolVersion";
+import type { Health, ToolchainStatus, ToolProbe } from "../types";
 import { Modal } from "../ui";
+import { useCopy } from "./CopyCommand";
 
 export const SHORTCUTS: [string, string][] = [
   ["Ctrl+Shift+P / F1", "Command palette"],
@@ -34,6 +36,15 @@ export const LICENCE_FILES: [string, string][] = [
   ["THIRD_PARTY\\SOURCE_OFFER.txt", "Which source files there are and how to ask for them"],
 ];
 
+const version = (tool: ToolProbe) => tool.available ? shortVersion(tool.name, tool.version) ?? "available" : tool.state === "no_answer" ? "no answer" : "missing";
+
+/** The versions as text for a mail or a question: never an answer of a tool as it is, for that can name a folder of this PC. */
+function CopyVersions({ health, toolchain }: { health: Health | null; toolchain: ToolchainStatus | null }) {
+  const { state, copy } = useCopy();
+  const lines = [`NanoMuck ${__APP_VERSION__} (revision ${__APP_REVISION__})`, ...(health ? [`Service ${health.version} (revision ${health.revision ?? "unknown"})`] : []), ...(toolchain?.tools ?? []).map(tool => `${tool.name} ${version(tool)}`)];
+  return <p><button onClick={() => void copy(lines.join("\n"))}>{state === "copied" ? "Copied" : state === "failed" ? "Not copied" : "Copy versions"}</button></p>;
+}
+
 export function HelpDialog({ mode, health, toolchain, onClose }: { mode: "shortcuts" | "about"; health: Health | null; toolchain: ToolchainStatus | null; onClose: () => void }) {
   return <Modal open title={mode === "shortcuts" ? "Keyboard shortcuts" : "About NanoMuck"} size={640} onClose={onClose}><div className="project-settings help-dialog">
     <div className="runtime-body">
@@ -43,8 +54,9 @@ export function HelpDialog({ mode, health, toolchain, onClose }: { mode: "shortc
           <dt>App</dt><dd>version {__APP_VERSION__}, revision {__APP_REVISION__}</dd>
           <dt>Daemon</dt><dd>{health ? `${health.daemon} ${health.version}, revision ${health.revision ?? "unknown"} (API v${health.apiVersion})` : "unavailable"}</dd>
           <dt>Runtime</dt><dd>{health ? `${health.runtime.type} · ${health.runtime.status} — ${health.runtime.detail}` : "unknown"}</dd>
-          {toolchain?.tools.map((tool) => <Fragment key={tool.id}><dt>{tool.name}</dt><dd>{tool.available ? tool.version ?? "available" : `missing — ${tool.detail}`}</dd></Fragment>)}
+          {toolchain?.tools.map((tool) => <Fragment key={tool.id}><dt>{tool.name}</dt><dd title={tool.available ? tool.version ?? undefined : undefined}>{version(tool)}{!tool.available && ` — ${tool.detail}`}</dd></Fragment>)}
         </dl>
+        <CopyVersions health={health} toolchain={toolchain} />
         {!toolchain && <p className="muted">Search (Ctrl+Shift+P) for Runtime setup to probe installed tools.</p>}
         <p>NanoMuck's own code is under the Apache License 2.0. The installed program also contains KLayout (GPL-3.0-or-later) and other software, so the background service as a whole is offered under the GPL-3.0-or-later. The folder where NanoMuck is installed, normally <code>%LOCALAPPDATA%\NanoMuck</code>, has the texts:</p>
         <dl className="experiment-provenance">{LICENCE_FILES.map(([name, content]) => <Fragment key={name}><dt><code>{name}</code></dt><dd>{content}</dd></Fragment>)}</dl>

@@ -40,6 +40,22 @@ def shell_path(path: str, tools: str) -> str:
     return os.pathsep.join(part for part in (path, os.path.abspath(tools)) if part)
 
 
+def prompt_name(project: str) -> str:
+    """The project's name as the prompt shows it: one short line without control signs."""
+    return "".join(sign for sign in project if sign.isprintable()).strip()[:30] or "project"
+
+
+def prompt_environment(name: str) -> dict[str, str]:
+    """"Traffic Light/rtl $" in place of a login prompt that shows the account and this PC's name.
+
+    It is set before each prompt, after the shell's own start-up files. A prompt without the PC's
+    name in it (\\h) stays: somebody chose it. The name is only a value, so no part of it is run.
+    """
+    prompt = '${PWD/#"$NANOMUCK_PROJECT_DIR"/"$NANOMUCK_PROMPT"} \\$ '
+    return {"NANOMUCK_PROMPT": name,
+            "PROMPT_COMMAND": f"case \"$PS1\" in *\\\\[hH]*) PS1='{prompt}';; esac"}
+
+
 def main() -> int:
     workdir = sys.argv[1] if len(sys.argv) > 1 else "."
     initial = sys.argv[2] if len(sys.argv) > 2 else ""
@@ -50,6 +66,7 @@ def main() -> int:
         os.environ["NANOMUCK_TOOLS_BIN"] = os.path.abspath(tools)
     project = os.path.abspath(".")
     os.environ["NANOMUCK_PROJECT_DIR"] = project
+    os.environ.update(prompt_environment(prompt_name(os.environ.get("NANOMUCK_PROJECT", ""))))
     pid, master = pty.fork()
     if pid == 0:
         try:

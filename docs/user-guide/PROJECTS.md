@@ -45,7 +45,8 @@ running any tool, and shows the instance tree from the design top:
   module's definition and the line that instantiates it;
 * **Synthesis view** (`SYNTHESIS` defined, as the build sees the design) and **Simulation view**
   (as the simulator sees it): for example, a RAM that is SRAM macros for the build and a
-  register array for simulation;
+  register array for simulation. The simulation view starts at the top of the test and shows the
+  design below it. Without a test it starts at the design;
 * hard macros (the target's SRAM macro, hardened blocks) and library cells, and, for a
   wafer.space project, each macro's placement from `target.srams`;
 * problems found before any tool runs: a module that no source defines, an SRAM placement that
@@ -83,7 +84,7 @@ drops your text, and **Cancel** changes nothing. Auto save never replaces such a
 The forms that save settings do not write over a changed project file either. The save is refused once with a message, the file is
 read again, and the next save counts. Check the values first: a form can show what is in the file now instead of what
 you typed. In the dialogs for Tiny Tapeout, wafer.space and the chip planner that happens only when the same part of the file
-changed. **Project build settings** does not read the file again by itself: choose **Discard edits & reload** there.
+changed. **Project settings** does not read the file again by itself: choose **Discard edits & reload** there.
 
 ## Copying or moving a project
 

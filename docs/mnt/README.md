@@ -95,6 +95,9 @@ thinner than an atom asks the same.
 inputs as you typed them, the results, the warnings and the whole table with all digits (a semicolon between the
 columns). *Copy the table* takes all rows to a spreadsheet. A kept result is a note for you: no other step reads it.
 
+The window opens where you left it: the tab, the part of tab 04, the chosen step, an opened text, the open run card and
+the last result of a calculator, as long as its numbers are the same. After a new start of NanoMuck it begins at tab 01.
+
 ## Masks
 
 A mask set (`mnt/masks.json`) has **layers** (one per mask, each with its number in the GDS file), **devices**
@@ -102,6 +105,9 @@ from a library of 20, and **rules**. *Add device* puts a new device beside the d
 several parts (for example metal and opening) gets a layer for each part. Press a name in the list *Devices* under the
 picture to change its sizes, its place and its layers in fields; *Copy* and *Remove* stand below them, and *Undo* takes
 one step back. The fields and *Edit the mask set as text* are the same mask set: a change in one shows in the other.
+
+The masks of a process are not taken from the mask set. They are stretches along the cut that you type in Process. When
+you change a line in *Masks*, change its stretch in *Process* as well, or the picture there stays as it was.
 
 The picture is the layout viewer that also shows finished chips: the wheel zooms, dragging moves it, the bar in the
 corner is the scale, and layers can be hidden. *Show the smallest part* goes to the thinnest line of all masks.
@@ -169,7 +175,8 @@ the actual values, the operator, the date, the status and what was different. Wr
 `name = value`, with a semicolon between two values: `temperature = 1049; time = 62`. The status is *to do*,
 *done*, *skipped* or *done differently*, on the screen and on paper. For *done differently*, first write down
 what was different, in the field below the status. If the process changed after the card was made, the card says so.
-*Print* hands the card to the print window of your computer.
+*Print* hands the card to the print window of your computer. *Rename* gives the card another title. *Move to trash* asks
+first; *Project trash…* in the menu *File* brings the card back.
 
 `mnt/lab.json` can list your machines with their limits (highest temperature, thickest film). A step above the
 limit of its machine then shows a warning on the card. There is no form for this file and none for photos yet:
@@ -202,6 +209,6 @@ Nothing was compared with a real wafer, and no cleanroom has reviewed the exampl
 All under `/api/v1/mnt` (see `mnt/api.py`): `calculators`, `calculators/{id}`, `calculators/{id}/examples`,
 `materials`, `materials/adopt`, `showcase`, `process`, `process/kinds`, `process/simulate`, `masks/library`, `masks`,
 `masks/preview`, `masks/export`, `masks/import`, `lab`, `runs`, `runs/{id}`, `runs/{id}/row`,
-`runs/{id}/print`. Wrong input, or a file that somebody else changed in the meantime, gives status 400
-with a sentence that says what is wrong. When `app.py` passes `guard=trusted_suite_request`, every POST and PUT must come from
-the IDE.
+`runs/{id}/title`, `runs/{id}/trash`, `runs/{id}/print`. Wrong input, or a file that somebody else changed in the meantime, gives status 400
+with a sentence that says what is wrong. When `app.py` passes `guard=trusted_suite_request`, every POST and PUT must
+come from the IDE.

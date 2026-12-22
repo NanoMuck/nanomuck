@@ -1,17 +1,25 @@
 /* "Learn the IDE": the line of the current step at the lower end of the work (components/TourStrip.tsx). It takes its own room in the
    column of the workspace, so it covers nothing. Colours are theme tokens only; the state is always said in words, the sign repeats it. */
-.tour-strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); box-sizing: border-box; min-width: 0; max-width: 100%; padding: var(--sp-2) var(--sp-3); border-top: 2px solid var(--accent); background: var(--panel-2); color: var(--text); font-size: var(--fs-body); line-height: 1.4; }
+.tour-strip { container-type: inline-size; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); box-sizing: border-box; min-width: 0; max-width: 100%; padding: var(--sp-2) var(--sp-3); border-top: 2px solid var(--accent); background: var(--panel-2); color: var(--text); font-size: var(--fs-body); line-height: 1.4; }
 .tour-strip:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .tour-strip p { margin: 0; overflow-wrap: anywhere; }
-.tour-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; color: var(--muted); font-size: var(--fs-caption); }
+/* The height stays the same from step to step, or the whole window would jump: the lesson and its step number stand in two lines, what to
+   do and how far it is in two lines beside them, and the buttons in a row of their own until there is room for all of them. */
+.tour-where { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-2); min-width: 0; color: var(--muted); font-size: var(--fs-caption); }
+.tour-where span { grid-column: 2; }
 .tour-where b { color: var(--text); font-weight: 600; }
-.tour-now { flex: 1 1 260px; min-width: 0; }
+.tour-now { flex: 1 1 260px; min-width: 0; min-height: calc(1.4 * (var(--fs-body) + var(--fs-caption))); }
+.tour-line { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); }
 .tour-state { display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-caption); }
 .tour-state svg { flex: none; }
 .tour-state[data-tone="done"] svg { color: var(--ok); }
 .tour-state[data-tone="stop"] svg { color: var(--warn); }
-.tour-note { flex: 1 1 100%; color: var(--muted); font-size: var(--fs-caption); }
+.tour-note { color: var(--muted); font-size: var(--fs-caption); }
 .tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; margin-left: auto; }
+@container (max-width: 1380px) { .tour-actions { flex: 1 1 100%; justify-content: flex-end; } }
+/* One question at the end of a lesson, and what one could answer. */
+.tour-question p, .tour-answer p { margin: 0 0 var(--sp-2); }
+.ui-pop-panel:has(.tour-question) { padding: var(--sp-3); }
 /* Inside a dialog it stands at the top and stays in view while the dialog scrolls. */
 /* The dialog's own padding lies above it: the strip covers it too, or what scrolls would show in a thin line there. */
 .micro-workspace > .tour-strip { position: sticky; top: calc(-1 * var(--sp-2)); z-index: 1; border-top: 0; border-bottom: 2px solid var(--accent); }

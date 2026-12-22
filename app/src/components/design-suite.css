@@ -1,0 +1,5 @@
+.suite-page { display: flex; flex-direction: column; gap: var(--sp-2); }
+.suite-page[hidden] { display: none; }
+.suite-page > :is(p, h3) { margin: 0; }
+.suite-page > h3 { margin-top: var(--sp-2); }
+.suite-page summary { padding: var(--sp-1) 0; color: var(--accent); cursor: pointer; }

@@ -6,18 +6,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Menu, type MenuEntry } from "../../../ui/Menu";
 import { Modal } from "../../../ui/Modal";
-import { formatFrequency, formatNumber, formatTime, hasRealUnit, pickUnit, ticksToSeconds } from "../../model/time";
+import { formatFrequency, formatNumber, formatTime } from "../../model/time";
 import { STATE_CHARS, type DigitalModel, type StateCode } from "../../model/types";
 import { measurePulse } from "../../query/measure-digital";
 import { MAX_NAMES, parseNamesJson, parseNamesTable } from "../../query/radix";
+import { buildRuler } from "../../render/ruler";
 import { applyFind } from "../../state/commands/digital";
 import type { CommandHost } from "../../state/commands/types";
 import type { RowView } from "../../state/selectors";
 import { digitalActions } from "../../state/slices/digital";
 import { useWaveSelector, type WaveStore } from "../../state/store";
 import { renameMarker } from "../../view/markers";
+import { Popover } from "../../../ui/Popover";
 import { S, fill, plural } from "../strings";
-import { markerRows, markersText, parseTimeInput, type MarkerRow } from "./inputs";
+import { exampleValue, markerRows, markersText, parseTimeInput, type MarkerRow } from "./inputs";
 import { clockCandidates } from "./readout";
 import { MAX_NAME } from "./rowsOps";
 
@@ -34,10 +36,12 @@ export function FindBox(props: { store: WaveStore; host: CommandHost; focusToken
   useEffect(() => { input.current?.focus(); input.current?.select(); }, [props.focusToken]);
   const run = (direction: "forward" | "backward") => applyFind(host, direction);
   const status = find.status;
+  const selection = useWaveSelector(store, (s) => s.selection);
+  const chosen = find.scope === "row" ? [...selection].reverse().map((key) => host.views.find((view) => view.key === key && view.kind === "signal")).find((view) => view !== undefined) : undefined;
   return (
     <div className="wave-find wave-dock-row" role="search" aria-label={D.label}>
       <input
-        ref={input} type="text" className="wave-input wave-mono" value={find.pattern} aria-label={D.input} placeholder={D.placeholder} spellCheck={false} autoComplete="off"
+        ref={input} type="text" className="wave-input wave-mono" value={find.pattern} aria-label={D.input} placeholder={fill(D.placeholder, { value: exampleValue(chosen) })} spellCheck={false} autoComplete="off"
         onChange={(event) => store.dispatch(digitalActions.setFind({ pattern: event.target.value, status: null }))}
         onKeyDown={(event) => {
           if (event.key === "Enter") { event.preventDefault(); run(event.shiftKey ? flip(find.direction) : find.direction); }
@@ -75,32 +79,37 @@ export function FindBox(props: { store: WaveStore; host: CommandHost; focusToken
 export function GoToBox(props: { store: WaveStore; model: DigitalModel; onClose(): void }) {
   const D = S.digital.goto;
   const [text, setText] = useState("");
-  const [bad, setBad] = useState(false);
+  const [problem, setProblem] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); }, []);
+  const view = useWaveSelector(props.store, (s) => s.view);
+  const pane = useWaveSelector(props.store, (s) => s.pane);
+  const scale = props.model.timescale;
+  const unit = useMemo(() => buildRuler({ range: view, widthPx: Math.max(1, pane.width), timescale: scale }).unit, [view, pane.width, scale]);
   const apply = () => {
     const state = props.store.getState();
-    const scale = props.model.timescale;
-    const unit = hasRealUnit(scale) ? pickUnit(ticksToSeconds(Math.max(1, state.view.to - state.view.from), scale)) : null;
     const parsed = parseTimeInput(text, scale, state.markers, unit);
-    if (!parsed.ok) { setBad(true); return; }
-    const time = Math.min(Math.max(parsed.ticks, 0), Math.max(0, props.model.endTime));
+    if (!parsed.ok) { setProblem(D.invalid); return; }
+    const end = Math.max(0, props.model.endTime);
+    // The end as it is written elsewhere may be rounded up: that text still leads to the end.
+    if (parsed.ticks > end && formatTime(parsed.ticks, scale) !== formatTime(end, scale)) { setProblem(fill(D.afterEnd, { time: formatTime(end, scale) })); return; }
+    const time = Math.min(Math.max(parsed.ticks, 0), end);
     props.store.dispatch({ type: "cursor/set", time, which: state.cursors.active, reveal: true });
     props.onClose();
   };
   return (
     <div className="wave-goto wave-dock-row" role="group" aria-label={D.label}>
       <input
-        ref={input} type="text" className="wave-input wave-mono" value={text} aria-label={D.input} placeholder={D.placeholder} spellCheck={false} autoComplete="off"
-        aria-invalid={bad ? true : undefined} aria-describedby={bad ? "wave-goto-error" : undefined}
-        onChange={(event) => { setText(event.target.value); setBad(false); }}
+        ref={input} type="text" className="wave-input wave-mono" value={text} size={32} aria-label={D.input} placeholder={D.placeholder} spellCheck={false} autoComplete="off"
+        aria-invalid={problem ? true : undefined} aria-describedby={problem ? "wave-goto-error" : "wave-goto-unit"}
+        onChange={(event) => { setText(event.target.value); setProblem(""); }}
         onKeyDown={(event) => {
           if (event.key === "Enter") { event.preventDefault(); apply(); }
           else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); props.onClose(); }
         }}
       />
       <button type="button" className="wave-tool" onClick={apply}>{D.go}</button>
-      {bad ? <span id="wave-goto-error" className="wave-find-miss" role="alert">{D.invalid}</span> : null}
+      {problem ? <span id="wave-goto-error" className="wave-find-miss" role="alert">{problem}</span> : <span id="wave-goto-unit" className="wave-goto-unit">{fill(D.plain, { unit })}</span>}
       <button type="button" className="wave-tool wave-dock-close" aria-label={D.close} onClick={props.onClose}>{S.digital.find.closeMark}</button>
     </div>
   );
@@ -122,7 +131,8 @@ export function MarkerTable(props: {
   const selected = useWaveSelector(store, (s) => s.digital.markerSel);
   const [shown, setShown] = useState(MARKER_PAGE);
   const cursor = cursors[cursors.active] ?? cursors.a ?? cursors.b;
-  const rows = useMemo(() => markerRows(markers, cursor, model.timescale), [markers, cursor, model.timescale]);
+  const width = useWaveSelector(store, (s) => s.view.to - s.view.from);
+  const rows = useMemo(() => markerRows(markers, cursor, model.timescale, width), [markers, cursor, model.timescale, width]);
   const seek = (row: MarkerRow) => {
     const marker = markers[row.index];
     if (!marker) return;
@@ -253,18 +263,20 @@ export function MeasurePanel(props: { store: WaveStore; model: DigitalModel; vie
     <div className="wave-measure wave-dock-panel" role="region" aria-label={D.title}>
       <div className="wave-dock-head">
         <h3 className="wave-dock-title">{row ? fill(D.titleOf, { name: row.label }) : D.title}</h3>
+        {!row ? <p className="wave-dock-empty">{D.pick}</p> : (
+          <>
+            {note ? <p className="wave-dock-empty">{note}</p> : null}
+            {items.length > 0 ? (
+              <dl className="wave-measure-list">
+                {items.map((item) => (<div key={item.id} className="wave-measure-row" data-metric={item.id}><dt>{item.label}</dt><dd className="wave-mono">{item.value}</dd></div>))}
+              </dl>
+            ) : null}
+            {unknown > 0 ? <p className="wave-measure-unknown" role="status">{unknown === 1 ? D.unknownOne : fill(D.unknownN, { n: unknown })}</p> : null}
+            <Popover label={D.about}><p>{D.definitions}</p>{metrics?.mode === "pair" ? <p>{D.pairDefinition}</p> : null}</Popover>
+          </>
+        )}
         <button type="button" className="wave-tool wave-dock-close" aria-label={D.close} onClick={props.onClose}>{S.digital.find.closeMark}</button>
       </div>
-      {!row ? <p className="wave-dock-empty">{D.pick}</p> : (
-        <>
-          {note ? <p className="wave-dock-empty">{note}</p> : null}
-          <dl className="wave-measure-list">
-            {items.map((item) => (<div key={item.id} className="wave-measure-row" data-metric={item.id}><dt>{item.label}</dt><dd className="wave-mono">{item.value}</dd></div>))}
-          </dl>
-          {unknown > 0 ? <p className="wave-measure-unknown" role="status">{unknown === 1 ? D.unknownOne : fill(D.unknownN, { n: unknown })}</p> : null}
-          <p className="wave-measure-note">{metrics?.mode === "pair" ? `${D.definitions} ${D.pairDefinition}` : D.definitions}</p>
-        </>
-      )}
     </div>
   );
 }
@@ -291,10 +303,14 @@ export function NamesDialog(props: { store: WaveStore; row: RowView; onClose(): 
   const { row } = props;
   const [text, setText] = useState(() => namesToText(row.names));
   const [problem, setProblem] = useState("");
+  /** The line that is being typed, 0 for none: that it is not finished is no mistake yet. */
+  const [typing, setTyping] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
+  const parsed = useMemo(() => parseNamesTable(text, row.width), [text, row.width]);
+  const wrong = parsed.errors.find((error) => error.kind !== "form" || error.line !== typing);
+  const told = problem || (wrong ? fill(wrong.kind === "wide" ? D.tooWide : wrong.kind === "many" ? D.tooMany : D.badLine, { line: wrong.line, value: wrong.value ?? "", n: row.width, max: MAX_NAMES }) : "");
   const apply = () => {
-    const parsed = parseNamesTable(text);
-    if (parsed.errors.length > 0) { setProblem(fill(D.badLine, { line: parsed.errors[0]!.line, max: MAX_NAMES })); return; }
+    if (parsed.errors.length > 0) { setProblem(""); setTyping(0); return; }
     const names = Object.keys(parsed.names).length > 0 ? parsed.names : undefined;
     props.store.dispatch({ type: "rows/names", key: row.key, names });
     props.announce(names ? fill(D.applied, { n: Object.keys(names).length, name: row.label }) : fill(D.cleared, { name: row.label }));
@@ -308,6 +324,7 @@ export function NamesDialog(props: { store: WaveStore; row: RowView; onClose(): 
     if (!parsed || Object.keys(parsed.names).length === 0) { setProblem(fill(D.noneFor, { path: row.path })); return; }
     setText(namesToText(parsed.names));
     setProblem("");
+    setTyping(0);
     props.announce(fill(D.imported, { n: Object.keys(parsed.names).length }));
   };
   return (
@@ -318,7 +335,8 @@ export function NamesDialog(props: { store: WaveStore; row: RowView; onClose(): 
       <p className="wave-names-hint">{D.hint}</p>
       <textarea
         ref={area} className="wave-input wave-mono wave-names-text" rows={8} value={text} aria-label={D.field} placeholder={D.placeholder} spellCheck={false}
-        onChange={(event) => { setText(event.target.value); setProblem(""); }}
+        onChange={(event) => { setText(event.target.value); setProblem(""); setTyping(event.target.value.slice(0, event.target.selectionStart).split("\n").length); }}
+        onBlur={() => setTyping(0)}
       />
       <div className="wave-names-actions">
         <label className="wave-tool wave-file">
@@ -326,9 +344,9 @@ export function NamesDialog(props: { store: WaveStore; row: RowView; onClose(): 
           <input type="file" accept=".json,application/json" className="wave-sr-only" aria-label={D.import} onChange={(event) => { void importFile(event.target.files?.[0]); event.target.value = ""; }} />
         </label>
         <button type="button" className="wave-tool" onClick={() => { setText(""); setProblem(""); }}>{D.clear}</button>
-        <span className="wave-names-count">{plural(Object.keys(parseNamesTable(text).names).length, D.nameOne, D.nameMany)}</span>
+        <span className="wave-names-count">{plural(Object.keys(parsed.names).length, D.nameOne, D.nameMany)}</span>
       </div>
-      {problem ? <p className="wave-find-miss" role="alert">{problem}</p> : null}
+      {told ? <p className="wave-find-miss" role="alert">{told}</p> : null}
     </Modal>
   );
 }

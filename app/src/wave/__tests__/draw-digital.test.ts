@@ -172,7 +172,7 @@ describe("W3a-A1 drawing the digital rows", () => {
       base, view: { from: 0, to: 2000 }, timescale: { count: 1, unit: "ns" },
       cursors: { a: 1000, b: 4000, active: "b", snap: true }, markers: [{ name: "m", time: 500 }, { name: "far", time: 9000 }], flag: { name: "Failure", time: 1500 },
     });
-    expect(input.cursors).toEqual([{ x: 500, label: "A 1 us", active: false, second: false }]);
+    expect(input.cursors).toEqual([{ x: 500, label: "A 1 µs", active: false, second: false }]);
     expect(input.markers).toEqual([{ x: 250, name: "m", flag: false }, { x: 750, name: "Failure", flag: true }]);
   });
 });

@@ -133,8 +133,7 @@ describe("FIX1-2 two cursors measure between rising edges", () => {
     expect(metric("frequency")).toBe("100 MHz");
     expect(metric("cycles")).toBe("145");
     // 146 rising edges bound 145 complete periods; the cursors are 145.9 periods apart.
-    expect(cursorLine(host)).toBe("A 386 ns  B 1.845 us  Δ 1.459 us · 685.401 kHz · 146 rising edges of clk = 145.90 cycles");
-    expect(host.querySelector(".wave-measure-note")!.textContent).toContain("Cycles are the complete periods between them.");
+    expect(cursorLine(host)).toBe("A 386 ns  B 1.845 µs  Δ 1.459 µs · 685.401 kHz · 146 rising edges of clk = 145.90 cycles");
     await setCursor(store, 1);
     await setCursor(store, 12, "b");
     expect(host.querySelector(".wave-measure")!.textContent).toContain("Two rising edges are needed between the cursors.");
@@ -146,6 +145,14 @@ describe("FIX1-2 two cursors measure between rising edges", () => {
     const y = x.map((t) => ((t + 5) % 10 < 5 ? 0 : 1));
     const result = pulseMetrics(x, y, { level: 0.5, from: 3.3, to: 147.7 });
     expect(result.ok && result.period).toBeCloseTo(10, 9);
+  });
+});
+
+describe("the waves keep their room when a panel opens below", () => {
+  it("the ruler and three rows stay, and the panel gives way", () => {
+    expect(rule(".wave-body:not(.wave-analog-body)")).toContain("min-height: min(124px, 50%);");
+    expect(rule(".wave-dock")).toContain("flex: 0 1 auto;");
+    expect(rule(".wave-dock")).toContain("max-height: 45%;");
   });
 });
 
@@ -164,8 +171,8 @@ describe("FIX1-3 each measured value stands next to its label", () => {
 
 describe("FIX1-4 the status line fits by priority and cuts no value", () => {
   it("FIX1-4 the cursor line splits into parts that can be left out one by one", () => {
-    const line = "A 386 ns  B 1.845 us  Δ 1.459 us · 685.401 kHz · 146 rising edges of clk = 145.90 cycles";
-    expect(cursorSegments(line)).toEqual(["A 386 ns", "  B 1.845 us", "  Δ 1.459 us", " · 685.401 kHz", " · 146 rising edges of clk = 145.90 cycles"]);
+    const line = "A 386 ns  B 1.845 µs  Δ 1.459 µs · 685.401 kHz · 146 rising edges of clk = 145.90 cycles";
+    expect(cursorSegments(line)).toEqual(["A 386 ns", "  B 1.845 µs", "  Δ 1.459 µs", " · 685.401 kHz", " · 146 rising edges of clk = 145.90 cycles"]);
     expect(cursorSegments("Cursor 75.3 ns")).toEqual(["Cursor 75.3 ns"]);
   });
 

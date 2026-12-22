@@ -47,6 +47,8 @@ export interface AnalogSliceState {
   cursors: { a: number | null; b: number | null; active: CursorName };
   /** The selected trace (the lane menu, the slope, the arrow keys). */
   selected: string | null;
+  /** The trace was selected by opening the file and not by a person: Esc is not used up by it. */
+  given?: boolean;
   /** The trace to select when nobody has chosen one (`select` of `ready`): a view that is restored needs it again. */
   first?: string;
   /** The focused lane: Shift+L, D and the axis commands act on it. */
@@ -211,7 +213,7 @@ function ready(s: AnalogSliceState, p: AnalogReady): AnalogSliceState {
   const middle = (p.axis.bounds.start + p.axis.bounds.end) / 2;
   const plain: AnalogSliceState = {
     ...initialAnalog(), ...base, mode: s.mode, edits: createHistory<AnalogEdits>({ lanes: defaultLanes(p.traces), hidden, xScale: "lin" }),
-    zoom: createHistory<AnalogViewStep>({ x, y: {} }), cursors: { a: middle, b: null, active: "a" }, selected: first,
+    zoom: createHistory<AnalogViewStep>({ x, y: {} }), cursors: { a: middle, b: null, active: "a" }, selected: first, given: true,
     ...(wanted === undefined ? {} : { first: wanted }),
   };
   if (p.xUnit !== "Hz" || !(p.axis.positive > 0)) return plain;
@@ -313,7 +315,7 @@ export function reduceAnalog(state: AnalogSliceState, action: WaveAction, _commo
     case "select": {
       const trace = payload as string | null;
       const focus = trace ? laneOf(lanes, trace)?.id ?? state.focus : state.focus;
-      return trace === state.selected && focus === state.focus ? state : { ...state, selected: trace, focus };
+      return trace === state.selected && focus === state.focus && !state.given ? state : { ...state, selected: trace, focus, given: false };
     }
     case "focus": return payload === state.focus ? state : { ...state, focus: payload as string };
     case "toggle": {
@@ -421,7 +423,7 @@ function restore(s: AnalogSliceState, p: AnalogRestore): AnalogSliceState {
   const shown = lanes.flatMap((lane) => lane.traces).filter((name) => !hidden.includes(name));
   return {
     ...s, cursors, edits: createHistory<AnalogEdits>({ lanes, hidden, xScale }), zoom: createHistory<AnalogViewStep>({ x, y: {} }),
-    selected: s.first !== undefined && shown.includes(s.first) ? s.first : shown[0] ?? null, focus: null, scroll: 0,
+    selected: s.first !== undefined && shown.includes(s.first) ? s.first : shown[0] ?? null, given: true, focus: null, scroll: 0,
   };
 }
 

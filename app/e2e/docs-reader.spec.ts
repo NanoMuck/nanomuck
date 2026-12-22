@@ -29,7 +29,7 @@ test("Read more shows the bundled page over the dialog it was asked from, and no
   await expect(popup.locator("a")).toHaveCount(0);
   await popup.getByRole("button", { name: "Read more" }).click();
 
-  const docs = page.getByRole("dialog", { name: "Documentation" });
+  const docs = page.getByRole("dialog", { name: heading });
   await expect(docs.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   await expect(docs).toContainText("Shipped with this version: docs/user-guide/RUNTIME_SETUP.md");
   await expect(docs.locator("a")).toHaveCount(0);

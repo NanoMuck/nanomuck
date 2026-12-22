@@ -455,7 +455,7 @@ def test_empty_project_grows_one_section_at_a_time(tmp_path: Path) -> None:
     assert project["descriptor"] == {"schemaVersion": 1, "name": "Mine"}
     assert (Path(project["root"]) / "README.md").is_file()
     refused = client.post("/api/v1/simulations", json={"descriptorPath": project["descriptorPath"]})
-    assert refused.status_code == 409 and "Project build settings" in refused.text
+    assert refused.status_code == 409 and "Project settings" in refused.text
     # RTL inputs alone are valid (the guide adds the simulation section afterwards).
     descriptor = {**project["descriptor"],
                   "design": {"top": "top", "sources": [], "testbenches": []}}

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { declaredFiles, defaultFolder } from "../api/sharingClient";
 import { cleanPath, folderNameFor, linuxToolsMissing, nameList } from "../ide/sharing";
+import { DEFAULT_PREFERENCES, savePreferences } from "../ide/preferences";
 import type { ReadinessReport } from "../ide/readiness";
 import type { ProjectInfo } from "../types";
 import { BundleImportDialog } from "./BundleImportDialog";
@@ -33,7 +34,7 @@ async function show({ toolsMissing = false, leave = true, open = vi.fn(async (_:
   return { dialog, button, field, fill, onClose, open, order, press: (name: string) => act(async () => button(name).click()), text: () => dialog.textContent! };
 }
 beforeEach(() => {
-  vi.resetAllMocks();
+  vi.resetAllMocks(); window.localStorage.clear();
   vi.mocked(defaultFolder).mockResolvedValue({ path: "C:\\Users\\ada\\NanoMuck", exists: false });
   vi.mocked(api.importSuite).mockResolvedValue(imported);
   vi.mocked(declaredFiles).mockResolvedValue({ files: [{ path: "lab.sbproj", why: "project file", state: "present", reason: null }], others: [] });
@@ -52,6 +53,15 @@ it("takes a path pasted in quotes, names the folder after the ZIP and puts it in
   expect(ui.order).toEqual(["started", "asked"]); // taken before anything is waited for
   expect(ui.open).toHaveBeenCalledExactlyOnceWith(imported);
   expect(ui.onClose).toHaveBeenCalledTimes(1);
+});
+
+it("puts it in the projects folder of the IDE settings when there is one, as a new project", async () => {
+  savePreferences({ ...DEFAULT_PREFERENCES, projectsFolder: "D:\\chips" });
+  const ui = await show();
+  expect(ui.field("Put it in this folder").value).toBe("D:\\chips");
+  await ui.fill("Put it in this folder", ""); // emptied by the person: no other folder comes in by itself
+  expect(ui.field("Put it in this folder").value).toBe("");
+  expect(defaultFolder).not.toHaveBeenCalled();
 });
 
 it("imports nothing when the person stays with the open project, and can be asked again", async () => {

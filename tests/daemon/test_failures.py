@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -291,6 +293,52 @@ def test_a_missing_semicolon_is_named(before: str, said: int | None) -> None:
     hint = failures.semicolon_hint(reason, f"{before}\n  end\n")
     assert hint == (f"Often a ; is missing at the end of the line before (line {said})."
                     if said else None)
+
+
+@pytest.mark.parametrize(("line", "word"), [
+    ("  logic before;", "before"), ("  wire [3:0] do;", "do"),
+    ("  logic clk, table, rst;", "table"), ("  enum logic {wait, run} state;", "wait"),
+    ("  function [3:0] final(input a);", "final"),
+    ("  input logic bit,", "bit"), ("  reg [7:0] priority = 0;  // the first", "priority"),
+    ("module table (", "table"), ("  output logic soft", "soft"),
+    ("  logic a, table [3:0];", "table"), ("  logic a, do[W[1]-1:0], b;", "do"),
+])
+def test_a_word_of_the_language_used_as_a_name_is_said(line: str, word: str) -> None:
+    text = f"// logic a\n  logic clk\n{line}\n"
+    reason = Reason(f"syntax error, unexpected {word}", "tb/a.sv", 3)
+    assert failures.reserved_hint(reason, text) == (
+        f"'{word}' is a word of the language. Choose another name.")
+    longer = replace(reason, message=f"{reason.message}, expecting IDENTIFIER")
+    assert failures.reserved_hint(longer, text)
+
+
+@pytest.mark.parametrize(("line", "message"), [
+    ("  assign y = a[3]", "syntax error, unexpected endmodule"),
+    ("  if (a) y <= b[3] end", "syntax error, unexpected end"),
+    ("  if (a) y <= b[3] else", "syntax error, unexpected else"),
+    ("  logic a, input b;", "syntax error, unexpected input"),   # a place for another declaration
+    ("  output reg q", "syntax error, unexpected reg"),
+    ("  y = b[3] if (a) z = 1;", "syntax error, unexpected if"),
+    ("  assign before = 1;", "syntax error, unexpected ="),
+    ("  logic start;", "syntax error, unexpected IDENTIFIER"),
+    ("  // logic before;", "syntax error, unexpected before"),
+    ("  logic before;", "Signal is not used: before"),
+    # A second declaration behind a comma: the word is its type, no name.
+    ("  wire [7:0] sum, wire [7:0] diff;", "syntax error, unexpected wire"),
+    ("  input [3:0] a, input [3:0] b;", "syntax error, unexpected input"),
+    ("  logic a, logic [W[1]-1:0][3:0] b;", "syntax error, unexpected logic"),
+    ("  parameter W = 8, localparam [3:0] X = 2;", "syntax error, unexpected localparam"),
+])
+def test_other_syntax_errors_name_no_word_of_the_language(line: str, message: str) -> None:
+    assert failures.reserved_hint(Reason(message, "a.sv", 1), f"{line}\n") is None
+    other = Reason("syntax error, unexpected before", "a.sv", 9)
+    assert failures.reserved_hint(other, line) is None
+
+
+def test_the_words_of_the_language_are_those_of_the_window() -> None:
+    window = (Path(__file__).parents[2] / "app/src/ide/fileNames.ts").read_text(encoding="utf-8")
+    words = re.search(r'const VERILOG = words\("([^"]+)"\s*\+ "([^"]+)"\)', window)
+    assert words and set((words[1] + words[2]).split()) == failures.LANGUAGE_WORDS
 
 
 def test_only_a_syntax_error_is_about_a_semicolon() -> None:

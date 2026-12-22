@@ -64,7 +64,7 @@ test("with every panel open the front tabs are whole, no title is cut at its sta
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1500, height: 940 });
   await createProject(page, "Fixes strips");
-  for (const title of ["Project overview", "Run output", "Problems & run history", "Results", "ASIC flow", "RTL to GDS pipeline", "Setup and health", "Design suite", "Characterization & signoff", "Improve design", "Learn: NAND to computer"])
+  for (const title of ["Project overview", "Run output", "Problems & run history", "Results", "ASIC flow", "RTL to GDS pipeline", "Setup and health", "Design suite", "Characterization & signoff", "Improve design", "Learn: first gates from NAND"])
     await goToPanel(page, title);
   const faults = async () => (await strips(page)).flatMap(strip => [
     ...(strip.frontWhole ? [] : [`front tab cut: ${strip.front}`]),
@@ -85,7 +85,7 @@ test("with every panel open the front tabs are whole, no title is cut at its sta
     await goToPanel(page, "Project overview");
     await goToPanel(page, "Results");
     await expect.poll(faults, { timeout: 10_000 }).toEqual([]);
-    await goToPanel(page, "Learn: NAND to computer");
+    await goToPanel(page, "Learn: first gates from NAND");
   }
   // With room to spare the tools go back into the strip.
   await page.setViewportSize({ width: 2560, height: 1300 });
@@ -126,7 +126,7 @@ test("a loaded project draws no ring, keyboard focus does; the light theme's but
   await expect(output.locator("header")).toHaveCount(0);
   await expect(output.getByRole("button", { name: /^Close/ })).toHaveCount(0);
 
-  await goToPanel(page, "Learn: NAND to computer");
+  await goToPanel(page, "Learn: first gates from NAND");
   const radios = page.locator('[data-workspace-panel="learning"] input[type="radio"]');
   await expect(radios.first()).toBeAttached();
   for (const theme of ["light", "dark"]) {

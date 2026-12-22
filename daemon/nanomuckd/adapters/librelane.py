@@ -49,6 +49,7 @@ from nanomuckd.constraints import unused_timing
 from nanomuckd.earlier_name import scratch_directory
 from nanomuckd.failures import MORE_ROOM, Reason, sentence
 from nanomuckd.flows import FlowAdapter, FlowFailed
+from nanomuckd.flows.base import now_line
 from nanomuckd.hdl import dependencies
 from nanomuckd.librelane_vars import LibreLaneCatalogue, OverrideError, resolve_overrides
 from nanomuckd.models import (
@@ -755,6 +756,7 @@ class LibreLaneAdapter(FlowAdapter):
                 category="unknown",
             )
         await on_stage("gds", "Confirmed final GDS artifact")
+        await on_log(now_line("drawing the picture of the finished layout."))
         await self._render_layout_preview(
             design_dir,
             output_root,
@@ -791,6 +793,8 @@ class LibreLaneAdapter(FlowAdapter):
             extra["ws_precheck"] = await self._ws_precheck(output_root, descriptor, on_log)
         if not chip:
             extra = {**electrical, **extra}
+        await on_log(now_line(
+            "looking at the clocks, the resets and the start values of the design."))
         extra.update(await self._clock_checks(input_project))
         if asic.get("macros") and not block_name:
             used = job.toolVersions.get("blocks", "")
@@ -1285,7 +1289,7 @@ view.save_image($output, 1200, 900)
         async def collect(line: str) -> None:
             log.append(line)
 
-        await on_log("[nanomuck] Simulating pad power-up with the foundry I/O models.")
+        await on_log(now_line("simulating the power-up of the pads with the foundry's models."))
         compiled = await self.runtime.run(
             ["iverilog", "-g2005", "-DFUNCTIONAL", "-DUSE_POWER_PINS", "-o",
              "wafersmith-startup.vvp", "wafersmith-startup_tb.v",
@@ -1387,9 +1391,10 @@ view.save_image($output, 1200, 900)
             if len(log) < 6000:
                 log.append(line)
 
-        await on_log("[nanomuck] Running Tiny Tapeout's official precheck "
-                     f"(tt-support-tools {revision[:7]}, {shuttle.pdk} "
-                     f"{shuttle.precheck_pdk[:7]} as the official precheck installs).")
+        await on_log(now_line(
+            "running Tiny Tapeout's official precheck "
+            f"(tt-support-tools {revision[:7]}, {shuttle.pdk} {shuttle.precheck_pdk[:7]} as the "
+            "official precheck installs). This can take several minutes."))
         command = ["bash", script.name, revision, shuttle.pdk, shuttle.precheck_pdk,
                    f"submission/{top}.gds"]
         profile = pdks.node(shuttle.pdk)
@@ -1463,7 +1468,8 @@ view.save_image($output, 1200, 900)
         clean = (isinstance(foundry, int | float) and foundry == 0
                  and provenance.check("klayout__drc_error__count", foundry)[1] is None)
         step = build_evidence._latest_step(run, "magic-drc")  # noqa: SLF001
-        await on_log(f"[nanomuck] Checking whether Magic's {count:g} finding(s) are real.")
+        await on_log(now_line(f"checking whether Magic's {count:g} finding(s) are real. "
+                              "This can take several minutes."))
         review = await self._review_magic(
             run, step / "reports" / "drc.magic.rpt" if step else None,
             f"final/gds/{wafer_space.TOP}.gds", int(count), clean, on_log)
@@ -1490,11 +1496,12 @@ view.save_image($output, 1200, 900)
             if "[nanomuck]" in line or "Running '" in line:
                 await on_log(line)
 
-        await on_log("[nanomuck] Running wafer.space's official precheck "
-                     f"({manifest['sources']['precheck']['tag']}, gf180mcuD "
-                     f"{ws_run.precheck_pdk[:7]}, slot {slot}"
-                     + (", chip-on-board checks" if wafer_space.uses_cob(descriptor) else "")
-                     + ").")
+        await on_log(now_line(
+            "running wafer.space's official precheck "
+            f"({manifest['sources']['precheck']['tag']}, gf180mcuD {ws_run.precheck_pdk[:7]}, "
+            f"slot {slot}"
+            + (", chip-on-board checks" if wafer_space.uses_cob(descriptor) else "")
+            + "). It checks the whole chip again and can take a long time."))
         check_resources = descriptor["asic"].get("resources", {})
         result = await self.runtime.run(
             ["env", f"SB_CHECK_THREADS={check_resources.get('threads', 'max')}",
@@ -1533,7 +1540,8 @@ view.save_image($output, 1200, 900)
             if len(log) < 4000:
                 log.append(line)
 
-        await on_log("[nanomuck] Checking the metal fill with the foundry KLayout deck.")
+        await on_log(now_line("checking the metal fill with the foundry KLayout deck. "
+                              "This can take several minutes."))
         merged = await self.runtime.run(
             ["klayout", "-b", "-r", "wafersmith-fill-merge.py", "-rd",
              f"input={gds.relative_to(run).as_posix()}", "-rd",
@@ -1601,12 +1609,15 @@ view.save_image($output, 1200, 900)
             near.append(pads)
         if pdk_root and gds.is_file():
             name = gds.relative_to(run).as_posix()
+            await on_log(now_line("following every supply rail through the metal of the pad "
+                                  "ring. This can take several minutes."))
             rails = await self._follow_rails(
                 run, ring_proof.ring_plan(name, top, footprints, macros, [
                     (finding.box, ring_proof.layer_of(finding.rule)) for finding in findings]))
             if areas:
-                await on_log(f"[nanomuck] Checking {len(findings)} Magic finding(s) at pad "
-                             "cells again on the real layout. This takes a few minutes.")
+                await on_log(now_line(
+                    f"checking {len(findings)} Magic finding(s) at pad cells again on the real "
+                    "layout. This can take several minutes."))
                 windows = await self._check_real_layout(
                     run, ring_proof.recheck_script(name, top, areas, alone),
                     len(areas), len(alone), pdk, pdk_root,
@@ -1686,6 +1697,8 @@ view.save_image($output, 1200, 900)
         if result.cancelled:
             await on_log(
                 "[nanomuck] Stopping. The finished steps are being copied to the project.")
+        else:
+            await on_log(now_line("copying the files of the build from Linux into the project."))
         (design_dir / "runs").mkdir(parents=True, exist_ok=True)
         give_up = asyncio.Event()
 

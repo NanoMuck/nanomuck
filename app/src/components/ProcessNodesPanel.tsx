@@ -1,15 +1,29 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { api } from "../api/client";
 import { openDoc } from "../ide/docs";
 import type { ProcessNode } from "../types";
-import { Modal } from "../ui";
+import { Button, Modal, type DisabledState } from "../ui";
 import "./process-nodes.css";
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const DOMAINS = [["digital", "Digital (RTL→GDS)"], ["analog", "Analog (SPICE)"], ["layout", "Layout"], ["mixedSignal", "Mixed-signal"], ["chip", "Chip (pads)"]] as const;
 
-/** Open process nodes: what each supports across domains, how it can be made, what is installed. */
-export function ProcessNodesPanel({ onClose }: { onClose: () => void }) {
+/** The three answers for a person who has no process yet, each with the command that opens the page where it is chosen. No price and no date: they change. */
+const WAYS = [
+  { command: "tools.tinytapeout", title: "A first real chip at a low price", text: "Take a tile of Tiny Tapeout: a small part of a chip that many people share. The round you choose there sets the process." },
+  { command: "tools.waferspace", title: "A chip with analog parts", text: "Take GF180MCU at wafer.space: a whole chip of your own, with digital and analog parts." },
+  { command: "project.settings", title: "Only to learn", text: "Take SKY130: most samples use it, and every kind of design works with it. ASAP7 is for learning only, nobody can make a chip with it." },
+] as const;
+
+/** Open process nodes: which one to take, then what each supports across domains, how it can be made, what is installed. */
+export function ProcessNodesPanel({ onClose, onUse, cannot }: {
+  onClose: () => void;
+  /** Opens the page where an answer is chosen (a command id). Without it the answers have no buttons. */
+  onUse?: (command: string) => void;
+  /** Why that page cannot open now; null when it can. */
+  cannot?: (command: string) => string | null;
+}) {
+  const names = useId();
   const [nodes, setNodes] = useState<ProcessNode[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -18,9 +32,15 @@ export function ProcessNodesPanel({ onClose }: { onClose: () => void }) {
   useEffect(() => { void load(); }, [load]);
 
   return <Modal open title="Process nodes" size={880} onClose={onClose}><div className="project-settings process-nodes">
+    <h3>Which one do I take?</h3>
+    <ul className="node-ways">{WAYS.map(way => { const why = cannot?.(way.command), blocked: DisabledState = why ? { disabled: true, disabledReason: why } : {}; return <li key={way.command}>
+      <div><b id={`${names}-${way.command}`}>{way.title}</b><p>{way.text}</p></div>
+      {onUse && <Button aria-describedby={`${names}-${way.command}`} onClick={() => onUse(way.command)} {...blocked}>Use this one</Button>}</li>; })}</ul>
+    {onUse && <small>The button opens the page where you choose it. Nothing changes until you save there.</small>}
+    {error && <div className="flow-error"><strong>Error</strong><span>{error}</span><button className="flow-recheck" onClick={() => void load()}>Try again</button></div>}
+    <details><summary>All details and what is installed</summary>
     <div className="dialog-bar"><small>Open PDKs, what NanoMuck supports on each, and what is installed. Verified means checked with real tools, not that a chip is ready to fabricate. Magic, Xschem and KLayout open a project with the files of its own node.</small>
       <button onClick={() => void load()}>Refresh</button></div>
-    {error && <div className="flow-error"><strong>Error</strong><span>{error}</span></div>}
     {!nodes && !error && <p>Checking the runtime…</p>}
     {nodes && <div className="node-matrix-scroll"><table className="node-matrix">
       <thead><tr><th>Node</th>{DOMAINS.map(([, label]) => <th key={label}>{label}</th>)}<th>Installed</th></tr></thead>
@@ -36,5 +56,6 @@ export function ProcessNodesPanel({ onClose }: { onClose: () => void }) {
       </tr>)}</tbody>
     </table></div>}
     {nodes?.flatMap((node) => node.notes.map((note) => <p key={node.id + note} className="node-note"><strong>{node.title}:</strong> {note}</p>))}
+    </details>
   </div></Modal>;
 }

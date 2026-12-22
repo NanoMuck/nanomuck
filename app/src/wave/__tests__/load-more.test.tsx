@@ -53,7 +53,7 @@ async function askFor(m: Mounted, name: string): Promise<HTMLButtonElement> {
   await until(() => row() !== undefined);
   await act(async () => { row()!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true })); });
   const more = m.host.querySelector<HTMLButtonElement>('[data-action="load-more"]')!;
-  expect(more.textContent).toBe("Load 1 more signals");
+  expect(more.textContent).toBe("Load 1 more signal");
   return more;
 }
 

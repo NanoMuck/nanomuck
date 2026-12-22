@@ -63,6 +63,20 @@ async def test_a_compile_error_says_its_file_and_line_first(tmp_path: Path) -> N
     assert (saved["file"], saved["line"], saved["action"]) == ("src/counter.sv", 32, None)
 
 
+async def test_a_compile_error_says_that_a_name_is_taken(tmp_path: Path) -> None:
+    class Named(Verilator5020):
+        async def run(self, command, cwd, on_output, cancel):
+            (cwd / "src/counter.sv").write_text("module counter;\n  logic before;\nendmodule\n",
+                                                encoding="utf-8")
+            return await super().run(command, cwd, on_output, cancel)
+
+    project, job = await simulated(tmp_path, Named([
+        "%Error: src/counter.sv:2:9: syntax error, unexpected before"]))
+    assert job.error.startswith("src/counter.sv, line 2: syntax error, unexpected before.")
+    assert saved_failure(project, job.id)["hint"] == (
+        "'before' is a word of the language. Choose another name.")
+
+
 async def test_a_failed_check_of_the_test_is_the_reason(tmp_path: Path) -> None:
     """Verilator prints the file of a $fatal without its folder."""
     project, job = await simulated(tmp_path, Verilator5020([LOOP], [

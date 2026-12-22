@@ -3,8 +3,8 @@
  * in a 50-step history; selection, viewport, zoom history, cursors, markers, layout and scrolling are not (SIG-15).
  * The reducer is pure: pane size and trace bounds are part of the state, so a zoom needs nothing from the outside.
  */
-import type { ViewRow } from "../../model/types";
-import { clampScroll, scrollToRow } from "../../view/layout";
+import type { ViewRow, ViewSignalRow } from "../../model/types";
+import { clampScroll, scrollToRow, visibleRows } from "../../view/layout";
 import type { Cursors, Marker } from "../../view/markers";
 import {
   backView, clampRange, emptyHistory, ensureVisible, fit, forwardView, panByFraction, panByPixels, panToEdge, pushView,
@@ -93,6 +93,24 @@ function withEdit(state: CommonState, rows: ViewRow[] | null): CommonState {
   return { ...state, edits, selection, anchor: state.anchor && present.has(state.anchor) ? state.anchor : selection[0] ?? null, scrollTop };
 }
 
+const signalRows = (rows: readonly ViewRow[]): ViewSignalRow[] =>
+  rows.flatMap((row) => (row.type === "group" ? signalRows(row.rows) : row.type === "signal" && row.bitOf === undefined ? [row] : []));
+
+/** SIG-12: a signal gets its colour once, the first of the eight that the fewest rows of `all` have, and takes it along wherever it goes. */
+export function withColors(rows: ViewRow[], all: readonly ViewRow[] = rows): ViewRow[] {
+  if (signalRows(rows).every((row) => row.color)) return rows;
+  const used = Array.from({ length: 8 }, () => 0);
+  for (const row of signalRows(all)) if (row.color) used[row.color - 1]!++;
+  const give = (list: readonly ViewRow[]): ViewRow[] => list.map((row) => {
+    if (row.type === "group") return { ...row, rows: give(row.rows) };
+    if (row.type !== "signal" || row.bitOf !== undefined || row.color) return row;
+    const at = used.indexOf(Math.min(...used));
+    used[at]!++;
+    return { ...row, color: at + 1 };
+  });
+  return give(rows);
+}
+
 function widthOf(state: CommonState): number {
   return Math.max(1, state.pane.width);
 }
@@ -116,20 +134,27 @@ export function reduceCommon(state: CommonState, action: WaveAction): CommonStat
       const width = widthOf(state);
       const view = a.view ? clampRange(a.view, a.bounds, width) : fit(a.bounds, width);
       return {
-        ...state, edits: createHistory({ rows: a.rows }), selection: [], anchor: null, bounds: a.bounds, view, zoom: emptyHistory(),
+        ...state, edits: createHistory({ rows: withColors(a.rows) }), selection: [], anchor: null, bounds: a.bounds, view, zoom: emptyHistory(),
         cursors: { a: a.cursor, b: null, active: "a", snap: state.cursors.snap }, markers: [], scrollTop: 0,
       };
     }
     case "pane/size": {
       const width = Math.max(0, Math.round(a.width)), height = Math.max(0, Math.round(a.height));
-      if (width === state.pane.width && height === state.pane.height) return state;
+      // A hidden pane (Raw output is shown in its place) has no height: it keeps its last size and comes back with the same rows.
+      if (height === 0 || (width === state.pane.width && height === state.pane.height)) return state;
       const next = { ...state, pane: { width, height } };
-      return { ...next, scrollTop: clampScroll(paneGeometry(next)) };
+      const scrolled = { ...next, scrollTop: clampScroll(paneGeometry(next)) };
+      // A panel that opens below takes height: the chosen row stays in sight when it was in sight.
+      const chosen = state.anchor ?? state.selection[state.selection.length - 1];
+      const at = chosen === undefined ? -1 : flatRows(state.edits.present.rows).findIndex((row) => row.key === chosen);
+      const shown = visibleRows(paneGeometry(state));
+      return at >= shown.first && at < shown.last ? { ...scrolled, scrollTop: scrollToRow(paneGeometry(scrolled), at) } : scrolled;
     }
     case "rows/add": {
       const existing = new Set(flatRows(state.edits.present.rows).map((r) => r.key));
-      const fresh = a.rows.filter((row) => !existing.has(rowKeyOf(row)));
-      if (fresh.length === 0) return state;
+      const added = a.rows.filter((row) => !existing.has(rowKeyOf(row)));
+      if (added.length === 0) return state;
+      const fresh = withColors(added, [...state.edits.present.rows, ...added]);
       const rows = state.edits.present.rows.slice();
       const at = a.after ? rows.findIndex((row) => rowKeyOf(row) === a.after) : -1;
       rows.splice(at < 0 ? rows.length : at + 1, 0, ...fresh);
@@ -163,11 +188,13 @@ export function reduceCommon(state: CommonState, action: WaveAction): CommonStat
         const next = setProp(row, "radix", a.radix);
         return next.radix === row.radix ? row : next;
       }));
-    case "rows/color":
+    case "rows/color": {
+      const order = signalRows(state.edits.present.rows).map(rowKeyOf);
       return withEdit(state, mapSignals(state.edits.present.rows, new Set(a.keys), (row) => {
-        const next = setProp(row, "color", a.color);
+        const next = setProp(row, "color", a.color ?? (Math.max(0, order.indexOf(rowKeyOf(row))) % 8) + 1);
         return next.color === row.color ? row : next;
       }));
+    }
     case "rows/names":
       return withEdit(state, mapSignals(state.edits.present.rows, new Set([a.key]), (row) => {
         if (a.names === undefined) {
@@ -177,11 +204,12 @@ export function reduceCommon(state: CommonState, action: WaveAction): CommonStat
         return setProp(setProp(row, "names", a.names), "radix", "names");
       }));
     case "rows/replace": {
+      const rows = withColors(a.rows);
       if (a.record === false) {
-        const edits = { ...state.edits, present: { ...state.edits.present, rows: a.rows } };
+        const edits = { ...state.edits, present: { ...state.edits.present, rows } };
         return { ...state, edits, selection: [], anchor: null, scrollTop: clampScroll(paneGeometry({ ...state, edits })) };
       }
-      return withEdit(state, a.rows);
+      return withEdit(state, rows);
     }
     case "select": {
       const known = new Set(flatRows(state.edits.present.rows).map((r) => r.key));

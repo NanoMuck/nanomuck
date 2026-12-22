@@ -5,9 +5,15 @@
  * their own groups below (W3b-2 after this file has merged); nothing outside `app/src/wave/ui/` holds a visible string.
  */
 
-/** Replaces `{key}` by the value of `params.key`; an unknown key stays visible so a missing value is noticed. */
+/**
+ * Replaces `{key}` by the value of `params.key`, and `{key|row is|rows are}` by the words for one or for more of them; an
+ * unknown key stays visible so a missing value is noticed.
+ */
 export function fill(template: string, params: Readonly<Record<string, string | number | undefined>> = {}): string {
-  return template.replace(/\{(\w+)\}/g, (whole, key: string) => (params[key] === undefined ? whole : String(params[key])));
+  return template.replace(/\{(\w+)(?:\|([^|}]*)\|([^}]*))?\}/g, (whole, key: string, one?: string, many?: string) => {
+    const value = params[key];
+    return value === undefined ? whole : one === undefined ? String(value) : String(value) === "1" ? one : many!;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -47,7 +53,7 @@ export const STATES: Readonly<Record<StateId, StateText>> = {
   L4: { title: "Reading {name}", line: "{n} rows", actions: ["cancel"] },
   L5: { title: "Loading cancelled", line: "{name} was not loaded.", actions: ["loadAgain", "chooseSignals"] },
   L6: { title: "", line: "Reloading", actions: [] },
-  L7: { title: "Reading {name}", line: "Adding {n} signals · {pct} %", actions: ["cancel"] },
+  L7: { title: "Reading {name}", line: "Adding {n} {n|signal|signals} · {pct} %", actions: ["cancel"] },
   R1: { title: "Not a VCD file", line: "{name} has no VCD header.", actions: ["raw"] },
   R2: { title: "Not an analog result", line: "{name} has no numeric columns.", actions: ["raw"] },
   R3: { title: "Could not read {name}", line: "The service stopped sending the file.", actions: ["retry", "raw"] },
@@ -104,8 +110,8 @@ export const S = {
   scopeBadge: "in {scope}",
   scopeBadgeTitle: "Every signal shown is in this scope.",
   /** SIG-13 status text. */
-  statusDefault: "{shown} of {total} signals shown ({hidden} that never change are hidden)",
-  statusShown: "{shown} of {total} signals shown",
+  statusDefault: "{shown} of {total} {total|signal|signals} shown ({hidden} that never {hidden|changes is|change are} hidden)",
+  statusShown: "{shown} of {total} {total|signal|signals} shown",
   clock: "clock: {name}",
   reloading: "Reloading",
   loading: "Loading the waveform",
@@ -120,7 +126,7 @@ export const S = {
   hoverChanged: "changed {ago} earlier",
   hoverNoChange: "no change yet",
   hoverGlitch: "glitch x{n} at this time",
-  hoverDensity: "{n} changes here",
+  hoverDensity: "{n} {n|change|changes} here",
   /** The (i) popover: at most 40 words and a docs link. */
   helpLabel: "About the waveform",
   helpText: "Click the wave to place the cursor. Arrow keys step through changes. Ctrl and wheel zooms; Shift and wheel pans. R changes the radix of the selected row.",
@@ -140,8 +146,8 @@ export const S = {
   chips: {
     phase: { label: "Phase file does not match", text: "The result is shown without it." },
     truncated: { label: "Incomplete file", text: "{name} ends at {time}. Everything before it is shown." },
-    skipped: { label: "{n} lines skipped", text: "{n} lines were not valid VCD. First: line {k}." },
-    timeOrder: { label: "Time order fixed", text: "{n} timestamps went backwards and were clamped." },
+    skipped: { label: "{n} {n|line|lines} skipped", text: "{n} {n|line was|lines were} not valid VCD. First: line {k}." },
+    timeOrder: { label: "Time order fixed", text: "{n} {n|timestamp|timestamps} went backwards and {n|was|were} clamped." },
     inexact: { label: "Times are approximate", text: "Times above 9,007,199,254,740,991 ticks lose precision." },
   },
   /** Command titles: menu items, tooltips and accessible names (the title is the name). */
@@ -170,7 +176,7 @@ export const S = {
   regionOn: "Region zoom on",
   regionOff: "Pan mode",
   /** Announcements of edits (status text). */
-  removed: "Removed {n} rows from the view",
+  removed: "Removed {n} {n|row|rows} from the view",
   radixSet: "Radix {name}",
   /** The signal browser (W3b-2: SIG-01 to SIG-04). */
   tree: {
@@ -190,24 +196,24 @@ export const S = {
     notLoaded: "not loaded",
     changes: "{n} changes",
     changeOne: "{n} change",
-    scopeCounts: "{direct} signals here, {total} in total",
+    scopeCounts: "{direct} {direct|signal|signals} here, {total} in total",
     addSignal: "Add signal",
     addScope: "Add scope",
     addRecursively: "Add recursively",
     toggleChoice: "Choose or clear",
     rowMenu: "Signal menu",
     toAnalog: "Use in an analog circuit…",
-    loadMore: "Load {n} more signals",
+    loadMore: "Load {n} more {n|signal|signals}",
     alreadyShown: "Already shown",
     addedOne: "Added {name}",
-    added: "Added {n} signals",
+    added: "Added {n} {n|signal|signals}",
     addedOf: "Added {n} of {total}",
     nothingToAdd: "Nothing to add",
   },
   /** The Choose signals dialog (PRF-05). */
   choose: {
     title: "Choose signals to load",
-    summary: "{k} of {n} signals · about {proj}",
+    summary: "{k} of {n} {n|signal|signals} · about {proj}",
     load: "Load",
     cancel: "Cancel",
     over: "Over the memory limit",
@@ -231,7 +237,8 @@ export const S = {
       ["Shift+wheel or middle-drag", "Pan the time axis"],
       ["Wheel over names or values", "Scroll the rows"],
       ["Right-click or the menu key", "Open the row menu"],
-      ["Double-click a name", "Probe the signal in the design"],
+      ["Click a name with Cross-probe on", "Find the signal in the design"],
+      ["Double-click a group or divider", "Rename it"],
     ],
   },
   /** The values table and the change list (ACC-03). */
@@ -307,8 +314,8 @@ export const S = {
       noEarlierMarker: "No earlier marker",
       noLaterMarker: "No later marker",
       atMarker: "{name} at {time}",
-      grouped: "Grouped {n} rows as {name}",
-      ungrouped: "Ungrouped {n} rows",
+      grouped: "Grouped {n} {n|row|rows} as {name}",
+      ungrouped: "Ungrouped {n} {n|row|rows}",
       dividerAdded: "Added divider {name}",
       renamed: "Renamed to {name}",
       nameEmpty: "A name is needed",
@@ -325,7 +332,7 @@ export const S = {
       renameField: "Name",
     },
     find: {
-      label: "Find value", input: "Value to find", placeholder: "Value, for example 0x0F",
+      label: "Find value", input: "Value to find", placeholder: "Value, for example {value}",
       direction: "Direction", forward: "Forward", backward: "Backward", allRows: "All rows", go: "Find",
       close: "Close find", closeMark: "×",
       empty: "Enter a value to find", noRow: "Select a row to search", none: "No match for {pattern}",
@@ -334,29 +341,30 @@ export const S = {
     },
     goto: {
       label: "Go to time", input: "Time", placeholder: "120 ns, 1.5 µs or a marker name", go: "Go", close: "Close go to time",
-      invalid: "Not a time (try 120 ns)",
+      invalid: "Not a time (try 120 ns)", afterEnd: "The wave ends at {time}.", plain: "A number alone means {unit}.",
     },
     marker: {
       title: "Markers", caption: "Markers by time", name: "Name", time: "Time", dPrev: "Δ previous", dCursor: "Δ cursor",
-      copy: "Copy as text", copied: "Copied {n} markers", empty: "No markers yet. Press M to add one at the cursor.",
+      copy: "Copy as text", copied: "Copied {n} {n|marker|markers}", empty: "No markers yet. Press M to add one at the cursor.",
       seek: "Go to {name}", renameField: "Marker name", close: "Close markers",
     },
     measure: {
-      title: "Measure", titleOf: "Measure {name}", close: "Close measure", pick: "Select a single-bit row to measure it.",
+      title: "Measure", titleOf: "Measure {name}", close: "Close measure", about: "What the numbers mean", pick: "Select a single-bit row to measure it.",
       period: "Period", frequency: "Frequency", duty: "Duty", high: "high", low: "low", cycles: "Cycles", highTime: "High", lowTime: "Low",
       pulse: "Pulse", pulseOf: "Pulse width {width} ({level})", pulseOpen: "Pulse width {width} ({level}, until the end)",
       periodMin: "Period min", periodMean: "Period mean", periodMax: "Period max",
       fewEdges: "Fewer than two rising edges in view.", noEdges: "Two rising edges are needed between the cursors.",
       unknownOne: "1 unknown transition", unknownN: "{n} unknown transitions",
       definitions: "Period runs between rising edges. Duty is high time over the period. Edges that involve x or z are not counted.",
-      pairDefinition: "Two cursors count the rising edges from A to B. Cycles are the complete periods between them. The other values are means over those periods. The status line's cycles are Δ over the clock period.",
+      pairDefinition: "Cycles are the complete periods between the cursors. The other values are means over these periods.",
     },
     names: {
       title: "Value names for {name}", field: "Value names",
       hint: "Type one value and name per line, for example 0 IDLE. Values are decimal, 0x or 0b. Unknown values x and z are never named.",
       placeholder: "0 IDLE\n1 FETCH", apply: "Apply", cancel: "Cancel", clear: "Clear names", import: "Import JSON",
-      importFailed: "That file could not be read.", noneFor: "No names for {path} in that file.", imported: "Imported {n} names. Review them, then apply.",
-      badLine: "Line {line} was not understood. At most {max} names.", applied: "Applied {n} names to {name}", cleared: "Cleared the names of {name}",
+      importFailed: "That file could not be read.", noneFor: "No names for {path} in that file.", imported: "Imported {n} {n|name|names}. Review {n|it|them}, then apply.",
+      badLine: "Line {line} was not understood. Write it like 0 IDLE.", tooWide: "Line {line}: {value} does not fit into {n} {n|bit|bits}.",
+      tooMany: "Line {line} is one too many: at most {max} names.", applied: "Applied {n} {n|name|names} to {name}", cleared: "Cleared the names of {name}",
       nameOne: "name", nameMany: "names",
     },
     overview: { label: "Time overview", position: "{n} %" },
@@ -368,7 +376,7 @@ export const S = {
     filter: "Filter traces", noMatch: "No trace matches", show: "Show {name}", unitless: "unitless", laneMenu: "Lane menu for {name}",
     probe: "Probe {name}", probeShort: "Probe", toLane: "Move to lane {n}", plotSigned: "Plot signed values", fromToolbar: "From the buttons above the curves",
     valueA: "A {value}", valueB: "B {value}", valueDelta: "Δ {value}", none: "-", interpolated: "interpolated", cursorPair: "A {a} · B {b}",
-    shownCount: "{k} of {n} traces shown", logHidden: "{n} points are not shown on a log axis",
+    shownCount: "{k} of {n} {n|trace|traces} shown", logHidden: "{n} {n|point is|points are} not shown on a log axis",
     phaseNoRoom: "Phase not shown: {name} needs {needed}, {free} is free. Close other waveforms, then open this result again.",
     phaseOverLimit: "Phase not shown: {name} is over the viewer's limits.",
     allValues: "All values", lessValues: "One line",
@@ -424,7 +432,7 @@ export const S = {
     levelRange: "Level {value} (halfway between minimum and maximum: no settled level)", levelInput: "Level (empty: 50 %)", badLevel: "Type a number, for example 1.5m",
     crossingDefinition: "Crossing times are interpolated linearly between samples.", stepHint: "N and Shift+N move cursor A to the next and previous crossing.",
     edgeLabel: "Edge", either: "Rising or falling", rising: "rising", falling: "falling", crossingList: "Crossing times", crossingAt: "{edge} at {x}",
-    crossingsCount: "{n} crossings in the span", crossingsFirst: "The first {n} of {total} crossings",
+    crossingsCount: "{n} {n|crossing|crossings} in the span", crossingsFirst: "The first {n} of {total} crossings",
     edgeDefinition: "Base is the value at the span start. Top: time-weighted median of the span, last 20 %. Settled when that tail stays within top ± {pct} % (settling band). Crossing times are interpolated linearly.",
     histogramDefinition: "Base and top: the two peaks of a time-weighted histogram.",
     base: "Base", top: "Top", amplitude: "Amplitude", rise: "Rise time", fall: "Fall time", overshoot: "Overshoot", undershoot: "Undershoot",

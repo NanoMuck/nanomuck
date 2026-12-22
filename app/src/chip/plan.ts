@@ -40,6 +40,9 @@ export function requiredDie(chip: Pick<ChipSection, "pins" | "supplies" | "edgeS
 
 const identifier = (bit: string) => bit.replace(/\[(\d+)\]/, "$1").replace(/[^A-Za-z0-9_]/g, "_");
 
+/** What is wrong with the name of a pin or a supply pad: the rule of the project file, in plain words. */
+export const pinNameProblem = (name: string): string | null => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? null : "A pin name begins with a letter and holds only letters, digits and _.";
+
 /** The pin that the build takes as the clock when none is chosen: the input pad of the design's clock. */
 export const clockCarrier = (chip: Pick<ChipSection, "pins">, clockPort?: string) => chip.pins.find((pin) => pin.kind === "input" && pin.signal === clockPort)?.name;
 

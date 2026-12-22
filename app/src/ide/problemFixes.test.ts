@@ -50,6 +50,7 @@ describe("the fixes of a problem", () => {
   });
   it("offers only what can be done in this project", () => {
     expect(labels(problem("constraints"), false)).toEqual(["Create timing constraints"]);
+    expect(CHECK_FIXES.constraints[0].title).toContain("The build you have is out of date then.");
     expect(fixesFor(problem("constraints"), false, "asic/top.sdc")).toMatchObject([{ command: "open.file", file: "asic/top.sdc" }]);
     expect(labels(problem("constraints"), true)).toEqual(["Open the clock settings"]);
     expect(labels(problem("constraints"), true, "asic/chip.sdc")).toEqual(["Open the constraints file"]); // the chip was built with it

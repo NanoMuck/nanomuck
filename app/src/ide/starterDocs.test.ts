@@ -8,7 +8,7 @@ const open = Object.fromEntries(PANELS.map(panel => [panel.id, false])) as Recor
 const domain = (name: string): CommandState["domain"] => name === "analog" ? "analog" : name === "layout" ? "layout" : "digital";
 const state = (name: string): CommandState => ({
   project: true, file: true, workspace: true, dirty: false, busy: false, domain: domain(name), hasBench: true, benchTool: true, asic: true, design: true,
-  inferenceLab: false, chip: false, sdc: false, blocks: [], flowJob: null, editor: true, outputActive: false, nativeVisible: false, trashed: false, selection: null,
+  chip: false, sdc: false, blocks: [], flowJob: null, editor: true, outputActive: false, nativeVisible: false, trashed: false, selection: null,
   expanded: false, crossProbe: false, embedded: true, stage: "write", theme: "dark", palette: "mint", density: "comfortable", zoom: 100, canZoom: true, open,
 } as unknown as CommandState);
 const make = (name: string, physical = name === "digital") => {

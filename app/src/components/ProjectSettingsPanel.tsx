@@ -4,8 +4,9 @@ import type { ProjectFile, ProjectInfo } from "../types";
 import { CurveLimits, VaryingParts, type LimitUse, type OnFormProblem, type Recorded } from "./CurveLimits";
 import { LibreLaneVariables } from "./LibreLaneVariables";
 import { Modal, NumberInput } from "../ui";
+import { holdInView } from "../ui/sectionView";
 import { drawingFollows } from "../ide/emptyDrawing";
-import { SETTING_HELP } from "../ide/settingHelp";
+import { PATTERN_HELP, SETTING_HELP, SETTING_NAME, settingName } from "../ide/settingHelp";
 import { distance, pathNote, splitPaths } from "../ide/settingPaths";
 import { Help } from "./FieldHelp";
 import "./project-settings.css";
@@ -42,8 +43,8 @@ const isPathRef = (schema: SettingSchema | boolean | undefined) => typeof schema
 function matches(pattern: string, text: string): boolean | null { try { return new RegExp(pattern).test(text); } catch { return null; } }
 export function unsupportedPattern(pattern: string | undefined) { return pattern !== undefined && matches(pattern, "") === null; }
 /** Checks path form against the schema's relativePath rule and the daemon's guard (backslashes count as separators). Whether the file exists is another question (ide/settingPaths.ts). */
-export function portablePathProblem(path: string, root: SettingSchema): string | null {
-  if (!path) return "Enter a path relative to the project folder, or remove this override.";
+export function portablePathProblem(path: string, root: SettingSchema, optional = false): string | null {
+  if (!path) return `Enter a path relative to the project folder${optional ? ", or take the tick away" : ""}.`;
   if (path !== path.trim()) return `"${path}" has leading or trailing spaces.`;
   const machine = "Use a path inside the project folder; machine-specific tool locations are runtime bindings in the Design suite (View → Panels).";
   if (/^[A-Za-z]:(?![\\/])/.test(path)) return `${path} is tied to a Windows drive (drive-relative). ${machine}`;
@@ -52,13 +53,14 @@ export function portablePathProblem(path: string, root: SettingSchema): string |
   if (parts.includes("..")) return `${path} uses ".." to leave the project folder. Copy or import the file into the project and reference it from there.`;
   if (parts.some(part => part === "" || part === ".")) return `${path} contains "./" or an empty segment; write it as ${parts.filter(part => part && part !== ".").join("/") || "a file or folder name"}.`;
   const rejected = root.$defs?.relativePath?.not?.pattern;
-  if (rejected && matches(rejected, path)) return `${path} is not accepted as a project-relative path (${rejected}).`;
+  if (rejected && matches(rejected, path)) return `${path} is not a path inside the project folder.`;
   return null;
 }
-export function settingProblem(schema: SettingSchema, root: SettingSchema, value: unknown): string | null {
+/** `optional`: the setting may be missing, so its tick can be taken away. */
+export function settingProblem(schema: SettingSchema, root: SettingSchema, value: unknown, optional = false): string | null {
   const node = resolveSetting(schema, root);
   if (node.properties || node.enum || node.const !== undefined || node.type === "boolean" || node.type === "object" || node.type === "array") return null;
-  if (isPathRef(schema)) return portablePathProblem(String(value ?? ""), root);
+  if (isPathRef(schema)) return portablePathProblem(String(value ?? ""), root, optional);
   if (node.type === "number" || node.type === "integer") {
     if (typeof value !== "number" || !Number.isFinite(value)) return "Enter a number.";
     if (node.type === "integer" && !Number.isInteger(value)) return "Enter a whole number.";
@@ -69,9 +71,9 @@ export function settingProblem(schema: SettingSchema, root: SettingSchema, value
     return null;
   }
   const text = String(value ?? "");
-  if (!text && (node.minLength || node.pattern)) return "Required — enter a value, or remove this override.";
+  if (!text && (node.minLength || node.pattern)) return `Fill this in${optional ? ", or take the tick away" : ""}.`;
   if (node.minLength && text.length < node.minLength) return `Enter at least ${node.minLength} characters.`;
-  if (node.pattern && matches(node.pattern, text) === false) return `"${text}" is not in the accepted format (${node.pattern}).`;
+  if (node.pattern && matches(node.pattern, text) === false) return `"${text}" does not fit. ${PATTERN_HELP[node.pattern] ?? node.description ?? "Look at the (i) beside the field."}`;
   return null;
 }
 /** The known name that a person most likely meant: one that holds the typed text, else one that differs in one or two letters. */
@@ -183,9 +185,11 @@ function recordedFor(path: string, draft: Record<string, unknown>): Recorded {
 }
 /** A tolerance run without a part that varies would be refused: said here, in the words of the form. */
 const partsProblem = (config: { variation?: string; parameters?: object } | undefined) => config && (config.variation ?? "tolerance") === "tolerance" && !Object.keys(config.parameters ?? {}).length
-  ? 'Tick "Override parameters" and add a part that varies. Or tick "Override variation" and choose what the process kit varies.' : null;
+  ? `Tick "Set: ${settingName("monteCarlo.parameters")}" and add a part. Or tick "Set: ${settingName("monteCarlo.variation")}" and choose what the process kit varies.` : null;
 /** Path fields that the schema describes as plain text. */
 const ALSO_PATHS = new Set(["microfabrication.profile", "microfabrication.device", "microfabrication.coupon"]);
+/** The plain name of a setting, and small beside it the one of the project file, which the guides use. */
+const Named = ({ path, title }: { path: string; title?: string }) => <>{title ?? settingName(path)} <code className="setting-key">{path.split(".").at(-1)}</code></>;
 /** Beside a path field: which of its names the project does not have, and the nearest one that it has. */
 function PathNotes({ path, names, root, put }: { path: string; names: string[]; root: SettingSchema; put: (wrong: string, instead: string) => void }) {
   const files = useContext(ProjectFiles), report = useContext(ReportMissing);
@@ -194,39 +198,47 @@ function PathNotes({ path, names, root, put }: { path: string; names: string[]; 
   useEffect(() => { report(path, missing); return () => report(path, ""); }, [report, path, missing]);
   return <div id={`${path}-files`} role="status" className="path-notes">{notes.map(note => <p key={note.path} className="settings-warning">{note.text}{note.instead && <> <button type="button" onClick={() => put(note.path, note.instead!)}>Use {note.instead}</button></>}</p>)}</div>;
 }
-function Field({ schema, root, value, path, change }: { schema: SettingSchema; root: SettingSchema; value: unknown; path: string; change: (value: unknown) => void }) {
+function Field({ schema, root, value, path, optional = false, change }: { schema: SettingSchema; root: SettingSchema; value: unknown; path: string; optional?: boolean; change: (value: unknown) => void }) {
   const node = resolveSetting(schema, root);
   const descriptorPath = useContext(DescriptorPath);
   const draftKit = useContext(DraftKit), designTop = useContext(DesignTop), listed = useContext(ProjectFiles).length > 0;
   const report = useContext(ReportProblem);
   const [unread, setUnread] = useState<string | null>(null); // a text that is no number; the draft keeps the last good one
-  const problem = unread ?? (path === "monteCarlo" ? partsProblem(value as object | undefined) : null) ?? settingProblem(schema, root, value), draft = useContext(Draft);
+  const problem = unread ?? (path === "monteCarlo" ? partsProblem(value as object | undefined) : null) ?? settingProblem(schema, root, value, optional), draft = useContext(Draft);
   useProblem(path, problem);
   if (path === "asic.overrides") return <fieldset><legend>Advanced LibreLane variables</legend><LibreLaneVariables descriptorPath={descriptorPath} value={value as Record<string, unknown> | undefined} change={change} onProblem={(name, said) => report(`${path}.${name}`, said)} /></fieldset>;
   if (CURVE_LISTS[path] || path === "monteCarlo.parameters") return <FormAndText value={value} path={path} change={change} form={(write, hold) => CURVE_LISTS[path]
     ? <CurveLimits use={CURVE_LISTS[path]} value={value} recorded={recordedFor(path, draft)} change={write} onProblem={hold} /> : <VaryingParts value={value} change={write} onProblem={hold} />} />;
   if (node.properties) {
     const object = (value ?? {}) as Record<string, unknown>;
-    return <fieldset><legend>{path.split(".").at(-1)}</legend>{node.description && <p>{node.description}</p>}
-      {Object.entries(node.properties).map(([key, child]) => <div key={key} className="setting-field">
-        {!node.required?.includes(key) && <label className="setting-enable"><input type="checkbox" checked={object[key] !== undefined} onChange={event => {
-          const next = { ...object }; if (event.target.checked) next[key] = initialSetting(child, root); else delete next[key]; change(next);
-        }} />Override {key}</label>}
-        {(object[key] !== undefined || node.required?.includes(key)) && <Field schema={child} root={root} value={object[key]} path={`${path}.${key}`} change={next => change({ ...object, [key]: next })} />}
-      </div>)}</fieldset>;
+    const said = path.includes(".") ? SETTING_HELP[path] ?? node.description : undefined; // the text of a whole section stands above it
+    const put = (key: string, next: unknown) => { const { [key]: _old, ...rest } = object; change(next === undefined ? rest : { ...object, [key]: next }); };
+    return <fieldset><legend><Named path={path} title={sections[path]?.[0]} /></legend>{said && <p>{said}</p>}
+      {Object.entries(node.properties).map(([key, child]) => {
+        const optional = !node.required?.includes(key), inner = resolveSetting(child, root), at = `${path}.${key}`, name = settingName(at);
+        const ticked = optional && inner.type !== "boolean"; // a yes or no has its own "Default"
+        return <div key={key} className="setting-field">
+          {ticked && <label className="setting-enable"><input type="checkbox" checked={object[key] !== undefined} onChange={event => put(key, event.target.checked ? initialSetting(child, root) : undefined)} />
+            <span>{inner.properties ? "Set up " : "Set: "}<Named path={at} title={inner.properties && name[0].toLowerCase() + name.slice(1)} /></span></label>}
+          {(!ticked || object[key] !== undefined) && <Field schema={child} root={root} value={object[key]} path={at} optional={optional} change={next => put(key, next)} />}
+        </div>;
+      })}</fieldset>;
   }
-  const caption = path.split(".").at(-1)!;
+  const caption = path.split(".").at(-1)!, said = SETTING_HELP[path] ?? node.description;
   const unit = caption.endsWith("Ns") ? "ns" : caption.endsWith("Seconds") ? "s" : caption.endsWith("Percent") ? "%" : caption.endsWith("Um") ? "µm" : null;
   const pathHint = isPathRef(schema) && <small>Relative to the project folder and stored in the portable project file (forward slashes recommended).{!listed && " Only the form is checked here; this does not confirm the file exists."}</small>;
   const patternNote = unsupportedPattern(node.pattern) && <small className="runtime-warning">Format rule {node.pattern} cannot be checked in this view; the daemon checks it when you apply.</small>;
-  const about = { name: path, text: SETTING_HELP[path] ?? node.description };
-  const label = <span>{caption}{unit && <small>Unit: {unit}</small>}{pathHint}{node.default !== undefined && <small>Schema default: {JSON.stringify(node.default)}</small>}{node.description && <small>{node.description}</small>}{patternNote}</span>;
+  const about = { name: settingName(path), text: said };
+  const label = <span><Named path={path} />{unit && <small>Unit: {unit}</small>}{pathHint}{node.default !== undefined && <small>Default: {String(node.default)}</small>}{node.description && <small>{said}</small>}{patternNote}</span>;
   const problemNote = problem && <small id={`${path}-problem`} className="runtime-error">{problem}</small>;
-  if (node.const !== undefined) return <Help {...about}><label>{label}<input aria-label={path} readOnly value={String(node.const)} /></label></Help>;
+  const fixed = node.const ?? (node.enum?.length === 1 && value === node.enum[0] ? value : undefined);
+  if (fixed !== undefined) return <Help {...about} row><p className="setting-fixed"><Named path={path} /> <strong>{String(fixed)}</strong></p></Help>;
   if (node.enum) return <Help {...about}><label>{label}<select aria-label={path} value={String(value)} onChange={event => change(node.enum!.find(item => String(item) === event.target.value))}>{node.enum.map(item => <option key={String(item)}>{String(item)}</option>)}</select></label></Help>;
-  if (node.type === "boolean") return <Help {...about}><label>{label}<input aria-label={path} type="checkbox" checked={Boolean(value)} onChange={event => change(event.target.checked)} /></label></Help>;
+  if (node.type === "boolean" && optional) return <Help {...about} row><label className="setting-choice"><span><Named path={path} /></span><select aria-label={path} value={value === undefined ? "" : String(Boolean(value))} onChange={event => change(event.target.value ? event.target.value === "true" : undefined)}>
+    <option value="">Default{typeof node.default === "boolean" ? ` (${node.default ? "on" : "off"})` : ""}</option><option value="true">On</option><option value="false">Off</option></select></label></Help>;
+  if (node.type === "boolean") return <Help {...about} row><label className="setting-enable"><input aria-label={path} type="checkbox" checked={Boolean(value)} onChange={event => change(event.target.checked)} />{label}</label></Help>;
   if (node.type === "array" && typeof node.items === "object" && resolveSetting(node.items, root).type === "string") return <Help {...about}><StringList value={value as string[]} path={path} paths={isPathRef(node.items)} unique={Boolean(node.uniqueItems)} root={root} change={change} /></Help>;
-  if (node.type === "object" || node.type === "array") return <Help {...about}><JsonField value={value} path={path} change={change} /></Help>;
+  if (node.type === "object" || node.type === "array") return <Help {...about}><JsonField value={value} path={path} said={said} change={change} /></Help>;
   if (node.type === "number" || node.type === "integer") return <Help {...about}><label>{label}<NumberInput label={path} note={false} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${path}-problem` : undefined}
     value={typeof value === "number" ? value : null} onValue={change} onProblem={(_id, _label, said) => setUnread(said)} />{problemNote}</label></Help>;
   const names = kitNames(path, root, draftKit);
@@ -243,7 +255,7 @@ function StringList({ value, path, paths, unique, root, change }: { value: strin
   const problem = duplicate !== undefined ? `${duplicate} is listed more than once; each entry must be unique.`
     : paths ? items.map(item => portablePathProblem(item, root)).find(Boolean) ?? null : null;
   useProblem(path, problem);
-  return <><label><span>{path.split(".").at(-1)}</span><small>{paths ? `One project-relative path per line (for example src/top.sv); order is preserved.${files.length ? "" : " Only the form is checked here, not whether each file exists."}` : "One entry per line; order is preserved."}</small><textarea aria-label={path} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${path}-problem` : paths ? `${path}-files` : undefined} value={text} onChange={event => {
+  return <><label><span><Named path={path} /></span><small>{paths ? `One project-relative path per line (for example src/top.sv); order is preserved.${files.length ? "" : " Only the form is checked here, not whether each file exists."}` : "One entry per line; order is preserved."}</small><textarea aria-label={path} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${path}-problem` : paths ? `${path}-files` : undefined} value={text} onChange={event => {
     setText(event.target.value); change(event.target.value.split("\n").flatMap(line => paths ? splitPaths(line, files) : line.trim() || []));
   }} />{problem && <small id={`${path}-problem`} className="runtime-error">{problem}</small>}</label>
     {paths && <PathNotes path={path} names={items} root={root} put={(wrong, instead) => { const next = items.map(item => item === wrong ? instead : item); setText(next.join("\n")); change(next); }} />}</>;
@@ -256,19 +268,19 @@ function FormAndText({ value, path, change, form }: { value: unknown; path: stri
   const [writes, setWrites] = useState({ form: 0, text: 0 }), [textWrong, setTextWrong] = useState(false), [formWrong, setFormWrong] = useState(false);
   const report = useContext(ReportProblem), text = useRef<HTMLDetailsElement>(null);
   const takeBack = () => { setTextWrong(false); setWrites(last => ({ ...last, form: last.form + 1 })); text.current?.querySelector("summary")?.focus(); };
-  return <Help name={path} text={SETTING_HELP[path]}><div><span>{path.split(".").at(-1)}</span>
+  return <Help name={settingName(path)} text={SETTING_HELP[path]}><div><span><Named path={path} /></span>
     {textWrong && <p role="status" className="settings-warning">The text below has a mistake, so these fields wait. Correct it under Edit as text, or take it back. <button type="button" onClick={takeBack}>Take back the text</button></p>}
     <fieldset className="form-lock" disabled={textWrong}><Fragment key={writes.text}>{form(next => { if (textWrong) return; setWrites(last => ({ ...last, form: last.form + 1 })); change(next); }, (problem, typed) => { report(path, problem); setFormWrong(typed); })}</Fragment></fieldset>
     <details ref={text}><summary>Edit as text</summary><JsonField key={writes.form} value={value} path={`${path} as text`} waits={formWrong} onInvalid={setTextWrong} change={next => { setWrites(last => ({ ...last, text: last.text + 1 })); change(next); }} /></details>
   </div></Help>;
 }
-function JsonField({ value, path, waits = false, change, onInvalid }: { value: unknown; path: string; /** A field of the form beside it has to be corrected first. */ waits?: boolean; change: (value: unknown) => void; onInvalid?: (invalid: boolean) => void }) {
+function JsonField({ value, path, said, waits = false, change, onInvalid }: { value: unknown; path: string; /** What belongs here, in one sentence. */ said?: string; /** A field of the form beside it has to be corrected first. */ waits?: boolean; change: (value: unknown) => void; onInvalid?: (invalid: boolean) => void }) {
   const [text, setText] = useState(JSON.stringify(value, null, 2));
   const [invalid, setInvalid] = useState(false);
   const mark = (wrong: boolean) => { setInvalid(wrong); onInvalid?.(wrong); };
   useProblem(path, invalid ? "Invalid JSON — correct this field before applying." : null);
   // An unparsable edit stays local; the draft keeps the last valid value instead of a placeholder string.
-  return <label><span>{path.split(".").at(-1)} · structured JSON</span><textarea aria-label={path} aria-invalid={invalid || undefined} readOnly={waits} aria-describedby={waits ? `${path}-waits` : undefined} value={text ?? ""} onChange={event => {
+  return <label><span><Named path={path.replace(/ as text$/, "")} /> · written as JSON{said && <small>{said}</small>}</span><textarea aria-label={path} aria-invalid={invalid || undefined} readOnly={waits} aria-describedby={waits ? `${path}-waits` : undefined} value={text ?? ""} onChange={event => {
     setText(event.target.value); try { change(JSON.parse(event.target.value)); mark(false); } catch { mark(true); }
   }} />{waits && <small id={`${path}-waits`}>A field above has a mistake. Correct it first, then you can write here.</small>}{invalid && <small role="alert">Invalid JSON — correct this field before applying.</small>}</label>;
 }
@@ -292,6 +304,8 @@ export function ProjectSettingsPanel({ project, files = NO_FILES, beforeSave, on
     if ((current[path] ?? null) === problem) return current;
     const next = { ...current }; if (problem) next[path] = problem; else delete next[path]; return next;
   }), []);
+  // "Settings saved" is about what was saved: it goes with the next change, right or wrong.
+  useEffect(() => setMessage(""), [draft, problems]);
   const [missing, setMissing] = useState<Record<string, string>>({});
   const reportMissing = useCallback((path: string, names: string) => setMissing(current => (current[path] ?? "") === names ? current : { ...current, [path]: names }), []);
   const absent = [...new Set(Object.values(missing).flatMap(names => names ? names.split("\n") : []))];
@@ -307,11 +321,20 @@ export function ProjectSettingsPanel({ project, files = NO_FILES, beforeSave, on
     <p>Discard unsaved project settings changes{problemList.length ? ", including fields that still need correction" : ""}? Copy the pending configuration below first if you need it.</p>
     <button autoFocus onClick={() => setPendingDiscard(null)}>Keep editing</button><button onClick={() => { if (action === "close") onClose(); else reload(); }}>Discard changes</button>
   </div>;
+  // A part that is added or removed moves to another place on the page, and the pressed button goes away with it.
+  const [moved, setMoved] = useState("");
   useEffect(() => {
-    if (!schema || !initialSection) return;
+    if (!moved) return;
+    const summary = settingsBody.current?.querySelector<HTMLElement>(`${moved} > summary`);
+    summary?.scrollIntoView?.({ block: "nearest" }); summary?.focus(); setMoved("");
+  }, [moved]);
+  useEffect(() => {
+    if (!schema || !initialSection) return undefined;
     const section = [...(settingsBody.current?.querySelectorAll<HTMLDetailsElement>("details[data-settings-section]") ?? [])]
       .find(item => item.dataset.settingsSection === initialSection);
-    if (section) { section.open = true; section.scrollIntoView?.({ block: "start", behavior: "smooth" }); }
+    if (!section) return undefined;
+    section.open = true;
+    return holdInView(section);
   }, [schema, initialSection]);
   useEffect(() => { let alive = true; void Promise.all([api.settingsSchema(), api.openProject(project.descriptorPath)]).then(([nextSchema, next]) => { if (alive) { setSchema(nextSchema); setSnapshot(next); setDraft(structuredClone(next.descriptor)); } }).catch(error => { if (alive) setError(String(error)); }); return () => { alive = false; }; }, [project.descriptorPath, revision]);
   // The button stands in the foot of the window, its answer at the end of a long page: bring the answer into view, every time.
@@ -328,17 +351,22 @@ export function ProjectSettingsPanel({ project, files = NO_FILES, beforeSave, on
     } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); setAnswers(count => count + 1); }
   };
-  return <Modal open title="Project build settings" size={880} onClose={onClose} dirty={dirty} blockedReason={busy ? "Wait for the settings to finish saving" : undefined} secondary="Close"
+  /** What the project has stands first, everything else under "Add another part". The workbench can have files without a section here. */
+  const used = (key: string, now = draft) => now[key] !== undefined || (key === "microfabrication" && workbenchSays(workbench) !== null);
+  const offered = Object.keys(sections).filter(key => key !== "chip" || draft.chip !== undefined), inUse = offered.filter(key => used(key)), others = offered.filter(key => !used(key));
+  const part = (schema: SettingSchema, key: string) => { const [title, help] = sections[key]; return <details key={key} data-settings-section={key} open={draft[key] !== undefined || initialSection === key}><summary>{title}{draft[key] === undefined && used(key) ? " · no profile" : ""}{changedSections.includes(key) ? " · modified" : ""}{problemList.some(([path]) => path === key || path.startsWith(`${key}.`)) ? " · needs correction" : ""}</summary><p>{help}</p>{key === "microfabrication" && workbenchSays(workbench) && <p>{workbenchSays(workbench)}</p>}
+        {draft[key] === undefined ? <button onClick={() => { setDraft({ ...draft, [key]: initialSetting(schema.properties![key], schema) }); setMoved(`[data-settings-section="${key}"]`); }}>Configure {title}</button> : <><Field schema={sectionSchema(key, schema, draft[key])} root={schema} value={draft[key]} path={key} change={value => setDraft({ ...draft, [key]: value })} />{key === "target" && <RoundNotes root={schema} draft={draft} saved={canonical(draft.asic) === canonical(snapshot.descriptor.asic)} write={setDraft} />}{key !== "chip" && <button aria-label={`Remove ${title} section`} onClick={() => { const next = { ...draft }; delete next[key]; setDraft(next); setMoved(used(key, next) ? `[data-settings-section="${key}"]` : "[data-settings-more]"); }}>Remove section</button>}</>}
+      </details>; };
+  return <Modal open title="Project settings" size={880} onClose={onClose} dirty={dirty} blockedReason={busy ? "Wait for the settings to finish saving" : undefined} secondary="Close"
       discardQuestion={`Discard unsaved project settings changes${problemList.length ? ", including fields that still need correction" : ""}? Copy the pending configuration first if you need it.`}
       primary={{ label: "Validate & apply", onSelect: () => void apply(), busy, disabledReason: !schema ? "The settings are still loading" : problemList.length > 0 ? "Correct the listed fields first" : undefined }}>
     <div className="project-settings"><div ref={settingsBody} className="runtime-body"><p>Apply validates and saves the portable project file. It does not start tools. Optional overrides can be removed to restore engine defaults. Native tool settings and foundry qualification rules are not replaced here.</p>
       <p>File paths here (sources, testbenches, constraints, netlists) are relative to the project folder <code>{snapshot.root}</code> and travel with the project. Tool executables, versions and other machine-specific locations are runtime bindings kept outside the project; set them in View → Panels → Design suite.</p>
       {changedSections.length > 0 && <div role="status" className="runtime-warning">Requires rerun after applying: {changedSections.map(key => sections[key][0]).join(", ")}. Dependent stages may also become out of date.</div>}
-      {schema ? <Draft.Provider value={draft}><ReportProblem.Provider value={report}><DescriptorPath.Provider value={snapshot.descriptorPath}><DraftKit.Provider value={String((draft.asic as { pdk?: unknown } | undefined)?.pdk ?? "")}><DesignTop.Provider value={String((draft.design as { top?: unknown } | undefined)?.top ?? "")}><ProjectFiles.Provider value={files}><ReportMissing.Provider value={reportMissing}><div key={revision}>{Object.entries(sections).filter(([key]) => key !== "chip" || draft.chip !== undefined).map(([key, [title, help]]) => <details key={key} data-settings-section={key} open={draft[key] !== undefined || initialSection === key}><summary>{title}{draft[key] !== undefined ? "" : key === "microfabrication" && workbenchSays(workbench) ? " · no profile" : " · not configured"}{changedSections.includes(key) ? " · modified" : ""}{problemList.some(([path]) => path === key || path.startsWith(`${key}.`)) ? " · needs correction" : ""}</summary><p>{help}</p>{key === "microfabrication" && workbenchSays(workbench) && <p>{workbenchSays(workbench)}</p>}
-        {draft[key] === undefined ? <button onClick={() => setDraft({ ...draft, [key]: initialSetting(schema.properties![key], schema) })}>Configure {title}</button> : <><Field schema={sectionSchema(key, schema, draft[key])} root={schema} value={draft[key]} path={key} change={value => setDraft({ ...draft, [key]: value })} />{key === "target" && <RoundNotes root={schema} draft={draft} saved={canonical(draft.asic) === canonical(snapshot.descriptor.asic)} write={setDraft} />}{key !== "chip" && <button aria-label={`Remove ${title} section`} onClick={() => { const next = { ...draft }; delete next[key]; setDraft(next); }}>Remove section</button>}</>}
-      </details>)}<details><summary>Review pending project configuration</summary><pre>{JSON.stringify(draft, null, 2)}</pre></details></div></ReportMissing.Provider></ProjectFiles.Provider></DesignTop.Provider></DraftKit.Provider></DescriptorPath.Provider></ReportProblem.Provider></Draft.Provider> : <p>Loading settings…</p>}
+      {schema ? <Draft.Provider value={draft}><ReportProblem.Provider value={report}><DescriptorPath.Provider value={snapshot.descriptorPath}><DraftKit.Provider value={String((draft.asic as { pdk?: unknown } | undefined)?.pdk ?? "")}><DesignTop.Provider value={String((draft.design as { top?: unknown } | undefined)?.top ?? "")}><ProjectFiles.Provider value={files}><ReportMissing.Provider value={reportMissing}><div key={revision}>{inUse.map(key => part(schema, key))}
+        {others.length > 0 && <details data-settings-more className="settings-more" open={!inUse.length || others.includes(initialSection ?? "")}><summary>Add another part <small>{others.map(key => sections[key][0]).join(", ")}</small></summary>{others.map(key => part(schema, key))}</details>}<details><summary>Review pending project configuration</summary><pre>{JSON.stringify(draft, null, 2)}</pre></details></div></ReportMissing.Provider></ProjectFiles.Provider></DesignTop.Provider></DraftKit.Provider></DescriptorPath.Provider></ReportProblem.Provider></Draft.Provider> : <p>Loading settings…</p>}
       <div ref={answer}>{error && <p role="alert" className="settings-answer runtime-error">{error}</p>}{message && <p role="status" className={`settings-answer${open ? " settings-warning" : ""}`}>{message}</p>}</div>
-      {problemList.length > 0 && <div role="status" className="runtime-warning" aria-label="Fields to correct">Correct {problemList.length === 1 ? "this field" : `these ${problemList.length} fields`} before applying:<ul>{problemList.map(([path, problem]) => <li key={path}><code>{path}</code> — {problem}</li>)}</ul></div>}
+      {problemList.length > 0 && <div role="status" className="runtime-warning" aria-label="Fields to correct">Correct {problemList.length === 1 ? "this field" : `these ${problemList.length} fields`} before applying:<ul>{problemList.map(([path, problem]) => <li key={path}>{SETTING_NAME[path] && `${SETTING_NAME[path]} `}<code>{path}</code> — {problem}</li>)}</ul></div>}
       {notThere && (dirty || !message) && <div role="status" className="runtime-warning" aria-label="Names that are not in the project">{notThere} You can apply all the same and write {absent.length > 1 ? "them" : "it"} later.</div>}
       <div className="dialog-bar"><button disabled={busy} onClick={() => discard("reload")}>Discard edits & reload</button></div>{confirmDiscard("reload")}
     </div></div></Modal>;

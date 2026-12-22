@@ -236,14 +236,15 @@ describe("W3c-A3 the output viewer feeds waveforms by URL", () => {
 });
 
 describe("W3c-A4 (component half) cross-probe from the digital viewer", () => {
-  it("W3c-A4: Enter and double-click call onProbe once with the path without the range; a single click only selects", async () => {
+  it("W3c-A4: one click and Enter call onProbe once with the path without the range; a double click asks no second time", async () => {
     const probe = vi.fn();
     const host = await mount(<OutputViewer descriptorPath="C:/p/p.nanomuck" target={output("wave.vcd", "application/vnd.vcd")} onProbe={probe} />);
     await until(() => options(host).length === 2);
     const bus = row(host, "count [3:0]");
     await click(bus, { detail: 1 });
     expect(bus.getAttribute("aria-selected")).toBe("true");
-    expect(probe).not.toHaveBeenCalled();
+    expect(probe.mock.calls).toEqual([["top.count"]]);
+    probe.mockClear();
     // A browser double click: two clicks, then dblclick.
     await click(bus, { detail: 1 });
     await click(bus, { detail: 2 });
@@ -251,7 +252,11 @@ describe("W3c-A4 (component half) cross-probe from the digital viewer", () => {
     expect(probe.mock.calls).toEqual([["top.count"]]);
     probe.mockClear();
     const clock = row(host, "clk");
-    await click(clock, { detail: 1 });
+    // A click that adds a row or opens its menu chooses no signal to look for.
+    await click(clock, { detail: 1, ctrlKey: true });
+    await click(clock, { detail: 1, shiftKey: true });
+    await act(async () => { clock.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+    expect(probe).not.toHaveBeenCalled();
     await act(async () => { clock.focus(); });
     await act(async () => { clock.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
     expect(probe.mock.calls).toEqual([["top.clk"]]);

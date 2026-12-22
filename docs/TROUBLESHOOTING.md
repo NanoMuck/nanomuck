@@ -1,16 +1,5 @@
 # Troubleshooting
 
-Date 2026-11-24, version updated and read again against the source 2026-12-15. Source: version 0.5.0-rc.1. Checklist item QUAL-2 of the
-[LTS release checklist](LTS_RELEASE_CHECKLIST.md). Written from the **messages the product really shows**: every
-entry quotes text found in the source and names the file and line where it lives.
-
-> **Status.** Evidence class S: written by reading the source and, for the readiness, setup, build and timing
-> messages, from the recorded runs ([evidence ledger](evidence/ledger.json)). No entry was reproduced on a clean
-> machine (class C) and none was reviewed by an independent tester (class I). *Not yet verified* is written
-> wherever a step was not tried. Line numbers drift whenever a file changes: **search for the quoted text if the
-> line has moved**. `tests/daemon/test_evidence_ledger.py` fails when a quoted message disappears from the file
-> an entry cites, so a stale entry is found by a test and not by a user.
-
 **Start here.** Open **Setup readiness** (the **Setup** view of **Setup and health**, described in
 [FIRST_RUN.md](user-guide/FIRST_RUN.md): the banner, the runtime item of the status bar in an open project, or the
 command palette, `Ctrl+Shift+P`).
@@ -18,8 +7,24 @@ It checks five things by asking each one now (the app, the background service, t
 PDK), shows a state for each, and names the first one to fix with one button. Most entries below are a deeper
 explanation of what that panel says. Nothing in the panel installs or changes anything until you choose a button.
 
-This page is also in the app: **Help**, **Troubleshooting** in the menu. The first run guide and the first chip guide are
-beside it.
+How this page was made and what was checked stands at its end: [About this page](#about-this-page).
+
+## Ten messages to look at first
+
+| You see | It means | Do this |
+| --- | --- | --- |
+| *NanoMuck's service does not answer* | The window cannot talk to the program in the background | Wait a minute, then press **Retry** in the status bar ([T-01](#t-01-cannot-reach-the-nanomuck-service)) |
+| *Windows says the publisher is unknown* | The installer is not signed | Compare the file with the published checksum; never turn off Windows security ([T-53](#t-53-windows-says-the-publisher-is-unknown)) |
+| *Hardware virtualization is off* | Linux cannot start on this PC yet | Turn on Intel VT-x or AMD SVM in the settings of the PC's firmware ([T-09](#t-09-hardware-virtualization-is-off)) |
+| *Setup needs at least 20 GB free* | The drive is too full for the Linux environment | Free some space, or choose another drive ([T-10](#t-10-not-enough-free-disk-space)) |
+| *Windows has to restart* | Windows turned on a part that needs a restart | Choose **Restart**, not **Shut down**, then open NanoMuck again ([T-16](#t-16-windows-has-to-restart)) |
+| *Runtime setup failed* | One step of the setup stopped | Read the log in **Runtime Setup**, repair the cause, choose **Resume setup** ([T-19](#t-19-runtime-setup-failed)) |
+| *Installed, not verified* | The Linux tools are there, but nobody has checked them | Choose **Verify** ([T-20](#t-20-installed-but-not-verified)) |
+| *The simulation failed* | A file has a mistake, or the testbench found a fault | Press **Open** beside the file and line, and repair the first error first ([T-39](#t-39-the-simulation-failed)) |
+| *Timing failed* | The circuit is too slow for its clock | Make the clock period longer, then build again ([T-31](#t-31-timing-failed-setup-violations)) |
+| A red **DRC** or **LVS** check | The layout breaks a rule, or differs from the circuit | Choose **Show locations** in the Build checklist, or open the LVS report ([T-33](#t-33-a-drc-or-lvs-check-failed)) |
+
+Your message is not here? Press **Ctrl+F** and type a few of its words. All entries stand in the [index](#index).
 
 ## How to read an entry
 
@@ -804,14 +809,16 @@ drops your text, and **Cancel** changes nothing.
 ### T-50: Importing a shared ZIP fails
 
 **You see:** One of these in **Open a shared project (ZIP)…**: `This is not a ZIP file, or it did not arrive whole`,
-`This ZIP was not made with Share project in NanoMuck`, `… in this ZIP was changed or damaged`,
+`This ZIP was not made with Share project in NanoMuck`, `There is no NanoMuck project in this ZIP`,
+`… in this ZIP was changed or damaged`,
 `The project file … cannot be used by this version of NanoMuck`, `… exists already. Choose a new folder`,
 `There is no folder …`, `NanoMuck cannot write to …`, or `The project path would be too long for Windows`.
 
 **It means:** The ZIP or the place for it failed a check, and the message names the file or folder. Nothing was left behind.
 
 **Try:** For a damaged or changed ZIP, copy it again and compare its SHA-256 with the sender's. A ZIP that was not made with
-**Share project…** is an ordinary one: extract it and open its project file. A project file that cannot be used can come
+**Share project…** is an ordinary one: extract it and open its project file. When there is no project in it, ask the sender
+to use **Share project…**. A project file that cannot be used can come
 from a newer NanoMuck: ask the sender which version they have. Otherwise choose a **new** folder name, or a shorter
 folder that exists, for example `C:\chips`.
 
@@ -978,3 +985,19 @@ folder, needs no step: it is made with the first project.
   ([T-16](#t-16-windows-has-to-restart)).
 * Problems in the upstream tools themselves (LibreLane, Yosys, OpenROAD, KLayout, Magic, Netgen, Verilator): report them
   upstream and quote the tool's own message from the step log.
+
+## About this page
+
+Date 2026-11-24, version updated and read again against the source 2026-12-15. Source: version 0.5.0-rc.1. Checklist item QUAL-2 of the
+[LTS release checklist](LTS_RELEASE_CHECKLIST.md). Written from the **messages the product really shows**: every
+entry quotes text found in the source and names the file and line where it lives.
+
+> **Status.** Evidence class S: written by reading the source and, for the readiness, setup, build and timing
+> messages, from the recorded runs ([evidence ledger](evidence/ledger.json)). No entry was reproduced on a clean
+> machine (class C) and none was reviewed by an independent tester (class I). *Not yet verified* is written
+> wherever a step was not tried. Line numbers drift whenever a file changes: **search for the quoted text if the
+> line has moved**. `tests/daemon/test_evidence_ledger.py` fails when a quoted message disappears from the file
+> an entry cites, so a stale entry is found by a test and not by a user.
+
+This page is also in the app: **Help**, **Troubleshooting** in the menu. The first run guide and the first chip guide are
+beside it.

@@ -11,6 +11,7 @@ const mntApi = { materials: vi.fn(), showcase: vi.fn(), adopt: vi.fn(), property
 vi.mock("../api/client", async importOriginal => ({ ...(await importOriginal<typeof import("../api/client")>()), api }));
 vi.mock("../api/mntClient", async importOriginal => ({ ...(await importOriginal<typeof import("../api/mntClient")>()), mntApi }));
 const { MicrofabricationPanel } = await import("./MicrofabricationPanel");
+const { forgetPlaces } = await import("./mnt/place");
 
 const project = { root: "/lab", descriptorPath: "/lab/film.sbproj", descriptor: { name: "Film" } } as unknown as ProjectInfo;
 const unknown: ProcessFact = { value: null, status: "unknown", source: null, note: "" };
@@ -25,6 +26,7 @@ const stateOf = (next: ProcessProfile) => ({ configured: true, fabricationApprov
 const value = (name: string) => ({ name, value: 1, unit: "u", source: "s", sourceText: "Handbook", adoptable: true, status: "assumed" });
 
 beforeEach(() => {
+  forgetPlaces();
   vi.clearAllMocks();
   api.openProject.mockResolvedValue(project);
   api.processProfile.mockResolvedValue(stateOf(profile));

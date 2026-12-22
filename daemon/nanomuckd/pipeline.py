@@ -37,6 +37,7 @@ from nanomuckd.flow_steps import (
     live_run_directory,
     media_type,
 )
+from nanomuckd.flows.base import doing_now
 from nanomuckd.job_records import read_record, readable
 from nanomuckd.jobs.flow_manager import waits_for
 from nanomuckd.models import ProjectInfo
@@ -231,13 +232,13 @@ def _waited(build: dict[str, Any] | None) -> float:
     return max(0, (_stamp(until) - _stamp(asked)).total_seconds()) if asked and until else 0
 
 
-def _waits(root: Path, build: dict[str, Any]) -> str | None:
-    """What a build in line waits for. ``load_jobs`` leaves the logs out, so its file is read."""
+def _with_logs(root: Path, build: dict[str, Any]) -> dict[str, Any]:
+    """The saved record of a build with its log, which ``load_jobs`` leaves out."""
     try:
-        return waits_for(json.loads((root / ".wafersmith" / "runs" / build["id"] / "job.json")
-                                    .read_text(encoding="utf-8")))
+        return json.loads((root / ".wafersmith" / "runs" / build["id"] / "job.json")
+                          .read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
+        return {}
 
 
 def _effective_status(job: dict[str, Any], live: set[str] | None) -> str:
@@ -1267,7 +1268,11 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
                  "build": build["id"] if build else None},
         # How the build job ended as far as this daemon knows ("interrupted": its owner is gone).
         "buildStatus": build_status,
-        "waits": _waits(root, build) if build and build_status == "queued" else None,
+        "waits": waits_for(_with_logs(root, build))
+        if build and build_status == "queued" else None,
+        # What a build does after LibreLane's last step, when only its log says that it goes on.
+        "now": doing_now(_with_logs(root, build)) if build and build_status == "running"
+        and build.get("stage") in {"drc_lvs", "gds"} else None,
         "waitedSeconds": _waited(build),
         # Where the steps were read from: "project" (the saved run), "runtime" (the runtime's
         # scratch copy of a build that is still going or was lost) or "none" (nothing readable).

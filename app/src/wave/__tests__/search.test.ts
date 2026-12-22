@@ -132,6 +132,35 @@ describe("W1a-A7: search by value (SRC-01, SRC-05)", () => {
     expect(compilePattern("1", { radix: "udec", width: 300, kind: "vec" })).toEqual({ ok: false, message: "Too wide for decimal" });
   });
 
+  it("a value with 0x, 0o or 0b and a value name are understood in every view of the row", () => {
+    const lines = ["$timescale 1ns $end", "$scope module t $end", "$var wire 3 ! v [2:0] $end", "$upscope $end", "$enddefinitions $end"];
+    ["000", "011", "110", "xxx"].forEach((v, i) => lines.push(`#${i}`, `b${v} !`));
+    const model = mustModel(parseText(lines.join("\n")));
+    const v = model.stores[0]!;
+    const matched = (text: string, radix: Parameters<typeof compilePattern>[1]["radix"], names?: Record<string, string>) => {
+      const p = compilePattern(text, { radix, width: 3, kind: "vec", names });
+      return p.ok ? Array.from({ length: v.n }, (_, i) => i).filter((i) => matchesChange(v, 3, i, p)) : p.message;
+    };
+    const names = { "3": "THREE", "6": "SIX" };
+    for (const radix of ["hex", "udec", "sdec", "bin", "oct", "ascii", "names"] as const) {
+      expect(matched("0x3", radix, names), radix).toEqual([1]);
+      expect(matched("0b110", radix, names), radix).toEqual([2]);
+      expect(matched("0o6", radix, names), radix).toEqual([2]);
+      expect(matched("SIX", radix, names), radix).toEqual([2]);
+      expect(matched("six", radix, names), radix).toEqual([2]);
+      expect(matched("0x0F", radix, names), radix).toBe("Value too wide for the signal");
+    }
+    expect(matched("3", "udec")).toEqual([1]);
+    expect(matched("-2", "sdec")).toEqual([2]);
+    expect(matched("nine", "udec", names)).toBe("Not a decimal number");
+    // A hex row takes 0b as two of its digits when the rest is no binary number, and a digit counts before a part of a name.
+    const wide = compilePattern("0B5", { radix: "hex", width: 12, kind: "vec" });
+    expect(wide.ok && wide.kind === "bits" && wide.want[0]).toBe(0x0b5);
+    expect(matched("6", "hex", { "3": "R6" })).toEqual([2]);
+    expect(matched("thr", "udec", names), "a part of a name finds it when the text is no number").toEqual([1]);
+    for (const text of ["0b1", "0x1", "1"]) expect(must(compilePattern(text, { radix: undefined, width: 1, kind: "bit" }))).toMatchObject({ kind: "states", mask: 2 });
+  });
+
   it("W1a-A7 scalar, real, string and event rows have their own patterns", () => {
     expect(must(compilePattern("xz", { radix: undefined, width: 1, kind: "bit" }))).toMatchObject({ kind: "states" });
     expect(compilePattern("2", { radix: undefined, width: 1, kind: "bit" }).ok).toBe(false);

@@ -16,6 +16,7 @@ from nanomuckd.job_records import VIEW_PREFIX
 from nanomuckd.microfabrication import LOCK, inspect
 from nanomuckd.models import Job, ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.projects.refusal import words
 from nanomuckd.resource_files import shipped_file
 from nanomuckd.run_names import KIND_LABELS, run_name
 
@@ -30,6 +31,13 @@ DEFAULT = {"schemaVersion": 1, "kind": "serpentine-resistor", "revision": "0.1.0
            "maskId": "sensor-pattern", "widthUm": 10, "gapUm": 10, "lengthUm": 300,
            "legs": 6, "padUm": 100, "leadUm": 80,
            "sheetResistanceOhm": None, "sheetSource": ""}
+
+
+# The names that the fields have on the screen.
+LABELS = {"revision": "Device revision", "maskId": "Mask layer", "widthUm": "Track width",
+          "gapUm": "Track gap", "lengthUm": "Leg length", "legs": "Number of legs",
+          "padUm": "Contact pad size", "leadUm": "Contact lead length",
+          "sheetResistanceOhm": "Sheet resistance", "sheetSource": "Property source / assumption"}
 
 
 def write_gds(layout: db.Layout, path: Path | str) -> None:
@@ -71,16 +79,24 @@ def export_run_name(record: dict) -> str:
     return f"{plain[:at]} · {label} · {plain[at + len(generic):]}"
 
 
+def check_grid(label: str, value: float) -> None:
+    """Refuses a size that the mask file would round."""
+    if not math.isfinite(value):
+        raise ProjectError(f"{label}: It must be a number.")
+    if abs(value / DBU - round(value / DBU)) > 1e-6:
+        raise ProjectError(f"{label}: Sizes go in steps of {DBU:g} µm. The nearest to {value} is "
+                           f"{round(value / DBU) * DBU:.3f}.")
+
+
 def validate_device(device: dict) -> None:
     name = "microfabrication-device.schema.json"
     spec = json.loads(shipped_file(name, f"schemas/{name}").read_text("utf-8"))
     errors = list(Draft202012Validator(spec).iter_errors(device))
     if errors:
-        raise ProjectError(f"Invalid device: {errors[0].message}")
+        key = errors[0].absolute_path[0] if errors[0].absolute_path else None
+        raise ProjectError(f"{LABELS.get(key, key or 'Device')}: {words(errors[0])}")
     for key in ("widthUm", "gapUm", "lengthUm", "padUm", "leadUm"):
-        value = device[key]
-        if not math.isfinite(value) or abs(value / DBU - round(value / DBU)) > 1e-6:
-            raise ProjectError(f"{key} must be finite and on the 0.001 µm geometry grid")
+        check_grid(LABELS[key], device[key])
     if device["lengthUm"] < device["widthUm"] or device["padUm"] < device["widthUm"]:
         raise ProjectError("Leg length and contact pad must be at least the track width")
     sheet = device["sheetResistanceOhm"]

@@ -35,6 +35,8 @@ too, has **Start now**, and leaves the time in line out of the time the run took
 The **ASIC flow** panel shows the current step (for example *Step 43 · openroad-detailedrouting*), how long the build has run, and how long each stage took.
 
 - **Inspect steps** lists every step, also while the build runs, with its files and the last lines of its log.
+- After the last step NanoMuck checks the finished chip once more. That can take many minutes. The line **Now** says which check runs
+  and for how long.
 - **Stop flow** ends the build. Its finished steps are copied into the project first, which can take some minutes for a large chip. The panel says *Stopping* until then. The run is recorded as cancelled and keeps its log.
 
 A stopped build keeps its finished steps to look at, but there is no way to go on with it. The next one starts from the beginning.
@@ -108,7 +110,7 @@ All of them are in the **ASIC flow** panel. A change makes the last build out of
   in your `.sdc` file, change it there too.
 - **Key parameters:** the settings that people change most (density, timing repair, clock tree, routing layers, synthesis), each with its meaning, unit and default. Then **Apply parameters**. The
   values are checked against the installed LibreLane before the build. **All LibreLane variables…** opens the full list.
-- **Cells the build may not use:** in **Project build settings**, tick **Override overrides**, then press **Leave out cells…** (or **Choose from a list…** beside
+- **Cells the build may not use:** in **Project settings**, open **Digital ASIC build**, tick **Set: Advanced LibreLane variables**, then press **Leave out cells…** (or **Choose from a list…** beside
   `EXTRA_EXCLUDED_CELLS`). The list holds every cell of your project's library, with its area and a sentence on what it is. After a build it also shows the longest single
   step of each cell on the slowest paths and how often the cell is in the chip. When no build has got as far as the timing after its layout, the list says that the times are an early estimate. **Tick the weak gates** ticks the smallest NOR and AND-OR / OR-AND-invert gates with
   three or more transistors in a row: on a long wire they are the slowest. A pattern such as `*dly*` leaves out a whole group. A long step can also come from the wire

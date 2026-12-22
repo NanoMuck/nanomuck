@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from nanomuckd.app import app
 from nanomuckd.freshness import settings_digest
-from nanomuckd.guide import chip_guide, wafer_space_build
+from nanomuckd.guide import SECTIONS, chip_guide, wafer_space_build
 from nanomuckd.projects import ProjectService
 from nanomuckd.projects.templates import RELEASE
 from nanomuckd.targets import tinytapeout as tt
@@ -278,6 +278,42 @@ def test_custom_pad_ring_project_is_honest_about_submission(tmp_path: Path) -> N
     guide = chip_guide(project, projects)
     assert _status(guide)[4] == "done" and _status(guide)[7] == "ready"
     assert not guide["readyToSubmit"]
+
+
+def test_the_second_stage_names_the_place_of_what_is_missing_and_what_it_read(
+        tmp_path: Path) -> None:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Plain", "counter")
+    done = chip_guide(project, projects)["stages"][1]
+    clock = project.descriptor["asic"]["clock"]
+    assert done["status"] == "done" and done["section"] == "asic"
+    assert done["detail"] == (
+        f"Read from the project file: top module {project.descriptor['design']['top']}, clock port "
+        f"{clock['port']} at {clock['periodNs']} ns. Look whether this is your design.")
+    project = _edit(projects, project, lambda d: d.pop("asic"))
+    stage = chip_guide(project, projects)["stages"][1]
+    assert stage["status"] == "todo"
+    assert (stage["action"], stage["section"]) == ("tools.settings", "asic")
+    assert stage["detail"] == (
+        "Missing: the clock port (Project settings, part Digital ASIC build).")
+    # The parts have the names that the window gives them.
+    window = (Path(__file__).parents[2] / "app/src/components/ProjectSettingsPanel.tsx").read_text(
+        encoding="utf-8")
+    for section, title in SECTIONS.items():
+        assert f'{section}: ["{title}"' in window
+
+
+def test_a_tile_without_a_clock_goes_to_the_settings_and_one_without_a_name_to_the_tile(
+        tmp_path: Path) -> None:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Tile", "tt-counter")
+    stage = chip_guide(project, projects)["stages"][1]
+    assert (stage["action"], stage["section"]) == ("tools.tinytapeout", None)
+    project.descriptor["asic"].pop("clock")
+    stage = chip_guide(project, projects)["stages"][1]
+    assert (stage["action"], stage["section"]) == ("tools.settings", "asic")
+    assert "the clock port (Project settings" in stage["detail"]
+    assert "Author is empty" in stage["detail"]
 
 
 def test_guide_route(tmp_path: Path) -> None:

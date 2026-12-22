@@ -6,7 +6,8 @@
  * change (plus one for the value before the first candidate): the `SearchCounter` of a call lets the tests assert
  * "at most one comparison per change over 1 M changes" (B18).
  *
- * Pattern text follows the row's radix. In hex, octal and binary `x`, `z` and `?` stand for one digit: `x` an unknown
+ * Pattern text follows the row's radix, unless it says its own (`0x`, `0o`, `0b`) or is a value name of the row: those are
+ * understood in every view of a bus. In hex, octal and binary `x`, `z` and `?` stand for one digit: `x` an unknown
  * digit, `z` a high-impedance digit, `?` any digit (`0b1x0x`). A bare `x` or `z` is special everywhere: any bit that is
  * x (or any bit that is z), which is what the all-rows scope looks for (SRC-05). Shorter patterns are zero-extended.
  */
@@ -98,6 +99,13 @@ function compileNumber(text: string, value: bigint, width: number): Pattern {
   return { ok: true, kind: "bits", width, stride, care01, want, careX: new Uint32Array(stride), careZ: new Uint32Array(stride), text };
 }
 
+/** The values whose name is `lower`, or with `part` whose name holds it. */
+function namedValues(names: Record<string, string> | null | undefined, lower: string, part: boolean): Set<string> {
+  const keys = new Set<string>();
+  for (const [key, name] of Object.entries(names ?? {})) if (part ? name.toLowerCase().includes(lower) : name.toLowerCase() === lower) keys.add(key);
+  return keys;
+}
+
 /** Compiles the text a user typed for a row; the result is reused for every change of the scan. */
 export function compilePattern(input: string, options: PatternOptions): Pattern {
   const text = input.trim();
@@ -113,23 +121,33 @@ export function compilePattern(input: string, options: PatternOptions): Pattern 
   if (lower === "x" || lower === "z") return { ok: true, kind: "unknown", z: lower === "z", text };
   if (kind === "bit") {
     let mask = 0;
-    for (const ch of lower) {
+    for (const ch of /^0[xob][01xz?]$/.test(lower) ? lower.slice(2) : lower) {
       if (ch === "?") mask |= 0x1ff;
       else { const code = STATE_CHARS.indexOf(ch as (typeof STATE_CHARS)[number]); if (code < 0) return fail("A one-bit row takes 0, 1, x, z"); mask |= 1 << code; }
     }
     return { ok: true, kind: "states", mask, text };
   }
   const radix: Radix = options.radix && options.radix !== "names" ? options.radix : "hex";
-  if (options.radix === "names" && options.names) {
-    const keys = new Set<string>();
-    for (const [key, name] of Object.entries(options.names)) if (name.toLowerCase().includes(lower)) keys.add(key);
-    if (keys.size > 0) return { ok: true, kind: "set", keys, text };
-    // No name matches: the text may be a plain hex value.
-  }
+  if (lower === "0x" && radix !== "bin") return fail("Nothing to find");
+  if (/^0x./.test(lower)) return compileGrouped(text, lower.slice(2), 4, width);
+  if (/^0o./.test(lower)) return compileGrouped(text, lower.slice(2), 3, width);
+  // `0b5` can only be hex digits.
+  if (/^0b./.test(lower) && (radix !== "hex" || /^0b[01xz?]+$/.test(lower))) return compileGrouped(text, lower.slice(2), 1, width);
+  const named = namedValues(options.names, lower, options.radix === "names");
+  if (named.size > 0) return { ok: true, kind: "set", keys: named, text };
+  const plain = compilePlain(text, radix, width);
+  if (plain.ok || options.radix === "names") return plain;
+  const partly = namedValues(options.names, lower, true);
+  return partly.size > 0 ? { ok: true, kind: "set", keys: partly, text } : plain;
+}
+
+/** A text without a prefix, read as the row shows its values. */
+function compilePlain(text: string, radix: Radix, width: number): Pattern {
+  const lower = text.toLowerCase();
   switch (radix) {
-    case "hex": return compileGrouped(text, lower.replace(/^0x/, ""), 4, width);
-    case "oct": return compileGrouped(text, lower.replace(/^0o/, ""), 3, width);
-    case "bin": return compileGrouped(text, lower.replace(/^0b/, ""), 1, width);
+    case "hex": return compileGrouped(text, lower, 4, width);
+    case "oct": return compileGrouped(text, lower, 3, width);
+    case "bin": return compileGrouped(text, lower, 1, width);
     case "udec":
     case "sdec": {
       if (!decimalAllowed(width)) return fail("Too wide for decimal");

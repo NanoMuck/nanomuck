@@ -49,6 +49,46 @@ describe("design hierarchy panel", () => {
     expect(onOpenSource).toHaveBeenCalledWith("rtl/chip_core.sv", 12);
   });
 
+  it("starts the simulation view at the test, opens it there and says when there is none", async () => {
+    const bench: DesignHierarchy = { ...data, top: "chip_tb", view: "simulation", instances: 4, tree: leaf("chip_tb", "chip_tb", { file: "tb/chip_tb.sv", line: 2, instantiatedAt: null, ports: [],
+      children: [leaf("chip_tb.dut", "chip_core", { file: "rtl/chip_core.sv", line: 18 })] }) };
+    vi.mocked(api.designHierarchy).mockImplementation(async (_, view) => view === "simulation" ? bench : data);
+    const tested = { ...project, descriptor: { ...project.descriptor, simulation: { engine: "verilator", top: "chip_tb", trace: true } } } as ProjectInfo;
+    const host = await mount(<DesignHierarchyPanel project={tested} onOpenSource={vi.fn()} onClose={vi.fn()} />);
+    expect(host.textContent).toContain("Indexed from your RTL sources (no tools run)");
+    await act(async () => { button(host, "Simulation view").click(); });
+    expect(host.querySelector(".dialog-bar strong")!.textContent).toBe("chip_tb");
+    expect(host.textContent).toContain("Indexed from your RTL sources and test files (no tools run)");
+    expect([...host.querySelectorAll(".hier-row")].map((row) => row.textContent)).toEqual(["▾chip_tb chip_tb1", "·dut chip_core"]);
+    expect(host.querySelector(".hier-path")!.textContent).toBe("chip_tb");
+    expect(host.textContent).not.toContain("No test is set");
+    await act(async () => { button(host, "Synthesis view").click(); });
+    expect(host.querySelector(".hier-path")!.textContent).toBe("chip_core");
+    await act(async () => root!.unmount()); document.body.innerHTML = "";
+
+    vi.mocked(api.designHierarchy).mockResolvedValue({ ...data, view: "simulation" });
+    const bare = await mount(<DesignHierarchyPanel project={project} onOpenSource={vi.fn()} onClose={vi.fn()} />);
+    expect(bare.textContent).not.toContain("No test is set");
+    await act(async () => { button(bare, "Simulation view").click(); });
+    expect(bare.querySelector(".hier-no-test")!.textContent).toBe("No test is set in Project settings, so this view starts at the design.");
+  });
+
+  it("takes an answer only for the view that is chosen when it comes", async () => {
+    const answers: { view: string; give: (next: DesignHierarchy) => void; fail: (reason: Error) => void }[] = [];
+    vi.mocked(api.designHierarchy).mockImplementation((_, view) => new Promise((give, fail) => { answers.push({ view: view!, give, fail }); }));
+    const host = await mount(<DesignHierarchyPanel project={project} onOpenSource={vi.fn()} onClose={vi.fn()} />);
+    await act(async () => { button(host, "Simulation view").click(); });
+    await act(async () => { button(host, "Synthesis view").click(); });
+    expect(answers.map((one) => one.view)).toEqual(["synthesis", "simulation", "synthesis"]);
+    await act(async () => { answers[2].give(data); });
+    await act(async () => { answers[1].give({ ...data, top: "chip_tb", view: "simulation", issues: ["chip_tb.x: missing"], tree: leaf("chip_tb", "chip_tb") }); });
+    expect(host.querySelector(".dialog-bar strong")!.textContent).toBe("chip_core");
+    expect(host.querySelector(".hier-path")!.textContent).toBe("chip_core");
+    expect(host.querySelector(".hier-issues")).toBeNull();
+    await act(async () => { answers[0].fail(new Error("too late")); });
+    expect(host.querySelector(".flow-error")).toBeNull();
+  });
+
   it("shows macro placement and integration issues, and filters the tree", async () => {
     vi.mocked(api.designHierarchy).mockResolvedValue({ ...data, issues: ["target.srams u_soc.b9_9: no such instance in chip_core"] });
     const host = await mount(<DesignHierarchyPanel project={project} onOpenSource={vi.fn()} onClose={vi.fn()} />);

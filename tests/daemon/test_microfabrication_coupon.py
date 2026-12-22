@@ -97,6 +97,26 @@ def test_invalid_coupon_rejected_before_directory_creation(tmp_path, field, valu
     assert not (tmp_path / "invalid").exists()
 
 
+def test_a_refused_value_is_named_as_in_the_window():
+    def said(change) -> str:
+        spec = teaching_coupon()
+        change(spec)
+        with pytest.raises(ProjectError) as refused:
+            validate_coupon(spec)
+        return str(refused.value)
+
+    assert said(lambda spec: spec.update(columns=17)) == "Columns: It must be at most 16."
+    assert said(lambda spec: spec.update(separationUm=10.0004)) == (
+        "Separation between devices: Sizes go in steps of 0.001 µm. The nearest to 10.0004 is "
+        "10.000.")
+    assert said(lambda spec: spec["devices"][1].update(id="R02 breit")) == (
+        "Name R02 breit: Start with a capital letter. Use only capital letters, digits and _, at "
+        "most 24.")
+    assert said(lambda spec: spec["devices"][1]["device"].update(legs=65)) == (
+        "R02, Number of legs: It must be at most 64.")
+    assert said(lambda spec: spec.update(devices=[])) == "Devices: It needs at least 1 entry."
+
+
 def test_ids_mask_mapping_and_device_validation():
     spec = teaching_coupon()
     spec["devices"][1]["id"] = spec["devices"][0]["id"]

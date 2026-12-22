@@ -23,9 +23,11 @@ from typing import Any
 from nanomuckd.mnt import process as process_file
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.workspace_ops import WorkspaceOps
 
 LAB_PATH = "mnt/lab.json"
 RUNS_DIR = "mnt/runs"
+CARD_FILES = "run-*.json"
 LOCK = threading.Lock()
 # stored status -> words on the screen and on the printed card
 STATUS_WORDS = {
@@ -62,6 +64,7 @@ MACHINE_KINDS = (
     "other",
 )
 MAX_CARD_BYTES = 2_000_000
+MAX_TITLE = 200
 # planned-value field -> machine limit that bounds it from above
 LIMIT_FOR = {"temperatureC": "maxTemperatureC", "thicknessNm": "maxThicknessNm"}
 # planned-value field -> (words on the printed card, unit)
@@ -274,7 +277,7 @@ def create(
         card = {
             "schemaVersion": 1,
             "id": run_id,
-            "title": (title or process["name"])[:200],
+            "title": (title or process["name"])[:MAX_TITLE],
             "samples": [str(s)[:64] for s in samples][:50],
             "processName": process["name"],
             "processRevision": process["revision"],
@@ -358,7 +361,7 @@ def listing(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]:
     cards = []
     if folder.is_dir():
         current = _current_digest(project, projects)
-        for path in sorted(folder.glob("run-*.json")):
+        for path in sorted(folder.glob(CARD_FILES)):
             try:
                 state = _state(project, projects, path.stem, current)
             except (ProjectError, OSError):
@@ -443,6 +446,34 @@ def update_row(
         path = _run_path(run_id)
         projects.write_file(project.root, path, _file_text(card, path))
         return get(project, projects, run_id)
+
+
+def rename(
+    project: ProjectInfo, projects: ProjectService, run_id: str, title: str, expected: str
+) -> dict[str, Any]:
+    """Another title. Nothing else on the card changes."""
+    title = title.strip()
+    if not 1 <= len(title) <= MAX_TITLE:
+        raise ProjectError(f"The title of a run card has 1 to {MAX_TITLE} letters")
+    with LOCK:
+        state = get(project, projects, run_id)
+        if state["sha256"] != expected:
+            raise ProjectError("The run card changed on disk. Reload it before saving.")
+        path = _run_path(run_id)
+        text = _file_text({**state["card"], "title": title}, path)
+        projects.write_file(project.root, path, text)
+        return get(project, projects, run_id)
+
+
+def remove(project: ProjectInfo, projects: ProjectService, run_id: str) -> dict[str, Any]:
+    """Moves the card to the trash of the project, also one that is damaged, and every file that
+    ``listing`` shows, whatever its name. Gives the others."""
+    with LOCK:
+        files = (Path(project.root) / RUNS_DIR).glob(CARD_FILES)
+        name = next((file.name for file in files if file.stem == run_id), None)
+        path = f"{RUNS_DIR}/{name}" if name else _run_path(run_id)
+        WorkspaceOps(projects).trash(project.root, path, project.descriptorPath)
+        return listing(project, projects)
 
 
 def _planned_text(name: str, value: Any) -> str:

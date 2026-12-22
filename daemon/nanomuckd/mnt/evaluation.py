@@ -58,6 +58,8 @@ THERMAL_SWING_300K = 59.5  # mV/decade, ln(10)·kT/q at 300 K (k T/q = 25.85 mV)
 LEVELLING = ("none", "line through reference range", "common line through both ranges")
 FEATURES = ("raised line", "trench")
 PEAK_SHAPES = ("Gaussian", "Lorentzian")
+PEAK_OR_DIP = ("peak", "dip")
+OR_A_DIP = ' If your curve has a dip, choose dip in "Peak or dip".'
 CHANNELS = ("n-channel", "p-channel")
 
 SCHRODER = (
@@ -814,7 +816,11 @@ def _solve(matrix: list[list[float]], vector: list[float]) -> list[float] | None
 
 
 def fit_peak(
-    xs: Sequence[float], ys: Sequence[float], shape: str, max_iterations: int | None = None
+    xs: Sequence[float],
+    ys: Sequence[float],
+    shape: str,
+    max_iterations: int | None = None,
+    dip: bool = False,
 ) -> dict[str, Any]:
     """Fit one Gaussian or Lorentzian peak plus a constant background by Levenberg-Marquardt.
 
@@ -825,8 +831,15 @@ def fit_peak(
     squares does not grow (then λ/10), otherwise λ×10. Converged when every step component is at
     most 1e-10·(|parameter| + scale), scale = x range for x0 and width, y range for A and c.
     Returns the parameters, FWHM, area, R², iterations and ``converged`` (False when the iteration
-    cap is reached or no step lowers the sum of squares)."""
+    cap is reached or no step lowers the sum of squares).
+
+    A ``dip`` is fitted as the peak of −y; its height, area, background and curve are turned back,
+    so height and area are negative."""
     title = "Peak fit"
+    if dip:
+        ys = [-y for y in ys]
+    kind, end = ("dip", "lowest") if dip else ("peak", "highest")
+    hint = "" if dip else OR_A_DIP
     if max_iterations is None:
         max_iterations = PEAK_MAX_ITERATIONS
     gaussian = shape == PEAK_SHAPES[0]
@@ -836,11 +849,11 @@ def fit_peak(
     background = min(ys)
     height = ys[top] - background
     if height <= 0.0:
-        raise CalculatorError(f"{title}: all y values are equal; there is no peak to fit")
+        raise CalculatorError(f"{title}: all y values are equal; there is no {kind} to fit")
     if top == 0 or top == n - 1:
         raise CalculatorError(
-            f"{title}: the highest point is at the edge of the data; the fit needs "
-            "the peak inside the data with both flanks"
+            f"{title}: the {end} point is at the edge of the data; the fit needs "
+            f"the {kind} inside the data with both flanks.{hint}"
         )
     half = background + 0.5 * height
     left = right = None
@@ -856,8 +869,8 @@ def fit_peak(
         right = _crossing(xs[j], ys[j], xs[j + 1], ys[j + 1], half)
     if left is None and right is None:
         raise CalculatorError(
-            f"{title}: the data do not fall to half the peak height on either side; "
-            "measure a wider range around the peak"
+            f"{title}: the data do not reach half the height of the {kind} on either side; "
+            f"measure a wider range around the {kind}"
         )
     if left is None:
         fwhm_start = 2.0 * (right - xs[top])
@@ -923,16 +936,17 @@ def fit_peak(
         area = math.pi * height * width
     mean_y = _mean(ys)
     total = math.fsum((y - mean_y) ** 2 for y in ys)
+    sign = -1.0 if dip else 1.0
     return {
         "centre": centre,
         "fwhm": fwhm,
-        "height": height,
-        "area": area,
-        "background": background,
+        "height": sign * height,
+        "area": sign * area,
+        "background": sign * background,
         "r_squared": 1.0 - sse / total,
         "iterations": iterations,
         "converged": converged,
-        "fitted": [model(params, x)[0] for x in xs],
+        "fitted": [sign * model(params, x)[0] for x in xs],
     }
 
 
@@ -944,35 +958,37 @@ def _peak_fit(values: dict[str, Any]) -> dict[str, Any]:
             f"{PEAK_MAX_POINTS} points. Cut out the range around the peak."
         )
     xs, ys = _profile(title, values["spectrum"], "spectrum")
-    result = fit_peak(xs, ys, values["shape"])
+    dip = values["direction"] == "dip"
+    kind, hint = ("dip", "") if dip else ("peak", OR_A_DIP)
+    result = fit_peak(xs, ys, values["shape"], dip=dip)
     if not result["converged"]:
         raise CalculatorError(
             f"{title}: the fit did not converge (stopped after "
             f"{result['iterations']} iterations); check that the data hold one "
-            "clear peak on a flat background, or try the other peak shape"
+            f"clear {kind} on a flat background, or try the other peak shape.{hint}"
         )
     warnings: list[str] = []
     if not xs[0] <= result["centre"] <= xs[-1]:
         raise CalculatorError(
-            f"{title}: the best fit puts the peak outside the measured range, so its values mean "
-            "nothing. Check that the data hold one clear peak that points up, on a flat background"
+            f"{title}: the best fit puts the {kind} outside the measured range, so its values "
+            f"mean nothing. Check that the data hold one clear {kind} on a flat background.{hint}"
         )
     if result["fwhm"] > 0.5 * (xs[-1] - xs[0]):
         warnings.append(
-            "The peak is wide compared with the data range: background and height are "
+            f"The {kind} is wide compared with the data range: background and height are "
             "hard to separate; measure a wider range."
         )
     spacing = min(b - a for a, b in pairwise(xs))
     if result["fwhm"] < 3.0 * spacing:
         warnings.append(
-            "Fewer than about three points across the width (FWHM) of the peak: measure with "
+            f"Fewer than about three points across the width (FWHM) of the {kind}: measure with "
             "smaller steps."
         )
-    if result["height"] < 0.0:
-        warnings.append("The fitted height is negative (a dip, not a peak).")
+    if (result["height"] < 0.0) != dip:
+        warnings.append(f"The fit found a {'peak' if dip else 'dip'}, not a {kind}.")
     if result["r_squared"] < 0.95:
         warnings.append(
-            f"R² = {result['r_squared']:.3f}: one peak of this shape does not describe "
+            f"R² = {result['r_squared']:.3f}: one {kind} of this shape does not describe "
             "the data well (overlapping peaks, sloped background or the other shape)."
         )
     series = [
@@ -2207,7 +2223,8 @@ register(
         title="Peak fit (Gaussian or Lorentzian)",
         area="measure",
         milestone=6,
-        summary="Centre, width, height and area of one peak on a flat background, for example from "
+        summary="Centre, width, height and area of one peak or dip on a flat background, for "
+        "example from "
         "X-ray diffraction (XRD), Raman or photoluminescence (PL).",
         formula=(
             "Gaussian: y = c + A·exp(−(x − x0)²/(2σ²)), FWHM = 2√(2 ln 2)·σ, area = A·σ·√(2π);  "
@@ -2241,13 +2258,28 @@ register(
                 help="For example 2θ and counts, or Raman shift and intensity.",
             ),
             Input("shape", "Peak shape", kind="choice", choices=PEAK_SHAPES),
+            Input(
+                "direction",
+                "Peak or dip",
+                kind="choice",
+                choices=PEAK_OR_DIP,
+                optional=True,
+                help="Choose dip when the curve goes down, for example the reflection of a "
+                "coating. Without a choice a peak is fitted.",
+            ),
         ),
         outputs=(
-            Output("centre", "Centre x0", "x unit"),
-            Output("fwhm", "Full width at half maximum", "x unit"),
-            Output("height", "Height above background A", "y unit"),
-            Output("area", "Area", "x unit · y unit"),
-            Output("background", "Background c", "y unit"),
+            Output("centre", "Centre x0, in the unit of x"),
+            Output("fwhm", "Full width at half maximum, in the unit of x"),
+            Output(
+                "height",
+                "Height above background A, in the unit of y",
+                help="Below zero for a dip: how deep it is.",
+            ),
+            Output(
+                "area", "Area, unit of x times unit of y", help="Below zero for a dip."
+            ),
+            Output("background", "Background c, in the unit of y"),
             Output("r_squared", "R²"),
             Output("iterations", "Iterations"),
         ),

@@ -27,7 +27,7 @@ export const CHECK_FIXES: Record<string, ProblemFix[]> = {
   setup: [build("Change the clock"), parameter("Open timing repair", "RUN_POST_GRT_RESIZER_TIMING")], hold: [parameter("Open hold repair", "GRT_RESIZER_HOLD_SLACK_MARGIN")],
   max_slew: [parameter("Open repair switch", "RUN_POST_GRT_DESIGN_REPAIR")], max_cap: [parameter("Open repair switch", "RUN_POST_GRT_DESIGN_REPAIR")],
   route_drc: [parameter("Change density", "PL_TARGET_DENSITY_PCT")], antenna: [build("Change antenna repair")], ir_drop: [build("Change power straps")], power_grid: [build("Change power settings")],
-  constraints: [{ kind: "command", command: "tools.sdc", label: "Create timing constraints", title: "Writes a commented file with a line for each port of your design, and uses it for the next build." }],
+  constraints: [{ kind: "command", command: "tools.sdc", label: "Create timing constraints", title: "Writes a commented file with a line for each port of your design, and uses it for the next build. The build you have is out of date then." }],
   density: [FINISHING, parameter("Change density", "PL_TARGET_DENSITY_PCT")], metal_fill: [FINISHING], seal_ring: [FINISHING],
   pad_orientation: [{ kind: "command", command: "tools.chip", label: "Open Chip & pads", title: "Opens the list of pads with their sides and order." }],
   // The report says where: these have Open evidence, and their hint says what to look for.

@@ -41,6 +41,16 @@ supply0 supply1 table task time tran tranif0 tranif1 tri tri0 tri1 triand trior 
 type typedef union unique unsigned var void wait wand while wire wor xnor xor
 """.split())
 DIRECTIONS = {"input", "output", "inout"}
+# What a module places beside modules, with the word that closes its definition.
+UNITS = {"interface": "endinterface", "program": "endprogram", "checker": "endchecker",
+         "primitive": "endprimitive"}
+# Declarations inside a module that look like an instance: "covergroup name (int a);". Only
+# SystemVerilog keeps these words, so they count where the text also has the closing word.
+DECLARED = {"covergroup": "endgroup", "property": "endproperty", "sequence": "endsequence",
+            "checker": "endchecker", "program": "endprogram"}
+# The ends of the parts behind which another statement of the module begins.
+ENDS = {"end", "endgenerate", "endcase", "endfunction", "endtask", "endclocking",
+        "endinterface", *DECLARED.values()}
 MAX_NODES = 20000
 MAX_INCLUDES = 60   # files that include each other, one inside the other
 # The search for a missing module in files that no list names: a project can hold thousands.
@@ -95,6 +105,7 @@ class Module:
     line: int
     ports: list[Port] = field(default_factory=list)
     instances: list[Instance] = field(default_factory=list)
+    kind: str = "module"   # or one of UNITS
 
 
 def strip_comments(text: str) -> str:
@@ -295,9 +306,39 @@ def _parse_instance(tokens: list[Token], index: int,
     return None
 
 
+def _units(tokens: list[Token], file: str) -> list[Module]:
+    """The interfaces, programs, checkers and primitives that the text defines, without what
+    stands in them. A port or a variable of such a type defines none."""
+    words = {token.text for token in tokens}
+    found = []
+    for index, token in enumerate(tokens):
+        if UNITS.get(token.text) not in words or (
+                index and tokens[index - 1].text in {"virtual", "extern", "(", ","}):
+            continue
+        at = index + 1
+        if at < len(tokens) and tokens[at].text in {"automatic", "static"}:
+            at += 1
+        if at >= len(tokens) or tokens[at].kind != "id" or tokens[at].text in KEYWORDS | {"class"}:
+            continue
+        unit = Module(tokens[at].text, file, token.line, kind=token.text)
+        at += 1
+        if [part.text for part in tokens[at:at + 2]] == ["#", "("]:
+            at = _balanced(tokens, at + 1)
+        if at < len(tokens) and tokens[at].text == "(":
+            unit.ports, _ = _ports_from_header(tokens[at + 1:_balanced(tokens, at) - 1])
+        found.append(unit)
+    return found
+
+
 def parse(text: str, file: str, defines: set[str],
-          include: Callable[[str | None], None] | None = None) -> list[Module]:
+          include: Callable[[str | None], None] | None = None,
+          units: list[Module] | None = None) -> list[Module]:
+    """The modules of a text. ``units`` also gets what it defines beside them (UNITS)."""
     tokens = tokenize(preprocess(text, defines, include))
+    if units is not None:
+        units += _units(tokens, file)
+    words = {token.text for token in tokens}
+    declared = {word for word, closed in DECLARED.items() if closed in words}
     modules, index = [], 0
     while index < len(tokens):
         if tokens[index].text not in {"module", "macromodule"}:
@@ -347,7 +388,7 @@ def parse(text: str, file: str, defines: set[str],
                 index, statement_start = end + 1, True
                 continue
             if (statement_start and token.kind == "id" and token.text not in KEYWORDS
-                    and not token.text.startswith("\\")):
+                    and token.text not in declared and not token.text.startswith("\\")):
                 result = _parse_instance(tokens, index,
                                          depth_generate > 0 or any(blocks) or index == loop_end)
                 if result:
@@ -358,10 +399,9 @@ def parse(text: str, file: str, defines: set[str],
             # An instantiation starts a statement: after ';', block keywords, a generate
             # condition's ')' or a block label (`begin : name`). Gate primitives (and, or…)
             # are keywords, so they never count as hierarchy.
-            statement_start = token.text in {";", "begin", "end", "endgenerate", "generate",
-                                             "else", ")", "endcase", "endfunction", "endtask"}
+            statement_start = token.text in {";", "begin", "generate", "else", ")", *ENDS}
             if (token.kind == "id" and index >= 2 and tokens[index - 1].text == ":"
-                    and tokens[index - 2].text in {"begin", "end"}):
+                    and tokens[index - 2].text in {"begin", *ENDS}):
                 statement_start = True
             index += 1
         if bare and len(module.ports) < len(bare):    # undeclared directions
@@ -505,10 +545,17 @@ def where_unlisted(files: list[str]) -> str:
             f"{' and more' if len(files) > 3 else ''}")
 
 
+def _test_top(descriptor: dict, view: str) -> str:
+    """The module that a simulation starts from; empty for the build and without a test."""
+    return str((descriptor.get("simulation") or {}).get("top") or "") \
+        if view == "simulation" else ""
+
+
 def index_project(project: ProjectInfo, projects: ProjectService,
                   view: str) -> tuple[dict[str, Module], dict[str, Module], list[str]]:
-    """(modules of the design's sources and of what these include, modules of the own blocks'
-    frames, warnings).
+    """(modules of the design's sources and of what these include, what else can be placed: the
+    modules of the own blocks' frames and the UNITS of the same files, warnings). For a
+    simulation the files of the test belong to them.
 
     A frame only shows the pins of a block, so it is no module of the design, also when a source
     list names its file."""
@@ -520,6 +567,7 @@ def index_project(project: ProjectInfo, projects: ProjectService,
     root = Path(project.root)
     modules: dict[str, Module] = {}
     frames: dict[str, Module] = {}
+    units: list[Module] = []
     warnings = []
     early: dict[str, set[str]] = {}   # header -> what it defined before anything included it
     for directory in design.get("includeDirs") or []:      # `define in shared headers
@@ -534,7 +582,11 @@ def index_project(project: ProjectInfo, projects: ProjectService,
             except OSError:
                 continue
             early[header.relative_to(root).as_posix().casefold()] = defines - before
-    listed = set(map(posix_path, design.get("sources") or []))
+    sources = design.get("sources") or []
+    tests = [name for name in design.get("testbenches") or []
+             if name not in sources and Path(name).suffix.lower() in HDL_FILES] \
+        if _test_top(project.descriptor, view) else []
+    listed = set(map(posix_path, [*sources, *tests]))
     reads: Counter[str] = Counter()
     by_macro = False
 
@@ -558,7 +610,7 @@ def index_project(project: ProjectInfo, projects: ProjectService,
 
         reads[posix_path(relative)] += 1
         cells = cells_of.get(posix_path(relative), ())
-        for module in parse(text, relative, defines, include):
+        for module in parse(text, relative, defines, include, units):
             if module.name in cells:
                 frames[module.name] = module
                 continue
@@ -573,11 +625,12 @@ def index_project(project: ProjectInfo, projects: ProjectService,
                     "more than once")
             modules[module.name] = module
 
-    for relative in design.get("sources") or []:
+    for relative in [*sources, *tests]:
         try:
             text = (root / relative).read_text(encoding="utf-8", errors="replace")
         except OSError:
-            warnings.append(f"Source {relative} cannot be read")
+            warnings.append(f"{'Test file' if relative in tests else 'Source'} {relative} "
+                            "cannot be read")
             continue
         read(relative, text, (posix_path(relative),))
     for relative in _declared_hdl(design) if by_macro else ():
@@ -599,7 +652,7 @@ def index_project(project: ProjectInfo, projects: ProjectService,
                             "cannot be read")
             continue
         frames.update((module.name, module) for module in parse(text, relative, defines))
-    return modules, frames, warnings
+    return modules, {**{unit.name: unit for unit in units}, **frames}, warnings
 
 
 def wrong_clock(project: ProjectInfo, projects: ProjectService) -> str | None:
@@ -649,7 +702,9 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
     modules, frames, warnings = index_project(project, projects, view)
     known = {**frames, **modules}   # as in the checks, a model of a block wins over its frame
     design = project.descriptor.get("design") or {}
-    top = design.get("top") or ""
+    test = _test_top(project.descriptor, view)
+    core = design.get("top") or ""   # what the placements count from
+    top = test or core
     macros: set[str] = set()
     placements: dict[str, dict] = {}
     block_places: dict[str, dict] = {}
@@ -672,18 +727,19 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
 
     def node(instance: str, module_name: str, path: str, parent_line: int | None,
              connections: dict[str, str], params: dict[str, str], generated: bool,
-             stack: tuple[str, ...]) -> dict[str, Any]:
+             stack: tuple[str, ...], chip: str = "") -> dict[str, Any]:
         nonlocal count
         count += 1
         module = known.get(module_name)
         entry: dict[str, Any] = {
             "instance": instance, "module": module_name, "path": path,
-            "kind": "module" if module and module_name not in own_blocks
+            "kind": module.kind if module and module_name not in own_blocks
             else _macro_kind(module_name, macros),
             "connections": connections, "params": params, "generated": generated,
             "instantiatedAt": parent_line, "children": [],
         }
-        relative = path.split(".", 1)[1] if "." in path else ""
+        chip = chip or (path if module_name == core else "")
+        relative = path[len(chip) + 1:] if chip else ""
         placed = placements.get(relative) or block_places.get(relative)
         if placed:
             entry["placement"] = {key: placed.get(key) for key in ("location", "orientation")}
@@ -704,7 +760,7 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
                     links[names[position] if position < len(names) else f"#{position}"] = expression
                 entry["children"].append(node(child.name, child.module, f"{path}.{child.name}",
                                               child.line, links, child.params, child.generated,
-                                              (*stack, module_name)))
+                                              (*stack, module_name), chip))
         return entry
 
     tree = node(top, top, top, None, {}, {}, False, ()) if top in modules else None
@@ -738,8 +794,9 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
                 {"hint": "The design is built only from its sources. Move the module there: "
                          "Project settings, RTL inputs."} if module in elsewhere else {})
 
-    no_top = "" if tree else (f"The design top {top or '(unset)'} "
-                              f"{place(top, 'not defined in the sources')}")
+    no_top = "" if tree else (f"The top of the test {top} "
+                              f"{place(top, 'not defined in the test files')}") if test else (
+        f"The design top {top or '(unset)'} {place(top, 'not defined in the sources')}")
     if no_top:
         warnings.append(no_top)
     nowhere = "not defined in any source"
@@ -802,6 +859,14 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
         problems += [{"severity": "error", "message": f"Own block {path} has no placement in "
                       "target.blocks", "instance": path, "file": sites[path][0],
                       "line": sites[path][1], "target": True} for path in unplaced]
+    if test:   # what this test leaves out can still be in the chip, or be another test
+        tests = set(map(posix_path, design.get("testbenches") or []))
+        below = [core, *(name for name, module in modules.items()
+                         if posix_path(module.file) in tests)]
+        while below:
+            if (name := below.pop()) in modules and name not in seen:
+                seen.add(name)
+                below += [instance.module for instance in modules[name].instances]
     unused = sorted(name for name in modules if name not in seen)
     problems += [{"severity": "info", "message": f"Module {name} is defined but never "
                   f"instantiated from {top}", "file": modules[name].file,
@@ -811,7 +876,7 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
     # Every module's definition, for editor navigation (go to definition, hover ports).
     definitions = {name: {"file": module.file, "line": module.line,
                           "ports": [port.__dict__ for port in module.ports]}
-                   for name, module in known.items()}
+                   for name, module in known.items() if module.kind == "module"}
     return {"top": top, "view": view, "tree": tree, "modules": len(modules), "instances": count,
             "unused": unused, "issues": issues, "warnings": warnings, "problems": problems,
             "definitions": definitions}

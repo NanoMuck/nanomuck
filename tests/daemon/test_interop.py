@@ -204,6 +204,9 @@ def test_declared_memory_and_headers_in_archive(tmp_path):
         '`include "width.svh"\nmodule core;\ninitial $readmemh("weights.hex", w);\nendmodule\n'
     )
     (tmp_path / "secret.txt").write_text("do not export")
+    for board in ("constraints/board.xdc", "quartus/top.QSF", "build/board.xdc", ".old/board.xdc"):
+        (tmp_path / board).parent.mkdir(exist_ok=True)
+        (tmp_path / board).write_text("set_property PACKAGE_PIN W5 [get_ports clk]\n")
     review = portability(project, service)
     assert not any(f["code"] == "memory-file" for f in review["findings"])
     result = export_handoff(project, service)
@@ -212,10 +215,32 @@ def test_declared_memory_and_headers_in_archive(tmp_path):
             archive.namelist()
         )
         assert "secret.txt" not in archive.namelist()
-        manifest = json.loads(archive.read("wafersmith-handoff-manifest.json"))
+        manifest = json.loads(archive.read("nanomuck-handoff-manifest.json"))
+        assert not any("wafersmith" in name for name in archive.namelist())
         assert manifest["readyForTapeout"] is False
+        # The files of the board are named, here and in the archive, and none is in it.
+        assert result["leftOut"] == manifest["leftOut"] == [
+            "build/board.xdc", "constraints/board.xdc", "quartus/top.QSF"]
+        assert result["included"] == sorted(manifest["sha256"]) and result["files"] == 5
+        assert not any(name.lower().endswith((".xdc", ".qsf")) for name in archive.namelist())
         for name, digest in manifest["sha256"].items():
             assert hashlib.sha256(archive.read(name)).hexdigest() == digest
+
+
+@pytest.mark.parametrize("name", ["wafersmith-handoff-manifest.json",
+                                  "nanomuck-handoff-manifest.json"])
+def test_the_names_of_the_list_stay_reserved(tmp_path, name):
+    (tmp_path / name).write_text("{}")
+    project, service = imported(tmp_path, dependencies=[name])
+    with pytest.raises(ProjectError, match="reserved"):
+        export_handoff(project, service)
+
+
+def test_a_board_file_that_the_project_lists_is_in_the_archive(tmp_path):
+    (tmp_path / "board.xdc").write_text("# pins\n")
+    project, service = imported(tmp_path, dependencies=["board.xdc"])
+    result = export_handoff(project, service)
+    assert result["leftOut"] == [] and "board.xdc" in result["included"]
 
 
 def data_findings(tmp_path, name, source="rtl/core.sv", **changes):

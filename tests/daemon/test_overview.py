@@ -177,6 +177,11 @@ def test_a_syntax_error_says_where_the_semicolon_is_probably_missing(tmp_path: P
                      encoding="utf-8")
     assert hint({**run, **_today(project, "simulation")}) == (
         "Often a ; is missing at the end of the line before (line 3).")
+    bench.write_text("module counter_tb;\n  logic clk\n  logic before;\nendmodule\n",
+                     encoding="utf-8")
+    assert hint({**run, **_today(project, "simulation"), "logs": [
+        "%Error: tb/counter_tb.sv:3:9: syntax error, unexpected before"]}) == (
+        "'before' is a word of the language. Choose another name.")
     bench.write_text(bench.read_text(encoding="utf-8") + "// later\n", encoding="utf-8")
     assert "older state" in hint(current)  # the file is not the one that the run has read
 

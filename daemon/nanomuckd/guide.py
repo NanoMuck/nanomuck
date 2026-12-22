@@ -31,6 +31,8 @@ MAX_METRICS_BYTES = 8_000_000
 # Runs that share the ``digital_verification`` kind and check nothing about the design: a tool
 # version install (app.py) and the inference lab's script and synthesis runs (inference_api.py).
 SUPPORT_PREFIXES = ("install-", "script-", "synth-")
+# The parts of Project settings that hold what stage 2 asks for, as the window names them.
+SECTIONS = {"design": "RTL inputs", "asic": "Digital ASIC build", "chip": "Chip finishing"}
 
 
 def support_run(job: dict[str, Any]) -> bool:
@@ -139,9 +141,10 @@ def wafer_space_build(project: ProjectInfo, projects: ProjectService) -> dict[st
 
 
 def _stage(number: int, title: str, status: str, detail: str, action: str | None = None,
-           evidence: str | None = None) -> dict[str, Any]:
+           evidence: str | None = None, section: str | None = None) -> dict[str, Any]:
+    """``section`` is the part of Project settings that the action opens."""
     return {"number": number, "title": title, "status": status, "detail": detail,
-            "action": action, "evidence": evidence}
+            "action": action, "evidence": evidence, "section": section}
 
 
 def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]:
@@ -188,27 +191,29 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
     # 2. Function, interfaces, clocks, supplies
     design = descriptor.get("design") or {}
     asic = descriptor.get("asic") or {}
-    missing = []
+    unset = []
     if not design.get("top"):
-        missing.append("design top")
+        unset.append(("the top module", "design"))
     if not (asic.get("clock") or {}).get("port"):
-        missing.append("clock port")
+        unset.append(("the clock port", "asic"))
     if chip and not chip.get("resetPin"):
-        missing.append("chip.resetPin (needed by the power-up check)")
+        unset.append(("the reset pin for the power-up check", "chip"))
+    missing = [f"{what} (Project settings, part {SECTIONS[part]})" for what, part in unset]
     if target:
-        problems = tt.info_errors(descriptor)
-        missing += problems
+        missing += tt.info_errors(descriptor)
+    # The service cannot see that somebody looked at what the project was made with, so it says so.
     stages.append(_stage(
         2, "Define function, interfaces, clocks and supplies",
         "todo" if missing else "done",
-        ("Missing: " + "; ".join(missing)) if missing else
-        f"Top {design.get('top')}, clock {asic['clock']['port']} at "
-        f"{asic['clock'].get('periodNs')} ns" + (", Tiny Tapeout tile interface" if target
-                                                  else ", wafer.space chip_core interface"
-                                                  if ws
-                                                  else ", pad plan in chip section" if chip
-                                                  else "") + ".",
-        "tools.tinytapeout" if target else "tools.settings"))
+        ("Missing: " + "; ".join(missing) + ("" if missing[-1].endswith(".") else "."))
+        if missing else
+        f"Read from the project file: top module {design.get('top')}, clock port "
+        f"{asic['clock']['port']} at {asic['clock'].get('periodNs')} ns" + (
+            ", Tiny Tapeout tile interface" if target else
+            ", wafer.space chip_core interface" if ws else
+            ", pad plan in chip section" if chip else "") + ". Look whether this is your design.",
+        "tools.settings" if unset or not target else "tools.tinytapeout",
+        section=unset[0][1] if unset else None if target else "asic"))
 
     # 3. Design and test. A proof or a clock and reset review is no simulation: a passed review
     # after a failed simulation made this stage done.

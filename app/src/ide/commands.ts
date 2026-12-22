@@ -22,7 +22,7 @@ import { PALETTE_LABELS, type PaletteName, type ThemeName } from "./theme";
 export type Region = "left" | "centre" | "right" | "bottom";
 
 /** What a panel needs before it can be opened; the reason is what menus and the palette show when it cannot. */
-export type PanelNeed = "none" | "project" | "file" | "asic" | "design" | "embedded" | "lab";
+export type PanelNeed = "none" | "project" | "file" | "asic" | "design" | "embedded";
 
 export interface PanelMeta { readonly id: string; readonly title: string; readonly home: Region; readonly needs: PanelNeed }
 
@@ -43,12 +43,12 @@ export const PANELS = [
   { id: "terminal", title: "Terminal", home: "bottom", needs: "project" },
   { id: "flow", title: "ASIC flow", home: "right", needs: "asic" },
   { id: "pipeline", title: "RTL to GDS pipeline", home: "right", needs: "asic" },
-  { id: "inference", title: "Quantised inference lab", home: "centre", needs: "lab" },
+  { id: "inference", title: "Quantised inference lab", home: "centre", needs: "design" },
   { id: "setup", title: "Setup and health", home: "right", needs: "project" },
   { id: "suite", title: "Design suite", home: "centre", needs: "project" },
   { id: "characterization", title: "Characterization & signoff", home: "centre", needs: "project" },
   { id: "design-health", title: "Improve design", home: "centre", needs: "project" },
-  { id: "learning", title: "Learn: NAND to computer", home: "centre", needs: "none" },
+  { id: "learning", title: "Learn: first gates from NAND", home: "centre", needs: "none" },
   { id: "native", title: "Native tool", home: "centre", needs: "embedded" },
 ] as const satisfies readonly PanelMeta[];
 export type PanelId = (typeof PANELS)[number]["id"];
@@ -86,8 +86,6 @@ export interface CommandState {
   benchTool: boolean;
   asic: boolean;
   design: boolean;
-  /** The project has an inference lab (ai/inference-lab.json); without one the lab is not offered (audit P19). */
-  inferenceLab: boolean;
   chip: boolean;
   sdc: boolean;
   blocks: readonly string[];
@@ -125,7 +123,6 @@ export const REASON = {
   file: "Open a file first.",
   asic: "This project has no ASIC flow.",
   design: "This project has no digital design.",
-  lab: "This project has no inference lab.",
   embedded: "No native tool session is running.",
   terminal: "Open a project to start a terminal.",
   bench: "This project defines no simulation, analog or layout bench.",
@@ -147,8 +144,7 @@ export function panelAvailable(panel: PanelMeta, state: CommandState): Enabled {
     case "project": return state.project || REASON.project;
     case "file": return state.file || REASON.file;
     case "asic": return state.asic || REASON.asic;
-    case "design": return state.design || REASON.design;
-    case "lab": return !state.design ? (state.project ? REASON.design : REASON.project) : state.inferenceLab || REASON.lab;
+    case "design": return state.design || (state.project ? REASON.design : REASON.project);
     case "embedded": return state.embedded || REASON.embedded;
   }
 }
@@ -171,7 +167,7 @@ export function togglePanel(host: PanelHost, id: PanelId): void { if (host.isOpe
 
 export type DialogId =
   | "palette" | "ide-settings" | "updates" | "find" | "hierarchy" | "chip" | "tiny-tapeout" | "wafer-space" | "microfabrication"
-  | "process-nodes" | "chip-guide" | "tool-guide" | "shortcuts" | "about" | "handoff" | "bundle-import" | "trash" | "learn" | "learn-step" | "signal-to-analog";
+  | "process-nodes" | "chip-guide" | "tool-guide" | "shortcuts" | "about" | "handoff" | "bundle-import" | "trash" | "learn" | "learn-nand" | "learn-step" | "signal-to-analog";
 export type EmbeddedTool = "xschem" | "magic" | "klayout" | "openroad";
 export type TerminalPlace = "root" | "file-folder" | "latest-run";
 export type FileOperation = "add-files" | "new-file" | "new-folder" | "rename" | "trash";
@@ -206,6 +202,8 @@ export interface CommandContext {
   openExperiments(): void;
   /** The Design suite on its share tab. */
   shareProject(): void;
+  /** The Design suite on the page with the tool choice. */
+  chooseTools(): void;
   createConstraints(): void;
   /** `file`: the file it opens; without it the one in front, when the tool can read it. */
   launchTool(tool: EmbeddedTool, file?: string): void;
@@ -285,7 +283,6 @@ const ok: EnabledFn = () => true;
 const needsProject: EnabledFn = state => state.project || REASON.project;
 const needsAsic: EnabledFn = state => !state.project ? REASON.project : state.asic || REASON.asic;
 const needsDesign: EnabledFn = state => !state.project ? REASON.project : state.design || REASON.design;
-const needsLab: EnabledFn = state => !state.project ? REASON.project : !state.design ? REASON.design : state.inferenceLab || REASON.lab;
 const needsDesignAndAsic: EnabledFn = state => !state.project ? REASON.project : !state.design ? REASON.design : state.asic || REASON.asic;
 const needsWorkspace: EnabledFn = state => state.workspace || (state.project ? REASON.file : REASON.project);
 const needsEditor: EnabledFn = state => state.editor && !state.outputActive && !state.nativeVisible || REASON.editor;
@@ -311,7 +308,7 @@ const PANEL_KEYWORDS: Record<PanelId, string> = {
   simulation: "simulate log console testbench output", terminal: "shell console command line", flow: "asic build openlane librelane settings",
   pipeline: "rtl gds stages synthesis place route", inference: "quantised neural int8 lab", setup: "setup health readiness diagnostics runtime tools installed check repair",
   suite: "tools sharing portable ai bundle", characterization: "signoff measurements corners variation",
-  "design-health": "blockers repair guidance improve", learning: "nand course beginner logic labs",
+  "design-health": "blockers repair guidance improve", learning: "nand course beginner logic labs build a computer nand2tetris",
   native: "xschem magic klayout openroad embedded",
 };
 
@@ -335,11 +332,11 @@ const GROUP_LABEL = { design: "Design", verify: "Verify", implement: "Implement"
 const workflowCommands: CommandDescriptor[] = [
   cmd("project.settings", GROUP_LABEL.design, "Project settings", "build parameters sources constraints configure", needsProject, context => context.openProjectSettings(),
     { aliases: ["tools.settings"], describe: "Sources, constraints and build parameters" }),
-  cmd("tools.suite", GROUP_LABEL.design, "Design suite", "tools sharing portable ai runtime bindings", needsProject, context => openPanel(context.panels, "suite"),
+  cmd("tools.suite", GROUP_LABEL.design, "Design suite", "tools sharing portable ai runtime bindings", needsProject, context => context.chooseTools(),
     { describe: "Tool choices, runtime bindings and portable projects" }),
   cmd("tools.signal-to-analog", GROUP_LABEL.design, "Use a digital signal in an analog circuit…", "digital analog mixed pulse source pwl stimulus voltage spice", needsDesign, context => context.openDialog("signal-to-analog"),
     { describe: "A recorded signal becomes a voltage source" }),
-  cmd("view.inference-open", GROUP_LABEL.design, "Quantised inference lab", "neural precision rounding lanes python reference", needsLab, context => openPanel(context.panels, "inference"),
+  cmd("view.inference-open", GROUP_LABEL.design, "Quantised inference lab", "neural precision rounding lanes python reference", needsDesign, context => openPanel(context.panels, "inference"),
     { describe: "Tune precision, rounding and lanes, then check the RTL against its Python reference with recorded results" }),
   cmd("view.design-health", GROUP_LABEL.verify, "Improve design", "blockers repair guidance health", needsProject, context => { openPanel(context.panels, "design-health"); context.refreshOverview(); },
     { aliases: ["tools.design-health"], describe: "Review blockers and corrective guidance" }),
@@ -418,7 +415,7 @@ const viewCommands: CommandDescriptor[] = [
   cmd("view.output", "View", "Toggle run output", "simulation log console", needsProject, context => togglePanel(context.panels, "simulation")),
   cmd("view.flow", "View", "Toggle ASIC flow panel", "build openlane settings", needsAsic, context => togglePanel(context.panels, "flow")),
   cmd("view.pipeline", "View", "Toggle RTL to GDS pipeline panel", "stages synthesis gdsii", needsAsic, context => togglePanel(context.panels, "pipeline")),
-  cmd("view.inference", "View", "Toggle quantised inference lab panel", "neural int8", needsLab, context => togglePanel(context.panels, "inference")),
+  cmd("view.inference", "View", "Toggle quantised inference lab panel", "neural int8", needsDesign, context => togglePanel(context.panels, "inference")),
   cmd("view.theme", "View", "Switch colour theme (dark → soft light → light → high contrast)", "appearance color colour dark soft light contrast mode night", ok, context => context.cycleTheme()),
   cmd("view.overview", "View", "Project overview (dashboard)", "summary next step journey", needsProject, context => openPanel(context.panels, "overview")),
   cmd("view.runs", "View", "Runs (all jobs of this project)", "history jobs compare", needsProject, context => context.showDock("runs")),
@@ -462,7 +459,7 @@ const toolCommands: CommandDescriptor[] = [
   cmd("tools.updates", "Tools", "Updates (check for updates, choose how NanoMuck updates)…", "upgrade version release", ok, context => context.openDialog("updates")),
   cmd("tools.microfabrication", "Tools", "Microfabrication process (exploratory)…", "thin film resistor coupon lab mnt workbench cleanroom mems nano litho lithography etch masks calculators cantilever beam sensor nanowires electron e-beam ebeam coating anti reflection spin resist run cards materials", needsProject, context => context.openDialog("microfabrication")),
   ...(["xschem", "magic", "klayout", "openroad"] as const).map(name => cmd(`tools.${name}`, "Tools", `Open ${name} (embedded)`, "native gui viewer editor", needsProject, (context, args) => { if (args?.file) context.launchTool(name, args.file); else context.launchTool(name); })),
-  cmd("tools.learning", "Tools", "Learn: build a computer from NAND (beginner logic labs)…", "course beginner gates", ok, context => openPanel(context.panels, "learning")),
+  cmd("tools.learning", "Tools", "Learn: first gates from NAND (6 labs)…", "course beginner logic labs build a computer nand2tetris", ok, context => context.openDialog("learn-nand")),
 ];
 
 const terminalCommands: CommandDescriptor[] = [

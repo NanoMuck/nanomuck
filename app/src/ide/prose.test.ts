@@ -31,6 +31,12 @@ describe("clampWords", () => {
     expect(line.endsWith("…")).toBe(true);
     expect(line.startsWith("Lengthen the clock period, enable post-route repair")).toBe(true);
   });
+  it("keeps the first sentence whole when asked, however long it is, and only the rest goes behind the (i)", () => {
+    const first = "Every tool answers, but the setup record says the environment was never verified, so some screens still say 'installed, not verified'.";
+    expect(clampWords(first, 8, true)).toEqual({ line: first, clipped: false });
+    expect(clampWords(`${first} Nothing is lost.`, undefined, true)).toEqual({ line: first, clipped: true });
+    expect(clampWords("One two. Three four. Five six seven.", 4, true)).toEqual({ line: "One two. Three four.", clipped: true });
+  });
   it("does not split a version number or a path at its dots", () => {
     const { line } = clampWords("This window and the service are the same build (0.5.0-beta.1, e38bb95). The rest is detail that goes behind the i.");
     expect(line).toBe("This window and the service are the same build (0.5.0-beta.1, e38bb95).");

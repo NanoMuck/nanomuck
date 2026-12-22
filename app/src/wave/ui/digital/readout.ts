@@ -4,7 +4,7 @@
  * the number of known rising edges in (A, B]. A fractional count (`= 1.25 cycles`) follows only for a regular clock, one whose
  * periods around the span are all within 1 % of their median; a gated, divided or irregular clock gets the edge count alone.
  */
-import { formatFrequency, formatTime, hasRealUnit, secondsPerTick } from "../../model/time";
+import { formatFrequency, formatTime, hasRealUnit, secondsPerTick, timeDigits } from "../../model/time";
 import type { DigitalModel, Store } from "../../model/types";
 import { classifyName } from "../../query/defaults";
 import { classifyEdge, detectLanguage, lowerBound, upperBound, type EdgeLanguage } from "../../query/digital";
@@ -71,11 +71,12 @@ export function regularPeriod(times: Float64Array, store: Store, lo: number, hi:
 
 const signed = (ticks: number, model: Pick<DigitalModel, "timescale">): string => `${ticks < 0 ? "-" : ""}${formatTime(Math.abs(ticks), model.timescale)}`;
 
-/** The status line of two cursors. Δ is B minus A; the frequency uses |Δ| and reads `-` at 0. */
-export function deltaReadout(model: DigitalModel, a: number, b: number, clock: RowView | null): string {
+/** The status line of two cursors in a view `width` ticks wide. Δ is B minus A; the frequency uses |Δ| and reads `-` at 0. */
+export function deltaReadout(model: DigitalModel, a: number, b: number, clock: RowView | null, width = NaN): string {
   const scale = model.timescale;
   const d = b - a;
-  let text = fill(S.digital.delta, { a: formatTime(a, scale), b: formatTime(b, scale), d: signed(d, model) });
+  const at = (t: number): string => formatTime(t, scale, { significant: timeDigits(t, width) });
+  let text = fill(S.digital.delta, { a: at(a), b: at(b), d: signed(d, model) });
   if (hasRealUnit(scale)) text += `${S.digital.sep}${d === 0 ? "-" : formatFrequency(1 / (Math.abs(d) * secondsPerTick(scale)))}`;
   const store = clock?.store ?? null;
   if (clock && store) {

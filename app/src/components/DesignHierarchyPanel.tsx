@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import type { DesignHierarchy, HierarchyNode, ProjectInfo } from "../types";
 import { Modal } from "../ui";
@@ -79,18 +79,27 @@ export function DesignHierarchyPanel({ project, initialPath, onOpenSource, onOpe
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState(initialPath ?? "");
   const [filter, setFilter] = useState("");
+  const shownTop = useRef("");
+  const asked = useRef(0);
 
   const load = useCallback(async () => {
+    const mine = ++asked.current;   // a late answer to an older question counts no more
     try {
       const next = await api.designHierarchy(project.descriptorPath, view);
+      if (mine !== asked.current) return;
       setData(next); setError(null);
       if (next.tree) {
         // Open the root, and every ancestor of a requested instance so it is visible.
         const ancestors = (initialPath ?? "").split(".").slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join("."));
-        setOpen((current) => current.size ? current : new Set([next.tree!.path, ...ancestors]));
-        setSelected((current) => current || next.tree!.path);
+        const top = next.tree.path;
+        if (shownTop.current !== top) {   // the other view can start at another module
+          const first = !shownTop.current;
+          shownTop.current = top;
+          setOpen((current) => new Set([...current, top, ...ancestors]));
+          setSelected((current) => current && (first || findNode(next.tree, current)) ? current : top);
+        }
       }
-    } catch (reason) { setError(message(reason)); }
+    } catch (reason) { if (mine === asked.current) setError(message(reason)); }
   }, [project.descriptorPath, view, initialPath]);
   useEffect(() => { void load(); }, [load]);
 
@@ -101,25 +110,27 @@ export function DesignHierarchyPanel({ project, initialPath, onOpenSource, onOpe
   const expandAll = () => { const all = new Set<string>(); const walk = (item: HierarchyNode) => { all.add(item.path); item.children.forEach(walk); }; if (data?.tree) walk(data.tree); setOpen(all); };
   const ports = node?.ports ?? [];
   const waferSpace = String(project.descriptor.target?.profile ?? "").startsWith("wafer-space");
+  const test = view === "simulation" && project.descriptor.simulation?.top;
   const connected = node ? Object.entries(node.connections) : [];
 
   return <Modal open title="Design hierarchy" size={880} onClose={onClose}><div className="project-settings hier-panel">
     <div className="dialog-bar"><strong>{data?.top ?? project.descriptor.design?.top}</strong>
-      <small>Indexed from your RTL sources (no tools run). {data ? `${data.modules} modules, ${data.instances} instances.` : ""} Generate loops appear once; parameters are shown as written.</small></div>
+      <small>Indexed from your RTL sources{test ? " and test files" : ""} (no tools run). {data ? `${data.modules} modules, ${data.instances} instances.` : ""} Generate loops appear once; parameters are shown as written.</small></div>
     {error && <div className="flow-error"><strong>Error</strong><span>{error}</span></div>}
     <div className="hier-toolbar">
       <div className="layout-run-tabs" aria-label="Hierarchy view">
         <button className={view === "synthesis" ? "active" : ""} onClick={() => setView("synthesis")} title="SYNTHESIS defined, as the build sees the design">Synthesis view</button>
-        <button className={view === "simulation" ? "active" : ""} onClick={() => setView("simulation")} title="As the simulator sees the design">Simulation view</button>
+        <button className={view === "simulation" ? "active" : ""} onClick={() => setView("simulation")} title="As the simulator sees the project, from the test down">Simulation view</button>
       </div>
       <input aria-label="Filter instances" placeholder="Filter by instance or module…" value={filter} onChange={(event) => setFilter(event.target.value)} />
       <button disabled={!data?.tree} title={data?.tree ? undefined : "The design is still being read"} onClick={expandAll}>Expand all</button>
       <button onClick={() => void load()}>Refresh</button>
     </div>
+    {data && view === "simulation" && !test && <p className="hier-ok hier-no-test">No test is set in Project settings, so this view starts at the design.</p>}
     {data && (data.issues.length > 0 || data.warnings.length > 0) && <ul className="hier-issues tt-bad">{[...data.issues, ...data.warnings].map((item) => <li key={item}>{item}</li>)}</ul>}
     {data && data.issues.length === 0 && data.warnings.length === 0 && <p className="hier-ok tt-ok">Every instance resolves to a module or a known macro{view === "synthesis" && Array.isArray(project.descriptor.target?.srams) ? ", and every SRAM placement names a real macro instance" : ""}.</p>}
     {data && data.unused.length > 0 && <p className="hier-unused">Defined but never instantiated from {data.top}: {data.unused.map((name, index) => <span key={name}>{index ? ", " : ""}<code>{name}</code></span>)}. Remove them from the sources, or instantiate them.</p>}
-    {!data ? <p>Loading…</p> : !data.tree ? <p>The design top is not defined in the sources.</p> :
+    {!data ? <p>Loading…</p> : !data.tree ? <p>{test ? "The top of the test is not defined in the test files." : "The design top is not defined in the sources."}</p> :
       <div className="hier-body">
         <ul className="hier-tree" aria-label="Instance tree"><TreeRow node={data.tree} depth={0} open={open} toggle={toggle} selected={selected} select={setSelected} visible={visible} /></ul>
         <div className="hier-detail">{node && <>
@@ -130,7 +141,7 @@ export function DesignHierarchyPanel({ project, initialPath, onOpenSource, onOpe
             {node.file && <button onClick={() => onOpenSource(node.file!, node.line ?? 1)}>Open definition ({node.file}:{node.line})</button>}
             {found?.parent?.file && node.instantiatedAt && <button onClick={() => onOpenSource(found.parent!.file!, node.instantiatedAt!)}>Open instantiation ({found.parent.file}:{node.instantiatedAt})</button>}
           </div>
-          {node.kind === "missing" && <p className="tt-bad">No source defines {node.module}. Add its file to the design sources, or declare it as a macro of the target.</p>}
+          {node.kind === "missing" && <p className="tt-bad">No source defines {node.module}. Add its file to the design sources{test ? ", or to the test files when only the test uses it" : ", or declare it as a macro of the target"}.</p>}
           {node.kind === "macro" && <p>{node.placement ? <>Placed at ({node.placement.location.join(", ")}) µm, orientation {node.placement.orientation ?? "N"}.</> : <span className="tt-bad">Not placed: add it to the target's SRAM macros.</span>} {onOpenTarget && <button onClick={onOpenTarget}>Open target settings</button>}</p>}
           {Object.keys(node.params).length > 0 && <><h4>Parameters</h4><table className="ws-table"><tbody>{Object.entries(node.params).map(([name, value]) => <tr key={name}><td>{name}</td><td><code>{value}</code></td></tr>)}</tbody></table></>}
           {(ports.length > 0 || connected.length > 0) && <><h4>Ports and connections</h4>

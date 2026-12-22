@@ -16,7 +16,7 @@ import { ProjectSetupWizard } from "./components/ProjectSetupWizard";
 import type { StarterPlan } from "./ide/projectStarter";
 import { starterDocs } from "./ide/starterDocs";
 import { DesignHealthPanel } from "./components/DesignHealthPanel";
-import { Box, CircleDot, FilePlus2, FolderOpen, Play, Plus, RefreshCw, Save, Settings, X, CircleX, TriangleAlert } from "lucide-react";
+import { Box, CircleDot, FilePlus2, FolderOpen, GraduationCap, Play, Plus, RefreshCw, Save, Settings, X, CircleX, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { api, earlierRunJob, HTTP_BASE, WS_URL } from "./api/client";
@@ -300,6 +300,8 @@ export default function App() {
   /** "Share project…" was asked for and the Design suite has not gone to its share tab yet. */
   const [shareAsked, setShareAsked] = useState(false);
   const shareShown = useCallback(() => setShareAsked(false), []);
+  const [choiceAsked, setChoiceAsked] = useState(false);
+  const choiceShown = useCallback(() => setChoiceAsked(false), []);
   /** A start that was refused because the project records other tools; the dialog offers what can be done. */
   const [refusedStart, setRefusedStart] = useState<RefusedStart | null>(null);
   const [bundleImportOpen, setBundleImportOpen] = useState(false);
@@ -392,6 +394,8 @@ export default function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [nodesOpen, setNodesOpen] = useState(false);
   const [drcJob, setDrcJob] = useState<Job | null>(null);
+  /** How often an item went to the project trash and how often one came back: the lessons count it (learning/tourFacts.ts). */
+  const trashTurns = useRef({ trashed: 0, restored: 0 });
   /** The last item that was moved to the trash in this session, and its project: another project has nothing to bring back from it. */
   const lastTrashed = useRef<{ root: string; trashed: string; /** The file that was on screen and went with it. */ open?: string } | null>(null);
   /** For each item that the settings lost with it: the settings before and after, so that bringing it back brings both back. */
@@ -853,7 +857,7 @@ export default function App() {
       } catch (reason) {
         setProjectSetupOpen(false);
         await loadProject(await api.openProject(next.descriptorPath), { started });
-        throw new Error(`Project created at ${next.root}, but file setup stopped: ${String(reason)}. Created files were kept. Inspect them and finish configuration in Project build settings; do not recreate or rerun blindly.`);
+        throw new Error(`Project created at ${next.root}, but file setup stopped: ${String(reason)}. Created files were kept. Inspect them and finish configuration in Project settings; do not recreate or rerun blindly.`);
       }
     }
     setProjectSetupOpen(false);
@@ -1139,7 +1143,7 @@ export default function App() {
         }
       }
       setActiveOutputKey(null); setProbeLine(line);
-      openPanel(panelHost, "design");
+      workspace.current?.uncover("design"); openPanel(panelHost, "design");
       latest.current.followFile(path);
       setRevealRequest((value) => value + 1);
     });
@@ -1902,10 +1906,12 @@ export default function App() {
     setOutputTabs([]);
     setProjectName(""); // the name of the project before is taken in this folder
     chooseTemplate(examples ? FIRST_SAMPLE : "empty");
+    // The list of the examples is long: the button below it comes into sight.
+    if (examples) window.requestAnimationFrame(() => document.querySelector(".welcome .create")?.scrollIntoView?.({ block: "nearest" }));
     return true;
   };
-  /** The learning view: its lessons about this window, or (from the start screen's other button) where the person left it. */
-  const openLessons = () => { setLearningPart(part => ({ ide: true, asked: part.asked + 1 })); openPanel(panelHost, "learning"); };
+  /** The learning view: its lessons about this window, or the gates where the person left them. */
+  const openLessons = (ide = true) => { setLearningPart(part => ({ ide, asked: part.asked + 1 })); openPanel(panelHost, "learning"); };
   const layoutStyle = { "--output-height": `${outputHeight}px`, "--flow-width": `${flowWidth}px` } as CSSProperties;
   const guardNativeTool = () => {
     if (toolAtWork) throw new Error("Save and stop the native tool session before changing build settings.");
@@ -2026,7 +2032,23 @@ export default function App() {
       const text = await api.readFile(created.project.root, created.path);
       if (mayReplace(from, created.path, turn)) { showFile(created.path, text); openPanel(panelHost, "design"); }
       else if (buffer.current.root !== from.root) return; // a file opened meanwhile stays; the notice still says what was made
-      tell(`Created ${created.path} for ${created.ports} ports and set it as the project's SDC. Replace the assumed delays with your real interface timing.`);
+      tell(`Created ${created.path} for ${created.ports} ports and set it as the project's SDC. Replace the assumed delays with your real interface timing.`,
+        { label: "Undo", run: () => void latest.current.undoConstraints({ root: created.project.root, path: created.path, text }) });
+    });
+  };
+  /** The new file goes to the project trash and out of the settings. One that was changed since stays, and only the settings go back. */
+  const undoConstraints = async (made: { root: string; path: string; text: string }) => {
+    if (!project || project.root !== made.root) { setNotice("Open that project again first."); return; }
+    const typed = buffer.current.path === made.path && buffer.current.dirty;
+    const now = typed ? null : await api.readFile(made.root, made.path).catch(() => null);
+    if (now === made.text) { moveToTrash(made.path, true); return; }
+    await run(async () => {
+      if (project.descriptor.asic?.sdc === made.path) {
+        guardProjectFile(project, "press Undo again");
+        const { sdc: _old, ...asic } = project.descriptor.asic;
+        void applySavedProject(await saveProject(project, { ...project.descriptor, asic })).catch(() => undefined); // asks the tools again, which can take seconds
+      }
+      tell(`The project does not use ${made.path} any more.${typed || now !== null ? " The file was changed. It stays." : ""}`);
     });
   };
   const parentOf = (target: TreeMenuTarget) => target.kind === "directory" ? target.path : target.kind === "file" && target.path.includes("/") ? target.path.slice(0, target.path.lastIndexOf("/")) : "";
@@ -2125,6 +2147,7 @@ export default function App() {
     if (dirty && holdsOpen) throw new Error("Save or discard the open file before moving it to trash.");
     if (updateSettings) guardProjectFile(project, "move the file to the trash");
     const result = await (updateSettings ? api.fileOperation(project.descriptorPath, "trash", path, undefined, true) : api.fileOperation(project.descriptorPath, "trash", path));
+    trashTurns.current.trashed += 1;
     if (result.project) {
       trashedSettings.current.set(result.trashed!, { before: project.descriptor, after: result.project.descriptor });
       void applySavedProject(result.project).catch(() => undefined);
@@ -2146,6 +2169,7 @@ export default function App() {
     const next = settings && putBack(owner.descriptor, settings.before, settings.after);
     if (next) guardProjectFile(owner, "bring the file back");
     const result = await api.fileOperation(owner.descriptorPath, "restore", trashed);
+    trashTurns.current.restored += 1;
     const open = lastTrashed.current?.trashed === trashed ? lastTrashed.current.open : undefined;
     if (lastTrashed.current?.trashed === trashed) lastTrashed.current = null;
     trashedSettings.current.delete(trashed);
@@ -2186,9 +2210,10 @@ export default function App() {
     learning: { open: learningOpen, mount: () => setLearningOpen(true), unmount: () => setLearningOpen(false) },
     native: { open: Boolean(embeddedTool) && embeddedVisible, mount: () => setEmbeddedVisible(true), unmount: () => setEmbeddedVisible(false) },
   };
+  const [, setFrontTurn] = useState(0); // the lessons are told again which panels are in front
   const panelHost: PanelHost = {
     isOpen: id => panelSlots[id].open,
-    isShown: id => panelSlots[id].open && (workspace.current?.isShown(id) ?? true),
+    isShown: id => panelSlots[id].open && workspace.current?.isShown(id) !== false,
     mount: id => panelSlots[id].mount(),
     unmount: id => panelSlots[id].unmount(),
     activate: id => focusWorkspace(id),
@@ -2204,7 +2229,6 @@ export default function App() {
     hasBench: Boolean(project?.descriptor.simulation || project?.descriptor.analog || project?.descriptor.layout),
     benchTool: tool?.available !== false,
     asic: hasAsic, design: hasDesign, chip: hasChip, sdc: Boolean(project?.descriptor.asic?.sdc || targetProfile?.startsWith("wafer-space")), // the frame of wafer.space brings them
-    inferenceLab: files.some(file => file.path.replace(/\\/g, "/") === "ai/inference-lab.json"),
     blocks: Object.keys(project?.descriptor.blocks ?? {}),
     flowJob: flowJob ? (flowJob.kind === "asic_flow" ? "asic" : "other") : stageRun("build", overview?.results ?? [], "") ? "asic" : "none",
     editor: Boolean(editorRef.current), format: canFormat(activePath), drawing, outputActive: activeOutputKey !== null, nativeVisible: embeddedVisible,
@@ -2224,7 +2248,7 @@ export default function App() {
     else if (found.kind === "analog_simulation") { setAnalogJob(keep); chooseDomain("analog"); }
     else if (layoutRun) { (layoutRun === "rc" ? setRcJob : layoutRun === "transient" ? setPostLayoutJob : setLayoutJob)(keep); chooseDomain("layout"); setSelectedLayoutRun(layoutRun); }
     else return false;
-    openPanel(panelHost, "simulation");
+    workspace.current?.uncover("simulation"); openPanel(panelHost, "simulation");
     return true;
   };
   /** The run's waveform, else its first output, else what the tool said. */
@@ -2233,6 +2257,11 @@ export default function App() {
     if (shown) openOutput(found, shown);
     else if (!showInRunOutput(found)) runAction("run.outputs", { job: found.id });
   };
+  /** The red card can stand below the edge of a low Run output, and it is drawn a moment after the panel opens. */
+  const showFailedCard = (tries = 30) => { window.requestAnimationFrame(() => {
+    const card = document.querySelector('[data-workspace-panel="simulation"] .simulation-result.failed');
+    if (card) card.scrollIntoView?.({ block: "nearest" }); else if (tries) showFailedCard(tries - 1);
+  }); };
   // "Open failing check" (INT-02): the waveform at the first failure when the service names its time; else the source line the log
   // names; else the run's output.
   const openFinding = (gds: string, finding: DrcFinding) => { setDrcJob(null); void openEmbeddedTool("klayout", gds, finding.box.join(","), undefined, finding.markers ?? undefined); };
@@ -2243,14 +2272,15 @@ export default function App() {
     else {
       const place = failurePlace(found, file ? { file, line } : latest.current.overview?.problems.find(problem => problem.job === jobId && problem.action === "drc.locations"));
       if (place.kind === "settings") openProjectSettings(place.section);
+      else if (place.kind === "box") { showInRunOutput(found); showFailedCard(); }
       else if (place.kind === "source") await latest.current.openProbeSource(place.file, place.line);
       else if (place.kind === "locations") setDrcJob(found);
       else latest.current.showRunOutput(found);
     }
   }).catch((reason) => setNotice(String(reason)));
   /** The functions of the latest render, for callbacks that run later: a closed-over one would see an old file or old tabs. */
-  const latest = useRef({ openOutput, openProbeSource, showRunOutput, closing, runningWork, chooseDomain, selectedDomain, save, runAsicFlow, followFile, overview, stage });
-  latest.current = { openOutput, openProbeSource, showRunOutput, closing, runningWork, chooseDomain, selectedDomain, save, runAsicFlow, followFile, overview, stage };
+  const latest = useRef({ openOutput, openProbeSource, showRunOutput, closing, runningWork, chooseDomain, selectedDomain, save, runAsicFlow, followFile, overview, stage, undoConstraints });
+  latest.current = { openOutput, openProbeSource, showRunOutput, closing, runningWork, chooseDomain, selectedDomain, save, runAsicFlow, followFile, overview, stage, undoConstraints };
   const commandContext: CommandContext = {
     panels: panelHost,
     openDialog: (dialog) => {
@@ -2273,6 +2303,7 @@ export default function App() {
         case "bundle-import": setBundleImportOpen(true); break;
         case "trash": setTrashOpen(true); break;
         case "learn": openLessons(); break;
+        case "learn-nand": openLessons(false); break;
         case "signal-to-analog": if (project) setToAnalog({ project: project.descriptorPath }); break;
         case "learn-step": if (!tour.focus()) openLessons(); break;
       }
@@ -2299,6 +2330,7 @@ export default function App() {
     locateDrc: (job) => void api.getJob(job).then(setDrcJob).catch((reason) => setNotice(String(reason))),
     openExperiments,
     shareProject: () => { setShareAsked(true); openPanel(panelHost, "suite"); },
+    chooseTools: () => { setChoiceAsked(true); openPanel(panelHost, "suite"); },
     createConstraints: () => void createConstraints(),
     launchTool: launchInteractiveTool,
     openProjectSettings: () => openProjectSettings(),
@@ -2380,9 +2412,9 @@ export default function App() {
   };
   const tourFacts: TourFacts = {
     settled: recovered || Boolean(project) || connection === "offline", online: connection === "connected",
-    project: project?.descriptorPath ?? null, descriptor: project?.descriptor ?? null, files, file: project ? activePath : null, dirty, trashed: commandState.trashed,
+    project: project?.descriptorPath ?? null, descriptor: project?.descriptor ?? null, files, file: project ? activePath : null, dirty, trashed: commandState.trashed, timesTrashed: trashTurns.current.trashed, timesRestored: trashTurns.current.restored,
     domain: commandState.domain, stage, look: { theme: preferences.theme, palette: preferences.palette, density: preferences.density, zoom: preferences.zoom, editorFontSize: preferences.editorFontSize },
-    panels: PANELS.map(panel => panel.id).filter(id => project && panelSlots[id].open), dialogs: (Object.keys(dialogsOpen) as TourDialog[]).filter(id => dialogsOpen[id]),
+    panels: PANELS.map(panel => panel.id).filter(id => project && panelHost.isShown!(id)), dialogs: (Object.keys(dialogsOpen) as TourDialog[]).filter(id => dialogsOpen[id]),
     page: docPage?.page ?? null, dock: dockTab === "runs" ? "runs" : "problems", resultsView, setupView,
     output: activeOutput?.artifact.name ?? null, evidence: Boolean(activeOutput?.evidence), signal: crossProbe ? probeSignal : null, native: embeddedVisible ? embeddedTool?.tool ?? null : null,
     runs: overview?.runs ?? null, results: overview?.results ?? null,
@@ -2424,15 +2456,15 @@ export default function App() {
             {/* Stays while another view is chosen: typed settings that are not saved are still there afterwards. */}
             {project.descriptor.analog && <div style={{ display: isAnalogProject ? "contents" : "none" }}><AnalogWorkbench project={project} busy={busy || analogJob?.status === "running"} onApply={(analysis, corner) => void applyAnalogAnalysis(analysis, corner)} onNative={(nativeTool, path) => void openEmbeddedTool(nativeTool, path)} /></div>}
             <ToolsRevision.Provider value={toolsRevision}><ProbeContext.Provider value={probeState}>
-            <TileWorkspace ref={workspace} key={project.descriptorPath} storageKey={layoutKey(project.descriptorPath, stage)} preset={stage} runExists={(overview?.runs.length ?? 0) > 0} legacyKey={legacyLayoutKey(project.descriptorPath)} onNotice={setNotice} focusRequest={workspaceFocus} maximizedPanel={nativeMaximized && embeddedVisible ? "native" : undefined}>
+            <TileWorkspace ref={workspace} key={project.descriptorPath} storageKey={layoutKey(project.descriptorPath, stage)} preset={stage} runExists={(overview?.runs.length ?? 0) > 0} legacyKey={legacyLayoutKey(project.descriptorPath)} onNotice={setNotice} onFrontChange={() => setFrontTurn(turn => turn + 1)} focusRequest={workspaceFocus} maximizedPanel={nativeMaximized && embeddedVisible ? "native" : undefined}>
             {explorerVisible && <WorkspaceTile id="explorer" title="Explorer" onClose={() => setExplorerVisible(false)}><PanelTools><button type="button" className="strip-btn" aria-label="Add files" title="Add files to the project" onClick={() => setAddingFiles(true)}><Plus size={16} aria-hidden="true" /></button></PanelTools><FileTree files={files} problem={filesProblem} selected={activePath} onOpen={openFile} onAction={treeAction} /></WorkspaceTile>}
             {resultsOpen && <WorkspaceTile id="results" title="Results" onClose={() => setResultsOpen(false)}><SwitchedPanel label="Results view" view={resultsView} onView={setResultsView} views={[
               { id: "outputs", label: "Outputs", content: <ResultsBrowser overview={overview} root={project.root} descriptorPath={project.descriptorPath} revision={runsRevision(project.root)} filter={resultsFilter} onReview={job => { setReviewInitialJob(job.id); setResultsView("review"); }} onOpen={openOutput} onPin={(job, artifact) => openOutput(job, artifact, undefined, true)} /> },
               { id: "review", label: "Review", content: <RunReview overview={overview} root={project.root} descriptorPath={project.descriptorPath} revision={runsRevision(project.root)} initialJob={reviewInitialJob} onOpen={openOutput} onOpenEvidence={openEvidence} onOpenFailure={(job, artifact, focus) => openOutput(job, artifact, undefined, false, focus)} /> },
             ]} /></WorkspaceTile>}
-            {learningOpen && <WorkspaceTile id="learning" title="Learn · NAND to computer" onClose={() => setLearningOpen(false)}><LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} ide={learningPart} onStart={() => setLearningOpen(false)} storage={(() => { try { return window.localStorage; } catch { return undefined; } })()} /></WorkspaceTile>}
+            {learningOpen && <WorkspaceTile id="learning" title="Learn · first gates from NAND" onClose={() => setLearningOpen(false)}><LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} ide={learningPart} onStart={() => setLearningOpen(false)} storage={(() => { try { return window.localStorage; } catch { return undefined; } })()} /></WorkspaceTile>}
             {designHealthOpen && <WorkspaceTile id="design-health" title="Improve design · repair path" onClose={() => setDesignHealthOpen(false)}><DesignHealthPanel overview={overview} error={overviewError} connection={connection} health={health} http={HTTP_BASE} events={WS_URL} fixes={problemFixes} onFix={fixProblem} onOpenEvidence={evidenceOf} onBuild={() => runAction("run.asic")} onInspect={job => { setReviewInitialJob(job); showResults("review"); }} onSource={problemAction} onRuntime={() => void openRuntimeSetup()} onRefresh={() => void refreshOverview()} /></WorkspaceTile>}
-            {suiteOpen && <WorkspaceTile id="suite" title="Design suite · tools, sharing & AI" onClose={() => setSuiteOpen(false)}><DesignSuitePanel key={project.descriptorPath} project={project} onNative={path => openEmbeddedTool("gtkwave", path)} onOpenFile={path => void openFile(path)} onAddLine={addCircuitLine} beforeAction={saveFirst} onSaved={async () => { await applySavedProject(await api.openProject(project.descriptorPath)); }} share={shareAsked} onShareShown={shareShown} onWorkflow={action => runAction(action)} /></WorkspaceTile>}
+            {suiteOpen && <WorkspaceTile id="suite" title="Design suite · tools, sharing & AI" onClose={() => setSuiteOpen(false)}><DesignSuitePanel key={project.descriptorPath} project={project} onNative={path => openEmbeddedTool("gtkwave", path)} onOpenFile={path => void openFile(path)} onAddLine={addCircuitLine} beforeAction={saveFirst} onSaved={async () => { await applySavedProject(await api.openProject(project.descriptorPath)); }} share={shareAsked} onShareShown={shareShown} choose={choiceAsked} onChooseShown={choiceShown} onWorkflow={action => runAction(action)} /></WorkspaceTile>}
             {characterizationOpen && <WorkspaceTile id="characterization" title="Characterization & signoff" onClose={() => setCharacterizationOpen(false)}><CharacterizationPanel embedded results={overview?.results} project={project} onSettings={openRelevantSettings} onResults={job => runAction("run.outputs", { job })} onTimingNative={(path, pin, nets) => void openEmbeddedTool("openroad", path, pin, nets)} onSource={openProbeSource} onNative={path => void openEmbeddedTool(path.endsWith(".gds") ? "klayout" : "magic", path)} beforeRun={async () => { if (dirty) await save(); }} onOutput={openOutput} /></WorkspaceTile>}
             {overviewVisible && <WorkspaceTile id="overview" title="Project overview" onClose={() => setOverviewVisible(false)}><Dashboard overview={overview} next={next} nextReason={primary.reason} onNext={() => execute(primary.command, primary.args)} onAction={(action, context) => runAction(action, context)} onOpenProblems={() => openDock("problems", "all")} onRefresh={() => void refreshOverview()} notReady={notReady} onCheckTools={recheckTools} onOpenLayout={(id) => void api.getJob(id).then(found => { const layout = buildLayout(found); if (layout) openOutput(found, layout); }).catch(reason => setNotice(String(reason)))} /></WorkspaceTile>}
             {editorClosedFor !== activePath && <WorkspaceTile id="design" renderer="always" title={editorTabTitle(activePath, dirty)} mayClose={() => !buffer.current.dirty || closeFile()} onClose={() => setEditorClosedFor(activePath)}>
@@ -2574,6 +2606,7 @@ export default function App() {
                   onProjectChanged={async () => { await applySavedProject(await api.openProject(project.descriptorPath)); }}
                   onOpenArtifact={(jobId, artifact) => void api.getJob(jobId).then(found => openOutput(found, artifact)).catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason)))}
                   onOpenResults={jobId => runAction("run.outputs", { job: jobId })}
+                  onExamples={() => execute("file.examples")}
                   onBuild={project.descriptor.asic ? () => void runAsicFlow() : undefined}
                  
                 />
@@ -2620,18 +2653,22 @@ export default function App() {
               <SetupBanner report={readiness.report} error={readiness.error} onOpen={openReadiness} onAction={readinessAction} onRefresh={() => void readiness.refresh(true)} />
               <div className="eyebrow">OPEN-SOURCE HARDWARE WORKBENCH</div>
               <h1>Build the design.<br /><em>See the system.</em></h1>
-              <p>Simulate RTL or analog circuits, edit physical layout, and inspect real EDA results together in one IDE.</p>
+              <p>Draw a circuit or write it as text, try it out, and make the plan of a real chip.</p>
+              {recent.length === 0 && <div className="welcome-actions welcome-first">
+                <button className="primary" onClick={() => execute("help.learn")} aria-describedby="welcome-first-detail"><GraduationCap size={17} /> Learn the IDE</button>
+                <strong id="welcome-first-detail">New here? Start with a short lesson.</strong>
+              </div>}
               <div className="welcome-actions">
-                <button className="primary" onClick={openProject} disabled={busy}><FolderOpen size={17} /> Open project</button>
+                <button className={recent.length ? "primary" : "ui-btn"} data-size="36" onClick={openProject} disabled={busy}><FolderOpen size={17} /> Open project</button>
                 <button className="ui-btn" data-size="36" onClick={() => execute("file.import-bundle")} disabled={busy}>Open a shared project (ZIP)…</button>
                 <span>or start a new project, or open an example</span>
               </div>
               <RecentProjects list={recent} work={runningWork} busy={busy || connection !== "connected"} onOpen={item => void openRecent(item.path)} />
               <div className="welcome-learning-entry">
-                <button className="welcome-learning" onClick={() => execute("help.learn")} aria-describedby="welcome-ide-detail">Learn the IDE</button>
-                <small id="welcome-ide-detail">Short lessons that show what each part does</small>
+                {recent.length > 0 && <><button className="welcome-learning" onClick={() => execute("help.learn")} aria-describedby="welcome-ide-detail">Learn the IDE</button>
+                <small id="welcome-ide-detail">Short lessons that show what each part does</small></>}
                 <button className="welcome-learning" onClick={() => execute("tools.learning")} aria-describedby="welcome-learning-detail">New to logic? Build gates from NAND</button>
-                <small id="welcome-learning-detail">Start the local gate labs · no EDA installation required</small>
+                <small id="welcome-learning-detail">Try logic gates here. Nothing to install.</small>
               </div>
             </div>
             <StartCard template={projectTemplate} onTemplate={chooseTemplate} onCreate={createProject}>
@@ -2678,10 +2715,7 @@ export default function App() {
 
       {handoffOpen && <RtlHandoffPanel project={project} chooseFolder={() => selectPath("directory")} propose={api.importProposal} beforeImport={async () => { handoffLeaves.current = await leaveProject("The imported project replaces it in the editor.", HANDOFF_TITLE); return handoffLeaves.current !== null; }}
         onImported={async next => { const left = handoffLeaves.current; await left?.go(); await loadProject(next, { started: beginSwitch(left?.from) }); }} beforeRun={async () => { if (dirty) await save(); }} onSource={(path, line) => { void openProbeSource(path, line); setHandoffOpen(false); }} saveProject={saveProject} onSaved={applySavedProject} onClose={() => setHandoffOpen(false)} />}
-      {settingsOpen && project && <ProjectSettingsPanel key={project.descriptorPath} project={project} files={files} workbench={overview?.mnt} initialSection={settingsSection} beforeSave={guardSettingsChange} onSaved={async next => {
-        await applySavedProject(next);
-        tell("Build settings saved; rerun affected checks. Previous outputs are not current signoff evidence.");
-      }} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} />}
+      {settingsOpen && project && <ProjectSettingsPanel key={project.descriptorPath} project={project} files={files} workbench={overview?.mnt} initialSection={settingsSection} beforeSave={guardSettingsChange} onSaved={applySavedProject} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} />}
       {experimentsMounted && project && <ExperimentsPanel
         key={project.descriptorPath}
         project={project}
@@ -2696,6 +2730,7 @@ export default function App() {
         onOpenNative={(nativeTool, path) => { setExperimentsOpen(false); void openEmbeddedTool(nativeTool, path); }}
         onInspectSteps={(candidateJob) => { setExperimentsOpen(false); setStepJob(candidateJob); }}
         onOpenFile={(path) => { setExperimentsOpen(false); void api.listFiles(project.root).then(setFiles).catch(() => undefined); void openProbeSource(path, 1); }}
+        onSettings={() => { setExperimentsOpen(false); openProjectSettings(); }}
         onClose={() => setExperimentsOpen(false)}
       />}
       {stepJob && <StepInspector
@@ -2707,9 +2742,9 @@ export default function App() {
         onOpenTerminal={(cwd, command) => { setStepJob(null); openTerminal(cwd, command); }}
         onClose={() => setStepJob(null)}
       />}
-      {nodesOpen && <ProcessNodesPanel onClose={() => setNodesOpen(false)} />}
+      {nodesOpen && <ProcessNodesPanel onClose={() => setNodesOpen(false)} cannot={id => commands.find(entry => entry.id === id)?.reason ?? null} onUse={id => { setNodesOpen(false); execute(id); }} />}
       {drcJob && project && <DrcFindingsPanel project={project} job={drcJob} onClose={() => setDrcJob(null)} onOpen={openFinding} />}
-      {guideOpen && project && <ChipGuidePanel project={project} onClose={() => setGuideOpen(false)} onAction={(action) => { setGuideOpen(false); runAction(action); }} />}
+      {guideOpen && project && <ChipGuidePanel project={project} onClose={() => setGuideOpen(false)} onAction={(action, section) => { setGuideOpen(false); if (section) openProjectSettings(section); else runAction(action); }} />}
       {comparison && <RunCompare comparison={comparison} onClose={() => setComparison(null)} />}
       {readinessOpen && !(project && activePath) && <ReadinessOverlay report={readiness.report} error={readiness.error} loading={readiness.loading} verifying={readiness.verifying} verifyResult={readiness.verifyResult} preflight={readiness.preflight} onRefresh={() => void readiness.refresh(true)} onAction={readinessAction} onPreflight={location => void readiness.runPreflight(location)} onUseLocation={useRuntimeFolder} onClose={() => setReadinessOpen(false)} />}
       {diagnosticsOpen && !(project && activePath) && <DiagnosticsOverlay connection={connection} descriptorPath={project?.descriptorPath} appVersion={__APP_VERSION__} appRevision={__APP_REVISION__} focus={diagnosticsFocus} onChooseFolder={chooseDiagnosticsFolder} onOpenRuntimeSetup={() => void openRuntimeSetup()} onRepaired={() => void readiness.refresh(true)} onClose={() => setDiagnosticsOpen(false)} />}
@@ -2721,7 +2756,7 @@ export default function App() {
       {ttOpen && project && <TinyTapeoutPanel project={project} beforeSave={guardSettingsChange} saveProject={saveProject} onSaved={applySavedProject} onBuild={() => { setTtOpen(false); void runAsicFlow(); }} onOpenSettings={() => { setTtOpen(false); openProjectSettings(); }} onOpenWaferSpace={() => { setTtOpen(false); setWsOpen(true); }} onClose={() => setTtOpen(false)} />}
       {chipOpen && project && <ChipPlanner project={project} beforeSave={guardSettingsChange} saveProject={saveProject} onSaved={applySavedProject} onBuild={() => { setChipOpen(false); void runAsicFlow(); }} onOpenTarget={() => { setChipOpen(false); if (typeof project.descriptor.target?.slot === "string") setWsOpen(true); else setTtOpen(true); }} onClose={() => setChipOpen(false)} />}
       {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
-      {ideSettingsOpen && <SettingsDialog preferences={preferences} onSave={updatePreferences} onClose={() => setIdeSettingsOpen(false)} updates={updates} part={ideSettingsOpen === "updates" ? "updates" : undefined} />}
+      {ideSettingsOpen && <SettingsDialog preferences={preferences} onSave={updatePreferences} onClose={() => setIdeSettingsOpen(false)} updates={updates} part={ideSettingsOpen === "updates" ? "updates" : undefined} onProjectSettings={project ? () => openProjectSettings() : undefined} />}
       {findOpen && project && <FindInFiles descriptorPath={project.descriptorPath} onOpen={(path, line) => { setFindOpen(false); void openProbeSource(path, line); }} onClose={() => setFindOpen(false)} />}
       {helpMode && <HelpDialog mode={helpMode} health={health} toolchain={toolchain} onClose={() => setHelpMode(null)} />}
       {toAnalog && toAnalog.project === project?.descriptorPath && <SignalToAnalogDialog project={project} signal={toAnalog.signal} beforeAction={saveFirst} onAddLine={addCircuitLine} onClose={() => setToAnalog(null)} />}

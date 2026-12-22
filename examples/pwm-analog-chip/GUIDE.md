@@ -27,7 +27,7 @@ this guide does not start them automatically. Save/stop native sessions delibera
 ## Step-by-step workflow
 
 1. Create this example in File → Examples, give your copy a meaningful name and choose a short local path. Open this GUIDE.md from Explorer; read the existing README for specialist details.
-2. Inspect the file map above and Project build settings. Confirm the configured top/bench, models, units and input paths before launching tools.
+2. Inspect the file map above and Project settings. Confirm the configured top/bench, models, units and input paths before launching tools.
 3. In the RTL view, search (Ctrl+Shift+P) for **Simulate RTL**, or press F5. Open the waveform artifact inside the IDE; use the expected observations below and read the testbench assertions/log. A waveform alone is not proof of correctness.
 4. Run SPICE using the configured netlist. Open the analog waveform and compare v(PWM), v(FILTER), v(VOUT). Review the analysis step/stop settings; initial voltages are not final results.
 5. Open layout/sky130_ota.mag in the configured native layout tool. Run DRC + LVS, inspect actual rule findings and netlist comparison, then run the configured post-layout transient (and RC transient where supported). Keep schematic, extracted netlist and reference cell names consistent.

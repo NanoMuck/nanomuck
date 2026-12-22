@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { NO_STORE, declCount, keyAt, signalAt } from "../model/packed";
-import { formatTime } from "../model/time";
+import { formatTime, timeDigits } from "../model/time";
 import type { DigitalModel, Radix, ViewRow, WaveInput, WaveModel, WaveSourceRef } from "../model/types";
 import { defaultRows, type DefaultRows } from "../query/defaults";
 import { activityCounts } from "../query/digital";
@@ -482,7 +482,8 @@ function DigitalDocument(props: WaveDocumentProps) {
   // ----------------------------------------------------------------------------------------------- derived text
   const model = ready?.model ?? null;
   const cursorTicks = cursors[cursors.active] ?? cursors.a ?? cursors.b;
-  const cursorText = model && cursorTicks !== null ? formatTime(cursorTicks, model.timescale) : S.noCursor;
+  const viewTicks = view.to - view.from;
+  const cursorText = model && cursorTicks !== null ? formatTime(cursorTicks, model.timescale, { significant: timeDigits(cursorTicks, viewTicks) }) : S.noCursor;
   const readAt = cursors[cursors.active] !== null ? cursors.active : cursors.a !== null ? "a" : cursors.b !== null ? "b" : null;
   const valueHeading = readAt === null ? S.valuesAtStart : fill(S.valuesAt, { name: S.cursorNames[readAt] });
   const valueText = (view: RowView) => rowValue(model ?? { times: new Float64Array(0) }, view, cursorTicks ?? 0);
@@ -492,8 +493,8 @@ function DigitalDocument(props: WaveDocumentProps) {
   );
   const clock = useMemo(() => clockView(views, digitalState.clockKey), [views, digitalState.clockKey]);
   const cursorLine = useMemo(
-    () => (model && cursors.a !== null && cursors.b !== null ? deltaReadout(model, cursors.a, cursors.b, clock) : fill(S.cursor, { time: cursorText })),
-    [model, cursors.a, cursors.b, clock, cursorText],
+    () => (model && cursors.a !== null && cursors.b !== null ? deltaReadout(model, cursors.a, cursors.b, clock, viewTicks) : fill(S.cursor, { time: cursorText })),
+    [model, cursors.a, cursors.b, clock, cursorText, viewTicks],
   );
   const shown = shownCount(rows);
   const canvasName = model ? fill(S.canvasName, { shown, signals: shown === 1 ? S.signal : S.signals, span: formatTime(model.endTime, model.timescale) }) : S.document;
@@ -538,13 +539,13 @@ function DigitalDocument(props: WaveDocumentProps) {
       <>
         <RowList
           views={views} labels={names.labels} badge={names.badge} geometry={geometry} width={layout.nameWidth} selected={selectedSet} active={active}
-          onSelect={select} onActivate={(view) => props.onProbe?.(view.path)}
+          onSelect={select} onActivate={(view, by) => { if (by === "key" || !integration.follow) props.onProbe?.(view.path); }}
           onRadix={(keys, radix: Radix) => store.dispatch({ type: "rows/radix", keys, radix })}
           onColor={(keys, color) => store.dispatch({ type: "rows/color", keys, color })}
-          onRemove={(keys) => { store.dispatch({ type: "rows/remove", keys }); setMessage(S.removed.replace("{n}", String(keys.length))); }}
+          onRemove={(keys) => { store.dispatch({ type: "rows/remove", keys }); setMessage(fill(S.removed, { n: keys.length })); }}
           onCopyPath={(view) => { try { void navigator.clipboard?.writeText(view.path).catch(() => undefined); } catch { /* no clipboard */ } }}
           onScroll={scrollBy} onReorder={onReorder}
-          lead={decor.lead} trail={decor.trail} rename={decor.rename}
+          lead={decor.lead} trail={decor.trail} rename={decor.rename} onRename={(view) => panels.setRenaming({ kind: "row", key: view.key })}
           extraMenu={(view, keys) => [...(view.kind === "signal" && !view.missing ? toAnalogEntry(props.onUseInAnalog, () => signalOfRow(view)) : []), ...decor.extraMenu(view, keys)]}
           onDropText={(text) => {
             const decls = decodeDrag(text, declCount(ready.model.header));

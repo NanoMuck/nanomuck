@@ -42,7 +42,7 @@ Applicability is checked against the baseline:
 
 - Core utilization is rejected when the project sets `asic.dieArea`. LibreLane
   then uses `FP_SIZING=absolute` and ignores utilization. Remove the die area in
-  **Project build settings** first.
+  **Project settings** first.
 - A clock-period sweep warns when the project SDC hard-codes `create_clock
   -period`. PnR/signoff STA then uses the SDC value.
 - Placement density below core utilization is flagged, because global placement
@@ -58,7 +58,10 @@ needs manual stage ordering. Run its digital and analog sections as separate
 experiments.
 
 The run count is the Cartesian product of the candidate values, plus one
-baseline run unless a candidate already equals the baseline. The default limit
+baseline run unless a candidate already equals the baseline. For a Tiny Tapeout or
+wafer.space project a value that the project does not set comes from the round (for
+example placement density 60 %). The field names it, and a run with that value is left
+out, because it is the baseline. The default limit
 is 8 and the hard maximum is 64. Values are validated individually, and every
 candidate descriptor is validated by the project schema before anything runs.
 
@@ -104,7 +107,7 @@ candidate descriptor is validated by the project schema before anything runs.
   reruns automatically. **Resume** starts pending candidates; **Retry** creates
   a new job for a failed, cancelled or interrupted candidate, keeping the
   attempt history.
-- While an experiment is running, **Project build settings** refuses changes,
+- While an experiment is running, **Project settings** refuses changes,
   as it does for other active runs.
 
 ## Reading the comparison
@@ -150,7 +153,7 @@ The daemon shows:
   no change to apply.
 
 Applying requires the confirmation checkbox. The IDE first applies the same
-safeguards as Project build settings (saved editor, no running native session).
+safeguards as Project settings (saved editor, no running native session).
 The daemon then checks the reviewed descriptor still matches the file on disk
 (stale-state rejection), validates the schema and writes atomically. Sources,
 native schematics and layouts, and unrelated settings are never touched. Earlier

@@ -237,7 +237,7 @@ describe("recovery options", () => {
       body: { descriptorPath: "C:/chips/counter/counter.sbproj", bundleId: "lts-test" } });
     const confirm = confirmationFor(offer, read)!;
     expect(confirm.title).toBe("Pin this project to lts-test?");
-    expect(confirm.body).toContain("Writes nanomuck.lock.json beside the project (nothing else)");
+    expect(confirm.body).toContain("Writes nanomuck.lock.json into the project. A chip build then refuses other tool versions.");
     expect(confirm.confirmLabel).toBe("Pin project");
   });
 

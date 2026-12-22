@@ -39,6 +39,20 @@ describe("run output panel", () => {
     expect(host().querySelector(".ro-run-head")!.textContent).not.toContain("counter_tb");
   });
 
+  it("names the simulator of the run that is shown, not the one that the button starts", async () => {
+    const small = () => host().querySelector(".ro-run-head small")!.textContent;
+    await render({ job: job("sim-1", "succeeded", { toolVersions: { iverilog: "Icarus Verilog version 12.0 (stable)" } }) });
+    expect(small()).toMatch(/ with Icarus Verilog version 12\.0 \(stable\)$/);
+    await render({ job: job("sim-2", "succeeded", { toolVersions: { iverilog: "unknown" } }) });
+    expect(small()).toMatch(/ with Icarus Verilog$/);
+    await render({ job: job("sim-3", "succeeded", { toolVersions: { iverilog: "12.0" } }) });
+    expect(small()).toMatch(/ with Icarus Verilog 12\.0$/);
+    await render({ job: job("sim-4", "succeeded") });
+    expect(small()).toMatch(/ with Verilator 5\.020$/);
+    await render({ job: job("sim-5", "succeeded", { toolVersions: {} }) });
+    expect(small()).toMatch(/4\.0 s$/);
+  });
+
   it("a run that compared nothing is Finished, without a green tick, and says so first", async () => {
     const done = job("spice-1", "succeeded", { kind: "analog_simulation" });
     const recorded = { kind: "analog_simulation", label: "SPICE", state: "passed", checked: false, job: "spice-1", detail: "Finished. The project has no limits, so nothing was checked." } as ProjectResult;

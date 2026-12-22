@@ -15,7 +15,7 @@ It has four tabs: **Digital checks**, **Analog characterization**, **Signoff & h
 | Mark | What to do |
 | --- | --- |
 | **Ready** | Press the button. The run appears in the tab **Runs** |
-| **Needs setup** | The project does not describe this check yet. **Set up in Project build settings** opens the right place |
+| **Needs setup** | The project does not describe this check yet. **Set up in Project settings** opens the right place |
 | **Needs tools** | A tool does not answer. Open **Runtime setup**, then press **Check again** |
 | **Needs a build** | Only for **Timing paths**: run **Build ASIC** first |
 
@@ -66,7 +66,7 @@ CACE takes the models of the process in `analog.pdk`. A data sheet that names an
 
 Two resistors from one factory are never equal. **Monte Carlo** runs the circuit many times, each time with other random values, and counts how often the result stays inside your limits.
 
-Fill it in under **Project build settings**, **Statistical variation**. Each part that varies has a row with its name and its values, each measurement a row with the signal, what is read from it and the limits. The project file keeps
+Fill it in under **Project settings**, **Statistical variation**. Each part that varies has a row with its name and its values, each measurement a row with the signal, what is read from it and the limits. The project file keeps
 them under `monteCarlo`; **Edit as text** shows them as they stand there:
 
 - `samples` (2 to 500) and `seed`. The same seed gives the same random values again, with the same models and tools.
@@ -99,7 +99,7 @@ change in `monteCarlo` makes the old result **Out of date**.
 
 A circuit simulation draws a curve. Whether the curve is right, you must say. Limits do that: a run whose curve leaves them **fails**, like a digital test.
 
-Open **Project build settings**, **Analog simulation**, tick **Override checks** and press **Add a limit**. A limit has a name, a signal, what is read from the curve, and the lowest or the highest value that is allowed. For the circuit
+Open **Project settings**, **Analog simulation**, tick **Set: Limits on the curves** and press **Add a limit**. A limit has a name, a signal, what is read from the curve, and the lowest or the highest value that is allowed. For the circuit
 taken from the layout the same stands under **Analog layout & extraction**. The project file keeps them as `checks` under `analog` and under `layout.postLayout`, and **Edit as text** shows them so. This is from the RC example:
 
 ```json

@@ -270,16 +270,19 @@ test("exports the FPGA handoff ZIP and says what it is not", async ({ page }) =>
   await expect(step).toContainText("not a place-and-route result, not a foundry package and not tapeout readiness");
 });
 
-test("a project without a lab descriptor does not offer the lab, and says why", async ({ page }) => {
+test("a project without a lab opens the panel, which says how to get one", async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1000 });
   await createProject(page, "counter", "No Lab");
   await page.getByTestId("topbar-search").click();
   const palette = page.getByRole("dialog", { name: "Command palette" });
   await palette.getByLabel("Command", { exact: true }).fill("Quantised inference lab");
   const offer = palette.getByRole("option").filter({ hasText: "Quantised inference lab" }).first();
-  await expect(offer).toHaveAttribute("aria-disabled", "true");
-  await expect(offer).toHaveAttribute("title", "This project has no inference lab.");
-  await expect(page.locator("section.il-panel")).toHaveCount(0);
+  await offer.click();
+  const panel = page.locator("section.il-panel");
+  await expect(panel).toContainText("This project has no inference lab yet.");
+  await expect(panel).toContainText("ai/inference-lab.json");
+  await expect(panel.getByRole("button", { name: "Show the samples" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Read how to add one" })).toBeVisible();
 });
 
 test("the Portable inference MAC template opens in the lab and persists a parameter of the accelerator stage", async ({ page }) => {
@@ -347,7 +350,7 @@ test("runs the reference script, the simulation and the Yosys estimates on the s
   const result = panel.getByRole("article", { name: "Bit-exact result" });
   await expect(result).toContainText("Verified bit-exact");
   await expect(result.locator(".il-facts")).toContainText("Mismatches0");
-  await expect(panel.getByRole("article", { name: "Accuracy" })).toContainText("synthetic glyph set");
+  await expect(panel.getByRole("article", { name: "Accuracy" })).toContainText("Accuracy on 24 images");
   // The ASIC build and the FPGA tools were not run: the table says so.
   const claims = panel.getByRole("article", { name: "Verified, estimated and not performed" });
   await expect(claims.locator('[data-row="asic"]')).toContainText("Not run");

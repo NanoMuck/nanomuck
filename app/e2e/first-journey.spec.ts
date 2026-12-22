@@ -354,7 +354,7 @@ test("a missing parent folder is said before the setup of an empty project opens
 test("Help opens a page or a panel for each of its first five rows", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".create-card")).toBeVisible({ timeout: 30_000 });
-  const reader = page.getByRole("dialog", { name: "Documentation" });
+  const reader = page.getByRole("dialog").filter({ has: page.locator(".docs-reader") });
   for (const [row, file] of [["First run guide", "docs/user-guide/FIRST_RUN.md"], ["Build your first chip", "docs/FIRST_CHIP.md"], ["Troubleshooting", "docs/TROUBLESHOOTING.md"]]) {
     await appMenu(page, "Help", row);
     await expect(reader.getByText(file, { exact: true })).toBeVisible();
@@ -394,7 +394,7 @@ test("the changed screens fit the window in every theme and at every size", asyn
   await expect(page.getByText("What to try:")).toBeVisible();
   await fits(page, "evidence", async () => undefined);
   // The page with the longest lines of the three that Help opens.
-  const reader = page.getByRole("dialog", { name: "Documentation" });
+  const reader = page.getByRole("dialog").filter({ has: page.locator(".docs-reader") });
   await fits(page, "help", async () => {
     const pageOf = reader.locator(".markdown-view");
     expect(await pageOf.evaluateAll(parts => parts.length > 0 && parts.every(part => part.scrollWidth <= part.clientWidth + 1))).toBe(true);

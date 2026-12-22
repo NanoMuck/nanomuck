@@ -573,6 +573,18 @@ describe("a run in progress", () => {
     expect(api.getPipeline).toHaveBeenCalledTimes(3); // polling stopped once nothing was running
   });
 
+  it("says what a build checks after its last step, and for how long", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-23T04:20:00Z") });
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running" })] });
+    vi.mocked(api.getPipeline).mockResolvedValue({ ...inFlight("gds"), createdAt: "2026-11-23T04:00:00Z", completedAt: null, buildStatus: "running",
+      now: { text: "checking the metal fill. This can take several minutes.", since: "2026-11-23T04:18:00Z" } });
+    await mount();
+    expect(text(host().querySelector('[data-testid="run-now"]'))).toMatch(/^Now: checking the metal fill\. This can take several minutes\. 2 min \d+ s so far\.$/);
+    expect(text(host().querySelector('[role="status"]'))).toBe("Running: GDSII & report. Now: checking the metal fill. This can take several minutes.");
+    vi.mocked(api.getPipeline).mockResolvedValue({ ...counter() });
+    await tick(1500);
+    expect(host().querySelector('[data-testid="run-now"]')).toBeNull();
+  });
   it("says that the build waits in line and for what, starts it now, and counts no waiting time", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-11-23T04:20:00Z") });
     const WAITS = "Waits until the build of CORDIC has ended. Then it starts by itself, with your files as they are at that moment.";

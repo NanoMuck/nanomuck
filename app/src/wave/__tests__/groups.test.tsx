@@ -82,10 +82,10 @@ describe("W4-A1 groups and dividers (SIG-05)", () => {
 
     const saved = toViewState(store.getState(), { key: "wave.vcd", timescale: "1ns", fingerprint: "00000000" });
     expect(saved.rows).toEqual([
-      { type: "group", name: "Group 1", collapsed: true, rows: [{ type: "signal", path: "top.a" }, { type: "signal", path: "top.b" }] },
-      { type: "signal", path: "top.c" },
+      { type: "group", name: "Group 1", collapsed: true, rows: [{ type: "signal", path: "top.a", color: 1 }, { type: "signal", path: "top.b", color: 2 }] },
+      { type: "signal", path: "top.c", color: 3 },
       { type: "divider", label: "Outputs" },
-      { type: "signal", path: "top.d" },
+      { type: "signal", path: "top.d", color: 4 },
     ]);
     expect(JSON.parse(JSON.stringify(saved)).rows).toEqual(saved.rows);
   });

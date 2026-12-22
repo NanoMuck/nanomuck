@@ -161,7 +161,7 @@ class WslRuntime(Runtime):
             type="wsl",
             status="available" if installed else "not_configured",
             detail=(
-                f"Managed WSL2 distribution '{self.distribution}' is ready."
+                "The Linux environment is ready."
                 if installed
                 else (
                     f"Managed WSL2 distribution '{self.distribution}' is not installed. "

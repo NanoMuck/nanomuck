@@ -240,6 +240,25 @@ def test_proximity_correction_with_the_mean_as_target_also_converges():
     assert values["min_relative_dose"] < 1.0 < values["max_relative_dose"]
 
 
+def test_a_longer_row_is_refused_with_the_way_to_its_dose():
+    field = next(i for i in registry.get("ebeam-proximity").inputs if i.key == "lines")
+    with pytest.raises(registry.CalculatorError) as refused:
+        registry.run("ebeam-proximity", {**DENSE, "lines": 1000})
+    assert "Number of lines must be at most 301. In a longer row," in str(refused.value)
+    assert "take the dose of the middle line" in str(refused.value)
+    assert field.help == "At most 301. In a longer row the lines in the middle get the same dose."
+
+
+@pytest.mark.parametrize(("line_width", "eta"), [(0.05, 0.5), (0.1, 0.7), (0.16, 1.0)])
+def test_the_middle_of_301_lines_is_the_dose_inside_a_longer_row(line_width, eta):
+    # The smallest pitch for which the sentence above promises it: 150 pitches are 3 beta.
+    row = {**DENSE, "pitch": 0.2, "alpha": 0.01, "line_width": line_width, "eta": eta,
+           "tolerance": 0.01}
+    longer = litho._proximity({**row, "lines": 451})["table"]["rows"]
+    middle = litho._proximity({**row, "lines": 301})["table"]["rows"][150][3]
+    assert all(math.isclose(line[3], middle, rel_tol=1e-3) for line in longer[150:301])
+
+
 def test_a_single_line_needs_no_correction():
     answer = registry.run("ebeam-proximity", {**DENSE, "lines": 1})
     values = _values(answer)

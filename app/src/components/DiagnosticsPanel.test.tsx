@@ -378,6 +378,17 @@ describe("what repair did before", () => {
 
 // ------------------------------------------------------------------------------------ the bundle
 
+it("cuts no sentence of a fix in the middle; what follows the first one is behind the (i)", async () => {
+  vi.mocked(client.getRepairPlan).mockResolvedValue(plan([{ ...RESTART_ITEM, problem: `${RESTART_ITEM.problem} Nothing else is changed.` }]));
+  await mount();
+  const item = container.querySelector<HTMLElement>('[data-item="restart-wsl"]')!;
+  expect(item.querySelector(".dg-problem")!.textContent!.trim()).toBe("None of the tools answered.");
+  expect(item.querySelector(".dg-safe")!.textContent!.trim()).toBe(`Loses nothing you saved. ${RESTART_ITEM.dataSafety}`);
+  expect([...item.querySelectorAll(".dg-steps li")].map(step => step.textContent!.trim())).toEqual(["Stop the Linux environment 'NanoMuck' (wsl.exe --terminate NanoMuck). Only this one.", RESTART_ITEM.steps[1]]);
+  expect(section("bundle").textContent).toContain("Nothing is sent anywhere.");
+  expect(container.textContent!.replace("Save bundle…", "").replace("Choose folder…", "")).not.toContain("…");
+});
+
 describe("the diagnostics bundle", () => {
   it("shows nothing is sent anywhere before anything is collected, and collects only when asked", async () => {
     await mount();
@@ -416,7 +427,8 @@ describe("the diagnostics bundle", () => {
     const row = container.querySelector<HTMLElement>('[data-entry="setup-log"]')!;
     const toggle = button(/^Show the redacted text/, row);
     expect(toggle.textContent).toContain("(the start of it)");
-    expect(row.querySelector<HTMLElement>("[hidden]")).not.toBeNull();
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)!.hidden).toBe(true);
+    expect(row.querySelector("pre")).toBeNull(); // half a megabyte of text is drawn only while somebody reads it
     await click(toggle);
     const box = row.querySelector<HTMLElement>("pre.dg-pre")!;
     expect(box.textContent).toContain("Downloading for <user> to <wsl-location>");

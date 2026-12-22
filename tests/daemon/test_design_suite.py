@@ -311,7 +311,16 @@ def test_what_cannot_go_into_a_zip_is_said_in_plain_words(suite):
 def test_a_zipped_folder_a_text_file_and_half_a_zip_are_told_apart(suite, tmp_path):
     service, project = suite
     ordinary = shutil.make_archive(str(tmp_path / "ordinary"), "zip", project.root)
-    assert "was not made with Share project" in refused(service, ordinary, tmp_path / "a")
+    own = Path(project.descriptorPath).name
+    message = refused(service, ordinary, tmp_path / "a")
+    assert "was not made with Share project" in message and f"open {own} in it" in message
+    photos = tmp_path / "photos.zip"
+    with ZipFile(photos, "w") as archive:
+        archive.writestr("holiday/sea.jpg", b"jpg")
+        archive.writestr("holiday/list.txt", b"text")
+        archive.writestr("holiday/first.nanomuck/", b"")  # a folder is no project file
+    assert refused(service, photos, tmp_path / "a") == (
+        "There is no NanoMuck project in this ZIP. Ask the sender to use Share project.")
     text = tmp_path / "text.zip"
     text.write_text("not a ZIP", encoding="utf-8")
     assert "This is not a ZIP file" in refused(service, text, tmp_path / "a")

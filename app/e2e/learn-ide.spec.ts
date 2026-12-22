@@ -134,7 +134,7 @@ test("the first lesson with the keyboard only: start, do, go on, and the end of 
   await expect(state(page)).toHaveText("This works only in the installed app.");
   await key(page, "Skip step");
 
-  for (const [step, title] of [[5, "Keyboard shortcuts"], [6, "Which tool when"], [7, "Documentation"]] as const) {
+  for (const [step, title] of [[5, "Keyboard shortcuts"], [6, "Which tool when"], [7, /^First run/]] as const) {
     await expect(place(page)).toHaveText(`Step ${step} of 7`);
     await key(page, "Show me");
     await expect(page.getByRole("dialog", { name: title })).toBeVisible();

@@ -1,10 +1,26 @@
 /* The documentation reader (components/DocsReader.tsx): a Markdown page inside the kit's dialog, which scrolls it. */
 .docs-reader { flex: none; }
 .docs-reader:focus { outline: none; }
-.docs-reader:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.docs-reader-where { position: sticky; top: calc(-1 * var(--sp-2)); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); background: var(--panel-3); color: var(--muted); font-size: var(--fs-caption); }
+/* The box scrolls and would cut a frame round the page: the line under the bar shows that the keys scroll it. */
+.docs-reader:focus-visible > .docs-reader-bar { border-bottom-color: var(--focus); }
+.docs-reader-bar { position: sticky; top: calc(-1 * var(--sp-2)); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); background: var(--panel-3); color: var(--muted); font-size: var(--fs-caption); }
+.docs-reader-where { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-caption); }
+/* Over the page and not in it, so the page keeps its place; a long list scrolls by itself. */
+.docs-list { position: absolute; top: 100%; right: 0; left: 0; box-sizing: border-box; max-height: 45vh; overflow: auto; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-control); border-top: 0; background: var(--panel-3); color: var(--text); font-size: var(--fs-body); }
+.docs-list ul { margin: 0; padding: 0; list-style: none; }
+.docs-list li { padding: 2px 0; }
+.docs-list li[data-level="3"] { padding-left: var(--sp-4); }
+.docs-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-3); }
+.docs-list [aria-current="page"] { color: var(--text); font-weight: 600; text-decoration: none; }
+.docs-find { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.docs-find > input { width: 180px; height: 28px; box-sizing: border-box; padding: 0 var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); font: inherit; }
+.docs-find > input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.docs-find > [role="status"]:not(:empty) { min-width: 7ch; }
+::highlight(docs-find) { background-color: var(--warn-bg); color: var(--warn); }
+::highlight(docs-find-now) { background-color: var(--warn); color: var(--warn-bg); }
 .docs-reader .markdown-view { height: auto; max-width: none; overflow: visible; padding: 0; overflow-wrap: break-word; }
 .docs-reader .markdown-view :is(h1, h2, h3, h4) { scroll-margin-top: 48px; }
+@media (max-width: 680px) { .docs-reader .markdown-view :is(h1, h2, h3, h4) { scroll-margin-top: 84px; } } /* the bar has two rows */
 .docs-reader .markdown-view :not(pre) > code { background: var(--panel-2); }
 .docs-reader .markdown-view table { display: block; max-width: 100%; overflow-x: auto; }
 .docs-reader .markdown-view th { background: var(--panel-2); }

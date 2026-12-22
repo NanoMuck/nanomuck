@@ -26,6 +26,9 @@
 .tile-mark.tone-danger { border-color: var(--danger-line); background: var(--danger-bg); }
 .tile-mark.tone-info { border-color: var(--info-line); background: var(--info-bg); }
 
+/* A place that refuses the dragged tab. */
+.tile-workspace .dv-groupview.drop-refused > .dv-content-container { opacity: 0.5; }
+
 /* The dock's own mark for the keyboard is a thin line that the next tab covers on one side. */
 .tile-workspace .dv-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 

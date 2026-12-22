@@ -37,6 +37,7 @@
  */
 import { HTTP_BASE } from "./client";
 import { connectionFailure } from "./endpoints";
+import { noteWrite } from "./written";
 import {
   ACTIVATE_PATH, INSTALL_PATH, RESTORE_PATH, normalizeChange, normalizeChannels, normalizeInstallJob, normalizeLockStatus,
   normalizeToolchains, normalizeVerdict, readRefusal, requestFor, requestForChoice,
@@ -120,7 +121,7 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = TOOLCHA
     catch { /* keep the HTTP status when the body is not JSON */ }
     throw new ToolchainRequestError(message, response.status, undefined, refusal);
   }
-  return response.json() as Promise<unknown>;
+  return noteWrite(response, init).json() as Promise<unknown>;
 }
 
 const post = (body: unknown, signal?: AbortSignal): RequestInit => ({

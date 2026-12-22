@@ -73,18 +73,27 @@ export interface FormatTimeOptions {
   significant?: number;
 }
 
-/** `120 ns`, `2.66 us`; raw ticks read `1200 ticks`. */
+/** The unit as the screen shows it, the same on the ruler and in every time text. Names in files keep `us`. */
+const unitText = (unit: SiUnit): string => (unit === "us" ? "µs" : unit);
+
+/** The digits that tell two places of a view apart that is `span` ticks wide: 6, and more late in a long wave. */
+export function timeDigits(ticks: number, span: number): number {
+  const needed = Math.ceil(Math.log10((Math.abs(ticks) * 1000) / span)) + 1;
+  return Number.isFinite(needed) ? Math.min(15, Math.max(6, needed)) : 6;
+}
+
+/** `120 ns`, `2.66 µs`; raw ticks read `1200 ticks`. */
 export function formatTime(ticks: number, scale: TimeScale, options: FormatTimeOptions = {}): string {
   const significant = options.significant ?? 6;
   if (scale.unit === "ticks") return `${formatNumber(ticks, significant)} ticks`;
   const unit = options.unit ?? pickUnit(ticksToSeconds(ticks, scale));
-  return `${formatNumber(ticksInUnit(ticks, scale, unit), significant)} ${unit}`;
+  return `${formatNumber(ticksInUnit(ticks, scale, unit), significant)} ${unitText(unit)}`;
 }
 
 /** A duration in seconds with the best SI unit: `10 ns`. */
 export function formatSeconds(seconds: number, significant = 6): string {
   const unit = pickUnit(seconds);
-  return `${formatNumber(seconds / Math.pow(10, UNIT_EXPONENT[unit]), significant)} ${unit}`;
+  return `${formatNumber(seconds / Math.pow(10, UNIT_EXPONENT[unit]), significant)} ${unitText(unit)}`;
 }
 
 const FREQUENCY_STEPS: ReadonlyArray<[number, string]> = [[1e12, "THz"], [1e9, "GHz"], [1e6, "MHz"], [1e3, "kHz"], [1, "Hz"], [1e-3, "mHz"]];

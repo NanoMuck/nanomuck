@@ -51,6 +51,17 @@ describe("W3b1-A6 Esc cancels in a stated order and bubbles when nothing is left
     } finally { document.removeEventListener("keydown", listener); }
   });
 
+  it("the note under a resting pointer goes with Esc, and the key still reaches the shell", async () => {
+    mounted = await mountDocument({ source: VCD_2 });
+    const { host } = mounted;
+    await pointer(wave(host), "pointermove", { clientX: 200, clientY: 60 });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 700)); });
+    expect(host.querySelector(".wave-tooltip")).not.toBeNull();
+    const event = await press(host.querySelector(".wave-root")!, "Escape");
+    expect(host.querySelector(".wave-tooltip")).toBeNull();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it("W3b1-A6 Esc closes the row menu before it cancels anything else", async () => {
     mounted = await mountDocument({ source: VCD_2 });
     const { host, store } = mounted;

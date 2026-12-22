@@ -100,6 +100,8 @@ class Input:
     help: str = ""
     usual: Usual | None = None  # outside of it the answer asks whether this value is meant
     column_usual: tuple[Usual | None, ...] = ()  # the same for each column of a table
+    used_when: tuple[str, str] | None = None  # (key of a choice, its value): else it has no say
+    over: str = ""  # said behind the message of the maximum: what to do with a larger value
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -116,6 +118,9 @@ class Input:
             "minRows": self.min_rows,
             "optional": self.optional,
             "help": self.help,
+            "usedWhen": dict(zip(("key", "value"), self.used_when, strict=True))
+            if self.used_when
+            else None,
         }
 
 
@@ -286,7 +291,10 @@ def _number(calc: Calculator, spec: Input, value: Any) -> float:
                 f"{calc.title}: {spec.label} must be at least {spec.minimum:g}{unit}"
             )
     if spec.maximum is not None and number > spec.maximum:
-        raise CalculatorError(f"{calc.title}: {spec.label} must be at most {spec.maximum:g}{unit}")
+        raise CalculatorError(
+            f"{calc.title}: {spec.label} must be at most {spec.maximum:g}{unit}"
+            + (f". {spec.over}" if spec.over else "")
+        )
     return number
 
 
@@ -378,7 +386,7 @@ def clean_inputs(
     clean: dict[str, Any] = {}
     for spec in calc.inputs:
         value = values.get(spec.key)
-        if _empty(value):
+        if _empty(value) or (spec.used_when and values.get(spec.used_when[0]) != spec.used_when[1]):
             clean[spec.key] = None
         elif spec.kind == "choice":
             if value not in spec.choices:

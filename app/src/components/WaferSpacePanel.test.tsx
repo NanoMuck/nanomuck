@@ -134,6 +134,15 @@ describe("wafer.space panel", () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
+  it("offers the asynchronous inputs in groups, says when to tick, and names what is chosen", async () => {
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue(base);
+    const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={vi.fn()} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+    const part = checkbox(host, "input_PAD[0]").closest("section")!;
+    expect(part.textContent).toContain("Tick a pad only if your design passes it through two registers first. Then the hold check of this pad is left out.");
+    expect(part.textContent).toContain("Chosen: rst_n_PAD");
+    expect([...part.querySelectorAll("summary")].map((item) => item.textContent)).toEqual(["Reset (1 pad, 1 chosen)", "Inputs (1 pad, none chosen)", "Both ways (1 pad, none chosen)"]);
+  });
+
   it("shows the target as it is in the file after a save was refused, and the next save writes nothing older over it", async () => {
     vi.mocked(api.waferSpaceStatus).mockResolvedValue(base);
     const theirs = { ...base.target!, slot: "0p5x1", asyncInputs: [] };

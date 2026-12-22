@@ -23,7 +23,7 @@ You work on your own copy. You can break everything in it; the template stays as
 | See how a chip comes from a text | Counter Lab | FIFO Lab, Tiny8 Processor |
 | Work with voltages and curves | RC low-pass | SKY130 Op-Amp, PWM to Analog Lab |
 | Plan thin films or small devices, without any chip tools | Thin-film Resistor Lab | Optical Filter Lab, Pressure Sensor Lab |
-| Prepare a tile that can be handed to Tiny Tapeout | Counter Lab | Tiny Tapeout IHP Tile Lab with [Make your first chip](../FIRST_CHIP.md), then the Tiny RISC-V Microcontroller |
+| Prepare a tile that can be handed to Tiny Tapeout | Counter Lab | Tiny Tapeout IHP Tile Lab with [Build your first chip](../FIRST_CHIP.md), then the Tiny RISC-V Microcontroller |
 | Make a whole chip with its own pads | wafer.space Chip Lab | RISC-V Microcontroller Chip |
 
 You do not know the window yet? [Learn the IDE](LEARNING.md) shows it in short lessons, with these samples.

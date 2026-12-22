@@ -173,7 +173,7 @@ def applicability(spec: ParameterSpec, descriptor: dict[str, Any]) -> tuple[bool
     if spec.id == "asic.tuning.FP_CORE_UTIL" and descriptor.get("asic", {}).get("dieArea"):
         return False, (
             "This project sets a fixed die area, so LibreLane runs with FP_SIZING=absolute and "
-            "ignores core utilization. Remove asic.dieArea in Project build settings to compare "
+            "ignores core utilization. Remove asic.dieArea in Project settings to compare "
             "utilization."
         )
     if spec.id == "analog.corner":

@@ -3,6 +3,7 @@ import type { OpenDialogOptions } from "@tauri-apps/plugin-dialog";
 import { api } from "../api/client";
 import { declaredFiles, defaultFolder } from "../api/sharingClient";
 import { inDesktopApp, projectFilePath } from "../ide/desktop";
+import { loadPreferences } from "../ide/preferences";
 import { projectNameProblem } from "../ide/projectName";
 import { cleanPath, folderNameFor, nameList, type SharedFile } from "../ide/sharing";
 import type { ProjectInfo } from "../types";
@@ -21,12 +22,13 @@ export function BundleImportDialog({ toolsMissing, beforeImport, startImport, on
   startImport: () => (project: ProjectInfo) => Promise<void>;
   onClose: () => void;
 }) {
-  const [archive, setArchive] = useState(""), [parent, setParent] = useState("");
+  const [archive, setArchive] = useState(""), [parent, setParent] = useState(() => loadPreferences().projectsFolder);
   /** The folder name the person typed; until then it follows the ZIP's name. */
   const [typed, setTyped] = useState<string | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [done, setDone] = useState("");
   const name = (typed ?? folderNameFor(archive)).trim();
-  useEffect(() => { void defaultFolder().then(folder => setParent(now => now || folder.path), () => undefined); }, []);
+  // The projects folder of the IDE settings, as for a new project; without one the service suggests a folder.
+  useEffect(() => { if (!parent) void defaultFolder().then(folder => setParent(now => now || folder.path), () => undefined); }, []);
 
   const browse = async (options: OpenDialogOptions, take: (path: string) => void) => {
     setError("");

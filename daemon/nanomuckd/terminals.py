@@ -64,6 +64,9 @@ exec python3 -I -B "$(dirname "$0")/../sb-tools.py" {verb} "$@"
 """
 
 
+HELP_COMMANDS = ("sb-help", "sb-ps")  # both help buttons of the window share the terminal "Help"
+
+
 def _script(name: str) -> Path:
     packaged = Path(__file__).resolve().parent / "resources" / "runtime" / name
     if packaged.is_file():
@@ -168,11 +171,17 @@ class TerminalManager:
              (TOOLS_DIR / "pty-bridge.py").as_posix(), relative, command],
             root,
         )
+        name = ("Help" if command in HELP_COMMANDS else relative if relative != "."
+                else project.descriptor.get("name", "project"))
+        taken = {s.title for s in self.sessions.values()
+                 if s.project_root == project.root and s.process.returncode is None}
+        title, number = name, 1
+        while title in taken:  # "Traffic Light", "Traffic Light 2": to be told apart in the list
+            number += 1
+            title = f"{name} {number}"
         session = TerminalSession(
             id=f"term-{uuid4().hex[:10]}", token=secrets.token_urlsafe(32),
-            project_root=project.root, cwd=relative,
-            title=relative if relative != "." else project.descriptor.get("name", "project"),
-            process=process,
+            project_root=project.root, cwd=relative, title=title, process=process,
         )
         self.sessions[session.id] = session
         return session

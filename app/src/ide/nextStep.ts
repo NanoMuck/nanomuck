@@ -157,10 +157,11 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
   const open = simulated === "running" ? simulation : built === "running" ? build : undefined;
   if (open) return { ...watch([{ id: open.job ?? "", kind: open.kind, status: "running" }])!, detail: `The last ${open === build ? "build" : simulationNoun(open.kind)} has not reported its result yet.` };
   if (simulated === "failed" && simulation) {
-    const located = project.problems.find(problem => problem.source === "simulation" && problem.severity === "error" && problem.job === simulation.job && problem.file);
-    const missing = located?.action === "settings.design";
+    // A cause in the settings has no file. A failed circuit run is shown in Run output (failurePlace.ts).
+    const cause = project.problems.find(problem => problem.source === "simulation" && problem.severity === "error" && problem.job === simulation.job && (problem.file || problem.action?.startsWith("settings.")));
+    const located = cause?.file ? cause : undefined, setting = run.kind !== "analog_simulation" && cause?.action?.startsWith("settings.");
     // The command opens the waveform at the failure time when the run has one, else the located line, else the run's output.
-    return { state: "simulation-failed", label: "Open failing check", detail: `The last ${run.noun} failed.`, ...(missing ? { label: "Open the list of files", detail: "A listed file is missing." } : {}), starts: false, row: run.kind, command: "run.failure",
+    return { state: "simulation-failed", label: "Open failing check", detail: `The last ${run.noun} failed.`, ...(!setting ? {} : cause!.action === "settings.design" ? { label: "Open the list of files", detail: "A listed file is missing." } : { label: "Open these settings" }), starts: false, row: run.kind, command: "run.failure",
       args: { job: simulation.job, ...(located ? { file: located.file, line: located.line ?? 1 } : {}) } };
   }
   if (built === "failed" && build) {

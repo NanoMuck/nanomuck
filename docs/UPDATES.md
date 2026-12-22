@@ -111,7 +111,7 @@ the shell attaches to a service at all.
   the file).
 * **The screen.** Settings, Updates: three radio buttons (the choice is shown at once; **turning updates off also counts
   at once**, while a choice that allows more, install when idle for instance, acts only after the service has kept it),
-  the last check (when, how it went, version), **Check now**, the release notes of an available update,
+  the last check (when, how it went, version) and **Check now** unless updates are off, the release notes of an available update,
   why an update is waiting, and the notice for a mismatched pair. A command-palette entry opens it. The release notes
   are shown as plain text: the manifest is not signed (section 6), so its text is never rendered as markup.
 
@@ -447,8 +447,8 @@ outside the repository), put its public key in the test build with `tauri build 
 3. **Tampered file.** Change one byte of the hosted installer. *Expect*: the same refusal.
 4. **Downgrade and replay.** (a) A manifest announcing a version lower than the installed one: nothing offered. (b) B's
    signature announced as a higher version: refused (the version binding).
-5. **Off, on the wire.** Choose "Never check". Capture all traffic of the VM (Wireshark or `pktmon`) for 30 minutes and press
-   Check now several times. *Expect*: no packet to the update host or its address (the DNS lookup included).
+5. **Off, on the wire.** Choose "Never check". Capture all traffic of the VM (Wireshark or `pktmon`) for 30 minutes and start
+   the program several times; there is no Check now. *Expect*: no packet to the update host or its address (the DNS lookup included).
 6. **Settings.** Each choice survives quitting and starting; deleting `updates.json` returns to notify with automatic checks
    on; a damaged `updates.json` shows the reason and is set aside as `.corrupt` by the next change.
 7. **Active build.** Choose install when idle; start a build (the Counter example, about 3 minutes); the update is found and

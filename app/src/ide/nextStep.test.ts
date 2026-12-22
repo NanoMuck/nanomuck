@@ -28,6 +28,13 @@ const TABLE: Row[] = [
   { name: "simulation failed: the failing line", project: project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "simulation-1", file: "rtl/c.sv", line: 7 })] }),
     state: "simulation-failed", label: "Open failing check", command: "run.failure", args: { job: "simulation-1", file: "rtl/c.sv", line: 7 }, starts: false, row: "simulation" },
   { name: "simulation failed: the waveform", project: project({ results: [sim("failed"), build("passed")] }), state: "simulation-failed", label: "Open failing check", command: "run.failure", args: { job: "simulation-1" }, starts: false, row: "simulation" },
+  // As the service sends it: a cause in the settings has no file.
+  { name: "simulation failed: a listed file is missing", project: project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "simulation-1", action: "settings.design", message: "src/gone.sv is not there." })] }),
+    state: "simulation-failed", label: "Open the list of files", command: "run.failure", args: { job: "simulation-1" }, starts: false, row: "simulation" },
+  { name: "simulation failed: the top module is set wrong", project: project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "simulation-1", action: "settings.simulation" })] }),
+    state: "simulation-failed", label: "Open these settings", command: "run.failure", args: { job: "simulation-1" }, starts: false, row: "simulation" },
+  { name: "a failed circuit run is opened itself, also when a setting is its cause", project: project({ domain: "analog", hasAsic: false, results: [result("analog_simulation", "failed")], problems: [problem({ source: "simulation", severity: "error", job: "analog_simulation-1", action: "settings.analog", message: "SPICE simulation: There is no signal v(x)." })] }),
+    state: "simulation-failed", label: "Open failing check", command: "run.failure", args: { job: "analog_simulation-1" }, starts: false, row: "analog_simulation" },
   { name: "simulated, no build", project: project({ results: [sim("passed"), build("not_run")] }), state: "simulated-no-build", label: "Build chip", command: "run.asic", starts: true, row: "asic_flow" },
   { name: "build failed: open evidence", project: project({ results: [sim("passed"), build("failed")], problems: [problem({ severity: "error", check: "setup" })] }),
     state: "build-failed", label: "Open evidence", command: "run.evidence", args: { job: "asic_flow-1", check: "setup" }, starts: false, row: "asic_flow" },

@@ -141,7 +141,7 @@ it("says that a build stopped in words, opens its evidence, and lists the layout
   const host = document.createElement("div");
   const root = createRoot(host);
   const open = vi.fn();
-  const job = { id: "asic-1", status: "failed", stage: "lint", progress: 0.1, createdAt: "2026-12-01T10:00:00Z", startedAt: null, completedAt: null, logs: [], stages: [], metrics: null, buildEvidence: null,
+  const job = { id: "asic-1", kind: "asic_flow", status: "failed", stage: "lint", progress: 0.1, createdAt: "2026-12-01T10:00:00Z", startedAt: null, completedAt: null, logs: [], stages: [], metrics: null, buildEvidence: null,
     artifacts: [{ name: "synthesis-counter.nl.v", path: "a", mediaType: "text/plain" }, { name: "metrics.json", path: "b", mediaType: "application/json" }, { name: "counter.gds", path: "c", mediaType: "application/octet-stream" }],
     errorDetails: { stage: "lint", tool: "librelane", message: "LibreLane exited with code 2", category: "runtime", rawLogReference: "" } } as unknown as Job;
   try {
@@ -153,9 +153,31 @@ it("says that a build stopped in words, opens its evidence, and lists the layout
     expect(said.textContent).not.toContain("runtime");
     await act(async () => said.querySelector("button")!.click());
     expect(open).toHaveBeenCalledWith("asic-1");
-    expect([...host.querySelectorAll(".flow-artifacts button")].map(item => item.textContent)).toEqual(["counter.gds", "synthesis-counter.nl.v", "metrics.json"]);
+    expect([...host.querySelectorAll(".flow-artifacts button strong")].map(item => item.textContent)).toEqual(["counter.gds", "synthesis-counter.nl.v", "metrics.json"]);
     await draw({ ...job, errorDetails: { ...job.errorDetails!, category: "timing" } });
     expect(host.querySelector(".flow-error strong")!.textContent).toBe("timing");
+  } finally { await act(async () => root.unmount()); }
+});
+
+it("folds the reports of a build by their timing case, so that no two outputs read alike", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const open = vi.fn();
+  const folder = ".wafersmith/runs/asic-1/design/runs/asic-1/55-openroad-stapostpnr";
+  const reports = ["max_ss_125C_4v50", "min_ff_n40C_5v50"].flatMap(corner => ["max.rpt", "min.rpt", "clock.rpt", "power.rpt"].map(name => ({ name, path: `${folder}/${corner}/${name}`, mediaType: "text/plain" })));
+  const job = { id: "asic-1", kind: "asic_flow", status: "succeeded", stage: "complete", progress: 1, createdAt: "2026-12-01T10:00:00Z", startedAt: null, completedAt: null, logs: [], stages: [], metrics: null, buildEvidence: null, errorDetails: null,
+    artifacts: [...reports, { name: "counter.gds", path: ".wafersmith/runs/asic-1/design/runs/asic-1/final/gds/counter.gds", mediaType: "application/octet-stream" }] } as unknown as Job;
+  try {
+    await act(async () => root.render(<FlowPanel tool={null} job={job} asic={{ flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 } }}
+      busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={open} onOpenNative={vi.fn()} />));
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>(".flow-artifacts button")], names = buttons.map(item => item.textContent);
+    expect(names).toHaveLength(9);
+    expect(new Set(names).size).toBe(9);
+    expect(names[0]).toContain("counter.gds");
+    expect([...host.querySelectorAll(".flow-artifacts summary strong")].map(item => item.textContent)).toEqual([
+      "Timing after layout: hot and slow, 125 °C, 4.5 V, slow wires", "Timing after layout: cold and fast, -40 °C, 5.5 V, fast wires"]);
+    await act(async () => buttons.find(item => item.textContent!.startsWith("max.rpt") && item.textContent!.includes("ff_n40C"))!.click());
+    expect(open).toHaveBeenCalledWith(job, reports[4]);
   } finally { await act(async () => root.unmount()); }
 });
 
@@ -182,7 +204,7 @@ it("tells the window while a clock, a die or a CPU number is typed and not appli
 
 it("shows the error and the checks of a failed build above the settings, the open ones first", async () => {
   const check = (id: string, status: string) => ({ id, label: id, status, required: true, value: null, detail: "", step: null });
-  const job = { id: "asic-1", status: "failed", stage: "sta", progress: 0.9, createdAt: "2026-12-01T10:00:00Z", startedAt: null, completedAt: null, logs: [], stages: [], metrics: null,
+  const job = { id: "asic-1", kind: "asic_flow", status: "failed", stage: "sta", progress: 0.9, createdAt: "2026-12-01T10:00:00Z", startedAt: null, completedAt: null, logs: [], stages: [], metrics: null,
     artifacts: [{ name: "layout-preview.png", path: "p", mediaType: "image/png" }], buildEvidence: { accepted: false, policy: "p", checks: [check("lvs", "passed"), check("max_slew", "review"), check("hold", "failed")] },
     errorDetails: { stage: "sta", tool: "librelane", message: "Hold timing failed. (LibreLane exited with code 2)", category: "timing", rawLogReference: "" } } as unknown as Job;
   await mount(<FlowPanel tool={null} job={job} asic={asic} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} />);

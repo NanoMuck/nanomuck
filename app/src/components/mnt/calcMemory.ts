@@ -1,8 +1,10 @@
 /** What stands in the fields of one calculator, by the key of the input. */
 export type Numbers = Record<string, string>;
 
-/** The chosen calculator, what stands in the fields of each one, and own numbers over which an example was put. */
-export interface CalcMemory { area: string; selected: string | null; values: Partial<Record<string, Numbers>>; own: Partial<Record<string, Numbers>> }
+/** The chosen calculator, what stands in the fields of each one, and own numbers over which an example or the films of the process were put. */
+export interface CalcMemory { area: string; selected: string | null; values: Partial<Record<string, Numbers>>; own: Partial<Record<string, Numbers>>;
+  /** The table as it came from the process, for as long as it is the one that is filled in. */
+  films?: Partial<Record<string, Numbers>> }
 
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const numbersOf = (value: unknown) => Object.fromEntries(Object.entries(record(value)).filter((entry): entry is [string, Numbers] => {
@@ -20,7 +22,7 @@ export function calcMemory(descriptorPath: string): { current: CalcMemory } {
   try { stored = record(JSON.parse(localStorage.getItem(key) ?? "null")); } catch { /* no storage, or a damaged entry */ }
   let now: CalcMemory = {
     area: typeof stored.area === "string" ? stored.area : "film", selected: typeof stored.selected === "string" ? stored.selected : null,
-    values: numbersOf(stored.values), own: numbersOf(stored.own),
+    values: numbersOf(stored.values), own: numbersOf(stored.own), films: numbersOf(stored.films),
   };
   return {
     get current() { return now; },

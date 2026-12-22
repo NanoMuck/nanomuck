@@ -1,1 +1,10 @@
 .chip-validation.warn { border-color: var(--warn-line); background: var(--warn-bg); }
+/* The pin table fits beside the preview: narrow fields, the drive under the core signal, and the x stays in sight. */
+.project-settings.chip-planner .chip-table :is(th, td) { padding: var(--sp-1); }
+.project-settings.chip-planner .chip-table :is(input:not([type=checkbox]), select) { min-width: 76px; }
+.project-settings.chip-planner .chip-table :is(th, td):last-child:not(:first-child) { position: sticky; right: 0; width: 1%; background: var(--panel-3); }
+.project-settings.chip-planner .chip-table th:last-child { z-index: 1; background: var(--panel-2); }
+.chip-planner .chip-inout { flex-direction: column; }
+.chip-planner .chip-drive { margin-top: var(--sp-1); }
+.chip-planner .chip-table input[aria-invalid="true"] { border-color: var(--danger); }
+.chip-planner .chip-table tr:has(+ .chip-name-problem) > td { border-bottom: 0; }

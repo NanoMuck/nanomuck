@@ -705,6 +705,89 @@ def test_only_storable_actual_values_and_photos_inside_the_project(tmp_path: Pat
     assert card_file.read_bytes() == before
 
 
+def test_a_run_card_gets_another_title_and_keeps_what_was_filled_in(tmp_path: Path) -> None:
+    _, api, path, root = make(tmp_path)
+    run_id, state = new_card(api, path)
+    query, url = {"descriptorPath": path}, f"/api/v1/mnt/runs/{run_id}"
+    card_file = root / "mnt" / "runs" / f"{run_id}.json"
+
+    def rename(title: object, sha: str):
+        return api.put(f"{url}/title", json={**query, "title": title, "expectedSha256": sha})
+
+    before = card_file.read_bytes()
+    for title in ("", "   ", "x" * 201):
+        refused = rename(title, state["sha256"])
+        assert refused.status_code == 400 and "1 to 200 letters" in refused.json()["detail"]
+    assert "changed on disk" in rename("Other", "0" * 64).json()["detail"]
+    assert card_file.read_bytes() == before
+    renamed = rename("  Wafer 2 <b>  ", state["sha256"])
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json()["card"] == {**state["card"], "title": "Wafer 2 <b>"}
+    listed = api.get("/api/v1/mnt/runs", params=query).json()["cards"]
+    assert [card["title"] for card in listed] == ["Wafer 2 <b>"]
+    # the new version of the file is the one that the next row is written to
+    row = api.put(f"{url}/row", json={**query, "number": 1, "changes": {"operator": "A"},
+                                      "expectedSha256": renamed.json()["sha256"]})
+    assert row.status_code == 200, row.text
+
+
+def test_a_run_card_goes_to_the_trash_and_comes_back_also_a_damaged_one(tmp_path: Path) -> None:
+    main, api, path, root = make(tmp_path)
+    run_id, _ = new_card(api, path)
+    query = {"descriptorPath": path}
+    card_file = root / "mnt" / "runs" / f"{run_id}.json"
+
+    def trash(name: str):
+        return api.post(f"/api/v1/mnt/runs/{name}/trash", json=query)
+
+    written = card_file.read_bytes()
+    gone = trash(run_id)
+    assert gone.status_code == 200, gone.text
+    assert gone.json()["cards"] == [] and not card_file.exists()
+    [item] = main.get("/api/v1/projects/trash", params=query).json()["items"]
+    assert item["original"] == f"mnt/runs/{run_id}.json"
+    assert (root / item["trashed"]).read_bytes() == written
+    again = trash(run_id)
+    assert again.status_code == 400 and "does not exist" in again.json()["detail"]
+    card_file.write_text("{", "utf-8")
+    assert api.get("/api/v1/mnt/runs", params=query).json()["cards"] == [
+        {"id": run_id, "unreadable": True}]
+    assert trash(run_id).json()["cards"] == []
+    assert not card_file.exists()
+    for other in ("process", "run-1", "..%2Fprocess", "run-%2F..%2F..%2Fprocess"):  # no run card
+        assert trash(other).is_error
+    assert (root / "mnt" / "process.json").is_file()
+
+
+def test_every_file_in_the_list_of_run_cards_can_go_to_the_trash(tmp_path: Path) -> None:
+    _, api, path, root = make(tmp_path)
+    run_id, _ = new_card(api, path)
+    folder = root / "mnt" / "runs"
+    names = [f"{run_id} - Copy", "run-wafer5"]  # copied and renamed outside of the program
+    for name in names:
+        (folder / f"{name}.json").write_bytes((folder / f"{run_id}.json").read_bytes())
+    listed = api.get("/api/v1/mnt/runs", params={"descriptorPath": path}).json()["cards"]
+    assert sorted(card["id"] for card in listed if card.get("unreadable")) == names
+    for name in names:
+        gone = api.post(f"/api/v1/mnt/runs/{name}/trash", json={"descriptorPath": path})
+        assert gone.status_code == 200, gone.text
+        assert not (folder / f"{name}.json").exists()
+    assert [card["id"] for card in gone.json()["cards"]] == [run_id]
+
+
+def test_the_page_of_the_desktop_window_may_use_every_route_of_the_workbench() -> None:
+    """The page and the service have different origins: the browser asks for each method first."""
+    client = TestClient(app, base_url="http://127.0.0.1:8765")
+    used = {(method, route.path) for route in build_router(ProjectService()).routes
+            for method in route.methods}
+    assert len(used) > 20
+    refused = [(method, path) for method, path in sorted(used)
+               if client.options(path.replace("{run_id}", "run-0123456789ab"), headers={
+                   "Origin": "http://tauri.localhost", "Access-Control-Request-Method": method,
+                   "Access-Control-Request-Headers": "content-type"}).status_code != 200]
+    assert refused == []
+
+
 def test_a_card_stays_readable_and_safe_when_files_around_it_are_damaged(tmp_path: Path) -> None:
     _, api, path, root = make(tmp_path)
     run_id, _ = new_card(api, path)

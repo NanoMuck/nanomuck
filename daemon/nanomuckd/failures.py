@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Iterable, Iterator
-from dataclasses import dataclass
-from pathlib import PurePosixPath, PureWindowsPath
+from dataclasses import dataclass, replace
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 from nanomuckd import sim_events
@@ -197,13 +197,69 @@ NO_SEMICOLON = {"begin", "end", "else", "fork", "generate", "initial", "always_c
                 "always_latch", "always", "forever", "or", "and", "not", "default", "clocking"}
 
 
+def _code(text: str) -> list[str]:
+    """The lines of a file without their comments."""
+    blank = re.sub(r"/\*.*?\*/", lambda found: "\n" * found[0].count("\n"), text, flags=re.DOTALL)
+    return [line.split("//")[0].rstrip() for line in blank.splitlines()]
+
+
+# The words of Verilog and SystemVerilog, as the window keeps them (app/src/ide/fileNames.ts).
+LANGUAGE_WORDS = frozenset("""
+always and assign automatic begin buf bufif0 bufif1 case casex casez cell cmos config deassign
+default defparam design disable edge else end endcase endconfig endfunction endgenerate endmodule
+endprimitive endspecify endtable endtask event for force forever fork function generate genvar
+highz0 highz1 if ifnone incdir include initial inout input instance integer join large liblist
+library localparam macromodule medium module nand negedge nmos nor noshowcancelled not notif0
+notif1 or output parameter pmos posedge primitive pull0 pull1 pulldown pullup pulsestyle_ondetect
+pulsestyle_onevent rcmos real realtime reg release repeat rnmos rpmos rtran rtranif0 rtranif1
+scalared showcancelled signed small specify specparam strong0 strong1 supply0 supply1 table task
+time tran tranif0 tranif1 tri tri0 tri1 triand trior trireg unsigned use uwire vectored wait wand
+weak0 weak1 while wire wor xnor xor accept_on alias always_comb always_ff always_latch assert
+assume before bind bins binsof bit break byte chandle checker class clocking const constraint
+context continue cover covergroup coverpoint cross dist do endchecker endclass endclocking endgroup
+endinterface endpackage endprogram endproperty endsequence enum eventually expect export extends
+extern final first_match foreach forkjoin global iff ignore_bins illegal_bins implements implies
+import inside int interconnect interface intersect join_any join_none let local logic longint
+matches modport nettype new nexttime null package packed priority program property protected pure
+rand randc randcase randsequence ref reject_on restrict return s_always s_eventually s_nexttime
+s_until s_until_with sequence shortint shortreal soft solve static string strong struct super
+sync_accept_on sync_reject_on tagged this throughout timeprecision timeunit type typedef union
+unique unique0 until until_with untyped var virtual void wait_order weak wildcard with within
+""".split())
+# In front of a name that a line declares: a type, a range, or the names before it.
+DECLARES = re.compile(
+    r"(?:\b(?:wire|wand|wor|tri|reg|logic|bit|byte|int|integer|shortint|longint|real|realtime|"
+    r"shortreal|time|string|event|var|signed|unsigned|input|output|inout|genvar|parameter|"
+    r"localparam|module|function|task|automatic|void)\s+|[\],{]\s*)$")
+
+
+def reserved_hint(reason: Reason, text: str) -> str | None:
+    """A name that the language keeps for itself: the tool says only that it did not expect the
+    word. Words that close or join a part are no name: there something in front is missing."""
+    said = re.search(r"syntax error, unexpected (\w+)", reason.message)
+    lines = _code(text)
+    if not said or not reason.line or reason.line > len(lines):
+        return None
+    word, line = said[1], lines[reason.line - 1]
+    if word not in LANGUAGE_WORDS or re.fullmatch(r"end\w*|join\w*|begin|else", word):
+        return None
+    for at in re.finditer(rf"\b{word}\b", line):
+        before, behind = line[:at.start()], line[at.end():]
+        while (short := re.sub(r"\[[^\[\]]*\]", "", behind)) != behind:
+            behind = short   # a range stands behind a name, and behind a type with its name
+        behind = behind.lstrip()
+        named = re.search(r"\b(?:module|function|task)\b", before)   # may have ports behind it
+        if DECLARES.search(before) and (not behind or behind[0] in ";,=[)}" + "(#" * bool(named)):
+            return f"'{word}' is a word of the language. Choose another name."
+    return None
+
+
 def semicolon_hint(reason: Reason, text: str) -> str | None:
     """A tool names the line where it noticed a syntax error. When the line of code before it has
     an open end, the ``;`` is most often missing there. ``text`` is the file as the run read it."""
     if not reason.line or not re.search(r"syntax error|expecting", reason.message, re.IGNORECASE):
         return None
-    blank = re.sub(r"/\*.*?\*/", lambda found: "\n" * found[0].count("\n"), text, flags=re.DOTALL)
-    lines = [line.split("//")[0].rstrip() for line in blank.splitlines()[:reason.line - 1]]
+    lines = _code(text)[:reason.line - 1]
     number = next((at for at in range(len(lines), 0, -1) if lines[at - 1].strip()), None)
     if number is None or not OPEN_END.search(before := lines[number - 1].strip()):
         return None
@@ -213,6 +269,18 @@ def semicolon_hint(reason: Reason, text: str) -> str | None:
     if re.search(r"\b(begin|fork|join|end\w*)\s*:\s*\w+$", before):
         return None  # the name of a block
     return f"Often a ; is missing at the end of the line before (line {number})."
+
+
+def with_syntax_hint(root: Path, reason: Reason | None) -> Reason | None:
+    """A syntax error with the hint on a taken word or a missing ``;``, from its file as it is now.
+    So only for a run that has just read it."""
+    if reason is None or reason.hint or not reason.file:
+        return reason
+    try:
+        text = (root / reason.file).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return reason
+    return replace(reason, hint=reserved_hint(reason, text) or semicolon_hint(reason, text))
 
 
 def first_error(lines: Iterable[str], names: Collection[str], *,

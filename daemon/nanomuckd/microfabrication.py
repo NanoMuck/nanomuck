@@ -14,6 +14,7 @@ from jsonschema import Draft202012Validator
 
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.projects.refusal import words
 from nanomuckd.resource_files import shipped_file
 
 RESOURCES = Path(__file__).parent / "resources"
@@ -196,6 +197,21 @@ def _check_sources(profile: dict) -> None:
         raise ProjectError(_needs_source(missing))
 
 
+def _label(profile: dict, path: list[Any]) -> str | None:
+    """The name of a value on the screen, from its place in the text. None: it has no field."""
+    match path:
+        case [("substrate" | "name" | "revision" | "laboratory") as key, *_]:
+            return {"substrate": "Substrate", "name": "Name of the process",
+                    "revision": "Process revision", "laboratory": "Laboratory"}[key]
+        case ["materials", int(row), ("material" | "thicknessNm") as key, _]:
+            return f"{profile['materials'][row]['id']} {key.removesuffix('Nm')}"
+        case ["masks", int(row), ("layer" | "datatype" | "polarity") as key, _]:
+            return f"{profile['masks'][row]['id']} {key}"
+        case ["rules", int(row), "valueUm", _]:
+            return str(profile["rules"][row]["description"])
+    return None
+
+
 def validate(profile: dict) -> None:
     _check_properties(profile)
     _check_sources(profile)
@@ -203,7 +219,12 @@ def validate(profile: dict) -> None:
     if errors:
         error = errors[0]
         location = ".".join(map(str, error.path)) or "profile"
-        raise ProjectError(f"Invalid process profile at {location}: {error.message}")
+        try:
+            label = _label(profile, list(error.path))
+        except KeyError:  # the row lacks its name as well
+            label = None
+        raise ProjectError(f"{label}: {words(error)} In the text: {location}" if label else
+                           f"Invalid process profile at {location}: {words(error)}")
     for group in ("materials", "masks", "rules"):
         ids = [row["id"] for row in profile[group]]
         if len(ids) != len(set(ids)):

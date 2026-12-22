@@ -7,7 +7,7 @@
  * (or, with no row selected, of any displayed row) when one lies within 6 px, else on the nearest tick (MRK-01).
  */
 import type { TimeScale, ViewCursors, ViewMarker, Store } from "../model/types";
-import { formatTime, tickText, timeFromText } from "../model/time";
+import { formatTime, tickText, timeDigits, timeFromText } from "../model/time";
 import { lowerBound, type ProbeCounter } from "../query/digital";
 import { LIMITS } from "../parse/limits";
 import { S, fill } from "../ui/strings";
@@ -146,7 +146,7 @@ export function overlayInput(args: OverlayArgs): OverlayDrawInput {
     const t = args.cursors[key];
     if (t === null) continue;
     const x = timeToX(view, base.width, t);
-    if (inside(x)) cursors.push({ x, label: fill(S.cursorFlag, { name: S.cursorNames[key], time: formatTime(t, timescale) }), active: args.cursors.active === key, second: key === "b" });
+    if (inside(x)) cursors.push({ x, label: fill(S.cursorFlag, { name: S.cursorNames[key], time: formatTime(t, timescale, { significant: timeDigits(t, view.to - view.from) }) }), active: args.cursors.active === key, second: key === "b" });
   }
   const markers: OverlayDrawInput["markers"] = [];
   for (const marker of args.markers) {

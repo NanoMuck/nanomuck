@@ -2,8 +2,8 @@
  * Tick generation for the analog axes and the shared ruler (NAV-05, AXS-04, AXS-06; docs/WAVEFORM_V2.md 3.1, 3.2).
  *
  *  - Linear: ticks sit at 1, 2 or 5 times a power of ten, at least `minSpacingPx` apart (80 on x, 40 on y) and far enough
- *    apart that no two labels overlap. One SI prefix serves the whole ruler (`rulerPrefix`), labels carry at most 6
- *    significant digits.
+ *    apart that no two labels overlap. One SI prefix serves the whole ruler (`rulerPrefix`). Labels carry at most 6
+ *    significant digits, or as many as two neighbours need to read differently.
  *  - Log: a major tick at every decade (`1 Hz`, `10 Hz`, `100 Hz`, `1 kHz`: each label has its own prefix) and minor
  *    ticks at 2 to 9. Decade labels thin out (every second, third ... decade) when the decades are close; when fewer than
  *    two decades are in view the minor ticks 5, 2, 3 ... carry labels too, so a zoomed log axis is never unlabelled.
@@ -45,7 +45,7 @@ export interface TickOptions {
   minSpacingPx?: number;
   /** Width in px of a label's text; default 7 px per character. */
   measure?: (text: string) => number;
-  /** Significant digits of a label, at most 6 (default). */
+  /** Significant digits of a label, at most 6 (default); a small step far from zero takes more. */
   significant?: number;
 }
 
@@ -71,7 +71,7 @@ function smallerStep(step: number): number {
 }
 
 function clean(value: number): number {
-  return Number(value.toPrecision(12));
+  return Number(value.toPrecision(15));
 }
 
 export function niceTicks(options: TickOptions): TickSet {
@@ -94,7 +94,8 @@ function linearTicks(minIn: number, maxIn: number, width: number, options: TickO
     max += pad;
   }
   const unit = options.unit ?? "";
-  const significant = Math.min(6, options.significant ?? 6);
+  const fewest = Math.min(6, options.significant ?? 6);
+  const largest = Math.max(Math.abs(min), Math.abs(max));
   const measure = options.measure ?? defaultMeasure;
   const span = max - min;
   const pxPerUnit = width / span;
@@ -113,6 +114,7 @@ function linearTicks(minIn: number, maxIn: number, width: number, options: TickO
       if (values.length > 1) values = [values.reduce((best, v) => (Math.abs(v - (min + max) / 2) < Math.abs(best - (min + max) / 2) ? v : best))];
       step = finer;
     }
+    const significant = Math.min(15, Math.max(fewest, Math.ceil(Math.log10(largest / step)) + 1));
     const prefix = rulerPrefix(values, unit, significant);
     ruler = `${prefix.symbol}${unit}`;
     labels = values.map((v) => {

@@ -89,8 +89,8 @@ const found = (list: IdeCommand[], query: string) => filterCommands(list, query)
 describe("the order of the rows", () => {
   it("NAND lists the course first and not Updates", () => {
     const list = [row("Updates (check for updates, choose how NanoMuck updates)…"), row("Diagnostics and repair (what is wrong, what is safe to fix)…"),
-      row("Go to Learn", { group: "View", keywords: ["nand", "course"] }), row("Learn: build a computer from NAND (beginner logic labs)…")];
-    expect(found(list, "NAND")).toEqual(["Learn: build a computer from NAND (beginner logic labs)…", "Go to Learn"]);
+      row("Go to Learn", { group: "View", keywords: ["nand", "course"] }), row("Learn: first gates from NAND (6 labs)…")];
+    expect(found(list, "NAND")).toEqual(["Learn: first gates from NAND (6 labs)…", "Go to Learn"]);
   });
   it("delete finds Move to trash before a row with the letters d e l", () => {
     const list = [row("Dark theme, else light, else the system's", { group: "View" }), row("Move the open file to project trash", { group: "File", keywords: ["delete", "remove"] })];

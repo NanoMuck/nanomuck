@@ -1,4 +1,9 @@
-/* Process nodes: the table always has the width of the window, so the last column (what is installed) is never cut off. Long names
+/* Process nodes: three answers first, one below the other, each with its button at the right. */
+.process-nodes .node-ways { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.process-nodes .node-ways li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); }
+.process-nodes .node-ways p { margin: var(--sp-1) 0 0; }
+.process-nodes h3 { margin: 0; }
+/* The table always has the width of the window, so the last column (what is installed) is never cut off. Long names
    and addresses break instead. The columns: the node, five domains, what is installed. */
 .process-nodes .node-matrix { width: 100%; min-width: 0; table-layout: fixed; }
 .process-nodes .node-matrix :is(th, td) { width: 12.4%; min-width: 0; overflow-wrap: anywhere; }

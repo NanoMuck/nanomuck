@@ -84,6 +84,28 @@ def test_a_confirmed_fact_without_a_source_is_named_in_plain_words() -> None:
         validate(profile)
 
 
+def test_a_refused_value_of_the_profile_is_named_with_its_place_in_the_text() -> None:
+    def said(change) -> str:
+        profile = json.loads((RESOURCES / "microfabrication-starter.json").read_text("utf-8"))
+        change(profile)
+        with pytest.raises(ProjectError) as refused:
+            validate(profile)
+        return str(refused.value)
+
+    starter = json.loads((RESOURCES / "microfabrication-starter.json").read_text("utf-8"))
+    layer, mask, rule = (starter[group][0] for group in ("materials", "masks", "rules"))
+    assert said(lambda p: p["materials"][0]["thicknessNm"].update(status="assumed", value=-5)) == (
+        f"{layer['id']} thickness: It must be more than 0. In the text: "
+        "materials.0.thicknessNm.value")
+    assert said(lambda p: p["masks"][0]["layer"].update(status="assumed", value=1.5)) == (
+        f"{mask['id']} layer: It must be a whole number or null. In the text: masks.0.layer.value")
+    assert said(lambda p: p["rules"][0]["valueUm"].update(status="unknown", value=3)) == (
+        f"{rule['description']}: It must be null. In the text: rules.0.valueUm.value")
+    assert said(lambda p: p.update(name="")) == (
+        "Name of the process: It is empty. In the text: name")
+    assert said(lambda p: p.update(id="A B")).startswith("Invalid process profile at id: ")
+
+
 def test_profile_api_roundtrip_conflict_and_provenance(tmp_path: Path) -> None:
     client = TestClient(app)
     project = client.post("/api/v1/projects", json={

@@ -47,7 +47,7 @@
           "bundleId": "lts-test"
         }
       },
-      "effect": "Writes nanomuck.lock.json beside the project (nothing else); runs then require this toolchain."
+      "effect": "Writes nanomuck.lock.json into the project. A chip build then refuses other tool versions. A simulation runs with any version."
     }
   ],
   "summary": "Not pinned. The installed toolchain is bundle lts-test.",

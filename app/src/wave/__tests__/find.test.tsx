@@ -101,15 +101,36 @@ describe("W4-A5 find value (SRC-01, SRC-05)", () => {
     await typeInto(input, "  ");
     await press(input, "Enter");
     expect(text(host, ".wave-find-miss")).toBe("Enter a value to find");
-    // The text follows the row's radix: a hex row reads 0b1111 as hex digits and finds nothing, a binary row takes it, and ? stands for one bit.
+    // 0b is understood in a hex row too; a plain text follows the row's radix, and ? stands for one bit.
     await typeInto(input, "0b?111");
     await press(input, "Enter");
-    expect(text(host, ".wave-find-miss")).not.toBe("");
-    expect(store.getState().cursors.a).toBe(0);
+    expect(text(host, ".wave-find-miss")).toBe("");
+    expect(store.getState().cursors.a).toBe(20);
+    await setCursor(store, 0);
     await act(async () => { store.dispatch({ type: "rows/radix", keys: [COUNT], radix: "bin" }); });
     await typeInto(input, "?111");
     await press(input, "Enter");
     expect(store.getState().cursors.a).toBe(20);
+  });
+
+  it("the example in the field is a value that the chosen row takes", async () => {
+    mounted = await mountDocument({ source: FIND_VCD });
+    const { host, store } = mounted;
+    await selectKeys(store, [COUNT]);
+    await setCursor(store, 0);
+    await key(host, "v");
+    const example = () => finder(host).placeholder;
+    expect(example()).toBe("Value, for example 0x3");
+    await act(async () => { store.dispatch({ type: "rows/radix", keys: [COUNT], radix: "udec" }); });
+    expect(example()).toBe("Value, for example 3");
+    await typeInto(finder(host), "0x3");
+    await press(finder(host), "Enter");
+    expect(text(host, ".wave-find-count")).toBe("1 match");
+    expect(store.getState().cursors.a).toBe(10);
+    await act(async () => { store.dispatch({ type: "rows/names", key: COUNT, names: { "7": "SEVEN" } }); });
+    expect(example()).toBe("Value, for example SEVEN");
+    await selectKeys(store, ["top.sig"]);
+    expect(example()).toBe("Value, for example 1");
   });
 
   it("W4-A5 the All rows scope searches every shown row for the first change into x or z and names the row", async () => {

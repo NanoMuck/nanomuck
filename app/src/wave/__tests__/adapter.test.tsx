@@ -236,7 +236,8 @@ describe("W6-A7 focus, follow and GTKWave in the document", () => {
     const rows = () => [...mounted!.host.querySelectorAll<HTMLElement>(".wave-row")];
     await click(rows()[0]!);
     await settle(200);
-    expect(probe).not.toHaveBeenCalled();
+    expect(probe.mock.calls, "off: the click itself, and nothing after it").toEqual([["top.clk"]]);
+    probe.mockClear();
     const toggle = mounted.host.querySelector('[data-tool="follow"]')!;
     await click(toggle);
     expect(toggle.getAttribute("aria-pressed")).toBe("true");

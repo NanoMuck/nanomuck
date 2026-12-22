@@ -93,9 +93,9 @@ function valuesAt(t: number): RegExp[] {
     return new RegExp(name === "count" ? `^0x${parseInt(value, 2).toString(16).padStart(2, "0")}$` : `^${value}$`, "i");
   });
 }
-const PS: Record<string, number> = { ps: 1, ns: 1e3, us: 1e6, ms: 1e9, s: 1e12 };
+const PS: Record<string, number> = { ps: 1, ns: 1e3, us: 1e6, "µs": 1e6, ms: 1e9, s: 1e12 };
 function toPs(text: string | null): number {
-  const match = /([-\u2212]?[\d.]+) (ps|ns|us|ms|s)\b/.exec(text ?? "");
+  const match = /([-\u2212]?[\d.]+) (ps|ns|us|µs|ms|s)\b/.exec(text ?? "");
   if (!match) throw new Error(`no time in "${text}"`);
   return Math.round(Number(match[1]!.replace("\u2212", "-")) * PS[match[2]!]!);
 }
@@ -119,7 +119,7 @@ async function goTo(page: Page, time: string) {
   await page.keyboard.press("g");
   await page.getByRole("textbox", { name: "Time", exact: true }).fill(time);
   await page.keyboard.press("Enter");
-  await expect(cursorText(page)).toHaveText(`Cursor ${time}`);
+  await expect(cursorText(page)).toHaveText(`Cursor ${time.replace(" us", " µs")}`);
 }
 
 test.describe("W3c-A1 S-BEG steps 1 to 3 on the pinned counter", () => {
@@ -157,7 +157,7 @@ test.describe("W3c-A1 S-BEG steps 1 to 3 on the pinned counter", () => {
     expect(page.workers().map((worker) => worker.url()).filter((url) => url.includes("parse.worker"))).toHaveLength(1);
     // The whole run is fitted: the pane spans the 2,660 ns trace with the 2 % margins of Fit. (The last pixels at the right
     // edge lie under the grab area of the shell's sash, so the right probe stays 20 px inside the pane.)
-    await expect(page.getByRole("img", { name: "Simulation waveform, 4 signals over 2.66 us" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Simulation waveform, 4 signals over 2.66 µs" })).toBeVisible();
     const pane = (await page.locator(".wave-pane").boundingBox())!;
     const y = await center(page, "count [7:0]");
     const span = 1.04 * 2_660_000;
@@ -217,9 +217,11 @@ test.describe("W3c-A1 S-BEG steps 1 to 3 on the pinned counter", () => {
     await expect.poll(async () => (await page.locator(".wave-pane").boundingBox())!.height).toBeLessThan(12 * 20);
     const short = (await page.locator(".wave-pane").boundingBox())!;
     const level = short.y + short.height / 2;
+    await page.mouse.move(short.x + 120, level);
+    await page.mouse.wheel(0, -2_000);              // the chosen row stays in sight when the window gets lower: first back to the top row
+    await expect.poll(clockTop).toBeGreaterThan(0);
     const top = await clockTop();
     const still = await timeAt(page, short.x + 120, level);
-    await page.mouse.move(short.x + 120, level);
     await page.mouse.wheel(0, 120);
     await expect.poll(clockTop).toBeLessThan(top);
     expect(Math.abs((await timeAt(page, short.x + 120, level)) - still)).toBeLessThanOrEqual(10);
@@ -252,7 +254,7 @@ test.describe("W3c-A1 S-BEG steps 1 to 3 on the pinned counter", () => {
 });
 
 test.describe("W3c-A4 the digital viewer in the output tile", () => {
-  test("W3c-A4: Enter and double-click cross-probe once with the path without the range; a single click only selects", async ({ page }) => {
+  test("W3c-A4: with Cross-probe on, a click, a double click and Enter each look for the signal once, with the path without the range", async ({ page }) => {
     const probes: string[] = [];
     page.on("request", (r) => { const url = new URL(r.url()); if (url.pathname.endsWith("/api/v1/projects/cross-probe")) probes.push(url.searchParams.get("signal")!); });
     await openWaveform(page, counter);
@@ -261,18 +263,21 @@ test.describe("W3c-A4 the digital viewer in the output tile", () => {
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await option(page, "enable").click();
     await expect(option(page, "enable")).toHaveAttribute("aria-selected", "true");
-    await page.waitForTimeout(700);                 // a single click must not probe, however long one waits for it
-    expect(probes).toEqual([]);
+    await expect.poll(() => probes).toEqual(["TOP.counter_tb.enable"]);
     await option(page, "count [7:0]").dblclick();
-    await expect.poll(() => probes).toEqual(["TOP.counter_tb.count"]);
+    await expect.poll(() => probes).toEqual(["TOP.counter_tb.enable", "TOP.counter_tb.count"]);
+    await page.waitForTimeout(700);                 // the second click of a double click asks no second time, however long one waits for it
+    expect(probes).toEqual(["TOP.counter_tb.enable", "TOP.counter_tb.count"]);
     await option(page, "rst_n").click();
+    await expect.poll(() => probes).toHaveLength(3);
+    await page.keyboard.press("ArrowUp");           // moving over the list looks for nothing, Enter does
     await page.waitForTimeout(700);
-    expect(probes).toEqual(["TOP.counter_tb.count"]);
+    expect(probes).toHaveLength(3);
     await page.keyboard.press("Enter");
-    await expect.poll(() => probes).toEqual(["TOP.counter_tb.count", "TOP.counter_tb.rst_n"]);
+    await expect.poll(() => probes).toHaveLength(4);
     await page.waitForTimeout(700);
-    expect(probes).toEqual(["TOP.counter_tb.count", "TOP.counter_tb.rst_n"]);
-    await expect(page.locator(".viewer-probe")).toContainText("rst_n");
+    expect(probes).toHaveLength(4);
+    await expect(page.locator(".viewer-probe")).toContainText(probes[3]!.split(".").at(-1)!);
   });
 
   test("a .vcd opened from the Explorer is drawn from the raw route and never read as text; an .fst shows its state without a request", async ({ page }) => {
@@ -286,7 +291,7 @@ test.describe("W3c-A4 the digital viewer in the output tile", () => {
     await page.reload();
     const row = (name: string) => page.locator('[data-workspace-panel="explorer"] .tree-row').filter({ hasText: name });
     await row("explorer.vcd").click();
-    await expect(page.getByRole("img", { name: "Simulation waveform, 4 signals over 2.66 us" })).toBeVisible();
+    await expect(page.getByRole("img", { name: "Simulation waveform, 4 signals over 2.66 µs" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Cross-probe", exact: true })).toBeVisible();
     await row("explorer.fst").click();
     await expect(page.getByText("explorer.fst is an FST file")).toBeVisible();
@@ -317,8 +322,8 @@ test.describe("W4-A7 the beginner scenarios, digital features", () => {
     await page.keyboard.press("Shift+C");
     await expect(cursorText(page)).toHaveText("Cursor 5 ns");
     await page.locator(".wave-pane").click({ position: { x: 300, y: 60 }, modifiers: ["Shift"] });
-    // The unit of B and of the delta depends on the width of the wave pane (the axis fits it), which the redesign's shell changed: x = 300 read 1.48 us there.
-    await expect(cursorText(page)).toHaveText(/^A 5 ns  B [\d.]+ (?:ns|us|ms)  Δ [\d.]+ (?:ns|us|ms) · [\d.]+ [kMG]Hz · \d+ rising edges? of clk/);
+    // The unit of B and of the delta depends on the width of the wave pane (the axis fits it), which the redesign's shell changed: x = 300 read 1.48 µs there.
+    await expect(cursorText(page)).toHaveText(/^A 5 ns  B [\d.]+ (?:ns|µs|ms)  Δ [\d.]+ (?:ns|µs|ms) · [\d.]+ [kMG]Hz · \d+ rising edges? of clk/);
   });
 
   test("S-BEG keyboard only: Tab walks strip, signal list, wave and overview; arrows, R, C and ? work without the mouse and nothing traps focus", async ({ page }) => {

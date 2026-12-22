@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { layerProps } from "./util";
 import "./ui.css";
@@ -21,16 +21,27 @@ const actionable = (entry: MenuEntry): entry is Actionable => entry.kind !== "se
 
 export type MenuDismiss = "escape" | "tab" | "select";
 const BACK_ID = "menu-back";
+/** A mouse that rests this long on a submenu row opens it. It counts from the last movement: a mouse on its way to another row opens nothing. */
+const REST_MS = 200;
+/** A press this soon after a list came by itself was begun for the row that stood there before. */
+const MEANT_MS = 600;
+type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+/** Where the mouse was last seen over a menu, and the row it was on. A list that comes under a mouse that stands still is not a movement. */
+let mouse: { x: number; y: number; row: Box | null } = { x: -1, y: -1, row: null };
+/** On this place, or so near its edge that a hand that trembles gets there. */
+const near = (box: Box | null, { clientX: x, clientY: y }: { clientX: number; clientY: number }) => box !== null && x > box.left - 4 && x < box.right + 4 && y > box.top - 4 && y < box.bottom + 4;
 
 /**
  * The list of a menu: roving tabindex (one item is tabbable, the others are reached with the arrow keys),
  * Home and End, Escape. Disabled rows are skipped. The caller decides where it is shown and what dismissing does.
  * With `back`, the list opens a level below another: its first row goes back, ArrowLeft too.
  */
-export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu, back, className, id, beforeSelect }: {
+export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu, back, className, id, beforeSelect, rested = false }: {
   entries: MenuEntry[]; label: string; start?: "first" | "last"; onDismiss: (reason: MenuDismiss) => void;
-  /** A submenu row was chosen (Enter, click or ArrowRight). The list itself stays as it is. */
-  onSubmenu?: (entry: Submenu) => void;
+  /** A submenu row was chosen (Enter, click or ArrowRight), or the mouse rested on it (`rested`). The list itself stays as it is. */
+  onSubmenu?: (entry: Submenu, rested?: boolean) => void;
+  /** This list came by itself under a mouse that rested: a press that was meant for the row before it runs nothing here. */
+  rested?: boolean;
   /** The way back to the level above: a first row, and ArrowLeft. */
   back?: { label: string; onBack: () => void };
   className?: string; id?: string;
@@ -57,6 +68,19 @@ export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu
     const order = enabled.map((_, step) => enabled[(((first + step) % count) + count) % count]!);
     move(order.find(index => (rows[index] as Actionable).label.toLowerCase().startsWith(prefix)));
   };
+  const resting = useRef(0);
+  const stopRest = () => window.clearTimeout(resting.current);
+  useEffect(() => stopRest, []);
+  /** The list came under the mouse: until the mouse has left the place of the row it was on, no row opens by itself. */
+  const [came] = useState(() => ({ time: Date.now(), row: mouse.row }));
+  const left = useRef(false), stray = useRef(false);
+  const onMove = (event: ReactPointerEvent<HTMLButtonElement>, entry: Actionable) => {
+    if (event.pointerType !== "mouse" || (event.clientX === mouse.x && event.clientY === mouse.y)) return;
+    mouse = { x: event.clientX, y: event.clientY, row: event.currentTarget.getBoundingClientRect() };
+    stopRest();
+    left.current ||= !near(came.row, event);
+    if (left.current && entry.kind === "submenu" && !entry.disabled) resting.current = window.setTimeout(() => onSubmenu?.(entry, true), REST_MS);
+  };
   const choose = (entry: Actionable) => {
     if (entry.disabled) return;
     if (entry.kind === "submenu") { onSubmenu?.(entry); return; }
@@ -66,6 +90,7 @@ export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu
     onDismiss("select");
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    stopRest();
     const at = enabled.indexOf(current);
     const count = enabled.length;
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onDismiss("escape"); return; }
@@ -104,7 +129,9 @@ export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu
         data-swatch={toggle ? entry.swatch : undefined}
         ref={node => { if (node) items.current.set(index, node); else items.current.delete(index); }}
         onFocus={() => setCurrent(index)}
-        onClick={() => choose(entry)}>
+        onPointerMove={event => onMove(event, entry)} onPointerLeave={event => { stopRest(); left.current ||= !near(came.row, event); }}
+        onPointerDown={event => { stopRest(); stray.current = rested && Date.now() - came.time < MEANT_MS && near(came.row, event); }}
+        onClick={event => { if (event.detail > 0 && stray.current) return; choose(entry); }}>
         <span className="ui-menu-mark" aria-hidden="true">{toggle && entry.checked ? "✓" : ""}</span>
         <span className="ui-menu-label">{entry.label}</span>
         {shortcut && <kbd className="ui-menu-keys">{shortcut}</kbd>}
@@ -126,12 +153,14 @@ export function Menu({ label, trigger, entries, align = "end", triggerClassName,
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   /** The submenus entered, outermost first (by id, so the list below follows the live entries). */
   const [path, setPath] = useState<string[]>([]);
+  /** The list on screen came by itself, because the mouse rested on its row. */
+  const rested = useRef(false);
   const menuId = useId();
   const button = useRef<HTMLButtonElement>(null);
-  const openAt = (start: "first" | "last") => { setAnchor(button.current?.getBoundingClientRect() ?? null); setPath([]); setOpen(start); };
+  const openAt = (start: "first" | "last") => { mouse = { ...mouse, row: null }; setAnchor(button.current?.getBoundingClientRect() ?? null); setPath([]); rested.current = false; setOpen(start); };
   const close = () => { setOpen(null); setPath([]); };
   const dismiss = (reason: MenuDismiss) => {
-    if (reason === "escape" && path.length) { setPath(previous => previous.slice(0, -1)); return; }
+    if (reason === "escape" && path.length) { rested.current = false; setPath(previous => previous.slice(0, -1)); return; }
     close();
     if (reason === "escape") button.current?.focus();
     else if (reason === "tab") button.current?.focus(); // the browser then moves on from the button, not from the removed menu
@@ -171,8 +200,8 @@ export function Menu({ label, trigger, entries, align = "end", triggerClassName,
         {/* The focus goes back to the button before the action runs: a dialog that the action opens then returns it there, not to a row that is gone. */}
         <MenuList key={path.join("/") || "root"} id={menuId} entries={shown.entries} label={shown.label} start={path.length ? "first" : open} onDismiss={dismiss}
           beforeSelect={() => button.current?.focus()}
-          onSubmenu={entry => setPath(previous => [...previous, entry.id])}
-          back={above ? { label: above.label, onBack: () => setPath(previous => previous.slice(0, -1)) } : undefined} />
+          rested={rested.current} onSubmenu={(entry, byRest = false) => { rested.current = byRest; setPath(previous => [...previous, entry.id]); }}
+          back={above ? { label: above.label, onBack: () => { rested.current = false; setPath(previous => previous.slice(0, -1)); } } : undefined} />
       </div>, document.body)}
   </>;
 }

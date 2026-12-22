@@ -336,7 +336,7 @@ electromigration and ESD beyond the foundry pad cells; anything about the silico
   co-simulation with random stalls to prove it.
 * **Speed.** Lower `asic.clock.periodNs` until setup fails at the slow corner, then find
   the critical path in the step inspector's STA reports.
-* **Slew.** In **Project build settings → Advanced LibreLane variables**, set
+* **Slew.** In **Project settings → Advanced LibreLane variables**, set
   `RUN_POST_GRT_DESIGN_REPAIR` and `RUN_POST_GRT_RESIZER_TIMING` to true and rebuild.
   Compare the *Max slew* and *Max capacitance* review items, the cell count and the
   slow-corner setup slack with the reference result above.

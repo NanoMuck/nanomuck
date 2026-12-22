@@ -90,8 +90,53 @@ describe("W4-A6 value names (FMT-05)", () => {
     expect([...table.querySelectorAll("tbody tr")].map((tr) => (tr.textContent ?? "").includes("FETCH")).some(Boolean)).toBe(true);
   });
 
-  it("W4-A6 x and z are never given a name, a bad line is refused with its number, and a row has at most 256 names", async () => {
+  it("says while the person types which line is wrong and why, and leaves the line alone that is being typed", async () => {
     mounted = await mountDocument({ source: VCD });
+    const { host, store } = mounted;
+    await selectKeys(store, [STATE]);
+    await rowMenu(host, STATE, "Value names");
+    const box = dialog()!, area = box.querySelector("textarea")!;
+    const said = () => box.querySelector('[role="alert"]')?.textContent ?? null;
+    const typed = async (text: string, caret = text.length) => { await typeArea(area, text); area.setSelectionRange(caret, caret); await act(async () => { area.dispatchEvent(new Event("input", { bubbles: true })); }); };
+    await typed("0 ZERO\nab");
+    expect(said(), "the second line is still being typed").toBeNull();
+    await typed("0 ZERO\nabc\n");
+    expect(said()).toBe("Line 2 was not understood. Write it like 0 IDLE.");
+    await typed("0 ZERO\n1 ONE\n2 = TWO\n9 = NINE\nabc");
+    expect(said()).toBe("Line 4: 9 does not fit into 3 bits.");
+    expect(box.querySelector(".wave-names-count")!.textContent).toBe("3 names");
+    await click(buttonOf(box, "Apply"));
+    expect(dialog()).not.toBeNull();
+    expect(said()).toBe("Line 4: 9 does not fit into 3 bits.");
+    await typed("0 ZERO\n1 ONE\n2 = TWO\nabc");
+    expect(said()).toBeNull();
+    await click(buttonOf(box, "Apply"));
+    expect(said()).toBe("Line 4 was not understood. Write it like 0 IDLE.");
+    await typed("0 ZERO\n1 ONE\n2 = TWO");
+    await click(buttonOf(box, "Apply"));
+    expect(dialog()).toBeNull();
+    const row = store.getState().edits.present.rows[0]!;
+    expect(row.type === "signal" && row.names).toEqual({ "0": "ZERO", "1": "ONE", "2": "TWO" });
+  });
+
+  it("Apply names the wrong line, also when the last message was about a file", async () => {
+    mounted = await mountDocument({ source: VCD });
+    const { host, store } = mounted;
+    await selectKeys(store, [STATE]);
+    await rowMenu(host, STATE, "Value names");
+    const box = dialog()!, said = () => box.querySelector('[role="alert"]')?.textContent ?? null;
+    await typeArea(box.querySelector("textarea")!, "IDLE 0");
+    const input = box.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File([JSON.stringify({ "top.elsewhere": { "0": "A" } })], "other.json", { type: "application/json" })] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); await waits(30); });
+    expect(said()).toBe("No names for top.state in that file.");
+    await click(buttonOf(box, "Apply"));
+    expect(dialog()).not.toBeNull();
+    expect(said()).toBe("Line 1 was not understood. Write it like 0 IDLE.");
+  });
+
+  it("W4-A6 x and z are never given a name, a bad line is refused with its number, and a row has at most 256 names", async () => {
+    mounted = await mountDocument({ source: VCD.replace("wire 3 ! state [2:0]", "wire 9 ! state [2:0]") });
     const { host, store } = mounted;
     await selectKeys(store, [STATE]);
     await rowMenu(host, STATE, "Value names");
@@ -99,14 +144,14 @@ describe("W4-A6 value names (FMT-05)", () => {
     const area = () => box.querySelector("textarea")!;
     await typeArea(area(), "x UNKNOWN");
     await click(buttonOf(box, "Apply"));
-    expect(box.querySelector('[role="alert"]')!.textContent).toBe("Line 1 was not understood. At most 256 names.");
+    expect(box.querySelector('[role="alert"]')!.textContent).toBe("Line 1 was not understood. Write it like 0 IDLE.");
     expect(dialog()).not.toBeNull();
     let row = store.getState().edits.present.rows[0]!;
     expect(row.type === "signal" && row.names).toBeUndefined();
 
     await typeArea(area(), Array.from({ length: 257 }, (_, i) => `${i} N${i}`).join("\n"));
     await click(buttonOf(box, "Apply"));
-    expect(box.querySelector('[role="alert"]')!.textContent).toBe("Line 257 was not understood. At most 256 names.");
+    expect(box.querySelector('[role="alert"]')!.textContent).toBe("Line 257 is one too many: at most 256 names.");
 
     await typeArea(area(), Array.from({ length: 256 }, (_, i) => `${i} N${i}`).join("\n"));
     expect(box.querySelector(".wave-names-count")!.textContent).toBe("256 names");

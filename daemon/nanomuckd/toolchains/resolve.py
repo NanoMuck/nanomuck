@@ -423,10 +423,10 @@ def recovery_options(status: dict[str, Any], descriptor_path: str, installed: In
             return [{"id": "pin", "label": f"Pin this project to {target_id}", "available": True,
                      "reason": None, "action": "pin", "bundleId": target_id,
                      "request": pin_request,
-                     "effect": "Writes nanomuck.lock.json beside the project (nothing else); "
-                               "runs then require this toolchain."}]
-        reason = ("The installed toolchain matches no known bundle exactly, so there is no "
-                  "bundle to pin to." if installed.available and not target_id else
+                     "effect": "Writes nanomuck.lock.json into the project. A chip build then "
+                               "refuses other tool versions. A simulation runs with any version."}]
+        reason = ("This PC has a mix of tool versions that NanoMuck has no name for. Only a named "
+                  "set can be recorded." if installed.available and not target_id else
                   f"The matching bundle has no pin for the PDK {scope.pdk}." if target_id else
                   "No EDA runtime is available to pin against.")
         return [{"id": "pin", "label": "Pin this project to a bundle", "available": False,

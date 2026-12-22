@@ -51,6 +51,46 @@ describe("Process nodes panel", () => {
     expect(host.textContent).not.toContain("How to install"); // one is complete, the other cannot be installed
   });
 
+  it("answers first which one to take, names no price and no date, and folds the table away", async () => {
+    vi.mocked(api.processNodes).mockResolvedValue(nodes);
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    const onUse = vi.fn(), cannot = (command: string) => command === "tools.waferspace" ? "This project has no ASIC section." : null;
+    await act(async () => { root!.render(<ProcessNodesPanel onClose={vi.fn()} onUse={onUse} cannot={cannot} />); });
+    const ways = [...document.querySelectorAll(".node-ways > li")];
+    expect(document.querySelector(".process-nodes h3")!.textContent).toBe("Which one do I take?");
+    expect(ways.map(way => way.querySelector("b")!.textContent)).toEqual(["A first real chip at a low price", "A chip with analog parts", "Only to learn"]);
+    expect(ways.map(way => way.textContent).join(" ")).not.toMatch(/[\u20ac$]|\b20\d\d\b|USD|EUR/);
+    const buttons = ways.map(way => way.querySelector("button")!);
+    expect(buttons.map(button => button.textContent)).toEqual(["Use this one", "Use this one", "Use this one"]);
+    // Each says which one it is, and a button that cannot help this project says why.
+    for (const [index, button] of buttons.entries()) expect(button.getAttribute("aria-describedby")!.split(" ").map(id => document.getElementById(id)!.textContent), `${index}`).toContain(ways[index].querySelector("b")!.textContent);
+    await act(async () => { for (const button of buttons) button.click(); });
+    expect(onUse.mock.calls).toEqual([["tools.tinytapeout"], ["project.settings"]]);
+    expect(buttons[1].getAttribute("aria-disabled")).toBe("true");
+    const details = document.querySelector<HTMLDetailsElement>(".process-nodes details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("table.node-matrix")).not.toBeNull();
+    // A window that cannot lead anywhere shows the answers without buttons.
+    await act(async () => { root!.render(<ProcessNodesPanel onClose={vi.fn()} />); });
+    expect(document.querySelectorAll(".node-ways button")).toHaveLength(0);
+  });
+
+  it("shows an error beside the answers, not inside the folded part, with a button that reads the list again", async () => {
+    vi.mocked(api.processNodes).mockRejectedValueOnce(new Error("no answer")).mockResolvedValue(nodes);
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    await act(async () => { root!.render(<ProcessNodesPanel onClose={vi.fn()} />); });
+    expect(document.querySelector(".flow-error")!.textContent).toContain("no answer");
+    expect(document.querySelector(".flow-error")!.closest("details")).toBeNull();
+    const again = document.querySelector<HTMLButtonElement>(".flow-error button")!;
+    expect(again.textContent).toBe("Try again");
+    await act(async () => { again.click(); });
+    expect(api.processNodes).toHaveBeenCalledTimes(2);
+    expect(document.querySelector(".flow-error")).toBeNull();
+    expect(document.querySelectorAll("table.node-matrix tbody tr")).toHaveLength(2);
+  });
+
   it("keeps its table as wide as the window, so that the last column is never cut off", () => {
     const css = (readFileSync("src/components/process-nodes.css", "utf8") as string).replace(/\r/g, "");
     expect(css).toContain(".process-nodes .node-matrix { width: 100%; min-width: 0; table-layout: fixed; }");

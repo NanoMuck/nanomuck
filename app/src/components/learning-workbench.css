@@ -1,5 +1,14 @@
 /* The course in a panel of the workbench: the widths are the panel's own. styles.css holds the rules for the whole window and for one column. */
 .learn-live > .learn-experiment { margin-top: var(--sp-3); }
+.learn-elsewhere { margin: var(--sp-2) 0; }
+.learn-elsewhere > summary { padding: var(--sp-1) var(--sp-2); border-radius: var(--r-box); color: var(--text); cursor: pointer; }
+.learn-elsewhere > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* The numbers have the font, the line height and the room above of the text beside them (.learn-editor), and follow its height and its scrolling. */
+.learn-code { display: grid; grid-template-columns: auto minmax(0, 1fr); margin-top: var(--sp-1); }
+.learn-code > .learn-editor { margin-top: 0; border-radius: 0 var(--r-box) var(--r-box) 0; }
+.learn-lines { height: 0; min-height: 100%; box-sizing: border-box; overflow: hidden; padding: var(--sp-2) 0 32px; border: 1px solid var(--border); border-right: 0; border-radius: var(--r-box) 0 0 var(--r-box); background: var(--panel-2); color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-body); line-height: 1.5; text-align: right; user-select: none; }
+.learn-lines > span { display: block; min-width: 3ch; padding: 0 var(--sp-2); }
+.learn-lines > .wrong { background: var(--danger-bg); color: var(--danger); font-weight: 700; }
 @container learn (min-width: 640px) and (max-width: 1100px) {
   .learn-workbench .learn-grid.map-hidden:has(.learn-live) { grid-template-columns: minmax(0, 1fr) 240px; }
   .learn-workbench .learn-grid.map-hidden .learn-live { position: sticky; top: 0; }

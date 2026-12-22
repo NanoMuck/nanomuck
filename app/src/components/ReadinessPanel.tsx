@@ -232,7 +232,7 @@ function ComponentCard({ component, handlers }: { component: ReadinessComponent;
         <h3 className="rd-card-title">{component.label}</h3>
         <StateChip state={component.state} />
       </div>
-      <p className="rd-summary"><Clamp text={component.summary} label="About this check" docs="runtimeSetup" /></p>
+      <p className="rd-summary"><Clamp whole text={component.summary} label="About this check" docs="runtimeSetup" /></p>
       {component.actions.length > 0 && (
         <div className="rd-actions">
           {component.actions.map(action => <ActionButton key={action.id} action={action} component={component} primary={action === primary} handlers={wired} />)}
@@ -253,14 +253,13 @@ function ComponentCard({ component, handlers }: { component: ReadinessComponent;
   );
 }
 
-function PreflightSection({ state, onRun, onUse }: { state: PreflightState; onRun: (location: string) => void; onUse?: (location: string) => void }) {
-  const [location, setLocation] = useState("");
+/** `folded`: this is not the time before a setup. The check is then folded, and nothing in it speaks of a setup that could start. */
+function PreflightSection({ state, folded, location, setLocation, onRun, onUse }: { state: PreflightState; folded: boolean; location: string; setLocation: (location: string) => void; onRun: (location: string) => void; onUse?: (location: string) => void }) {
   const [why, setWhy] = useState(false);
   const inputId = useId();
   const value = state.value;
-  return (
-    <section className="rd-section" aria-labelledby={`${inputId}-title`}>
-      <h3 id={`${inputId}-title`} className="rd-h">Check this PC before installing</h3>
+  const body = (
+    <>
       <p className="rd-muted">Reads facts only: nothing is installed or changed. <Explain label="About the PC check" docs="runtimeSetup">Looks at Windows, WSL, virtualization, the folder, free disk space, memory and proxy settings.</Explain></p>
       <div className="rd-field">
         <label htmlFor={inputId}>Folder for the Linux disk</label>
@@ -280,8 +279,8 @@ function PreflightSection({ state, onRun, onUse }: { state: PreflightState; onRu
       {state.status === "error" && <p role="alert" className="rd-alert">{state.error}</p>}
       {value && (
         <>
-          <p className="rd-pre-summary" role="status" data-can-start={value.canStart}>{value.summary}</p>
-          {onUse && value.canStart && value.location && (
+          {!folded && <p className="rd-pre-summary" role="status" data-can-start={value.canStart}>{value.summary}</p>}
+          {!folded && onUse && value.canStart && value.location && (
             <div className="rd-actions">
               <button type="button" className="rd-btn rd-btn-primary" title={value.location} onClick={() => onUse(value.location)}>Continue to Runtime Setup with this folder</button>
             </div>
@@ -302,8 +301,10 @@ function PreflightSection({ state, onRun, onUse }: { state: PreflightState; onRu
           {why && <p className="rd-muted">{value.minimumDerivation}</p>}
         </>
       )}
-    </section>
+    </>
   );
+  return folded ? <details className="rd-section"><summary className="rd-fold">Check this PC again</summary>{body}</details>
+    : <section className="rd-section" aria-labelledby={`${inputId}-title`}><h3 id={`${inputId}-title`} className="rd-h">Check this PC before installing</h3>{body}</section>;
 }
 
 function Legend() {
@@ -360,6 +361,11 @@ function OverallBanner({ banner, handlers }: { banner: Banner; handlers: ActionH
 export function ReadinessPanel({ report, error = null, loading = false, verifying = false, verifyResult = null, preflight, onRefresh, onAction, onPreflight, onUseLocation, onClose, panelRef }: ReadinessPanelProps) {
   const handlers: ActionHandlers = { verifying, onAction, onGuide: () => undefined };
   const banner = report ? bannerFor(report) : null;
+  // Only "blocked" says that the Linux part is not there. "Unknown" is mostly an installed one that answers late, "working" a setup that runs.
+  const linux = report?.components.find(component => component.id === "runtime")?.state, folded = linux !== undefined && linux !== "blocked";
+  const [location, setLocation] = useState(""); // here, so that a typed folder stays when the check is folded or opened
+  // Until the first answer nobody knows whether the Linux part is there: nothing is shown that would go away again.
+  const check = onPreflight && preflight && (report || error || !loading) && <PreflightSection state={preflight} folded={folded} location={location} setLocation={setLocation} onRun={onPreflight} onUse={onUseLocation} />;
   return (
     <section className="rd-panel" aria-label="Setup readiness" ref={panelRef} tabIndex={panelRef ? -1 : undefined}>
       {!onClose ? <PanelTools>
@@ -388,8 +394,9 @@ export function ReadinessPanel({ report, error = null, loading = false, verifyin
           {report.components.map(component => <ComponentCard key={component.id} component={component} handlers={handlers} />)}
         </ol>
       )}
-      {onPreflight && preflight && <PreflightSection state={preflight} onRun={onPreflight} onUse={onUseLocation} />}
+      {!folded && check}
       <Legend />
+      {folded && check}
     </section>
   );
 }

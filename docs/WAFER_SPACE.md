@@ -50,8 +50,8 @@ recomputes the hash from the real source. The LibreLane revision is unchanged.
 
 1. Start from a sample under **Examples**, area **Whole chips**: **wafer.space Chip Lab** (a counter, the smallest whole chip) or
    **RISC-V Microcontroller Chip** (a small computer). Or use a project of your own: search
-   (Ctrl+Shift+P) for **Project settings**, open **Fabrication target**, press **Configure Fabrication target** and set
-   `profile` to `wafer-space-gf180-run3`; press **Set them** when it asks for the process. Under **Digital ASIC build** `pdk` is then
+   (Ctrl+Shift+P) for **Project settings**, open **Add another part** and **Fabrication target**, press **Configure Fabrication target** and set
+   **Round** (`profile`) to `wafer-space-gf180-run3`; press **Set them** when it asks for the process. Under **Digital ASIC build** `pdk` is then
    `gf180mcuD` and `scl` is `gf180mcu_fd_sc_mcu7t5v0`. Your design is `chip_core` with the
    template's port list: `clk`, `rst_n`, and per pad group the value, enables, pulls,
    Schmitt/slew controls (see `src/chip_core.sv`). The pad counts come from the slot
@@ -63,7 +63,8 @@ recomputes the hash from the real source. The LibreLane revision is unchanged.
 2. Search (Ctrl+Shift+P) for **wafer.space target**. The panel shows and edits the whole target: slot (die size and pad
    counts), supply domain, chip-on-board packaging, the template's example SRAMs, your own
    SRAM macros (a table plus a floorplan of the core area; a macro outside the core or
-   overlapping another is refused before a build starts) and the asynchronous input pads.
+   overlapping another is refused before a build starts) and the asynchronous input pads
+   (tick one pad, a range with **From** and **to**, or all pads between two clicks with Shift).
    Unsaved edits are checked as you make them: the slot list marks slots your SRAM
    placements do not fit, macros that do not fit are drawn red, and **Save** stays off
    with the reason until they fit (placements are absolute coordinates, so a smaller slot

@@ -9,7 +9,7 @@ New here? Start with [First run](user-guide/FIRST_RUN.md), then let the window s
 | [Install, upgrade and remove](user-guide/INSTALL.md) | Checking the installer, the Windows warning, upgrading, and removing everything including the Linux environment |
 | [First run](user-guide/FIRST_RUN.md) | From the installed app to the first layout, and what each state and button of the setup check means |
 | [Runtime setup](user-guide/RUNTIME_SETUP.md) | The managed Linux environment on Windows: its folder, what is installed, continuing after a restart |
-| [Learn the IDE](user-guide/LEARNING.md) | Short guided lessons inside the window, and the beginner labs that build a computer from NAND gates |
+| [Learn the IDE](user-guide/LEARNING.md) | Short guided lessons inside the window, and six beginner labs that build the first gates from NAND |
 | [Examples](user-guide/EXAMPLES.md) | The 20 samples in ten areas: what you learn, what must be installed, how long the runs took, where to start |
 | [The window](user-guide/WORKSPACE.md) | Stages, the next-step button, panels, files, problems, waivers, history, settings, terminal |
 | [Panel regions and run review](WORKSPACE_AND_RUN_REVIEW.md) | How panels are arranged and saved, and how to read the findings of one run |
@@ -31,7 +31,7 @@ New here? Start with [First run](user-guide/FIRST_RUN.md), then let the window s
 | [Microfabrication](MICROFABRICATION.md) · [Test coupons](THIN_FILM_COUPONS.md) | Thin-film resistors: process facts, one device, an array of variants |
 | [MNT workbench](mnt/README.md) · [its course](mnt/COURSE.md) | Planning small cleanroom devices: films, optics, membranes, lithography, measurements |
 | [Full-chip PVT](FULLCHIP_PVT.md) | The PWM mixed-signal PVT matrix |
-| [**Make your first chip**](FIRST_CHIP.md) | A beginner's path with the Tiny Tapeout IHP Tile Lab: from the template to an accepted build and a checked folder, what makes a result count, what was really run |
+| [**Build your first chip**](FIRST_CHIP.md) | A beginner's path with the Tiny Tapeout IHP Tile Lab: from the template to an accepted build and a checked folder, what makes a result count, what was really run |
 | [Tiny Tapeout target profile](TINYTAPEOUT.md) | Maintained digital-tile targets (ttsky26d, ttgf26c, ttihp27a): local pre-flight build, profile checks, repository export |
 | [Tutorial: an out-of-order RISC-V chip](../examples/riscv-ooo/README.md) | An example in the source only, not in the app. From an FPGA core to a whole GF180 die: memory redesign for silicon, software, pin-level simulation, golden-model co-simulation, build and official precheck |
 | [wafer.space whole-chip profile](WAFER_SPACE.md) | A whole GF180MCU chip in wafer.space's pinned template (pad ring, seal ring, ID cells), built in its own environment and checked with its official precheck |

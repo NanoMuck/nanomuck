@@ -1054,7 +1054,7 @@ async def start_simulation(request: SimulationStartRequest) -> Job:
         if not project.descriptor.get("design") or not project.descriptor.get("simulation"):
             raise HTTPException(status_code=409, detail=(
                 "Nothing to simulate yet: add RTL inputs and Digital simulation in "
-                "Project build settings (project switcher > Project settings)"))
+                "Project settings (project switcher)"))
         return await jobs.create_simulation(
             project,
             adapter=IcarusAdapter(runtime, projects) if request.engine == "iverilog" else None,

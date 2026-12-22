@@ -4,7 +4,7 @@
  * unique per mode (the keymap test checks the merged registry) and live in `state/keymap.ts` with the others; every command has a
  * menu path. Commands that need a panel (find box, marker table, names editor) ask the document through `host.digital`.
  */
-import { formatTime } from "../../model/time";
+import { formatTime, timeDigits } from "../../model/time";
 import { STATE_CHARS, type Store } from "../../model/types";
 import { changeAt, detectLanguage, nextEdge, nextUnionTime, prevEdge, stopAt, type EdgeHit } from "../../query/digital";
 import { S, fill } from "../../ui/strings";
@@ -183,7 +183,7 @@ function stepMarker(host: CommandHost, direction: 1 | -1): void {
   if (index < 0 || !marker) { host.announce(direction > 0 ? D.say.noLaterMarker : D.say.noEarlierMarker); return; }
   host.dispatch({ type: "cursor/set", time: marker.time, which: host.state.cursors.active, reveal: true });
   selectMarker(host, index);
-  host.announce(fill(D.say.atMarker, { name: marker.name, time: formatTime(marker.time, model.timescale) }));
+  host.announce(fill(D.say.atMarker, { name: marker.name, time: formatTime(marker.time, model.timescale, { significant: timeDigits(marker.time, host.state.view.to - host.state.view.from) }) }));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

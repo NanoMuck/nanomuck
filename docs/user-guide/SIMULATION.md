@@ -52,7 +52,7 @@ A test is worth something only if it can fail. Try it once with the **Counter** 
 1. Open `src/counter.sv` and change `count + 1'b1` to `count - 1'b1`. Save with Ctrl+S. The Overview now marks the last result as **Out of date**.
 2. Press F5. The run fails with `count mismatch at cycle 1: got 255`.
 3. The top bar button now says **Open failing check**. It opens the waveform at the moment of the failure when the log names a
-   time, otherwise the line in the source.
+   time, otherwise the line in the source. After a circuit simulation it opens **Run output** at the red box with the reason.
 4. Undo the change, save, and press F5 again. The run passes and the red entry is gone.
 
 ## What a pass means
@@ -97,7 +97,7 @@ with several parts has the buttons **RTL**, **Analog** and **Layout** above the 
 | The button is grey | Point at it: it says why. Often another run is still going |
 | An error with a file and a line | Press **Open** with that file and line, or click it in **Problems**. Repair the first error first; the others often come from it |
 | A file is on the list of files, but not in the folder | Put it back, or press **Open the list of files** and take it off the list |
-| A data file was not found | The test reads the contents of a memory with `$readmemh`. Add the file in **Project settings** > **RTL inputs** > **dependencies**. The test then finds it under its path in the project (`tb/golden.hex`) and under its name (`golden.hex`) |
+| A data file was not found | The test reads the contents of a memory with `$readmemh`. Add the file in **Project settings** > **RTL inputs** > **Data files the design or the test reads**. The test then finds it under its path in the project (`tb/golden.hex`) and under its name (`golden.hex`) |
 | The run never ends | The testbench never reaches `$finish`. Choose **Stop**, then give the testbench a limit on the number of clocks |
 | No waveform | See [The waveform file](#the-waveform-file) |
 | A message you do not know | Look in [Troubleshooting](../TROUBLESHOOTING.md) |

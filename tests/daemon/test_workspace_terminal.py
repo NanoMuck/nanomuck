@@ -143,6 +143,24 @@ async def test_terminal_sessions_are_contained_and_capped(tmp_path: Path) -> Non
     assert manager.list() == []
 
 
+async def test_terminals_of_one_project_have_names_of_their_own(tmp_path: Path) -> None:
+    projects = ProjectService()
+    light = projects.create(str(tmp_path), "Traffic Light", "counter")
+    other = projects.create(str(tmp_path), "Other", "counter")
+    manager = TerminalManager(TerminalRuntime(), projects)
+    sessions = [await manager.create(light) for _ in range(3)]
+    assert [s.title for s in sessions] == ["Traffic Light", "Traffic Light 2", "Traffic Light 3"]
+    assert [(await manager.create(light, "src")).title for _ in range(2)] == ["src", "src 2"]
+    assert (await manager.create(other)).title == "Other"  # another project counts for itself
+    await manager.close(sessions[1].id)
+    assert (await manager.create(light)).title == "Traffic Light 2"  # the first free name
+    await manager.shutdown()
+    # The two help buttons share one terminal, which is no shell of the project's own count.
+    assert [(await manager.create(light, "", verb)).title for verb in ("sb-help", "")] == [
+        "Help", "Traffic Light"]
+    await manager.shutdown()
+
+
 async def test_terminal_attach_relays_input_resize_and_exit(tmp_path: Path) -> None:
     projects = ProjectService()
     project = projects.create(str(tmp_path), "Relay", "counter")

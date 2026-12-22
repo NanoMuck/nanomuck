@@ -537,6 +537,17 @@ async def export_to(service: DiagnosticsService, folder: Path, include: list[str
         destination=str(folder), include=include or list(ENTRY_IDS), **options))
 
 
+async def test_the_preview_shows_the_whole_text_of_a_long_entry(
+        tmp_path: Path, project: Path) -> None:
+    service = make_bundle(tmp_path, project)
+    preview = await service.preview(of_project(project))
+    snapshot = service._previews[preview.previewId]  # noqa: SLF001
+    log = next(entry for entry in preview.entries if entry.id == "daemon-log")
+    assert log.bytes > 5_000
+    for entry, held in zip(preview.entries, snapshot.entries, strict=True):
+        assert entry.preview == held.text and not entry.previewTruncated
+
+
 async def test_the_zip_holds_the_chosen_files_a_readme_and_a_manifest_with_every_digest(
         tmp_path: Path, project: Path) -> None:
     service = make_bundle(tmp_path, project)

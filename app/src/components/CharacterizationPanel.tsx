@@ -96,7 +96,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
   onTimingNative: (path: string, pin: string, nets?: string[]) => void;
   /** Inline (docked tile) instead of a modal; never closes itself after navigating. */
   embedded?: boolean;
-  /** Open Project build settings at the section a missing prerequisite lives in. */
+  /** Open Project settings at the section a missing prerequisite lives in. */
   onSettings?: (section: SettingsSection) => void;
   /** Show a run's recorded outputs (Results library). */
   onResults?: (jobId: string) => void;
@@ -212,6 +212,8 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
   const onCards = cards.map(lastOf);
   const wordOf = (run: Job) => onCards.find(last => last?.run.id === run.id && last.run.status === run.status)?.word
     ?? runChip({ status: run.status, kind: run.kind, accepted: run.buildEvidence?.accepted });
+  /** The first line of the chosen run: what its checks or its report say, without the reason that stands below it anyway. */
+  const read = job && (buildVerdict(job) ?? (ACTIVE.has(job.status) ? null : onCards.find(last => last?.run.id === job.id && last.detail !== job.error)?.detail || null));
   const missing = (id: CharacterizationTab) => cards.filter(card => card.tab === id && card.needs).length;
   // Ask only about the configured checks on screen. Asked again on a tab change, after a run and on request,
   // so tools set up meanwhile are noticed.
@@ -268,7 +270,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
           : <Chip status="not-run" label={state === undefined ? "Checking tools" : state === "unknown" ? "Tools not checked" : "Ready"} />}</header>
       <p>{item.what}</p>
       <p className="eng-muted">{item.limits}</p>
-      {item.needs && <p className="eng-needs">Needs {item.needs.label}.{onSettings && <> <button className="eng-link" onClick={() => onSettings(item.needs!.section)}>Set up in Project build settings</button></>}</p>}
+      {item.needs && <p className="eng-needs">Needs {item.needs.label}.{onSettings && <> <button className="eng-link" onClick={() => onSettings(item.needs!.section)}>Set up in Project settings</button></>}</p>}
       {state === false && <p className="eng-needs">Set up the tools from the runtime status in the bottom bar. <button className="eng-link" onClick={() => setRecheck(count => count + 1)}>Check again</button></p>}
       {noBuild && <p className="eng-needs">No finished ASIC build is recorded. Run Build ASIC first. <button className="eng-link" onClick={() => setRecheck(count => count + 1)}>Check again</button></p>}
       <div className="eng-actions">
@@ -290,7 +292,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
       {timing && <TimingPaths timing={timing} onSource={(path, line) => { onSource(path, line); leave(); }} onTimingNative={(...path) => { onTimingNative(...path); leave(); }} />}
     </>,
     analog: <>
-      {!descriptor.characterization && !descriptor.monteCarlo && <p className="eng-muted">Add a CACE datasheet or a Monte Carlo experiment in Project build settings, or start from the RC low-pass example to see one configured.</p>}
+      {!descriptor.characterization && !descriptor.monteCarlo && <p className="eng-muted">Add a CACE datasheet or a Monte Carlo experiment in Project settings, or start from the RC low-pass example to see one configured.</p>}
       <div className="eng-cards">{cards.filter(item => item.tab === "analog").map(card)}</div>
     </>,
     signoff: <>
@@ -316,7 +318,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
         </select></label></Help>
       {job ? <section className="eng-card" aria-label="Selected run">
         <header className="eng-card-head"><strong title={job.id}>{shortRunName(nameOf(job))}</strong><Chip {...wordOf(job)} /></header>
-        <p className={buildVerdict(job) ? undefined : "eng-muted"}>{buildVerdict(job) ?? "A finished run means the tool completed; read its report to see what was checked and whether it passed."}</p>
+        <p className={read ? undefined : "eng-muted"}>{read ?? "A finished run means the tool completed; read its report to see what was checked and whether it passed."}</p>
         {buildNumbers(job) && <p>{buildNumbers(job)}</p>}
         {job.error && <p className="eng-alert" role="alert">{job.error}</p>}
         <CheckFindings job={job} onSource={(path, line) => { onSource(path, line); leave(); }} />

@@ -19,7 +19,7 @@ this guide does not start them automatically. Save/stop native sessions delibera
 ## Step-by-step workflow
 
 1. Create this example in File → Examples, give your copy a meaningful name and choose a short local path. Open this GUIDE.md from Explorer; read the existing README for specialist details.
-2. Inspect the file map above and Project build settings. Confirm the configured top/bench, models, units and input paths before launching tools.
+2. Inspect the file map above and Project settings. Confirm the configured top/bench, models, units and input paths before launching tools.
 3. Run SPICE using the configured schematic/netlist. Open the analog waveform and compare v(in), v(out). Review the analysis step/stop settings; initial voltages are not final results.
 4. Open Results library and Run review to select the exact readable run name/date. Inspect reports, metrics, warnings and outputs at every relevant step. Use Improve design / Problems to distinguish current findings from historical failures.
 5. Save source and settings edits, change one variable at a time, rerun the affected checks and compare against the baseline. Old results may remain visible but become stale. Reopen saved outputs without launching another build.

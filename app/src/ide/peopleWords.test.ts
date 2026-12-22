@@ -5,7 +5,7 @@ import { PANELS, paletteEntries, type CommandContext, type CommandState, type Pa
 const open = Object.fromEntries(PANELS.map(panel => [panel.id, false])) as Record<PanelId, boolean>;
 const state: CommandState = {
   project: true, file: true, workspace: true, dirty: true, busy: false, domain: "digital", hasBench: true, benchTool: true, asic: true, design: true,
-  inferenceLab: true, chip: false, sdc: false, blocks: ["core"], flowJob: "asic", editor: true, outputActive: true, nativeVisible: false, trashed: true, selection: "clk",
+  chip: false, sdc: false, blocks: ["core"], flowJob: "asic", editor: true, outputActive: true, nativeVisible: false, trashed: true, selection: "clk",
   expanded: false, crossProbe: false, embedded: true, stage: "write", theme: "dark", palette: "mint", density: "comfortable", zoom: 110, canZoom: true, open,
 };
 const list = paletteEntries({ state, context: {} as CommandContext });

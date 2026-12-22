@@ -15,7 +15,7 @@ const h = vi.hoisted(() => {
   const api = new Proxy({} as Record<string, any>, {
     get: (_target, name: string) => (...args: any[]) => { (calls[name] ??= []).push(args); return impl[name] ? impl[name](...args) : new Promise(() => undefined); },
   });
-  return { calls, impl, api, run: null as null | ((command: string) => void), saved: null as null | ((next: unknown) => Promise<void>) };
+  return { calls, impl, api, behind: null as string | null, front: null as null | (() => void), run: null as null | ((command: string) => void), saved: null as null | ((next: unknown) => Promise<void>) };
 });
 
 vi.mock("./api/client", async importOriginal => ({ ...(await importOriginal<Record<string, unknown>>()), api: h.api }));
@@ -29,8 +29,11 @@ vi.mock("@monaco-editor/react", () => ({
 }));
 vi.mock("./components/TileWorkspace", async () => {
   const React = await import("react");
-  return { WorkspaceTile: () => null, TileWorkspace: ({ children }: any) => <div>{React.Children.toArray(children).filter(React.isValidElement).map((tile: any) =>
-    <section key={tile.props.id} data-tile={tile.props.id}>{tile.props.children}</section>)}</div> };
+  return { WorkspaceTile: () => null, TileWorkspace: ({ children, ref, onFrontChange }: any) => {
+    React.useImperativeHandle(ref, () => new Proxy({ isShown: (id: string) => id !== h.behind }, { get: (own: any, name: string) => own[name] ?? (() => undefined) }));
+    h.front = onFrontChange;
+    return <div>{React.Children.toArray(children).filter(React.isValidElement).map((tile: any) =>
+    <section key={tile.props.id} data-tile={tile.props.id}>{tile.props.children}</section>)}</div>; } };
 });
 vi.mock("./components/Dashboard", () => ({ Dashboard: ({ onAction }: any) => { h.run = onAction; return <div>Overview</div>; } }));
 vi.mock("./components/MicrofabricationPanel", () => ({ MicrofabricationPanel: ({ onSaved }: any) => { h.saved = onSaved; return <div>Microfabrication</div>; } }));
@@ -66,7 +69,7 @@ beforeEach(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
   vi.stubGlobal("fetch", () => new Promise(() => undefined));
   vi.stubGlobal("WebSocket", class { static OPEN = 1; readyState = 0; send() {} close() {} });
-  localStorage.clear(); h.run = null; h.saved = null; overview = {}; files = ["rtl/counter.v", "tb/counter_tb.v", "README.md"];
+  localStorage.clear(); h.behind = null; h.run = null; h.saved = null; overview = {}; files = ["rtl/counter.v", "tb/counter_tb.v", "README.md"];
   for (const name of Object.keys(h.calls)) delete h.calls[name];
   Object.assign(h.impl, {
     openProject: async (path: string) => projects.find(found => found.descriptorPath === path)!,
@@ -121,6 +124,40 @@ describe("Learn the IDE in the window", () => {
     expect(state()).toBe("This step needs a project with an analog circuit.");
     expect(strip()!.textContent).toContain("A sample that fits: RC low-pass.");
   });
+  it("counts a panel only while it is in front of the other tabs", async () => {
+    await open(project("alpha"));
+    h.behind = "overview";
+    await act(async () => h.front!());
+    await act(async () => { tour.start("panels"); while (tour.view().step!.id !== "panels.overview") tour.pass(); });
+    await settle();
+    expect(state()).toBe("Not done yet.");
+    h.behind = null;
+    await act(async () => h.front!());
+    expect(state()).toBe("Done.");
+  });
+  it("sees a file go to the trash and come back once more, after both were done one step too early", async () => {
+    h.impl.fileOperation = async (_path: string, action: string, path: string) => {
+      if (action === "trash") { files = files.filter(item => item !== path); return { trashed: `.wafersmith/trash/${path}`, path }; }
+      files = [...files, "README.md"]; return { path: "README.md" };
+    };
+    h.impl.fileUses = async () => [];
+    await open(project("alpha"));
+    const turn = async () => {
+      await act(async () => document.querySelector<HTMLElement>('.tree-row[title="README.md"]')!.click()); await settle();
+      await command("file.trash");
+      await click("Move to trash");
+      await settle();
+      const first = state();
+      await command("file.restore");
+      return [first, state()];
+    };
+    await act(async () => { tour.start("project"); while (tour.view().step!.id !== "project.trash") tour.pass(); });
+    expect(await turn()).toEqual(["Done.", "Done."]);
+    await act(async () => tour.pass());
+    expect(tour.view().step!.id).toBe("project.restore");
+    expect(state()).toBe("Not done yet.");
+    expect(await turn()).toEqual(["Not done yet.", "Done."]);
+  });
   it("Go to the current lesson step opens a closed strip; without a lesson it opens the list", async () => {
     await open(project("alpha"));
     await act(async () => { tour.start("panels"); tour.close(); });
@@ -133,6 +170,15 @@ describe("Learn the IDE in the window", () => {
 });
 
 describe("the small repairs beside it", () => {
+  it("Process nodes leads to the page where a process is chosen, and says why it cannot", async () => {
+    await open(project("alpha"));
+    await command("tools.nodes");
+    const ways = () => [...document.querySelectorAll<HTMLButtonElement>(".node-ways button")];
+    expect(ways().map(way => way.getAttribute("aria-disabled"))).toEqual([null, "true", null]); // no ASIC section: no whole chip
+    await act(async () => ways()[2]!.click()); await settle();
+    expect(document.querySelector(".node-ways")).toBeNull();
+    expect(document.querySelector(".project-settings")).not.toBeNull();
+  });
   it.each([["gf180mcuD", "gf180mcuD"], ["ihp-sg13g2", "ihp-sg13g2"], ["ihp-sg13cmos5l", "ihp-sg13cmos5l"], ["sky130A", "sky130A"], ["asap7", undefined]])("a native program gets the node of the project: %s", async (pdk, passed) => {
     await open(project("alpha", analog(pdk)));
     await command("tools.magic");

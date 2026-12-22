@@ -155,6 +155,22 @@ def test_project_programs_do_not_shadow_system_commands_in_the_terminal(monkeypa
     assert entries[2] == os.path.abspath(".wafersmith/tools/bin")
 
 
+def test_the_prompt_shows_the_project_and_not_this_pc(monkeypatch) -> None:
+    for name in ("fcntl", "pty", "termios"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    spec = importlib.util.spec_from_file_location("sb_pty_bridge", LINUX / "pty-bridge.py")
+    bridge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bridge)
+    assert bridge.prompt_name("Traffic Light") == "Traffic Light"
+    assert bridge.prompt_name("a\x1b[31m\nb" + "c" * 60) == "a[31mb" + "c" * 24
+    assert bridge.prompt_name(" \t") == "project"
+    hostile = "$(touch ran) `id`"
+    environment = bridge.prompt_environment(hostile)
+    assert environment["NANOMUCK_PROMPT"] == hostile  # a value, which the shell never runs
+    assert environment["PROMPT_COMMAND"] == bridge.prompt_environment("x")["PROMPT_COMMAND"]
+    assert "$NANOMUCK_PROMPT" in environment["PROMPT_COMMAND"]
+
+
 def test_the_step_inspector_commands_do_not_import_from_the_run_folder(tmp_path: Path) -> None:
     job = types.SimpleNamespace(id="asic-000000000000", projectRoot=str(tmp_path))
     commands = flow_steps.debug_commands(

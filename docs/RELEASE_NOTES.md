@@ -1,12 +1,70 @@
 # Release notes
 
+## 0.5.0-rc.8 — 23 December 2026
+
+**Windows 11 x64 release candidate. The installer is UNSIGNED.** It replaces 0.5.0-rc.7 and older versions, installs over them and keeps projects, builds, settings and the Linux environment.
+**It is not an LTS release**: there is no support period, and no clean PC and no outside tester has tried it. This note was written before the installer was built. What is checked on the
+installer itself is recorded beside the release, not here.
+
+This version repairs small and middle faults of the window that were still on the list: about 70 steps since 0.5.0-rc.7. About nine out of ten of the about 500 places on the list are repaired now.
+
+### The service can no longer be cut off
+
+* **One connection that broke off at a bad moment could shut the door of the service on Windows.** The program went on, but the window said that the service was offline, and only a restart helped.
+  Now the service waits for the next connection. This was tried with about 2500 broken connections.
+
+### New names in Project settings
+
+* **The settings have plain names.** The tick that was called **Override pdk** is now called **Set: Process**, **Override dieArea** is **Set: Size of the chip**, and so on. The old name stands small beside the new one, and the project files did not change.
+* The window is called **Project settings** everywhere, no longer Project build settings.
+* A wrong value is explained in words, at its field. The parts that a project uses stand first.
+
+### Starting and learning
+
+* **The start page** shows a beginner first what a beginner needs.
+* **The lessons** ask only for what the window can see, name the button that helps, and give an answer to compare with at the end.
+* **The gate course** is called **First gates from NAND**. It says a mistake in a circuit in plain words, numbers its lines and keeps the answer back until you have made your prediction.
+* **The help reader** finds words on a page, has a list of the chapters and of all pages, and begins each page with what you can do.
+* **Process nodes** first answers the question which one to take.
+
+### Curves
+
+* **Clearer lines and numbers:** the time axis shows its first and last number, a signal keeps its colour, bits stand under their bus.
+* **Values with 0x, 0b or a name** are found in every row. One click finds a signal in the source when **Cross-probe** is on.
+* **A saved view** fits the same test when another simulator made it.
+
+### Builds and chips
+
+* **A build says which check runs after its last step,** and for how long.
+* **The hand-over archive** says what is in it, what is left out and where it is.
+* **Outputs** are sorted, and the result stands first.
+* **Chip & pads** says a wrong pin name at its field. For wafer.space the asynchronous inputs stand in groups.
+* **Build experiments** says what is missing in place of a form that cannot start, and builds the value in use once.
+* **The Design suite** has a named page for each part.
+
+### Window and files
+
+* **New timing constraints can be undone.** A failed circuit run opens its red box, also when another panel is enlarged.
+* **The main menu** opens a list when the mouse rests on its row.
+* **A tab that is dropped over the text** no longer moves the cursor there, and a place that refuses a tab shows it.
+* **The text editor** no longer draws a colour square before a Verilog delay such as `#150`.
+* **Terminals** have their own names, and the prompt no longer shows the name of the PC.
+* **Updates and About** say in one line what is on, with versions that can be copied.
+* **A shared ZIP without a project** is said to have none.
+
+### Thin films, sensors and masks
+
+* **A run card** can be renamed and moved to the trash, a damaged one too.
+* **The film stack** takes the films of the process, turned the right way. **Peak fit** also fits a dip.
+* **Fields that a choice does not use** are switched off, a refused value is named with its limit, and the window opens again where it was left.
+
 ## 0.5.0-rc.7 — 22 December 2026
 
 **Windows 11 x64 release candidate. The installer is UNSIGNED.** It replaces 0.5.0-rc.6 and 0.5.0-rc.5, installs over them and keeps projects, builds, settings and the Linux environment.
 **It is not an LTS release**: there is no support period, and no clean PC and no outside tester has tried it. This note was written before the installer was built. What is checked on the
 installer itself is recorded beside the release, not here.
 
-This version goes on repairing the window: more than 140 steps since 0.5.0-rc.6. About three quarters of the about 500 places on the list are repaired now.
+This version goes on repairing the window: about 130 steps since 0.5.0-rc.6. About four out of five of the about 500 places on the list are repaired now.
 
 ### Beginning with an empty project
 

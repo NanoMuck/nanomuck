@@ -224,6 +224,38 @@ it("Escape brings the other panels back, also with the focus on a tick box or in
   } finally { await view.done(); }
 });
 
+it("tells when another tab comes to the front, once for each change", async () => {
+  fresh();
+  const front = vi.fn();
+  const view = await mount(<TileWorkspace storageKey={KEY} onFrontChange={front}><WorkspaceTile id="problems" title="Problems">P</WorkspaceTile><WorkspaceTile id="simulation" title="Run output">R</WorkspaceTile></TileWorkspace>);
+  try {
+    await act(async () => dock.api.getPanel("simulation")!.api.setActive());
+    front.mockClear();
+    await act(async () => dock.api.getPanel("problems")!.api.setActive());
+    expect(front).toHaveBeenCalledOnce();
+    await act(async () => dock.api.getPanel("problems")!.api.setActive());
+    expect(front).toHaveBeenCalledOnce();
+  } finally { await view.done(); }
+});
+
+it("Escape brings the other panels back when nothing has the focus, but leaves an Escape that something nearer used", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}><WorkspaceTile id="design" title="Design">Design</WorkspaceTile></TileWorkspace>);
+  const escape = (used = false) => act(async () => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    if (used) event.preventDefault();
+    document.body.dispatchEvent(event);
+  });
+  try {
+    await act(async () => handle.current!.toggleExpand("design"));
+    await escape(true);
+    expect(handle.current!.isExpanded()).toBe(true);
+    await escape();
+    expect(handle.current!.isExpanded()).toBe(false);
+  } finally { await view.done(); }
+});
+
 it("a document opened from another enlarged region ends Expand; one in the enlarged group, or one a run opens, does not", async () => {
   fresh();
   const handle = createRef<WorkspaceHandle>();
@@ -244,6 +276,30 @@ it("a document opened from another enlarged region ends Expand; one in the enlar
     expect(handle.current!.isExpanded(), "what a run opens by itself changes nothing").toBe(true);
     await render(tiles({ id: "output:run:wave.vcd", sequence: 3 }));
     expect(handle.current!.isExpanded(), "what somebody opened is shown").toBe(false);
+  } finally { await view.done(); }
+});
+
+it("uncover ends Expand for a panel that stands behind it, and for nothing else", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="problems" title="Problems">Problems</WorkspaceTile>
+    <WorkspaceTile id="simulation" title="Run output">Run output</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    await act(async () => handle.current!.uncover("simulation"));
+    expect(handle.current!.isExpanded()).toBe(false);
+    await act(async () => handle.current!.toggleExpand("design"));
+    expect(dock.api.isEdgeGroupVisible("bottom")).toBe(false);
+    await act(async () => handle.current!.uncover("simulation"));
+    expect(handle.current!.isExpanded()).toBe(false);
+    expect(dock.api.isEdgeGroupVisible("bottom")).toBe(true);
+    await act(async () => handle.current!.toggleExpand("problems"));
+    await act(async () => handle.current!.uncover("simulation"));
+    expect(handle.current!.isExpanded(), "it is a tab of the enlarged group").toBe(true);
+    await act(async () => handle.current!.uncover("design"));
+    expect(handle.current!.isExpanded()).toBe(false);
   } finally { await view.done(); }
 });
 
@@ -633,6 +689,38 @@ it("refuses a split, a drop on a window edge and a move to another region, and a
     expect(attempt("drop", { kind: "content", position: "center", group: centre })).toBe(false);
     const dragGroup = vi.fn(); dock.state.listeners.get("dragGroup")!.forEach(listener => listener({ nativeEvent: { preventDefault: dragGroup } }));
     expect(dragGroup).toHaveBeenCalled();
+  } finally { await view.done(); }
+});
+
+it("a place that refuses a dragged tab says so with the mouse and its colour, and once in words", async () => {
+  fresh();
+  const notices: string[] = [];
+  const view = await mount(<TileWorkspace storageKey={KEY} onNotice={message => notices.push(message)}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    const place = document.createElement("div"), own = document.createElement("div"); document.body.append(place, own);
+    const left = Object.assign(Object.create(dock.api.getGroup("region-left")!), { element: place }), centre = Object.assign(Object.create(dock.api.getGroup("grid-1")!), { element: own });
+    const over = (kind: string, group: unknown, position?: string) => {
+      const dataTransfer = { dropEffect: "move" };
+      dock.fire("overlay", { preventDefault: vi.fn(), getData: () => ({ groupId: "grid-1" }), kind, position, group, nativeEvent: { dataTransfer } });
+      return dataTransfer.dropEffect;
+    };
+    const end = () => window.dispatchEvent(new Event("dragend"));
+    expect(over("content", left, "center")).toBe("none");
+    expect(place.classList.contains("drop-refused")).toBe(true);
+    expect(over("tab", centre)).toBe("move");
+    expect([place, own].some(element => element.classList.contains("drop-refused"))).toBe(false);
+    end();
+    expect(notices).toEqual([]);                                     // it was let go where it may go
+    over("content", left, "center");
+    own.dispatchEvent(new Event("dragover", { bubbles: true }));      // away from there, over something that is no place at all
+    expect(place.classList.contains("drop-refused")).toBe(false);
+    over("content", left, "center"); end(); over("content", left, "center"); end();
+    expect(notices).toEqual(["A tab can be dragged only within its own part of the window. Use Move to in the panel menu."]);
+    expect(place.classList.contains("drop-refused")).toBe(false);
+    place.remove(); own.remove();
   } finally { await view.done(); }
 });
 

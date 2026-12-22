@@ -33,6 +33,9 @@ export interface TourFacts {
   dirty: boolean;
   /** An item was moved to the project trash and can be restored. */
   trashed: boolean;
+  /** How often an item went to the project trash, and how often one came back, since the window was opened. */
+  timesTrashed?: number;
+  timesRestored?: number;
   domain: "digital" | "analog" | "layout";
   stage: StageId;
   look: TourLook;
@@ -67,9 +70,9 @@ export interface TourFacts {
 
 export type RunKind = ProjectRun["kind"];
 const GOING = ["queued", "running"];
-/** A run that says something about the whole design: no trial build, no single block, no tool installation. */
-const counts = (run: ProjectRun) => !run.partial && !run.block && !run.experiment && !run.support;
-const ofKind = (facts: TourFacts, kind: RunKind, prefix = "") => (facts.runs ?? []).filter(run => run.kind === kind && counts(run) && run.id.startsWith(prefix));
+/** A run that says something about the whole design: no trial build, no single block, and no tool installation or lab run unless it is asked for by name. */
+const counts = (run: ProjectRun, named: boolean) => !run.partial && !run.block && !run.experiment && (named || !run.support);
+const ofKind = (facts: TourFacts, kind: RunKind, prefix = "") => (facts.runs ?? []).filter(run => run.kind === kind && counts(run, prefix !== "") && run.id.startsWith(prefix));
 /** The runs that had already ended when the step began. One that was still going counts for the step when it ends. */
 const endedBefore = (start: TourFacts) => new Set((start.runs ?? []).filter(run => !GOING.includes(run.status)).map(run => run.id));
 
@@ -81,6 +84,13 @@ function ended(now: TourFacts, start: TourFacts, kind: RunKind, prefix = ""): Pr
 const succeeded = (now: TourFacts, start: TourFacts, kind: RunKind) => ended(now, start, kind).some(run => run.status === "succeeded");
 /** The run came to an answer, also when the answer is a list of faults. A cancelled run has none. */
 const answered = (now: TourFacts, start: TourFacts, kind: RunKind, prefix = "") => ended(now, start, kind, prefix).some(run => run.status !== "cancelled");
+/** "Run steps 1 to 3" of the inference lab: its simulation passed, and the three estimates that follow it ended well. Newest first, so they stand before it. */
+const LAB_ESTIMATES = 3;
+const labRan = (now: TourFacts, start: TourFacts) => {
+  const simulation = ended(now, start, "simulation")[0];
+  return simulation?.status === "succeeded"
+    && now.runs!.slice(0, now.runs!.indexOf(simulation)).filter(run => run.id.startsWith("synth-") && run.status === "succeeded").length >= LAB_ESTIMATES;
+};
 const result = (facts: TourFacts, kind: RunKind) => facts.results?.find(item => item.kind === kind);
 const state = (facts: TourFacts, kind: RunKind, ...wanted: ProjectResult["state"][]) => wanted.includes(result(facts, kind)?.state ?? "not_run");
 
@@ -102,8 +112,10 @@ const shows = (id: PanelId) => (now: TourFacts) => now.panels.includes(id);
 const dialog = (...ids: TourDialog[]) => (now: TourFacts) => ids.some(id => now.dialogs.includes(id));
 const endsWith = (path: string | null, ...ends: string[]) => Boolean(path && ends.some(end => path.toLowerCase().endsWith(end)));
 const paths = (facts: TourFacts) => new Set(facts.files.map(file => file.path));
-/** Whether `more` holds a path that `less` does not. */
-const extra = (more: TourFacts, less: TourFacts) => { const known = paths(less); return more.files.some(file => !known.has(file.path)); };
+/** Whether `full` holds a path that `less` does not. */
+const extra = (full: TourFacts, less: TourFacts) => { const known = paths(less); return full.files.some(file => !known.has(file.path)); };
+/** It happened once more since the step began. Null when the window does not count it: then the files have to tell. */
+const more = (now: number | undefined, start: number | undefined) => now === undefined ? null : now > (start ?? 0);
 const changed = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
 /** The author field of a tile: the first detail every tile asks for. */
 const author = (facts: TourFacts) => {
@@ -135,8 +147,8 @@ export const CHECKS = {
   saved: now => now.project !== null && !now.dirty,
   find: dialog("find"),
   fileAdded: (now, start) => extra(now, start),
-  fileTrashed: (now, start) => now.trashed && extra(start, now),
-  fileRestored: (now, start) => !now.trashed && extra(now, start),
+  fileTrashed: (now, start) => more(now.timesTrashed, start.timesTrashed) ?? (now.trashed && extra(start, now)),
+  fileRestored: (now, start) => more(now.timesRestored, start.timesRestored) ?? (!now.trashed && extra(now, start)),
   testbench: now => now.file !== null && (now.descriptor?.design?.testbenches ?? []).includes(now.file),
   drawing: now => endsWith(now.file, ".sch"),
   magFile: now => endsWith(now.file, ".mag"),
@@ -155,9 +167,7 @@ export const CHECKS = {
   terminal: shows("terminal"),
   inference: shows("inference"),
   readiness: now => now.dialogs.includes("readiness") || (now.panels.includes("setup") && now.setupView === "setup"),
-  diagnostics: now => now.dialogs.includes("diagnostics") || (now.panels.includes("setup") && now.setupView === "health"),
   // dialogs
-  runtime: dialog("runtime"),
   nodes: dialog("process-nodes"),
   settings: dialog("ide-settings"),
   projectSettings: dialog("settings"),
@@ -199,7 +209,7 @@ export const CHECKS = {
   layoutVerified: now => state(now, "layout_verification", "passed"),
   parasitics: now => state(now, "post_layout_simulation", "passed"),
   packaged: (now, start) => succeeded(now, start, "microfabrication"),
-  simulatedAgain: (now, start) => succeeded(now, start, "simulation"),
+  labRan,
 } satisfies Record<string, (now: TourFacts, start: TourFacts) => boolean>;
 export type CheckName = keyof typeof CHECKS;
 
@@ -246,7 +256,11 @@ export type StepState =
   | { is: "tools" }
   | { is: "browser" };
 
-export interface Checkable { done?: CheckName; run?: RunKind; prefix?: string; project?: ProjectNeed; tools?: ToolNeed }
+export interface Checkable {
+  done?: CheckName; run?: RunKind; prefix?: string; project?: ProjectNeed; tools?: ToolNeed;
+  /** More runs that belong to the step and follow `run`, by the beginning of their name: while one of them is going, the step is going. */
+  after?: string;
+}
 
 /**
  * The state of a step now. `seen` says that its check already held once since it began (a state that lasts only a moment, such as an
@@ -263,8 +277,9 @@ export function stepState(step: Checkable, now: TourFacts | null, start: TourFac
     if (since === "passed" || since === "failed" || !check(start, start)) return { is: "done", how: "now" };
   }
   const run = step.run && runSince(now, start, step.run, step.prefix);
-  if (run === "going") return { is: "going" };
-  if (run === "failed") return { is: "failed" };
+  const after = step.after && runSince(now, start, "digital_verification", step.after);
+  if (run === "going" || after === "going") return { is: "going" };
+  if (run === "failed" || after === "failed") return { is: "failed" };
   // Still so: a panel that was open when the step began and was closed since is not "already" open.
   if (check?.(start, start) && check(now, start)) return { is: "done", how: "already" };
   if (seen === "before") return { is: "done", how: "before" };

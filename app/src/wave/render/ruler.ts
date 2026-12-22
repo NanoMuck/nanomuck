@@ -1,7 +1,7 @@
 /**
  * The time ruler (NAV-05; docs/WAVEFORM_V2.md 3.1, 5.6): ticks at 1, 2 or 5 times a power of ten at least 80 px apart, labels
- * that never overlap, one unit for the whole ruler (the unit in which the major labels read between 1 and 999) and at most
- * six significant digits. A file whose `$timescale` is `100 fs` reads in real units; a file with none reads `ticks`.
+ * that never overlap, one unit for the whole ruler (the unit in which the major labels read between 1 and 999) and six
+ * significant digits, or as many as the step needs. A file whose `$timescale` is `100 fs` reads in real units; a file with none reads `ticks`.
  *
  * `buildRuler` turns a time range into marks (the tick math is `view/ticks.ts`'s), `layoutRuler` decides which labels fit and
  * where (the same function serves the drawing and the tests, with the canvas's text metrics or a fixed width per glyph), and
@@ -66,7 +66,7 @@ export interface RulerLabel {
 
 export interface RulerLayout {
   labels: RulerLabel[];
-  /** The unit drawn once at the right end of the ruler, when there is one and it fits. */
+  /** The unit drawn once at the right end of the ruler; null when there is none or the last label carries it. */
   unit: { text: string; left: number; right: number } | null;
 }
 
@@ -77,24 +77,30 @@ const EDGE = 3;
 /**
  * Which labels the ruler shows and where: centred on their ticks, moved inside the band at the ends, in tick order, and a
  * label that would touch the one before it or the unit tag is left out (its tick stays). So labels never overlap whatever the
- * zoom or the font.
+ * zoom or the font. Where the unit tag would hide the last number, that number takes the unit with it (`30 ms`).
  */
 export function layoutRuler(ticks: readonly TickMark[], unit: string, width: number, measure: (text: string) => number): RulerLayout {
   const tag = unit === "" ? null : { text: unit, w: measure(unit) };
   const tagLeft = tag ? width - EDGE - tag.w : width;
   const labels: RulerLabel[] = [];
-  let previousRight = Number.NEGATIVE_INFINITY;
-  for (const tick of ticks) {
-    if (tick.label === undefined || tick.label === "") continue;
-    const w = measure(tick.label);
+  const box = (tick: TickMark, text: string): RulerLabel => {
+    const w = measure(text);
     const x = Math.min(Math.max(tick.x, EDGE + w / 2), width - EDGE - w / 2);
-    const left = x - w / 2;
-    const right = x + w / 2;
-    if (left < previousRight + LABEL_GAP || right > tagLeft - LABEL_GAP || left < 0 || right > width) continue;
-    labels.push({ text: tick.label, x, left, right });
-    previousRight = right;
-  }
-  return { labels, unit: tag ? { text: tag.text, left: tagLeft, right: width - EDGE } : null };
+    return { text, x, left: x - w / 2, right: x + w / 2 };
+  };
+  const named = ticks.filter((tick) => tick.label !== undefined && tick.label !== "");
+  let previousRight = Number.NEGATIVE_INFINITY;
+  let carried = false;
+  named.forEach((tick, i) => {
+    let label = box(tick, tick.label!);
+    const hidden = tag !== null && label.right > tagLeft - LABEL_GAP;
+    if (hidden) label = box(tick, `${tick.label} ${tag.text}`);
+    if ((hidden && i < named.length - 1) || label.left < previousRight + LABEL_GAP || label.left < 0 || label.right > width) return;
+    labels.push(label);
+    previousRight = label.right;
+    carried = hidden;
+  });
+  return { labels, unit: tag && !carried ? { text: tag.text, left: tagLeft, right: width - EDGE } : null };
 }
 
 export function drawRuler(ctx: CanvasLike, input: RulerDrawInput): RulerLayout {

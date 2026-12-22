@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fixtureBytes } from "../__fixtures__/load";
-import { endTimeText, formatFrequency, formatNumber, formatSeconds, formatTime, nextDouble, parseTimeText, parseTimescale, pickUnit, secondsPerTick, tickText, ticksInUnit, timeFromText, timeText, timescaleLabel } from "../model/time";
+import { endTimeText, formatFrequency, formatNumber, formatSeconds, formatTime, nextDouble, parseTimeText, parseTimescale, pickUnit, secondsPerTick, tickText, ticksInUnit, timeDigits, timeFromText, timeText, timescaleLabel } from "../model/time";
 import { extensionOf, resolveFormat, sniffFormat } from "../parse/sniff";
 import { mustModel, parseChunked } from "./support";
 
@@ -29,11 +29,20 @@ describe("time: timescale, units and exact text (NAV-05, 5.3)", () => {
     const ps = { count: 1, unit: "ps" as const };
     expect(formatTime(0, ps)).toBe("0 ns");
     expect(formatTime(120000, ps)).toBe("120 ns");
-    expect(formatTime(2660000, ps)).toBe("2.66 us");
+    expect(formatTime(2660000, ps)).toBe("2.66 µs");
     expect(formatTime(1, ps)).toBe("1 ps");
     expect(formatTime(999, ps)).toBe("999 ps");
     expect(formatTime(1000, ps)).toBe("1 ns");
-    expect(formatTime(1234567, ps)).toBe("1.23457 us");
+    expect(formatTime(1234567, ps)).toBe("1.23457 µs");
+    expect(formatSeconds(2.5e-6)).toBe("2.5 µs");
+    expect(timescaleLabel({ count: 10, unit: "us" })).toBe("10us");
+    // More digits where the view is so narrow that six would read the same for two places.
+    const ns = { count: 1, unit: "ns" as const };
+    expect(timeDigits(4530512, 10_000_000)).toBe(6);
+    expect(timeDigits(0, 100)).toBe(6);
+    expect(timeDigits(5, 0)).toBe(6);
+    expect(formatTime(4530512, ns, { significant: timeDigits(4530512, 10) })).toBe("4.530512 ms");
+    expect(formatTime(4530513, ns, { significant: timeDigits(4530513, 10) })).toBe("4.530513 ms");
     expect(formatTime(5, ps, { unit: "ns" })).toBe("0.005 ns");
     expect(formatTime(1e12, ps)).toBe("1 s");
     expect(pickUnit(2.5e-9)).toBe("ns");

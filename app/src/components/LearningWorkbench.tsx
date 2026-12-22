@@ -10,6 +10,7 @@ import { LearningExperiment } from "./LearningExperiment";
 import { courseBrief, courseSupport } from "../learning/courseStructure";
 import { DigitalOrientation } from "./DigitalOrientation";
 import { Explain } from "./Prose";
+import { modalOpen } from "../ui";
 import "./learning-workbench.css";
 
 const STATUS_LABEL: Record<LessonStatus, string> = {
@@ -39,14 +40,16 @@ export function hdlFileName(source: string, fallback: string): string {
   const name = /\bCHIP\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(source)?.[1] ?? fallback;
   return `${name.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 64) || "chip"}.hdl`;
 }
+/** The line of the learner's own text that a message names; a line of an earlier chip stands in another text. */
+const wrongLine = (message: string | null): number => message?.startsWith("In your chip") ? 0 : Number(/^Line (\d+):|at the end of line (\d+)\.$/.exec(message ?? "")?.slice(1).find(Boolean) ?? 0);
 const bits = (pins: Pins, names: string[]) => names.map(name => pins[name] ?? "·").join(" ");
 
 /** Beginner workbench: build gates from NAND with live inputs, gate traces and truth tables;
- * the full 12-project course continues in the official Web IDE. Learning only. */
+ * the course goes on in the official Web IDE. Learning only. */
 export function LearningWorkbench({ engine, lessons, intro, storage, onClose, ide, onStart }: {
   engine: LearningEngine; lessons: GateLesson[]; intro: GateLesson;
   storage?: Storage; onClose?: () => void;
-  /** "Learn the IDE" was asked for: each new number shows its list, also in a view that is open already. */
+  /** Which part was asked for, the lessons about the IDE or the gates: each new number shows it, also in a view that is open already. */
   ide?: { ide: boolean; asked: number };
   /** A lesson about the IDE began: it goes on in the window itself, so this view gives its place back. */
   onStart?: () => void;
@@ -54,9 +57,13 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
   const loaded = useMemo(() => loadState(storage), [storage]);
   const [state, setState] = useState<LearningState>(loaded.state);
   const [problem, setProblem] = useState<string | null>(loaded.problem ?? null);
-  const [view, setView] = useState<View>(() => ide?.ide ? { kind: "journey" } : loaded.state.selected === "orientation" || (!loaded.state.selected && Object.keys(loaded.state.drafts).length === 0)
-    ? { kind: "orientation" } : { kind: "lesson", id: loaded.state.selected ?? intro.id });
+  /** Where the learner left the gates: the last lesson, or the first page. */
+  const lastPlace = ({ selected, drafts }: LearningState): View => selected === "orientation" || (!selected && Object.keys(drafts).length === 0)
+    ? { kind: "orientation" } : { kind: "lesson", id: selected ?? intro.id };
+  const [view, setView] = useState<View>(() => ide?.ide ? { kind: "journey" } : lastPlace(loaded.state));
   const [toggles, setToggles] = useState<Record<string, Pins>>({});
+  /** The answers of the explorer that were shown, each for one text and one set of inputs. */
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   const [confirmReset, setConfirmReset] = useState(false);
   const [pendingImport, setPendingImport] = useState<{ drafts: Record<string, string>; hintsShown: Record<string, number>; replaced: string[]; ignored: string[] } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -65,8 +72,12 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
   /** The draft that the starter took the place of, for each lesson, until it is brought back. */
   const [kept, setKept] = useState<Record<string, string>>({});
   const root = useRef<HTMLElement | null>(null);
+  const lineNumbers = useRef<HTMLDivElement | null>(null);
   const asked = useRef(ide?.asked);
-  useEffect(() => { if (ide?.ide && ide.asked !== asked.current) setView({ kind: "journey" }); asked.current = ide?.asked; }, [ide]);
+  useEffect(() => {
+    if (ide && ide.asked !== asked.current) setView(current => ide.ide ? { kind: "journey" } : current.kind === "journey" ? lastPlace(state) : current);
+    asked.current = ide?.asked;
+  }, [ide]);
   // A narrow tile (even in a wide window) also starts with the map collapsed.
   useLayoutEffect(() => {
     if (root.current && root.current.clientWidth > 0 && insideWidth(root.current) < MAP_WIDTH) setMapOpen(false);
@@ -88,6 +99,22 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
   // Damaged saved data is kept untouched until the learner downloads it or starts fresh.
   const [damaged, setDamaged] = useState<string | undefined>(loaded.damaged);
   const fileInput = useRef<HTMLInputElement | null>(null);
+  // Over the whole window Escape closes the course, unless something in front of it, a question or a text of its own has the key.
+  // The page behind it may still have the keyboard: its fields are covered, so they do not count.
+  const escape = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  escape.current = event => {
+    if (event.key !== "Escape" || event.defaultPrevented || modalOpen() || confirmReset || pendingImport || damaged !== undefined) return;
+    if (event.target instanceof Element && root.current?.contains(event.target) && event.target.closest("input:not([type=radio]), textarea, select")) return;
+    event.preventDefault();
+    onClose?.();
+  };
+  const whole = onClose !== undefined;
+  useEffect(() => {
+    if (!whole) return;
+    const listener = (event: KeyboardEvent) => escape.current(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [whole]);
 
   const all = useMemo(() => [intro, ...lessons], [intro, lessons]);
   const byId = useMemo(() => new Map(all.map(lesson => [lesson.id, lesson])), [all]);
@@ -111,6 +138,13 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
   if (lesson && item) {
     try { live = engine.evaluateChip(item.draft, pins, item.library); } catch (error) { liveError = errorMessage(error); }
   }
+  const fault = item?.error ?? liveError;
+  /** Nothing is written yet: that the text has no circuit is no mistake of the learner. */
+  const untouched = lesson !== null && item?.draft === lesson.starter;
+  /** The explorer asks for a prediction first: until it is checked nothing on the screen gives the output away. */
+  const question = (inputs: Pins) => JSON.stringify([item?.draft, lesson?.inputs.map(name => inputs[name])]);
+  const secret = (inputs: Pins) => lesson?.id === intro.id && !answered.has(question(inputs));
+  const hidden = secret(pins);
   const graded = lessons.map(entry => progress[entry.id]);
   const passedCount = graded.filter(entry => entry?.status === "passed").length;
 
@@ -173,6 +207,13 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
     const done = local.filter(id => progress[id]?.status === "passed").length;
     return local.length ? `${done} of ${local.length} local labs pass` : "Official Web IDE";
   };
+  const mapEntry = (project: RoadmapProject) => <li key={project.number}>
+      <button className={`learn-project ${view.kind === "project" && view.number === project.number ? "selected" : ""}`} onClick={() => select({ kind: "project", number: project.number })}>
+        <b>{project.number}. {project.title}</b><small>{projectStatus(project)}</small></button>
+      {project.localLessons.length > 0 && <ul>{project.localLessons.map(id => byId.get(id)).filter((entry): entry is GateLesson => Boolean(entry)).map(entry =>
+        <li key={entry.id}><button className={`learn-lesson status-${progress[entry.id]?.status} ${lesson?.id === entry.id ? "selected" : ""}`} aria-current={lesson?.id === entry.id ? "page" : undefined} onClick={() => select({ kind: "lesson", id: entry.id })}>
+          <span>{entry.title}</span><small>{STATUS_LABEL[progress[entry.id]?.status ?? "not_started"]}</small></button></li>)}</ul>}
+    </li>;
 
   return <section ref={root} className="learn-workbench" aria-label="Learning workbench">
     {!onClose && <PanelTools info="Independent NAND labs plus a guided IDE tutorial. The labs simulate logic in your browser." infoLabel="About this course">
@@ -181,7 +222,7 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
       <button type="button" onClick={() => fileInput.current?.click()}>Import work…</button>
     </PanelTools>}
     <header className="learn-header">
-      {onClose && <div><strong>Build a computer from NAND</strong>
+      {onClose && <div><strong>First gates from NAND ({lessons.length} labs)</strong>
         <small>Independent NAND labs + guided IDE tutorial · {passedCount} of {lessons.length} local labs pass</small></div>}
       <div className="learn-actions">
         <button aria-pressed={view.kind === "orientation"} onClick={() => select({ kind: "orientation" })}>Start here</button>
@@ -198,7 +239,7 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
         {onClose && <button onClick={download}>Export my work</button>}
         {onClose && <button onClick={() => fileInput.current?.click()}>Import work…</button>}
         <input ref={fileInput} type="file" accept="application/json,.json" hidden aria-label="Import learning work" onChange={event => void chooseImport(event.target.files?.[0])} />
-        {onClose && <button onClick={onClose} aria-label="Close learning workbench">×</button>}
+        {onClose && <button onClick={onClose} title="Close the course (Escape)">Close the course</button>}
       </div>
     </header>
     {/* The lessons about the window lead to real runs: the sentence about simulated labs is not true there. */}
@@ -217,14 +258,12 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
 
     <div className={`learn-grid ${mapOpen ? "" : "map-hidden"}`}>
       {mapOpen && <nav className="learn-roadmap" id="learn-roadmap" aria-label="Course roadmap">
-        <h3>Roadmap · 12 projects</h3>
-        <ol>{ROADMAP.map(project => <li key={project.number}>
-          <button className={`learn-project ${view.kind === "project" && view.number === project.number ? "selected" : ""}`} onClick={() => select({ kind: "project", number: project.number })}>
-            <b>{project.number}. {project.title}</b><small>{projectStatus(project)}</small></button>
-          {project.localLessons.length > 0 && <ul>{project.localLessons.map(id => byId.get(id)).filter((entry): entry is GateLesson => Boolean(entry)).map(entry =>
-            <li key={entry.id}><button className={`learn-lesson status-${progress[entry.id]?.status} ${lesson?.id === entry.id ? "selected" : ""}`} aria-current={lesson?.id === entry.id ? "page" : undefined} onClick={() => select({ kind: "lesson", id: entry.id })}>
-              <span>{entry.title}</span><small>{STATUS_LABEL[progress[entry.id]?.status ?? "not_started"]}</small></button></li>)}</ul>}
-        </li>)}</ol>
+        <h3>In NanoMuck: {lessons.length} labs</h3>
+        <ol>{ROADMAP.filter(project => project.localLessons.length > 0).map(mapEntry)}</ol>
+        <details className="learn-elsewhere">
+          <summary>Go on elsewhere (official course)</summary>
+          <ol>{ROADMAP.filter(project => project.localLessons.length === 0).map(mapEntry)}</ol>
+        </details>
         <button className={`learn-project ${view.kind === "official" ? "selected" : ""}`} onClick={() => select({ kind: "official" })}><b>Official Web IDE</b><small>The full course: all 12 projects</small></button>
       </nav>}
 
@@ -255,8 +294,11 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
           {item.status === "blocked" && <p className="learn-warning" role="note">This chip uses your {item.waitingFor.map(id => byId.get(id)?.title ?? id).join(", ")} chip{item.waitingFor.length > 1 ? "s" : ""}, which {item.waitingFor.length > 1 ? "do" : "does"} not pass yet. Finish {item.waitingFor.length > 1 ? "them" : "it"} first: <button className="link" onClick={() => select({ kind: "lesson", id: item.waitingFor[0] })}>go to {byId.get(item.waitingFor[0])?.title}</button>.</p>}
           {item.status === "changed" && <p className="learn-warning" role="note">This passed before, but the check fails now: this chip or one it uses has changed since.</p>}
           <label className="learn-editor-label" htmlFor={`learn-hdl-${lesson.id}`}>Your HDL {lesson.prerequisites.length > 0 && <small>· you may use Nand and your {lesson.prerequisites.map(id => byId.get(id)?.title ?? id).join(", ")} chips</small>}</label>
-          <textarea id={`learn-hdl-${lesson.id}`} className="learn-editor" aria-label="HDL source" spellCheck={false} value={item.draft} onChange={event => edit(lesson.id, event.target.value)}
+          <div className="learn-code">
+          <div ref={lineNumbers} className="learn-lines" aria-hidden="true">{item.draft.split("\n").map((_, index) => <span key={index} className={!untouched && index + 1 === wrongLine(fault) ? "wrong" : undefined}>{index + 1}</span>)}</div>
+          <textarea id={`learn-hdl-${lesson.id}`} className="learn-editor" aria-label="HDL source" spellCheck={false} wrap="off" onScroll={event => { if (lineNumbers.current) lineNumbers.current.scrollTop = event.currentTarget.scrollTop; }} value={item.draft} onChange={event => edit(lesson.id, event.target.value)}
             onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && item.draft === lesson.starter && kept[lesson.id] !== undefined) { event.preventDefault(); bringBack(lesson.id, item.draft, lesson.starter); } }} rows={Math.max(10, item.draft.split("\n").length + 1)} />
+          </div>
           <div className="learn-actions">
             {lesson.id !== intro.id && (confirmReset
               ? <span role="alert">Replace your draft with the starter? {lost.length > 0 && <>{lost.length} later {lost.length === 1 ? "gate that passes uses this one: it stops" : "gates that pass use this one: they stop"} passing until this one passes again. </>}You can bring your draft back. <button onClick={() => reset(lesson.id, item.draft)}>Replace</button> <button onClick={() => setConfirmReset(false)}>Keep my draft</button></span>
@@ -267,24 +309,25 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
           </div>
           <p className="learn-small">“Download HDL” saves this chip as a file you can load into the official Web IDE. NanoMuck and the official tools keep separate copies: nothing syncs automatically. “Export my work” is a NanoMuck backup, not an HDL file.</p>
           {(state.hintsShown[lesson.id] ?? 0) > 0 && <ol className="learn-hints" aria-label="Hints">{lesson.hints.slice(0, state.hintsShown[lesson.id]).map(hint => <li key={hint}>{hint}</li>)}</ol>}
-          {(item.error || liveError) && <p className="learn-error" role="alert">{item.error ?? liveError}</p>}
-          <TruthTable lesson={lesson} item={item} pins={pins} engine={engine} onTry={row => setToggles(current => ({ ...current, [lesson.id]: row }))} />
+          {fault && !untouched && <p className="learn-error" role="alert">{fault}</p>}
+          {fault && untouched && item.status !== "blocked" && <p className="learn-small learn-write">Write your circuit under PARTS.</p>}
+          <TruthTable lesson={lesson} item={item} pins={pins} engine={engine} secret={secret} onTry={row => setToggles(current => ({ ...current, [lesson.id]: row }))} />
           <NextStep lesson={lesson} item={item} intro={intro} next={nextLesson} byId={byId} onSelect={select} project={projectOf(lesson.id)} />
         </article>
         <aside className="learn-live" aria-label="Live circuit">
           <h3>Try it</h3>
           <div className="learn-toggles" role="group" aria-label="Inputs">{lesson.inputs.map(name => <button key={name} aria-pressed={pins[name] === 1} aria-label={`Input ${name} is ${pins[name]}`} onClick={() => toggle(name)}><span>{name}</span><b>{pins[name]}</b></button>)}</div>
-          <div className="learn-outputs" aria-label="Outputs">{lesson.outputs.map(name => { const expected = lesson.expected(pins)[name]; const actual = live?.outputs[name]; return <div key={name} className={actual === undefined ? "" : actual === expected ? "ok" : "bad"}>
-            <span>{name}</span><b aria-label={`Output ${name}`}>{actual ?? "?"}</b><small>expected {expected}</small></div>; })}</div>
-          <LearningExperiment key={lesson.id} lesson={lesson} pins={pins} live={live} source={item.draft} />
+          <div className="learn-outputs" aria-label="Outputs">{lesson.outputs.map(name => { const expected = lesson.expected(pins)[name]; const actual = hidden ? undefined : live?.outputs[name]; return <div key={name} className={actual === undefined ? "" : actual === expected ? "ok" : "bad"}>
+            <span>{name}</span><b aria-label={`Output ${name}`}>{actual ?? "?"}</b><small>expected {hidden ? "?" : expected}</small></div>; })}</div>
+          <LearningExperiment key={lesson.id} lesson={lesson} pins={pins} live={live} source={item.draft} hidden={hidden} onAnswer={() => setAnswered(current => new Set(current).add(question(pins)))} />
           <h4>Gate trace <small>{live ? `${live.trace.length} NAND evaluation(s)` : ""}</small></h4>
-          <p className="learn-small">Every NAND your circuit actually used for these inputs, by instance path. This is logic, not physical timing.</p>
-          {live && <ol className="learn-trace">{live.trace.slice(0, 200).map(gate => <li key={gate.id}><code>{gate.id}</code>{" "}
+          <p className="learn-small">Every NAND your circuit actually used for these inputs, by instance path. This is logic, not physical timing.{live && hidden && " It opens with the answer."}</p>
+          {live && !hidden && <ol className="learn-trace">{live.trace.slice(0, 200).map(gate => <li key={gate.id}><code>{gate.id}</code>{" "}
             {gate.connections
               ? <span className="learn-wires">{[...Object.keys(gate.inputs), ...Object.keys(gate.outputs)].map(pin => <span key={pin} className={pin in gate.outputs ? "learn-wire out" : "learn-wire"}>{pin}<small>={gate.connections![pin] ?? "?"}</small> <b>{gate.inputs[pin] ?? gate.outputs[pin]}</b></span>)}</span>
               : <span>{bits(gate.inputs, Object.keys(gate.inputs))} → {bits(gate.outputs, Object.keys(gate.outputs))}</span>}</li>)}</ol>}
-          {live && live.trace.some(gate => gate.connections) && <p className="learn-small">pin=net shows the wire each NAND pin is connected to; the same net name is the same wire, also across your own chips.</p>}
-          {live && live.trace.length > 200 && <p className="learn-small">Showing 200 of {live.trace.length}.</p>}
+          {live && !hidden && live.trace.some(gate => gate.connections) && <p className="learn-small">pin=net shows the wire each NAND pin is connected to; the same net name is the same wire, also across your own chips.</p>}
+          {live && !hidden && live.trace.length > 200 && <p className="learn-small">Showing 200 of {live.trace.length}.</p>}
           {!live && !liveError && <p className="learn-small">Fix the HDL to see the circuit run.</p>}
         </aside>
       </>}
@@ -292,7 +335,7 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
   </section>;
 }
 
-function TruthTable({ lesson, item, pins, engine, onTry }: { lesson: GateLesson; item: LessonProgress; pins: Pins; engine: LearningEngine; onTry: (row: Pins) => void }) {
+function TruthTable({ lesson, item, pins, engine, secret, onTry }: { lesson: GateLesson; item: LessonProgress; pins: Pins; engine: LearningEngine; secret: (inputs: Pins) => boolean; onTry: (row: Pins) => void }) {
   // The intro is explored, not graded: show the expected and actual table without a verdict.
   let cases = item.verification?.cases;
   if (!cases && item.status === "explore") {
@@ -300,14 +343,14 @@ function TruthTable({ lesson, item, pins, engine, onTry }: { lesson: GateLesson;
   }
   const failing = cases?.filter(row => !row.passed).length ?? 0;
   return <section className="learn-table" aria-label="Truth table">
-    <h3>Truth table <small>{cases ? (item.status === "explore" ? "expected and actual" : failing ? `${failing} of ${cases.length} rows differ` : `all ${cases.length} rows match`) : item.status === "blocked" ? "checked once earlier chips pass" : "fix the HDL to check it"}</small></h3>
+    <h3>Truth table <small>{cases ? (item.status === "explore" ? cases.some(row => secret(row.inputs)) ? "a row opens when you check your prediction" : "expected and actual" : failing ? `${failing} of ${cases.length} rows differ` : `all ${cases.length} rows match`) : item.status === "blocked" ? "checked once earlier chips pass" : item.draft === lesson.starter ? "checked once your circuit is written" : "fix the HDL to check it"}</small></h3>
     <table className="ws-table"><thead><tr>{lesson.inputs.map(name => <th key={name}>{name}</th>)}{lesson.outputs.map(name => <th key={`e-${name}`}>expected {name}</th>)}{cases && lesson.outputs.map(name => <th key={`a-${name}`}>your {name}</th>)}<th /></tr></thead>
-      <tbody>{(cases ?? allInputs(lesson.inputs).map(inputs => ({ inputs, expected: lesson.expected(inputs), actual: {} as Pins, passed: false }))).map((row, index) =>
-        <tr key={index} className={`${cases ? (row.passed ? "row-ok" : "row-bad") : ""} ${samePins(row.inputs, pins) ? "row-current" : ""}`}>
+      <tbody>{(cases ?? allInputs(lesson.inputs).map(inputs => ({ inputs, expected: lesson.expected(inputs), actual: {} as Pins, passed: false }))).map(row => ({ ...row, closed: secret(row.inputs) })).map((row, index) =>
+        <tr key={index} className={`${cases && !row.closed ? (row.passed ? "row-ok" : "row-bad") : ""} ${samePins(row.inputs, pins) ? "row-current" : ""}`}>
           {lesson.inputs.map(name => <td key={name}>{row.inputs[name]}</td>)}
-          {lesson.outputs.map(name => <td key={`e-${name}`}>{row.expected[name]}</td>)}
-          {cases && lesson.outputs.map(name => <td key={`a-${name}`}>{row.actual[name] ?? "?"}</td>)}
-          <td>{cases && <span aria-label={row.passed ? "row matches" : "row differs"}>{row.passed ? "✓" : "✗"}</span>} <button className="link" onClick={() => onTry(row.inputs)}>Try this row</button></td>
+          {lesson.outputs.map(name => <td key={`e-${name}`}>{row.closed ? "?" : row.expected[name]}</td>)}
+          {cases && lesson.outputs.map(name => <td key={`a-${name}`}>{row.closed ? "?" : row.actual[name] ?? "?"}</td>)}
+          <td>{cases && !row.closed && <span aria-label={row.passed ? "row matches" : "row differs"}>{row.passed ? "✓" : "✗"}</span>} <button className="link" onClick={() => onTry(row.inputs)}>Try this row</button></td>
         </tr>)}</tbody></table>
   </section>;
 }
@@ -317,11 +360,12 @@ function NextStep({ lesson, item, intro, next, byId, onSelect, project }: {
   onSelect: (view: View) => void; project?: RoadmapProject;
 }) {
   let body;
-  if (lesson.id === intro.id) body = <>Predict each output, then toggle the inputs to check. When it makes sense, build your first gate: {next && <button onClick={() => onSelect({ kind: "lesson", id: next.id })}>Start: {next.title}</button>}</>;
+  if (lesson.id === intro.id) body = <>Switch the inputs, predict the output and check it. When every row makes sense, build your first gate: {next && <button onClick={() => onSelect({ kind: "lesson", id: next.id })}>Start: {next.title}</button>}</>;
   else if (item.status === "passed") body = next ? <>Milestone reached: {lesson.title} passes every row. <button onClick={() => onSelect({ kind: "lesson", id: next.id })}>Next: {next.title}</button></>
     : <>Every local lab passes. Continue with the rest of {project ? `project ${project.number}` : "the course"} and projects 3–12 in the official Web IDE. <button onClick={() => onSelect({ kind: "official" })}>Open the official tools</button></>;
   else if (item.status === "blocked") body = <>Finish {byId.get(item.waitingFor[0])?.title} first; this chip is checked with your own version of it.</>;
-  else if (item.status === "not_started") body = <>Add parts under PARTS: start with the row whose expected output surprises you, and use “Try this row”.</>;
+  else if (item.draft === lesson.starter) body = <>Add parts under PARTS: start with the row whose expected output surprises you, and use “Try this row”.</>;
+  else if (item.error) body = <>Correct the text first: the message above says what is wrong. Stuck? Show a hint.</>;
   else body = <>Compare the red rows: expected versus your circuit. Try one with “Try this row” and follow the gate trace. Stuck? Show a hint.</>;
   return <p className="learn-next" aria-label="Next step"><b>Next step.</b> {body}</p>;
 }

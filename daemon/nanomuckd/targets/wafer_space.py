@@ -1081,7 +1081,17 @@ def precheck_check(log_tail: str, returncode: int, run_dir: Path | None,
                                  + magic_review.blocking_text(review))
     failure = next((line.strip() for line in reversed(log_tail.splitlines())
                     if "precheck failed" in line.lower() or "ERROR" in line), "")
+    if not steps:
+        said = f"The precheck stopped (exit {returncode}) before its first step."
+    else:
+        last = steps[-1] == "klayout-writelayout"
+        # With every check clear, or only the warning of Magic, the last step itself failed.
+        found = last and (not returncode or cleared < len(checkers)
+                          and not precheck_magic_warnings(run_dir, 0))
+        said = ("The precheck ran to its end and found a problem"
+                + (f" (exit {returncode})" if returncode else "") if found else
+                f"The precheck stopped (exit {returncode}) "
+                f"{'at its last step,' if last else 'after'} {steps[-1]}")
+        said += f": {cleared} of {len(checkers)} checks are clear."
     return BuildCheck(id="ws_precheck", label=label, status="failed",
-                      detail=f"Precheck stopped (exit {returncode}) after "
-                             f"{steps[-1] if steps else 'no step'} ({cleared} of "
-                             f"{len(checkers)} checks clear): {failure[:300]}")
+                      detail=f"{said} {failure[:300]}".rstrip())

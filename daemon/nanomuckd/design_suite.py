@@ -340,9 +340,8 @@ class DesignSuite:
                 for row in CATALOGUE
             ],
             "presets": PRESETS,
-            "limits": "Direct adapter executables can be bound locally. Nested Nix/container "
-            "flow dependencies keep the upstream bundle. Versions are not interchangeable "
-            "or qualified merely by detection.",
+            "limits": "LibreLane brings its own versions of its tools; a choice here does not "
+            "change those.",
         }
 
     def save(self, project, manifest, bindings, expected):
@@ -599,9 +598,14 @@ def checked_bundle(archive):
     pairs = zip((BUNDLE, *earlier_name.BUNDLE), (MANIFEST, *earlier_name.SUITE), strict=True)
     bundle, suite = next((pair for pair in pairs if pair[0] in names), (BUNDLE, MANIFEST))
     if bundle not in names:
+        inside = min((name for name in names if is_project_file(name) and name[-1] != "/"),
+                     key=len, default=None)
+        if inside is None:
+            raise ProjectError("There is no NanoMuck project in this ZIP. Ask the sender to use "
+                               "Share project.")
         raise ProjectError(
             "This ZIP was not made with Share project in NanoMuck. Extract it to a folder and "
-            "open the project file in it, or ask the sender to use Share project.")
+            f"open {shown(inside)} in it, or ask the sender to use Share project.")
     if len(names) > MAX_ENTRIES or sum(entry.file_size for entry in entries) > 65 * 1024 * 1024:
         raise ProjectError("This ZIP is too large to import: at most 2000 files and 64 MiB. Ask "
                            "the sender to leave large results out.")

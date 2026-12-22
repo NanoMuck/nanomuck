@@ -111,6 +111,33 @@ describe("viewer-3 Revert view without a saved file restores the whole default v
   });
 });
 
+describe("a view of the same test with another simulator", () => {
+  // Verilator writes an outer scope TOP round the test, Icarus does not.
+  const VERILATOR = VCD_2.replace("$scope module top $end", "$scope module TOP $end\n$scope module top $end").replace("$upscope $end", "$upscope $end\n$upscope $end");
+  const saved = (rows: WaveViewState["rows"]) => files({ [viewFilePath("run.vcd")]: `${JSON.stringify({ ...state("run.vcd"), timescale: "1ns", rows })}\n` });
+  const open = async (source: string, viewStore: ViewFileStore) => {
+    const ref = createRef<WaveHandle>();
+    const m = (mounted = await mountDocument({ source, sourceName: "run.vcd", project: "p-other", viewStore, ref }));
+    await until(() => (ref.current?.getState() ?? null) !== null && m.store.getState().layout.nameWidth === 200);
+    return { m, ref };
+  };
+  const rowsOf = (m: Mounted) => [...m.host.querySelectorAll<HTMLElement>(".wave-row")].map((row) => [row.dataset.row, row.querySelector(".wave-row-name")!.textContent, row.classList.contains("is-missing")]);
+
+  it("fits both ways, and the names that were saved stay as they were", async () => {
+    const { m, ref } = await open(VCD_2, saved([{ type: "signal", path: "TOP.top.count", key: "TOP.top.count [3:0]", radix: "udec" }, { type: "signal", path: "TOP.top.clk" }]));
+    expect(rowsOf(m)).toEqual([["top.count [3:0]", "count [3:0]", false], ["top.clk", "clk", false]]);
+    expect(m.host.textContent).not.toContain("Saved view does not match this file");
+    expect(ref.current!.getState()!.rows.map((row) => row.type === "signal" && row.path)).toEqual(["TOP.top.count", "TOP.top.clk"]);
+    await m.unmount();
+    const back = await open(VERILATOR, saved([{ type: "signal", path: "TOP.top.clk", key: "top.clk" }, { type: "signal", path: "top.count" }]));
+    expect(rowsOf(back.m)).toEqual([["TOP.top.clk", "clk", false], ["TOP.top.count [3:0]", "count [3:0]", false]]);
+  });
+  it("shows no signal twice when the view holds both names", async () => {
+    const { m } = await open(VCD_2, saved([{ type: "signal", path: "TOP.top.clk" }, { type: "signal", path: "top.clk" }]));
+    expect(rowsOf(m).map(([key, , missing]) => [key, missing])).toEqual([["TOP.top.clk", true], ["top.clk", false]]);
+  });
+});
+
 describe("PER-01 the traces are on screen while the saved view is still being read", () => {
   /** A project with no saved view whose read ends only when `answer` is called. */
   const slow = () => {

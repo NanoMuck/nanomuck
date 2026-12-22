@@ -3,7 +3,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { autoPlan, padLayout, portBits, requiredDie, sideUsage } from "../chip/plan";
+import { autoPlan, padLayout, pinNameProblem, portBits, requiredDie, sideUsage } from "../chip/plan";
 import type { ChipPlanResult, ProjectInfo } from "../types";
 import { click, typeText } from "../ui/testing";
 import { ChipPlanner } from "./ChipPlanner";
@@ -39,6 +39,11 @@ describe("chip plan helpers", () => {
     expect(padLayout(plan)).toHaveLength(12);
     const south = padLayout(plan).filter((box) => box.side === "south");
     expect(south.every((box) => box.x >= 200 && box.x + box.w <= plan.dieArea[2] - 200)).toBe(true);
+  });
+
+  it("takes the names that the project file takes", () => {
+    for (const name of ["clk", "_n", "D7", "CLK_100"]) expect(pinNameProblem(name)).toBeNull();
+    for (const name of ["", "CLK 100", "7seg", "clk-n", "d[0]", "\u00fcber"]) expect(pinNameProblem(name)).toBe("A pin name begins with a letter and holds only letters, digits and _.");
   });
 });
 
@@ -217,6 +222,43 @@ describe("Chip planner", () => {
     await click(button("Save chip plan"));
     expect(saves).toEqual([expect.objectContaining({ dieArea: [0, 0, 1200.5, 1000] })]);
     expect(button("Saved").disabled).toBe(true);
+  });
+
+  it("says a wrong pin name in red at its field, and neither saves nor checks the plan with it", async () => {
+    const rule = "A pin name begins with a letter and holds only letters, digits and _.";
+    const saves = await open();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
+    expect(document.querySelector(".chip-validation")!.textContent).toBe("Not buildable yet: x");
+    vi.mocked(api.chipPlan).mockClear();
+    await typeText(field("Pin 0 name"), "CLK 100");
+    const note = document.getElementById(field("Pin 0 name").getAttribute("aria-describedby")!)!;
+    expect([note.textContent, field("Pin 0 name").getAttribute("aria-invalid")]).toEqual([rule, "true"]);
+    expect(note.closest("tr")!.previousElementSibling).toBe(field("Pin 0 name").closest("tr"));
+    expect([button("Save chip plan").disabled, button("Save chip plan").title]).toEqual([true, `CLK 100: ${rule}`]);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
+    expect(api.chipPlan).not.toHaveBeenCalled();
+    expect(document.querySelector(".chip-validation")!.textContent).toBe("Not checked yet. Correct the pin name first.");
+    await typeText(field("Pin 0 name"), "CLK_100");
+    expect(field("Pin 0 name").getAttribute("aria-invalid")).toBeNull();
+    expect(document.body.textContent).not.toContain(rule);
+    await click(button("Add supply pad"));
+    await typeText(field("Supply 0 name"), "");
+    expect(field("Supply 0 name").getAttribute("aria-invalid")).toBe("true");
+    expect(button("Save chip plan").title).toBe(rule);
+    await typeText(field("Supply 0 name"), "vccd0");
+    await click(button("Save chip plan"));
+    expect(saves).toEqual([expect.objectContaining({ pins: [expect.objectContaining({ name: "CLK_100" })] })]);
+  });
+
+  it("keeps the pin table narrow: the drive stands under the core signal, and the last column removes the pin", async () => {
+    await open();
+    await click(button("Add pin"));
+    const table = field("Pin 0 name").closest("table")!;
+    expect([...table.querySelectorAll("th")].map((head) => head.querySelectorAll("button").length)).toEqual([1, 1, 2, 1, 0]); // each (i) stays
+    expect(table.querySelectorAll("th")[2]!.textContent).toMatch(/^Core signal .*Drive \/ ESD/);
+    const drive = document.querySelector('[aria-label="Pin pin1 drive mode"]')!;
+    expect(drive.closest("td")).toBe(document.querySelector('[aria-label="Pin pin1 signal"]')!.closest("td"));
+    expect(drive.closest("tr")!.lastElementChild!.querySelector("button")!.getAttribute("aria-label")).toBe("Remove pin pin1");
   });
 
   it("puts the numbers back with Discard edits and Fit die, also when the text was no number", async () => {

@@ -13,11 +13,14 @@ export function terminalSocketUrl(id: string, token: string, eventsUrl = WS_URL)
   return eventsUrl.replace(/\/ws\/v1\/events$/, `/ws/v1/terminals/${encodeURIComponent(id)}`) + `?token=${encodeURIComponent(token)}`;
 }
 
-function TerminalView({ tab, fontSize, active, onExit }: { tab: TerminalTab; fontSize: number; active: boolean; onExit: (code: number) => void }) {
+interface Asked { command: string; nonce: number }
+
+function TerminalView({ tab, fontSize, active, asked, onExit, onTyped }: { tab: TerminalTab; fontSize: number; active: boolean; asked: Asked | null; onExit: (code: number) => void; /** Somebody typed in it. */ onTyped: () => void }) {
   const host = useRef<HTMLDivElement | null>(null);
   const fit = useRef<FitAddon | null>(null);
   const term = useRef<Terminal | null>(null);
   const socket = useRef<WebSocket | null>(null);
+  const waiting = useRef("");
 
   useEffect(() => {
     const terminal = new Terminal({
@@ -31,28 +34,39 @@ function TerminalView({ tab, fontSize, active, onExit }: { tab: TerminalTab; fon
     term.current = terminal; fit.current = addon;
     const ws = new WebSocket(terminalSocketUrl(tab.id, tab.token));
     socket.current = ws;
+    let ended = false;
+    const end = (code: number, line: string) => { if (ended) return; ended = true; terminal.write(`\r\n\x1b[${line}]\x1b[0m\r\n`); onExit(code); };
     const sendSize = () => {
       if (!usable(host.current)) return; // hidden, collapsed to a rail or squeezed: keep the grid the shell has, a tiny one garbles the prompt
       try { addon.fit(); } catch { /* not visible yet */ }
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
     };
-    ws.onopen = () => { sendSize(); terminal.focus(); };
+    ws.onopen = () => { sendSize(); terminal.focus(); if (waiting.current) ws.send(JSON.stringify({ type: "input", data: waiting.current })); waiting.current = ""; };
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data as string) as { type: string; data?: string; code?: number };
       if (message.type === "output" && message.data) terminal.write(message.data);
-      if (message.type === "exit") { terminal.write(`\r\n\x1b[90m[process exited with code ${message.code}]\x1b[0m\r\n`); onExit(message.code ?? 0); }
+      if (message.type === "exit") end(message.code ?? 0, `90m[process exited with code ${message.code}`);
     };
-    ws.onclose = (event) => { if (event.code === 4401 || event.code === 4403) terminal.write("\r\n\x1b[31m[terminal connection refused]\x1b[0m\r\n"); };
-    const input = terminal.onData((data) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "input", data })); });
+    // The service ends the shell with its connection, so nothing typed here arrives any more.
+    ws.onclose = (event) => end(-1, event.code === 4401 || event.code === 4403 ? "31m[terminal connection refused" : "90m[connection closed: this terminal has ended, + opens a new one");
+    const input = terminal.onData((data) => { onTyped(); if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "input", data })); });
     let frame = 0;
     const observer = new ResizeObserver(() => { window.cancelAnimationFrame(frame); frame = window.requestAnimationFrame(sendSize); });
     observer.observe(host.current!);
-    return () => { window.cancelAnimationFrame(frame); observer.disconnect(); input.dispose(); ws.close(); terminal.dispose(); };
+    return () => { window.cancelAnimationFrame(frame); observer.disconnect(); input.dispose(); ws.onclose = null; ws.close(); terminal.dispose(); };
     // The session is bound to this tab for its lifetime.
   }, [tab.id, tab.token]);
 
   useEffect(() => { if (term.current) { term.current.options.fontSize = fontSize; if (usable(host.current)) try { fit.current?.fit(); } catch { /* hidden */ } } }, [fontSize]);
   useEffect(() => { if (active) window.setTimeout(() => { if (usable(host.current)) try { fit.current?.fit(); } catch { /* hidden */ } term.current?.focus(); }, 30); }, [active]);
+
+  // A command a button asks for is typed like by hand (Ctrl+U first: a half-typed line is not run with it). It waits for the connection.
+  useEffect(() => {
+    if (!asked) return;
+    const data = `\x15${asked.command}\r`, ws = socket.current;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "input", data })); else waiting.current = data;
+    term.current?.focus();
+  }, [asked]);
 
   return <div className="terminal-host" ref={host} hidden={!active} aria-label={`Terminal ${tab.title}`} />;
 }
@@ -71,8 +85,19 @@ export function TerminalPanel({ descriptorPath, fontSize, request, hidden, onErr
         const tab = { id: session.id, token: session.token, title: session.title, cwd: session.cwd, exited: null };
         setTabs((current) => [...current, tab]);
         setActive(session.id);
-      } catch (error) { onError(error instanceof Error ? error.message : String(error)); }
+        return session.id;
+      } catch (error) { onError(error instanceof Error ? error.message : String(error)); return null; }
     }, [descriptorPath, onError]);
+    // Both help buttons use one terminal, as long as only they type in it: where somebody typed, a program may be running or a file
+    // be open, and the command would go into that. Else a new one is opened; until it is there, the next command waits for it.
+    const [help, setHelp] = useState<string | null>(null), [asked, setAsked] = useState<Asked | null>(null), opening = useRef(false), typed = useRef(new Set<string>());
+    const askHelp = async (command: string) => {
+      const living = tabs.some(tab => tab.id === help && tab.exited === null && !typed.current.has(tab.id));
+      if (living || opening.current) { setAsked(last => ({ command, nonce: (last?.nonce ?? 0) + 1 })); if (living) setActive(help); return; }
+      opening.current = true; setHelp(null); setAsked(null);
+      setHelp(await open("", command));
+      opening.current = false;
+    };
     const handled = useRef<number | null>(null);
     useEffect(() => {
       if (handled.current === request.nonce) return;
@@ -94,18 +119,18 @@ export function TerminalPanel({ descriptorPath, fontSize, request, hidden, onErr
       <header>
         <div className="terminal-tabs" role="group" aria-label="Terminal sessions">
           <SquareTerminal size={14} aria-hidden="true" />
-          <select aria-label="Terminal session" value={active ?? ""} disabled={tabs.length === 0} onChange={(event) => setActive(event.target.value)}>
+          {tabs.length > 0 && <select aria-label="Terminal session" value={active ?? ""} onChange={(event) => setActive(event.target.value)}>
             {tabs.map((tab) => <option key={tab.id} value={tab.id} title={tab.cwd}>{tab.title}{tab.exited !== null ? " (exited)" : ""}</option>)}
-          </select>
+          </select>}
           <button aria-label="New terminal" title="New terminal (Ctrl+Shift+`)" onClick={() => void open()}><Plus size={13} /></button>
           {current && <button aria-label={`Close terminal ${current.title}`} title={`Close terminal ${current.title}`} onClick={() => void close(current.id)}><X size={11} /></button>}
         </div>
         <span className="terminal-hint" title="Each tab is a Linux bash shell inside the NanoMuck runtime (WSL), started in the project folder. Windows drives are under /mnt (E: is /mnt/e).">Linux shell · NanoMuck runtime</span>
-        <button className="terminal-help" onClick={() => void open("", "sb-help")} title="Where you are, how Windows and Linux paths map, and the helper commands (sb-help)">Where am I?</button>
-        <button className="terminal-help" onClick={() => void open("", "sb-ps")} title="Every running process, grouped by build or simulation, with what each one does (sb-ps)">What's running?</button>
+        <button className="terminal-help" onClick={() => void askHelp("sb-help")} title="Where you are, how Windows and Linux paths map, and the helper commands (sb-help)">Where am I?</button>
+        <button className="terminal-help" onClick={() => void askHelp("sb-ps")} title="Every running process, grouped by build or simulation, with what each one does (sb-ps)">What's running?</button>
       </header>
       <div className="terminal-body">
-        {tabs.map((tab) => <TerminalView key={tab.id} tab={tab} fontSize={fontSize} active={tab.id === active && !hidden} onExit={(code) => setTabs((current) => current.map((item) => item.id === tab.id ? { ...item, exited: code } : item))} />)}
+        {tabs.map((tab) => <TerminalView key={tab.id} tab={tab} fontSize={fontSize} active={tab.id === active && !hidden} asked={tab.id === help ? asked : null} onExit={(code) => setTabs((current) => current.map((item) => item.id === tab.id ? { ...item, exited: code } : item))} onTyped={() => typed.current.add(tab.id)} />)}
         {!tabs.length && <div className="muted terminal-empty"><span>No terminal open. Use + to start a Linux shell.</span> <Popover label="Terminal help">The shell starts in the project. There, sb-help says where things are and sb-ps what is running.</Popover></div>}
       </div>
     </section>;

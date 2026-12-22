@@ -5,7 +5,7 @@ import { countWords, MAX_LINE_WORDS } from "../ide/prose";
 import { STAGES } from "../ide/stages";
 import { PROJECT_EXAMPLES } from "../templates";
 import { GROUPS, LESSONS, SAFE_GO, sampleOf, samplesOf, stepOf, lessonOf, type TourStep } from "./ideLessons";
-import { CHECKS, PROJECT_NEEDS } from "./tourFacts";
+import { CHECKS, PROJECT_NEEDS, type CheckName } from "./tourFacts";
 
 const sources = import.meta.glob(["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "../../../daemon/nanomuckd/mnt/calculators.py", "../../../daemon/nanomuckd/adapters/waveform_checks.py"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 /** A source file by its path below app/src; "daemon/…" for the two texts that come from the service. */
@@ -54,7 +54,7 @@ const WHERE: Record<string, [file: string, source: string][]> = {
   "Technical command and log": [["components/RunOutputPanel.tsx", "<summary>Technical command and log</summary>"]],
   "Open failing check": [["ide/nextStep.ts", 'label: "Open failing check"']],
   "Digital checks": [["components/CharacterizationPanel.tsx", 'label: "Digital checks"']],
-  "Set up in Project build settings": [["components/CharacterizationPanel.tsx", ">Set up in Project build settings</button>"]],
+  "Set up in Project settings": [["components/CharacterizationPanel.tsx", ">Set up in Project settings</button>"]],
   "Run lint": [["components/CharacterizationPanel.tsx", 'action: "Run lint"']],
   "Run formal checks": [["components/CharacterizationPanel.tsx", 'action: "Run formal checks"']],
   "Run review": [["components/CharacterizationPanel.tsx", 'action: "Run review"']],
@@ -63,7 +63,8 @@ const WHERE: Record<string, [file: string, source: string][]> = {
   "Check portability": [["components/RtlHandoffPanel.tsx", ">Check portability</button>"]],
   "Digital ASIC build": [["components/ProjectSettingsPanel.tsx", '["Digital ASIC build"']],
   "Analog simulation": [["components/ProjectSettingsPanel.tsx", '["Analog simulation"']],
-  "Project build settings": [["components/ProjectSettingsPanel.tsx", "Project build settings"]],
+  "Add another part": [["components/ProjectSettingsPanel.tsx", "<summary>Add another part <"]],
+  "Configure Digital ASIC build": [["components/ProjectSettingsPanel.tsx", ">Configure {title}</button>"]],
   "Inspect steps": [["components/FlowPanel.tsx", "Inspect steps</button>"]],
   "Build acceptance": [["components/FlowPanel.tsx", 'aria-label="Build acceptance"']],
   "Open evidence": [["components/ProblemsDock.tsx", ">Open evidence</button>"]],
@@ -120,7 +121,9 @@ const WHERE: Record<string, [file: string, source: string][]> = {
   "Export review package": [["components/CouponDesigner.tsx", ">Export review package</button>"]],
   "Start with this process": [["components/mnt/MntWorkbench.tsx", ">Start with this process</button>"]],
   "Next step": [["components/mnt/MntWorkbench.tsx", ">Next step</button>"]],
-  "Part of the wafer": [["components/mnt/MntWorkbench.tsx", 'aria-label="Part of the wafer"']],
+  "Which one do I take?": [["components/ProcessNodesPanel.tsx", "<h3>Which one do I take?</h3>"]],
+  "All details": [["components/ProcessNodesPanel.tsx", "<summary>All details and"]],
+  "Show": [["components/mnt/MntWorkbench.tsx", '<label>Show <select aria-label="Part of the wafer"']],
   "Draw without saving": [["components/mnt/MntWorkbench.tsx", ">Draw without saving</button>"]],
   "Save as a new revision": [["components/mnt/MntWorkbench.tsx", ">Save as a new revision</button>"]],
   "Example": [["components/mnt/CalculatorSection.tsx", ">Example: {"]],
@@ -154,6 +157,26 @@ describe("the lessons name what is on screen", () => {
   it("the table above has no name that no lesson uses", () => {
     const used = new Set(STEPS.flatMap(({ step }) => textsOf(step).flatMap(named)));
     expect(Object.keys(WHERE).filter(name => !used.has(name))).toEqual([]);
+  });
+  it("names the key that always makes a panel small again: a viewer may keep Escape for itself", () => {
+    const step = lessonOf("panels")!.steps.find(one => one.id === "panels.expand")!;
+    expect(step.say).toBe("Press Alt+M to enlarge a panel, then Alt+M again.");
+    expect(step.more).toMatch(/Escape/);
+  });
+  it("the answers name only what is on screen too, are short, and answer a question that the lesson can answer", () => {
+    for (const lesson of LESSONS) {
+      for (const name of named(lesson.answer)) if (!commandNames.has(name) && !otherNames.has(name)) {
+        expect(WHERE, lesson.id).toHaveProperty([name]);
+        for (const [file, source] of WHERE[name]) expect(read(file), `${lesson.id}: ${name}`).toContain(source);
+      }
+      expect(lesson.answer.split("**").length % 2, lesson.id).toBe(1);
+      expect(countWords(plain(lesson.answer)), lesson.answer).toBeLessThanOrEqual(40);
+      expect(countWords(plain(lesson.answer)), lesson.answer).toBeGreaterThan(20);
+      expect(lesson.answer, lesson.id).not.toMatch(/\u2014|\b(guarantee|approved|certified|always works)/i);
+    }
+    const files = lessonOf("project")!;
+    expect(files.question).toMatch(/trash/);
+    expect(`${files.question} ${files.answer}`).not.toMatch(/NAND|\.hdl/);
   });
   it("bold marks are complete", () => {
     for (const { step } of STEPS) for (const text of textsOf(step)) expect(text.split("**").length % 2, `${step.id}: ${text}`).toBe(1);
@@ -204,6 +227,16 @@ describe("the shape of a lesson", () => {
     for (const { step } of STEPS) for (const text of textsOf(step)) expect(text, step.id).not.toMatch(/\b(guarantee|approved|certified|LTS|always works)/i);
     expect(lessonOf("film")!.caution).toContain("fabricationApproved=false");
     expect(lessonOf("chip")!.caution).toContain("not fabrication certification");
+  });
+  it("a step that is done when a place opens asks for no more than to open it and read", () => {
+    // These checks see a box, a panel, a page or a file that is open, and nothing that a person does in it: the rest belongs behind "About this step".
+    const OPENED: CheckName[] = ["palette", "shortcuts", "toolGuide", "about", "find", "readiness", "diagnostics", "nodes", "settings", "projectSettings", "hierarchy", "handoff", "bundleImport",
+      "microfabrication", "chipGuide", "steps", "experiments", "firstRunPage", "firstChipPage", "troubleshootingPage", "overview", "results", "outputs", "review", "problems", "runOutput",
+      "characterization", "designHealth", "flow", "suite", "terminal", "inference", "testbench", "drawing", "magFile", "curve", "layoutOutput", "magic", "evidence"].filter(name => name in CHECKS) as CheckName[];
+    const asks = STEPS.filter(({ step }) => step.done && OPENED.includes(step.done) && /\b(find|look for|search for|type|choose|click)\b|(,|and) (then )?press\b|, then\b/i.test(plain(step.say).replace("Find in files", "")));
+    expect(asks.map(({ step }) => `${step.id}: ${step.say}`)).toEqual([]);
+    // What the window cannot see at all, the person says.
+    for (const id of ["setup.runtime", "share.support", "mnt.start"]) expect(STEPS.find(({ step }) => step.id === id)!.step.done, id).toBeUndefined();
   });
   it("names only checks, needs and help pages that exist, and a run step knows its run", () => {
     for (const { step } of STEPS) {

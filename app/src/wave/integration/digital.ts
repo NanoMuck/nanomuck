@@ -7,7 +7,7 @@ import { declCount, keyAt, pathAt } from "../model/packed";
 import { secondsPerTick, hasRealUnit } from "../model/time";
 import { changeAt } from "../query/digital";
 import type { DataIdentity } from "../state/persist";
-import { viewFingerprint } from "../state/persist";
+import { otherPath, viewFingerprint } from "../state/persist";
 import { flatRows, rowKeyOf, toViewState, type DeclIndex, type RowView } from "../state/selectors";
 import type { WaveState } from "../state/store";
 import type { Cursors, Marker } from "../view/markers";
@@ -30,7 +30,10 @@ export function digitalSnapshot(state: WaveState, key: string, identity: { times
   return subset && subset.length > 0 ? { ...view, subset: [...subset] } : view;
 }
 
-/** Gives each saved signal row the key the data uses (`TOP.tb.count` is stored by path; the row key adds the range). */
+/**
+ * Gives each saved signal row the key the data uses (`TOP.tb.count` is stored by path; the row key adds the range). A path
+ * that the data lacks is tried with the outer `TOP` taken away or added; the row keeps the path that was saved.
+ */
 export function resolveRows(rows: readonly ViewRow[], model: Pick<DigitalModel, "header">, index: DeclIndex): ViewRow[] {
   let byPath: Map<string, number> | null = null;
   const findPath = (path: string): number => {
@@ -40,13 +43,20 @@ export function resolveRows(rows: readonly ViewRow[], model: Pick<DigitalModel, 
     }
     return byPath.get(path) ?? -1;
   };
+  const find = (row: ViewSignalRow, path: string): number => { const decl = index.resolve(rowKeyOf(row)); return decl >= 0 ? decl : findPath(path); };
+  const signals = (list: readonly ViewRow[]): ViewSignalRow[] => list.flatMap((row) => (row.type === "group" ? signals(row.rows) : row.type === "signal" ? [row] : []));
+  const shown = new Set(signals(rows).map((row) => find(row, row.path)));
   const walk = (list: readonly ViewRow[]): ViewRow[] => list.map((row) => {
     if (row.type === "group") return { ...row, rows: walk(row.rows) };
     if (row.type !== "signal" || index.resolve(rowKeyOf(row)) >= 0) return row;
-    const decl = findPath(row.path);
-    if (decl < 0) return row;
+    let decl = findPath(row.path);
+    if (decl < 0) {
+      decl = findPath(otherPath(row.path));
+      if (decl < 0 || shown.has(decl)) return row;
+      shown.add(decl);
+    }
     const key = keyAt(model.header, decl);
-    return key === row.path ? row : { ...row, key };
+    return key === row.path && row.key === undefined ? row : { ...row, key };
   });
   return walk(rows);
 }

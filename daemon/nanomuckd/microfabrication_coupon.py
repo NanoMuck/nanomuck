@@ -7,21 +7,22 @@ import csv
 import hashlib
 import io
 import json
-import math
 from pathlib import Path
 
 import klayout.db as db
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
 
 from nanomuckd.microfabrication_device import (
     DBU,
     DEFAULT,
+    check_grid,
     gds_recipe,
     geometry,
     validate_device,
     write_gds,
 )
 from nanomuckd.projects import ProjectError
+from nanomuckd.projects.refusal import words
 
 COUPON_SCHEMA = {
     "type": "object", "additionalProperties": False,
@@ -42,6 +43,25 @@ COUPON_SCHEMA = {
 }
 
 
+# The names that the fields have on the screen.
+LABELS = {"revision": "Coupon revision", "columns": "Columns", "layer": "GDS layer",
+          "separationUm": "Separation between devices", "datatype": "GDS datatype",
+          "labelLayer": "Label layer", "labelDatatype": "Label datatype", "devices": "Devices"}
+
+
+def _refusal(error: ValidationError) -> str:
+    match list(error.absolute_path):
+        case []:
+            return f"Test coupon: {words(error)}"
+        case ["devices", int(), "id"] if error.validator == "pattern":
+            return (f"Name {error.instance[:80] or '(empty)'}: Start with a capital letter. Use "
+                    "only capital letters, digits and _, at most 24.")
+        case ["devices", int(number), *_]:
+            return f"Device {number + 1}: {words(error)}"
+        case [key, *_]:
+            return f"{LABELS.get(key, key)}: {words(error)}"
+
+
 def teaching_coupon() -> dict:
     """Nine illustrative widths/leg counts, not a lab-qualified recipe."""
     devices = []
@@ -57,10 +77,8 @@ def teaching_coupon() -> dict:
 def validate_coupon(spec: dict) -> None:
     errors = list(Draft202012Validator(COUPON_SCHEMA).iter_errors(spec))
     if errors:
-        raise ProjectError(f"Invalid coupon: {errors[0].message}")
-    separation = spec["separationUm"]
-    if not math.isfinite(separation) or abs(separation / DBU - round(separation / DBU)) > 1e-6:
-        raise ProjectError("Coupon separation must be finite and on the 0.001 µm grid")
+        raise ProjectError(_refusal(errors[0]))
+    check_grid(LABELS["separationUm"], spec["separationUm"])
     if (spec["layer"], spec["datatype"]) == (spec["labelLayer"], spec["labelDatatype"]):
         raise ProjectError("Annotation labels must use a different layer/datatype from masks")
     ids = [item["id"] for item in spec["devices"]]
@@ -68,7 +86,10 @@ def validate_coupon(spec: dict) -> None:
         raise ProjectError("Coupon device IDs must be unique")
     masks = set()
     for item in spec["devices"]:
-        validate_device(item["device"])
+        try:
+            validate_device(item["device"])
+        except ProjectError as error:
+            raise ProjectError(f"{item['id']}, {error}") from error
         masks.add(item["device"]["maskId"])
     if len(masks) != 1:
         raise ProjectError("A single-layer coupon requires the same maskId for every device")

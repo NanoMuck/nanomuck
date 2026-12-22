@@ -12,7 +12,7 @@ from nanomuckd.adapters.verilator import (
     failed,
 )
 from nanomuckd.blocks import check_sources, frame_notes, missing_files
-from nanomuckd.failures import first_error, parse_diagnostics
+from nanomuckd.failures import first_error, parse_diagnostics, with_syntax_hint
 from nanomuckd.hdl import compiler_options
 from nanomuckd.models import JobArtifact
 
@@ -73,6 +73,6 @@ class RtlLintAdapter(VerilatorAdapter):
         if result.returncode:
             job.artifacts = artifacts
             raise failed(f"RTL lint failed: native exit code {result.returncode}",
-                         first_error(compiler.lines, sources.files))
+                         with_syntax_hint(root, first_error(compiler.lines, sources.files)))
         await on_log(f"RTL lint completed: {len(diagnostics)} diagnostic(s); see rtl-lint.json")
         return artifacts

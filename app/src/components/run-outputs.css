@@ -2,6 +2,7 @@
 .result-library-list article small { display: block; color: var(--muted); }
 /* The ASIC flow panel lays its buttons out in one line; the folder stands below the name. */
 .flow-artifacts .result-library-list button { display: block; }
+.results-browser > label { display: block; margin-bottom: var(--sp-1); color: var(--muted); font-size: var(--fs-caption); }
 .run-case { margin-top: var(--sp-2); overflow-wrap: anywhere; }
 .run-case > summary, .result-run > summary, .result-run-log > summary { cursor: pointer; }
 .run-case > summary strong, .result-run > summary strong { font-size: var(--fs-caption); }

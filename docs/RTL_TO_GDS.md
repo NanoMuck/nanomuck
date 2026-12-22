@@ -27,8 +27,8 @@ silently overridden.
 
 | Owner | Where to set it | Examples |
 | --- | --- | --- |
-| Design identity and sources | Project build settings → RTL inputs | `DESIGN_NAME`, `VERILOG_FILES`, include dirs, defines |
-| Target | Project build settings → Digital ASIC build | `PDK`, `STD_CELL_LIBRARY` |
+| Design identity and sources | Project settings → RTL inputs | `DESIGN_NAME`, `VERILOG_FILES`, include dirs, defines |
+| Target | Project settings → Digital ASIC build | `PDK`, `STD_CELL_LIBRARY` |
 | Timing intent | ASIC build → clock / SDC | `CLOCK_PORT`, `CLOCK_PERIOD`, `PNR_SDC_FILE`, `SIGNOFF_SDC_FILE` |
 | Floorplan geometry | ASIC build → die area | `DIE_AREA`, `FP_SIZING` |
 | Common tuning | ASIC build → tuning | `FP_CORE_UTIL`, `PL_TARGET_DENSITY_PCT`, `SYNTH_STRATEGY` |

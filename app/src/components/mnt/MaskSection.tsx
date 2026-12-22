@@ -9,6 +9,7 @@ import { UndoButtons } from "../UndoButtons";
 import { DeviceForm, listOf, readableDevices } from "./DeviceForm";
 import { maskBounds, maskClient, maskColor, smallestPart } from "./maskPicture";
 import { maskText } from "./maskText";
+import { useKept } from "./place";
 import { draftOf, parseJson, revisionAfter, ruleBadge, Problem, useLoad, Warnings, type Draft } from "./shared";
 
 const STATUS_WORDS: Record<string, string> = { passed: "passed", failed: "failed", review: "to review", not_run: "not run" };
@@ -97,7 +98,8 @@ export function MaskSection({ project, onNative, draft, setDraft, profile, onSav
   const [message, setMessage] = useState<{ text: string; warning?: string; gds?: string; still?: boolean; atRules?: boolean } | null>(null);
   const ruleTable = useRef<HTMLTableElement>(null);
   const [busy, setBusy] = useState(false);
-  const [openDevice, setOpenDevice] = useState<string | null>(null);
+  const [openDevice, setOpenDevice] = useKept(project.descriptorPath, "maskDevice", null);
+  const [textOpen, setTextOpen] = useKept(project.descriptorPath, "maskText", false);
   const sizes = useNumberProblems(); // texts in the fields that are no number: the draft does not have them
   const asked = useRef(0), waiting = useRef<number>(undefined);
   /** The devices that are still to be placed. The picture can be of an older text, and then a free place in it is none: they wait for the next one. */
@@ -251,7 +253,8 @@ export function MaskSection({ project, onNative, draft, setDraft, profile, onSav
       <Answer tone="done" text={message?.atRules ? message.text : null} />
       {preview.devices.length > 0 && <details><summary>What the devices are</summary><ul>{preview.devices.map(d => <li key={d.id}><strong>{d.id}</strong> {Object.entries(d.info).map(([key, value]) => key === "note" || key === "volumeNote" ? String(value) : `${INFO_WORDS[key] ?? key}: ${typeof value === "number" ? Number(value.toPrecision(6)) : Array.isArray(value) ? value.join(", ") : String(value)}`).join(" · ")}</li>)}</ul></details>}
       {preview.wafer && <p>Wafer map: {preview.wafer.count} whole chips fit inside the usable circle of the wafer.</p>}</>}
-    <details><summary>Edit the mask set as text (layers, devices, rules, wafer)</summary><textarea className="process-json" aria-label="Mask set JSON" aria-invalid={parsed.error ? true : undefined} spellCheck={false} readOnly={sizes.reason !== null} title={sizes.reason ?? undefined} value={text} onChange={event => history.change(event.target.value, "text")} onBlur={history.endStep} />
+    <p><small>A process does not change when you change a mask here. It has its own masks, which you change in Process.</small></p>
+    <details open={textOpen} onToggle={event => setTextOpen(event.currentTarget.open)}><summary>Edit the mask set as text (layers, devices, rules, wafer)</summary><textarea className="process-json" aria-label="Mask set JSON" aria-invalid={parsed.error ? true : undefined} spellCheck={false} readOnly={sizes.reason !== null} title={sizes.reason ?? undefined} value={text} onChange={event => history.change(event.target.value, "text")} onBlur={history.endStep} />
       {parsed.error && <small className="ui-field-error">{parsed.error}</small>}
       <button disabled={!parsed.value} onClick={() => void look(parsed.value, "text")}>Draw and check without saving</button>
       <Answer tone="error" className="runtime-error" text={problem?.at === "text" ? problem.text : null} />

@@ -64,7 +64,7 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
     <section className="dash-section dash-journey" aria-label="Journey">
       <div className="dash-section-head"><h2>Journey</h2><span className="dash-links"><button className="link" onClick={() => onAction("tools.characterization")}>Verify &amp; characterize</button><button className="link" onClick={() => onOpenProblems()}>Open Problems</button></span></div>
       <EarlierRunsNote count={overview.earlierRuns ?? 0} onShow={() => onAction("run.outputs", { job: "all" })} />
-      {overview.results.length === 0 && !extra ? <p className="muted">Nothing to run yet: add RTL, simulation or ASIC settings in Project build settings.</p> :
+      {overview.results.length === 0 && !extra ? <p className="muted">Nothing to run yet: add RTL, simulation or ASIC settings in Project settings.</p> :
         <div className="dash-table-scroll"><table className="dash-results" role="table" aria-label="Journey">
           <thead className="dash-visually-hidden"><tr role="row">{["Check", "State", "Detail", "Run ID", "Actions"].map(name => <th key={name} role="columnheader" scope="col">{name}</th>)}</tr></thead>
           <tbody>{next.row !== TARGET_ROW && extraRow}{overview.results.map((result) => {

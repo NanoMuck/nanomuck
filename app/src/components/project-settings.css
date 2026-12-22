@@ -10,3 +10,9 @@
 .project-settings .round-note button { margin-right: var(--sp-2); }
 .project-settings .round-note ul { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .project-settings .path-notes button { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-caption); }
+/* A setting: its plain name, small beside it the name of the project file, and for a yes or no the choice in the same line. */
+.project-settings .setting-key { margin-inline-start: var(--sp-1); color: var(--muted); font-size: var(--fs-caption); font-weight: normal; }
+.project-settings .setting-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.project-settings .setting-choice select { width: auto; }
+.project-settings .setting-fixed { margin: var(--sp-2) 0; color: var(--text); }
+.project-settings .settings-more > summary > small { margin-top: var(--sp-1); }

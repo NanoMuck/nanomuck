@@ -1,16 +1,11 @@
 # First run: from a fresh install to a first build
 
+This guide takes you from the installed app to your first layout, in [eight steps](#the-path-in-eight-steps). This path was tried on one PC only:
+see [About this page](#about-this-page).
+
 NanoMuck does not say **Ready to build** because a folder exists or a file says so. It checks five
 separate things, each by asking the thing itself, and shows them one by one with what to do about the
 ones that are not fine. This guide walks the first-run path and explains every state and every button.
-
-> **Status of this guide (0.5.0-rc.7).** Written from the source and checked on one developer PC
-> (Windows 11 Home Single Language, build 26300, managed runtime already installed) with 0.5.0-beta.1; the
-> names of the redesigned window were updated from the source and not tried in the desktop window. Runtime Setup
-> changed after that check: the filled-in folder, the checks above the button, the restart and the messages were
-> tested with stand-ins for WSL only. Step 7 and the layout of step 8 were tested from source, in a headless browser
-> and with unit tests. The first-run path has **not** been run on a clean machine yet;
-> [What has and has not been checked](#what-has-and-has-not-been-checked) lists exactly what that means.
 
 ## What you need
 
@@ -325,3 +320,13 @@ off; a restart in the middle of setup; a real proxy; a full disk; a non-English 
 narrower than about 800 pixels (the panel itself fits at 375 pixels, but the start screen of the app around
 the banner does not). These need clean machines (checklist items INS-1 class C and INS-4), and no one has run
 them. Until they have, the statement "guided setup works" is not made for any image.
+
+## About this page
+
+> **Status of this guide (0.5.0-rc.8).** Written from the source and checked on one developer PC
+> (Windows 11 Home Single Language, build 26300, managed runtime already installed) with 0.5.0-beta.1; the
+> names of the redesigned window were updated from the source and not tried in the desktop window. Runtime Setup
+> changed after that check: the filled-in folder, the checks above the button, the restart and the messages were
+> tested with stand-ins for WSL only. Step 7 and the layout of step 8 were tested from source, in a headless browser
+> and with unit tests. The first-run path has **not** been run on a clean machine yet;
+> [What has and has not been checked](#what-has-and-has-not-been-checked) lists exactly what that means.

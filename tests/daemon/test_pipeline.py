@@ -179,6 +179,25 @@ def test_a_partial_run_marks_later_stages_skipped_not_failed(tmp_path: Path) -> 
     assert "never judged for acceptance" in build["detail"]
 
 
+def test_a_running_build_says_what_it_does_after_the_last_step(tmp_path: Path) -> None:
+    projects, project = new_project(tmp_path)
+    path = write_job(projects, project, "asic-eeeeeeeeeeee", status="running", stage="gds")
+    doing = "checking the metal fill with the foundry KLayout deck. This can take several minutes."
+
+    def now(live: set[str], **changes) -> dict | None:
+        path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), **changes}),
+                        encoding="utf-8")
+        return build_pipeline(project, projects, live_job_ids=live)["now"]
+
+    going = {"asic-eeeeeeeeeeee"}
+    assert now(going, logs=["x"]) is None
+    line = f"[nanomuck] Now: {doing} Since 2026-11-20T12:30:00Z."
+    assert now(going, logs=[line, "Running 'KLayout.DRC'"]) == {
+        "text": doing, "since": "2026-11-20T12:30:00Z"}
+    assert now(set()) is None  # nobody works on it any more
+    assert now(going, status="succeeded") is None
+
+
 def test_an_interrupted_run_is_never_reported_as_passing(tmp_path: Path) -> None:
     projects, project = new_project(tmp_path)
     path = write_job(projects, project, "asic-eeeeeeeeeeee", status="running", stage="cts",

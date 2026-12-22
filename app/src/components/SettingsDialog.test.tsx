@@ -3,6 +3,7 @@ import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { DEFAULT_PREFERENCES } from "../ide/preferences";
 import { click, describedBy, mount, press, typeText } from "../ui/testing";
+import { AskDialog } from "./AskDialog";
 import { SettingsDialog } from "./SettingsDialog";
 
 const field = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
@@ -22,9 +23,24 @@ it("says the range of a number that does not fit, in place of saving another one
   await press(document.querySelector('[role="dialog"]')!, "Escape");
   expect(close).not.toHaveBeenCalled();
   await click(button("Keep editing"));
+  expect(button("Open Project settings")).toBeUndefined(); // no project is open
   await typeText(field("Editor font size"), "14");
   await click(button("Save settings"));
   expect(save).toHaveBeenCalledExactlyOnceWith({ ...DEFAULT_PREFERENCES, editorFontSize: 14 });
+});
+
+it("leads to the settings of the project, and asks before it drops what was typed here", async () => {
+  const project = vi.fn(), close = vi.fn(), save = vi.fn();
+  await mount(<><SettingsDialog preferences={DEFAULT_PREFERENCES} onSave={save} onClose={close} onProjectSettings={project} /><AskDialog /></>);
+  expect(document.body.textContent).toContain("These settings belong to this PC.");
+  await typeText(field("Tab size"), "4");
+  await click(button("Open Project settings"));
+  expect(project).not.toHaveBeenCalled();
+  await click(button("Go back"));
+  expect(close).not.toHaveBeenCalled();
+  await click(button("Open Project settings"));
+  await click(button("Discard and open"));
+  expect(close).toHaveBeenCalledOnce(); expect(project).toHaveBeenCalledOnce(); expect(save).not.toHaveBeenCalled();
 });
 
 it("puts the default in place of a wrong text, also when that is the value from before", async () => {

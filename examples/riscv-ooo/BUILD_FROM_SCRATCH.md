@@ -78,7 +78,7 @@ Search (Ctrl+Shift+P) for **Project settings**, then **RTL inputs → Configure 
 | `top` | `chip_core` |
 | `sources` (one per line, in this order) | `rtl/ooo/ooo_alu.sv`, `rtl/ooo/ooo_csr.sv`, `rtl/ooo/ooo_decode.sv`, `rtl/ooo/ooo_fetch.sv`, `rtl/ooo/ooo_lsu.sv`, `rtl/ooo/ooo_mdu.sv`, `rtl/ooo/ooo_prf.sv`, `rtl/ooo/ooo_rename.sv`, `rtl/ooo/ooo_rob.sv`, `rtl/ooo/ooo_rs.sv`, `rtl/ooo/rv32_core.sv`, `rtl/soc/uart.sv`, `rtl/soc/gpio.sv`, `rtl/asic/boot_rom.sv`, `rtl/asic/ram_copy.sv`, `rtl/asic/asic_ram.sv`, `rtl/asic/asic_soc.sv`, `rtl/asic/chip_core.sv` |
 | `testbenches` | `tb/chip_tb.sv` |
-| Override `includeDirs` | `rtl/ooo` (the folder with `ooo_defs.vh`) |
+| **Set: Include folders** (`includeDirs`) | `rtl/ooo` (the folder with `ooo_defs.vh`) |
 
 Click **Validate & apply**. An error names the field to fix (for example a misspelt path).
 
@@ -88,7 +88,7 @@ missing or misspelt. The status bar shows *✓ Design connected*.
 
 ## 5. Simulate
 
-**Project build settings → Digital simulation → Configure**: `engine` verilator, `top`
+**Project settings → Digital simulation → Configure**: `engine` verilator, `top`
 `chip_tb`, `trace` on, override `traceDepth` **1**. **Validate & apply**.
 
 Why `traceDepth` 1: the run is about two million clock cycles; recording every signal of
@@ -120,7 +120,7 @@ Each command fetches what it needs once, then prints a result line:
 
 ## 7. ASIC settings
 
-**Project build settings → Digital ASIC build → Configure**: `flow` librelane, `pdk`
+**Project settings → Digital ASIC build → Configure**: `flow` librelane, `pdk`
 **gf180mcuD**, `scl` **gf180mcu_fd_sc_mcu7t5v0**, `clock.port` `clk`, `clock.periodNs`
 **150**. **Validate & apply**.
 
@@ -129,7 +129,7 @@ tutorial README, *Why 6.67 MHz*).
 
 ## 8. The wafer.space target
 
-1. **Project build settings → Fabrication target → Configure**, set `profile` to
+1. **Project settings → Fabrication target → Configure**, set `profile` to
    **wafer-space-gf180-run3**, **Validate & apply**.
 2. Search (Ctrl+Shift+P) for **wafer.space target**:
    * **Slot** `1x1`, **Supply domain** `5v`;

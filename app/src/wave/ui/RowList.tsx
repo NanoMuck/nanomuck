@@ -28,8 +28,8 @@ export interface RowListProps {
   /** The row that holds the roving tab stop. */
   active: string | null;
   onSelect(view: RowView, mode: SelectMode): void;
-  /** Enter and double-click: the host cross-probes (`onProbe`). */
-  onActivate(view: RowView): void;
+  /** A plain click or Enter on a signal of the file: the host cross-probes (`onProbe`). */
+  onActivate(view: RowView, by: "click" | "key"): void;
   onRadix(keys: string[], radix: Radix): void;
   onColor(keys: string[], color: number | undefined): void;
   onRemove(keys: string[]): void;
@@ -44,6 +44,8 @@ export interface RowListProps {
   trail?(view: RowView): ReactNode;
   /** W4: the group or divider whose name is edited in place. */
   rename?: { key: string; onCommit(text: string): void; onCancel(): void } | null;
+  /** A double click on the name of a group or divider. */
+  onRename?(view: RowView): void;
   /** W4: entries of the row menu, above Remove. */
   extraMenu?(view: RowView, keys: string[]): MenuEntry[];
 }
@@ -132,7 +134,7 @@ export function RowList(props: RowListProps) {
       <div
         key={view.key} role="option" aria-selected={isSelected} id={`wave-row-${index}`} data-row={view.key} data-depth={view.depth} data-active={isActive ? true : undefined}
         tabIndex={isActive ? 0 : -1} title={view.missing ? `${view.path} (${S.notInFile})` : view.path}
-        className={`wave-row wave-row-${view.kind}${isSelected ? " is-selected" : ""}${view.missing ? " is-missing" : ""}${view.depth > 0 ? " is-nested" : ""}`}
+        className={`wave-row wave-row-${view.kind}${isSelected ? " is-selected" : ""}${view.missing ? " is-missing" : ""}${view.depth > 0 ? " is-nested" : ""}${view.bitOf === undefined ? "" : " is-bit"}`}
         style={{ top: index * geometry.rowHeight - geometry.scrollTop, height: geometry.rowHeight }}
         onPointerDown={(event: PointerEvent) => {
           if (event.button !== 0 || view.kind !== "signal" || !props.onReorder || view.depth > 0) return;
@@ -141,13 +143,15 @@ export function RowList(props: RowListProps) {
         }}
         onClick={(event) => {
           if (suppressClick.current) { suppressClick.current = false; return; }
-          props.onSelect(view, event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "replace");
+          const mode = event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "replace";
+          props.onSelect(view, mode);
+          if (mode === "replace" && event.detail < 2 && view.kind === "signal" && !view.missing) props.onActivate(view, "click");
         }}
-        onDoubleClick={() => { if (view.kind === "signal" && !view.missing) props.onActivate(view); }}
+        onDoubleClick={(event) => { if (view.kind !== "signal" && !(event.target as Element).closest("button, input")) props.onRename?.(view); }}
         onContextMenu={(event) => open(event, event.clientX, event.clientY)}
         onKeyDown={(event) => {
           if (event.key === "Escape" && drag.current) { event.preventDefault(); event.stopPropagation(); drag.current = null; setDrop(null); return; }
-          if (event.key === "Enter" && view.kind === "signal" && !view.missing) { event.preventDefault(); props.onActivate(view); }
+          if (event.key === "Enter" && view.kind === "signal" && !view.missing) { event.preventDefault(); props.onActivate(view, "key"); }
           else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
             const box = event.currentTarget.getBoundingClientRect();
             open(event, box.left + 16, box.bottom);

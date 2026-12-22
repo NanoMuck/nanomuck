@@ -173,6 +173,8 @@ const nested = (onSelect = vi.fn()): MenuEntry[] => [
   { id: "x", label: "Expand", onSelect },
 ];
 const labels = () => items().map(item => item.querySelector(".ui-menu-label")?.textContent);
+/** Rows of 30 px, one under the other, as on the screen. */
+const rowBoxes = () => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { const top = Math.max(0, items().indexOf(this)) * 30; return { x: 0, y: top, left: 0, top, width: 220, height: 30, right: 220, bottom: top + 30 } as DOMRect; });
 
 it("a submenu row opens its own list under a Back row; Back, ArrowLeft and Escape return one level", async () => {
   const onSelect = vi.fn();
@@ -195,6 +197,96 @@ it("a submenu row opens its own list under a Back row; Back, ArrowLeft and Escap
   await act(async () => items()[0]!.click()); // the Back row
   expect(labels()).toEqual(["File", "Panels", "Expand"]);
   expect(onSelect).not.toHaveBeenCalled();
+});
+
+it("a mouse that rests on a submenu row opens it; a mouse that passes, a touch and a key do not", async () => {
+  vi.useFakeTimers();
+  const boxes = rowBoxes();
+  try {
+    const onSelect = vi.fn();
+    const rows: MenuEntry[] = [...nested(onSelect), { kind: "submenu", id: "off", label: "Tools", entries: [], disabled: true, reason: "No project." }];
+    const host = await mount(<Menu label="Main menu" trigger="..." entries={rows} />);
+    const point = async (type: string, row: number, x: number, y: number, more: object = {}) => act(async () => {
+      items()[row]!.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: type === "click" ? 1 : 0 }), { pointerType: "mouse", ...more }));
+    });
+    const wait = async (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+    await act(async () => host.querySelector("button")!.click());
+    const root = ["File", "Panels", "Expand", "Tools"];
+    await point("pointermove", 0, 10, 10); await wait(150);
+    await point("pointermove", 1, 10, 40); await wait(150);          // on its way: neither row opened
+    expect(labels()).toEqual(root);
+    await point("pointermove", 2, 10, 70); await wait(1000);          // no submenu
+    await point("pointermove", 3, 10, 90); await wait(1000);          // a grey one
+    await point("pointermove", 1, 10, 41, { pointerType: "touch" }); await wait(1000);
+    await point("pointermove", 1, 10, 42); await press(menu()!, "ArrowDown"); await wait(1000);
+    await point("pointermove", 1, 10, 43); await act(async () => { items()[1]!.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })); }); await wait(1000);
+    expect(labels()).toEqual(root);
+    await point("pointermove", 0, 10, 12); await wait(250);
+    expect(labels()).toEqual(["‹ Main menu", "New project", "Save"]);
+    // The press that was meant for the row File arrives when its list is there already: it must not run what lies under the mouse now.
+    await point("pointerdown", 1, 10, 12); await point("click", 1, 10, 12);
+    expect(onSelect).not.toHaveBeenCalled(); expect(menu()).not.toBeNull();
+    // The list came under a mouse that stands still: nothing opens by itself, back at the top neither.
+    await press(menu()!, "Escape");
+    await point("pointermove", 1, 10, 12); await wait(1000);
+    expect(labels()).toEqual(root);
+    await point("pointermove", 1, 10, 45); await wait(250);
+    expect(labels()).toEqual(["‹ Main menu", "Explorer"]);
+    await wait(600); await point("pointermove", 1, 10, 47); await point("pointerdown", 1, 10, 47); await point("click", 1, 10, 47);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(menu()).toBeNull();
+  } finally { boxes.mockRestore(); vi.useRealTimers(); }
+});
+
+it("a list that comes under the mouse waits until the mouse leaves its place: a hand that trembles runs and opens nothing", async () => {
+  vi.useFakeTimers();
+  const boxes = rowBoxes();
+  try {
+    const onSelect = vi.fn();
+    const rows: MenuEntry[] = [{ kind: "submenu", id: "file", label: "File", entries: [{ id: "new", label: "New project", onSelect }, { id: "save", label: "Save", onSelect }] }, ...nested(onSelect).slice(1)];
+    const host = await mount(<Menu label="Main menu" trigger="..." entries={rows} />);
+    const trigger = host.querySelector("button")!;
+    const wait = async (ms: number) => act(async () => { vi.advanceTimersByTime(ms); });
+    /** What a mouse at this height sends: to the row that lies there now. */
+    const mouse = async (type: string, y: number) => act(async () => {
+      items()[Math.floor(y / 30)]!.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 20, clientY: y, detail: type === "click" ? 1 : 0 }), { pointerType: "mouse" }));
+    });
+    const press = async (down: number, up = down) => { await mouse("pointerdown", down); if (up !== down) await mouse("pointermove", up); await mouse("click", up); };
+    const root = ["File", "Panels", "Expand"], panels = ["‹ Main menu", "Explorer"], file = ["‹ Main menu", "New project", "Save"];
+    await act(async () => trigger.click());
+    // The press meant for Panels comes when its list is there already, and the hand moves a little before and during it.
+    await mouse("pointermove", 58); await wait(250);
+    expect(labels()).toEqual(panels);
+    await mouse("pointermove", 57); await press(57, 58);
+    expect(onSelect).not.toHaveBeenCalled(); expect(labels()).toEqual(panels);
+    await wait(500); await mouse("pointerdown", 58); await wait(200); await mouse("click", 58); // begun in time, let go later
+    expect(onSelect).not.toHaveBeenCalled(); expect(labels()).toEqual(panels);
+    await press(58);
+    expect(onSelect).toHaveBeenCalledTimes(1); expect(menu()).toBeNull();
+    // Over the edge of the row it is still that press; a row farther away is meant as it stands there, at once.
+    await act(async () => trigger.click());
+    await mouse("pointermove", 28); await wait(250);
+    expect(labels()).toEqual(file);
+    await press(29, 31);
+    expect(onSelect).toHaveBeenCalledTimes(1); expect(labels()).toEqual(file);
+    await mouse("pointermove", 70); await press(70);
+    expect(onSelect).toHaveBeenCalledTimes(2); expect(menu()).toBeNull();
+    // Back: the menu stays, although the mouse rests on File now. File opens again when the mouse comes from another row.
+    await act(async () => trigger.click());
+    await mouse("pointermove", 40); await press(40);
+    expect(labels()).toEqual(panels);
+    await mouse("pointermove", 12); await press(12);
+    expect(labels()).toEqual(root);
+    await mouse("pointermove", 13); await wait(1000);
+    expect(labels()).toEqual(root);
+    await mouse("pointermove", 80); await mouse("pointermove", 14); await wait(250);
+    expect(labels()).toEqual(file);
+    // A menu that its button opened has no mouse on it: its first row opens by resting, also where the mouse was before.
+    await act(async () => trigger.click()); await act(async () => trigger.click());
+    expect(labels()).toEqual(root);
+    await mouse("pointermove", 15); await wait(250);
+    expect(labels()).toEqual(file);
+  } finally { boxes.mockRestore(); vi.useRealTimers(); }
 });
 
 it("choosing a row inside a submenu runs it and closes the whole menu; Escape at the top closes it", async () => {

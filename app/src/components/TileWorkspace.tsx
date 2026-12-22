@@ -57,6 +57,8 @@ export interface WorkspaceHandle {
   isShown(id: string): boolean;
   /** Expand fills the workspace with one panel; the same call restores it. */
   toggleExpand(id?: string): void;
+  /** Ends Expand when this panel would open behind the enlarged one. For a place that somebody asked to see; a run that starts leaves the large view alone. */
+  uncover(id: string): void;
   close(id?: string): void;
   /** A box that floats inside the window. A real window (dockview popout) waits for the desktop-shell check of docs/DOCKVIEW_SPIKE.md section 5. */
   popOut(id?: string): void;
@@ -304,7 +306,7 @@ const fromSnapshot = (saved: LayoutSnapshot): LayoutState => ({
   recent: saved.recent.length ? [...saved.recent] : [...SEED_RECENT], pinned: new Set(saved.pinned), focus: null,
 });
 
-export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAULT_PRESET, runExists = false, active, maximizedPanel, focusRequest, onNotice, ref }: {
+export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAULT_PRESET, runExists = false, active, maximizedPanel, focusRequest, onNotice, onFrontChange, ref }: {
   children: ReactNode;
   /** The saved layout of this project and preset: `layoutKey(project, preset)`. */
   storageKey: string;
@@ -318,6 +320,8 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
   /** `before`: the panels asked for in the same step. They come to the front of their groups; the focus goes to `id`. */
   focusRequest?: { id: string; sequence: number; quiet?: boolean; passive?: boolean; before?: string[] };
   onNotice?: (message: string) => void;
+  /** Another set of panels is on the screen: a tab came to the front, a side was opened or closed, or a panel was enlarged. */
+  onFrontChange?: () => void;
   ref?: Ref<WorkspaceHandle>;
 }) {
   const tiles = tileDefinitions(children);
@@ -366,6 +370,12 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
     return found;
   });
   const notice = useRef(onNotice); notice.current = onNotice;
+  const frontChange = useRef(onFrontChange); frontChange.current = onFrontChange;
+  const inFront = useRef("");
+  const tellFront = () => {
+    const shown = Object.keys(latest.current).filter(id => handle.isShown(id)).join("|");
+    if (shown !== inFront.current) { inFront.current = shown; frontChange.current?.(); }
+  };
   const registerSlot = useCallback((groupId: string, element: HTMLElement | null) => setSlots(previous => {
     if (element) return previous[groupId] === element ? previous : { ...previous, [groupId]: element };
     if (!(groupId in previous)) return previous;
@@ -647,6 +657,7 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
       if (again) on.api.setActive();
       focusPanel(on.id, false, held);
     },
+    uncover: id => { if (expand.current && apiRef.current?.getPanel(id)?.group.id !== expand.current.group) restoreExpand(); },
     close: id => {
       const panel = id ? apiRef.current?.getPanel(id) : apiRef.current?.activePanel;
       if (!panel) return;
@@ -773,6 +784,22 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
     return !isDropAllowed({ kind: event.kind, position: event.position, ...(source ? { from: source } : {}), ...(event.group ? { to: regionOf(api, event.group) } : {}) });
   };
 
+  /** The panel that refuses the dragged tab under the mouse: dimmed until the mouse leaves it. How to move a tab is said once. */
+  const refused = useRef<Element | null>(null), refusalTold = useRef(false);
+  const markRefused = (place: Element | null) => {
+    if (refused.current === place) return;
+    refused.current?.classList.remove("drop-refused"); place?.classList.add("drop-refused"); refused.current = place;
+  };
+  useEffect(() => {
+    const over = (event: DragEvent) => { if (refused.current && !(event.target instanceof Node && refused.current.contains(event.target))) markRefused(null); };
+    const end = () => {
+      if (refused.current && !refusalTold.current) { refusalTold.current = true; notice.current?.("A tab can be dragged only within its own part of the window. Use Move to in the panel menu."); }
+      markRefused(null);
+    };
+    window.addEventListener("dragover", over, true); window.addEventListener("dragend", end, true);
+    return () => { window.removeEventListener("dragover", over, true); window.removeEventListener("dragend", end, true); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const onReady = ({ api }: DockviewReadyEvent) => {
     apiRef.current = api;
     let saved: LayoutSnapshot | null = null;
@@ -801,7 +828,14 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
       planSoon(); saveSoon();
     }));
     subscriptions.current = [...own.filter((item): item is { dispose(): void } => !!item),
-      api.onWillShowOverlay(event => { if (deny(api, event)) event.preventDefault(); }),
+      api.onWillShowOverlay(event => {
+        const no = deny(api, event);
+        markRefused(no ? event.group?.element ?? null : null);
+        if (!no) return;
+        event.preventDefault();
+        const drag = event.nativeEvent as Partial<DragEvent> | undefined;
+        if (drag?.dataTransfer) drag.dataTransfer.dropEffect = "none"; // the dock takes every drag as possible: without this the mouse shows no sign
+      }),
       api.onWillDrop(event => { if (deny(api, event)) event.preventDefault(); }),
       api.onWillDragGroup(event => event.nativeEvent.preventDefault()),
       api.onDidRemovePanel(panel => {
@@ -818,9 +852,9 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
         used.current.set(panel.id, Date.now());
         const region = regionOf(api, panel.group);
         if (region === "centre") lastColumn.current = panel.group.id;
-        saveSoon();
+        saveSoon(); tellFront();
       }),
-      api.onDidLayoutChange(() => saveSoon()),
+      api.onDidLayoutChange(() => { saveSoon(); tellFront(); }),
     ];
     loaded.current = true;
     setReady(true);
@@ -909,6 +943,12 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
       restoreExpand();
     }
   };
+  // With the focus on the page no key comes to the workspace: what had it is gone or hidden. An open dialog has kept its Escape already.
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && expand.current !== null && event.target === document.body) { event.preventDefault(); restoreExpand(); } };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const onDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => { if ((event.target as Element).closest?.(".dv-tab")) handle.toggleExpand(); };
   /** A press in a region makes it the most recently used one, so the budget keeps the regions the user works in. */
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {

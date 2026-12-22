@@ -165,6 +165,8 @@ export interface PipelineRecord {
   buildStatus?: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted" | null;
   /** What a build in line waits for, as the service says it. Null: it does not wait. */
   waits?: string | null;
+  /** What a build does after the last step of its tool, and since when. Null: the running stage says it. */
+  now?: { text: string; since: string } | null;
   /** How long the build stood in line. */
   waitedSeconds?: number;
   /** Where the steps were read from: the saved run, the runtime's working space (a build still going, or lost), or nowhere. */

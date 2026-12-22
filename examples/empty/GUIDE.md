@@ -45,9 +45,9 @@ These are the steps for **Digital RTL** with the names that the dialog offers.
 6. **Build the layout.** If you ticked **Configure … ASIC build** in the dialog, search for
    **Build ASIC**. If not, first fill in **Digital ASIC build** in the same window:
    - the process, the cell library and the clock;
-   - tick **Override dieArea** and type `[0, 0, 100, 100]`, for GF180MCU `[0, 0, 150, 150]`. Without it
+   - tick **Set: Size of the chip** and type `[0, 0, 100, 100]`, for GF180MCU `[0, 0, 150, 150]`. Without it
      the chip gets as small as this little circuit, and the power lines do not fit;
-   - tick **Override sdc** and type `constraints/my_design.sdc`.
+   - tick **Set: Timing file** and type `constraints/my_design.sdc`.
 
    At the end you see **Build accepted**. The **Chip project guide** shows what is done and what comes
    next.

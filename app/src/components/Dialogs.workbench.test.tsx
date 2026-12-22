@@ -32,7 +32,7 @@ describe("the workbench dialogs keep the one dialog contract (Escape, focus trap
     ["Run steps", close => <StepInspector job={{ id: "asic-1", status: "succeeded" } as Job} onOpenOutput={none} onClose={close} />],
     ["Tiny Tapeout target", close => <TinyTapeoutPanel project={project} beforeSave={later} saveProject={waits} onSaved={later} onBuild={none} onClose={close} />],
     ["wafer.space target", close => <WaferSpacePanel project={project} beforeSave={later} saveProject={waits} onSaved={later} onBuild={none} onInspect={none} onClose={close} />],
-    ["Project build settings", close => <ProjectSettingsPanel project={project} beforeSave={later} onSaved={later} onClose={close} />],
+    ["Project settings", close => <ProjectSettingsPanel project={project} beforeSave={later} onSaved={later} onClose={close} />],
   ];
   it.each(cases)("%s", async (name, render) => { await expectDialogContract(name, render); });
 
@@ -50,7 +50,7 @@ describe("the workbench dialogs keep the one dialog contract (Escape, focus trap
     expect(dialog().closest(".ui-scrim")).toBe(scrim);
   });
 
-  it("a Project build settings dialog with nothing edited closes at once on Escape (the edited case is in ProjectSettingsPanel.test.tsx)", async () => {
+  it("a Project settings dialog with nothing edited closes at once on Escape (the edited case is in ProjectSettingsPanel.test.tsx)", async () => {
     const onClose = vi.fn();
     await mount(<ProjectSettingsPanel project={project} beforeSave={later} onSaved={later} onClose={onClose} />);
     await press(document.querySelector<HTMLElement>('[role="dialog"].ui-modal')!, "Escape");

@@ -9,7 +9,7 @@ const calculate = vi.fn();
 const checkExamples = vi.fn();
 const flow = {
   materials: vi.fn(), showcase: vi.fn(), createProcess: vi.fn(), process: vi.fn(), simulate: vi.fn(),
-  adopt: vi.fn(), runs: vi.fn(), createRun: vi.fn(), updateRow: vi.fn(), run: vi.fn(), printRun: vi.fn(),
+  adopt: vi.fn(), runs: vi.fn(), createRun: vi.fn(), updateRow: vi.fn(), run: vi.fn(), printRun: vi.fn(), renameRun: vi.fn(), removeRun: vi.fn(),
   saveProcess: vi.fn(), masks: vi.fn(), maskLibrary: vi.fn(), previewMasks: vi.fn(), saveMasks: vi.fn(), exportMasks: vi.fn(),
 };
 const processProfile = vi.fn();
@@ -40,11 +40,13 @@ vi.mock("../../api/mntClient", async importOriginal => {
 const { CrossSection, heightRange, MntWorkbench, undersides } = await import("./MntWorkbench");
 const { CalculatorSection } = await import("./CalculatorSection");
 const { SeriesChart } = await import("./SeriesChart");
+const { forgetPlaces } = await import("./place");
 const { withDevice } = await import("./MaskSection");
 const { parseActual } = await import("./RunSection");
 const { ownColors, sideWords } = await import("./shared");
 const { MntRequestError } = await import("../../api/mntClient");
 const { formatWhen } = await import("../../ide/dates");
+const { answer, openQuestion } = await import("../../ide/ask");
 // Vitest replaces style sheets with an empty text, so they are read from disk. Node built-ins have no types here.
 // @ts-ignore
 const { readFileSync } = await import("node:fs");
@@ -52,7 +54,7 @@ const sheet = (name: string) => readFileSync(new URL(name, import.meta.url), "ut
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let cleanup: (() => void) | null = null;
-afterEach(() => { cleanup?.(); cleanup = null; localStorage.clear(); calculate.mockReset(); checkExamples.mockReset(); processProfile.mockReset(); writeFile.mockReset(); Object.values(flow).forEach(fn => fn.mockReset()); });
+afterEach(() => { cleanup?.(); cleanup = null; localStorage.clear(); forgetPlaces(); calculate.mockReset(); checkExamples.mockReset(); processProfile.mockReset(); writeFile.mockReset(); Object.values(flow).forEach(fn => fn.mockReset()); });
 
 async function mount(node: ReactNode) {
   const host = document.createElement("div"); document.body.append(host);
@@ -512,6 +514,93 @@ const several: Catalogue = { areas: [...catalogue.areas, { id: "optics", title: 
   { ...film, id: "film-tcr", title: "Temperature coefficient", inputs: [{ ...resistivity, key: "r0", label: "Resistance" }, { ...resistivity, key: "kind", label: "Kind", kind: "choice", choices: ["film", "wire"] }],
     examples: [{ title: "Platinum", inputs: { r0: 100, kind: "wire" }, expected: {}, reference: "hand" }, { title: "Nickel", inputs: { r0: 50, kind: "film" }, expected: {}, reference: "hand" }] },
   { ...film, id: "film-stack", title: "Film stack", area: "optics", inputs: [{ ...resistivity, key: "layers", label: "Layers", kind: "table" }], examples: [] }] };
+it("shows in an empty table what a row holds, with the units there are and a row of an example", async () => {
+  const table = { ...resistivity, kind: "table" as const };
+  vi.mocked((await import("../../api/mntClient")).mntApi.catalogue).mockResolvedValueOnce({ ...catalogue, calculators: [{ ...film,
+    inputs: [{ ...table, key: "layers", label: "Layers", columns: ["n", "k", "thickness"], columnUnits: ["", "", "nm"] }, { ...table, key: "spectrum", label: "Spectrum", columns: ["x", "y"], columnUnits: ["as measured", "as measured"] }, { ...table, key: "bare", label: "Bare", columns: ["value"], columnUnits: [] }],
+    examples: [{ title: "Bare glass", inputs: { layers: [], spectrum: [[0, 50.00000005771202]] }, expected: {}, reference: "" }, { title: "Mirror", inputs: { layers: [[2.3, 0, 75], [1.38, 0, 125]] }, expected: {}, reference: "" }] }] });
+  const host = await mount(<CalculatorSection />);
+  expect([...host.querySelectorAll("textarea")].map(field => field.placeholder)).toEqual(["n, k, thickness (nm); one row per line, for example 2.3, 0, 75", "x (as measured), y (as measured); one row per line, for example 0, 50", "value; one row per line"]);
+});
+
+it("takes the films of the process from the top down, leaves n and k empty and keeps the own numbers", async () => {
+  const layers = { ...resistivity, key: "layers", label: "Layers", kind: "table" as const, minRows: 0, columns: ["n", "k", "thickness"], columnUnits: ["", "", "nm"] };
+  vi.mocked((await import("../../api/mntClient")).mntApi.catalogue).mockResolvedValue({ ...catalogue, calculators: [{ ...film, examples: [], inputs: [resistivity, layers] }, { ...film, id: "other", title: "Other", examples: [], inputs: [resistivity] }] });
+  const answer = (films: unknown) => flow.simulate.mockResolvedValue({ lengthUm: 100, zMinNm: 0, zMaxNm: 0, digest: "d", scope: "", label: "formula", steps: [], films });
+  answer({ xUm: 50.05, everywhere: true, layers: [{ material: "mgf2", thicknessNm: 96.4 }, { material: null, thicknessNm: 500 }, { material: "au", thicknessNm: 82.1 }] });
+  const host = await mount(<CalculatorSection project={project} names={{ au: "Gold" }} />);
+  const rows = () => host.querySelector<HTMLTextAreaElement>(".mnt-form textarea")!.value, number = host.querySelector<HTMLInputElement>(".mnt-form input")!;
+  await type(host.querySelector<HTMLTextAreaElement>(".mnt-form textarea")!, "2.3, 0, 75");
+  await type(number, "5");
+  const press = async (text: string) => { await act(async () => { button(host, text).click(); }); };
+  await press("Take my films");
+  expect(flow.simulate).toHaveBeenLastCalledWith({ descriptorPath: project.descriptorPath });
+  expect([rows(), number.value]).toEqual([", , 96.4\n1, 0, 500\n, , 82.1", "5"]);
+  expect(host.textContent).toContain("From the top down: mgf2 96.4 nm, open gap 500 nm, Gold 82.1 nm.");
+  expect(host.textContent).toContain("Read at 50.05 µm, the middle of the cut. Fill in n and k.");
+  await press("Bring back my numbers");
+  expect([rows(), host.textContent!.includes("From the top down")]).toEqual(["2.3, 0, 75", false]);
+  answer({ xUm: 50.05, everywhere: false, layers: [{ material: "au", thicknessNm: 5 }] });
+  await press("Take my films");
+  expect(host.textContent).toContain("Elsewhere on the cut the films are different.");
+  answer({ xUm: 50.05, everywhere: true, layers: [] });
+  await press("Take my films");
+  expect(host.textContent).toContain("The process leaves no film on the wafer at 50.05 µm, the middle of the cut.");
+  expect(rows()).toBe(", , 5"); // nothing to take changes nothing
+  flow.simulate.mockRejectedValue(new Error("The project has no process yet"));
+  await press("Take my films");
+  expect(host.querySelector("[role=alert]")!.textContent).toContain("The project has no process yet");
+  await type(host.querySelectorAll("select")[1]!, "other");
+  expect([...host.querySelectorAll("button")].some(item => item.textContent === "Take my films")).toBe(false);
+});
+
+it("the table from before the films comes back also after n and k were typed, and the typed ones are not lost", async () => {
+  const layers = { ...resistivity, key: "layers", label: "Layers", kind: "table" as const, minRows: 0, columns: ["n", "k", "thickness"], columnUnits: ["", "", "nm"] };
+  vi.mocked((await import("../../api/mntClient")).mntApi.catalogue).mockResolvedValue({ ...catalogue, calculators: [{ ...film, examples: [], inputs: [resistivity, layers] }] });
+  const films = (thicknessNm: number) => flow.simulate.mockResolvedValue({ lengthUm: 100, zMinNm: 0, zMaxNm: 0, digest: "d", scope: "", label: "formula", steps: [], films: { xUm: 50, everywhere: true, layers: [{ material: "au", thicknessNm }] } });
+  const memory = { current: { area: "film", selected: null, values: {}, own: {} } };
+  const first = await mount(<CalculatorSection project={project} memory={memory} />);
+  const table = () => document.querySelector<HTMLTextAreaElement>(".mnt-form textarea")!;
+  const press = async (text: string) => { await act(async () => { button(document.body, text).click(); }); };
+  await type(table(), "2.3, 0, 75");
+  films(80);
+  await press("Take my films");
+  await type(table(), "0.2, , 80");
+  expect(button(first, "Bring back my numbers")).toBeDefined();
+  await type(document.querySelector<HTMLInputElement>(".mnt-form input")!, "5");
+  await type(table(), "0.2, 3.1, 80");
+  films(90); // another thickness in the process
+  await press("Take my films");
+  expect(table().value).toBe(", , 90");
+  await press("Take my films"); // nothing was typed since: the filled table is still the one to bring back
+  await type(table(), "0.2, , 90");
+  cleanup?.(); cleanup = null;
+  await mount(<CalculatorSection project={project} memory={memory} />);
+  await press("Bring back my numbers");
+  expect(table().value).toBe("0.2, 3.1, 80");
+  await press("Bring back my numbers"); // what was typed after the films is not lost either
+  expect(table().value).toBe("0.2, , 90");
+});
+
+it("switches a field off that the choice above does not use, says so and does not send its number", async () => {
+  const [angle, period] = ["angle (period given)", "period (angle given)"];
+  vi.mocked((await import("../../api/mntClient")).mntApi.catalogue).mockResolvedValueOnce({ ...catalogue, calculators: [{ ...film, examples: [],
+    inputs: [{ ...resistivity, key: "solve_for", label: "Solve for", kind: "choice", choices: [angle, period] }, { ...resistivity, key: "period", label: "Grating period", unit: "nm", optional: true, help: "Needed when solving for the angle.", usedWhen: { key: "solve_for", value: angle } }] }] });
+  calculate.mockResolvedValue(result(1));
+  const host = await mount(<CalculatorSection />);
+  const field = host.querySelector<HTMLInputElement>(".mnt-form input")!, solve = host.querySelector<HTMLSelectElement>(".mnt-form select")!;
+  await type(field, "999");
+  await type(solve, period);
+  expect([field.disabled, field.value]).toEqual([true, "999"]);
+  expect(field.closest("label")!.textContent).toContain('Not used while "Solve for" is "period (angle given)".');
+  await act(async () => { button(host, "Calculate").click(); });
+  expect(calculate).toHaveBeenLastCalledWith("film-sheet-resistance", { solve_for: period });
+  await type(solve, angle);
+  expect([field.disabled, field.closest("label")!.textContent!.includes("Not used")]).toEqual([false, false]);
+  await act(async () => { button(host, "Calculate").click(); });
+  expect(calculate).toHaveBeenLastCalledWith("film-sheet-resistance", { solve_for: angle, period: 999 });
+});
+
 describe("the numbers of each calculator stay", () => {
   const field = (host: HTMLElement, label: string) => [...host.querySelectorAll<HTMLLabelElement>(".mnt-form label")].find(l => l.textContent?.startsWith(label))!.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input, textarea, select")!;
   const picker = (host: HTMLElement, name: string) => [...host.querySelectorAll<HTMLLabelElement>(".mnt-calculators > .micro-actions label")].find(l => l.textContent?.startsWith(name))!.querySelector("select")!;
@@ -856,6 +945,52 @@ it("does not carry text of one run card into another and refuses actual values w
   expect(host.querySelector("h3")?.textContent).toBe("Card b");
   expect(field(host, "Actual values").value).toBe("");
   expect(parseActual("temperature = 1049; gas = O2 = dry; ")).toEqual({ actual: { temperature: 1049, gas: "O2 = dry" }, error: null });
+});
+
+it("gives a run card another title, and the next entry goes to the file that this made", async () => {
+  const host = await openRuns();
+  await act(async () => { button(host, "Rename").click(); });
+  const title = host.querySelector<HTMLInputElement>("input[aria-label='New title']")!;
+  expect([title.value, document.activeElement]).toEqual(["Card a", title]);
+  await type(title, "   ");
+  expect(button(host, "Save title").disabled).toBe(true);
+  await act(async () => { button(host, "Cancel").click(); });
+  expect([host.querySelector("h3")?.textContent, document.activeElement?.textContent]).toEqual(["Card a", "Rename"]);
+  await act(async () => { button(host, "Rename").click(); });
+  await type(host.querySelector<HTMLInputElement>("input[aria-label='New title']")!, " Wafer 2 ");
+  const named = runState("a", "a2");
+  flow.renameRun.mockResolvedValue({ ...named, card: { ...named.card, title: "Wafer 2" } });
+  flow.runs.mockResolvedValue({ cards: [{ id: "a", title: "Wafer 2", createdAt: "2026-12-18T10:00:00+00:00" }] });
+  await act(async () => { button(host, "Save title").click(); });
+  await settle();
+  expect(flow.renameRun).toHaveBeenCalledExactlyOnceWith("lab/design.sbproj", "a", "Wafer 2", "a1");
+  expect([host.querySelector("h3")?.textContent, host.querySelector("li button")?.textContent]).toEqual(["Wafer 2", "Wafer 2"]);
+  flow.updateRow.mockResolvedValue(runState("a", "a3"));
+  await type(host.querySelector<HTMLSelectElement>("select[aria-label='Status of step 1']")!, "done");
+  expect(flow.updateRow.mock.lastCall![4]).toBe("a2");
+});
+
+it("moves a run card to the trash after a question that says what is filled in, a damaged one too", async () => {
+  const host = await openRuns();
+  const toTrash = () => [...host.querySelectorAll("button")].filter(item => item.textContent === "Move to trash").at(-1)!; // the damaged card in the list has one too
+  await act(async () => { toTrash().click(); });
+  expect(openQuestion()).toMatchObject({ title: 'Move the run card "Card a" to the trash?', yes: "Move to trash", danger: "yes" });
+  expect(openQuestion()!.message).toContain("0 of 1 steps are filled in.");
+  await act(async () => { answer("no"); });
+  expect(flow.removeRun).not.toHaveBeenCalled();
+  flow.removeRun.mockResolvedValueOnce({ cards: [{ id: "broken", unreadable: true }] }).mockResolvedValueOnce({ cards: [] });
+  await act(async () => { toTrash().click(); });
+  await act(async () => { answer("yes"); });
+  await settle();
+  expect(flow.removeRun).toHaveBeenLastCalledWith("lab/design.sbproj", "a");
+  expect([host.querySelector("h3"), host.querySelectorAll("li").length]).toEqual([null, 1]);
+  expect(host.querySelector("[role=status]")?.textContent).toBe('"Card a" is in the trash of the project. Project trash… in the menu File brings it back.');
+  await act(async () => { toTrash().click(); });
+  expect(openQuestion()!.message).toContain("This file is damaged and cannot be opened.");
+  await act(async () => { answer("yes"); });
+  await settle();
+  expect(flow.removeRun).toHaveBeenLastCalledWith("lab/design.sbproj", "broken");
+  expect(host.textContent).toContain("No run card yet.");
 });
 
 it("prints the card from a frame of this window, where no script of the card can run", async () => {

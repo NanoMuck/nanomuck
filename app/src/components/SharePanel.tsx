@@ -21,7 +21,7 @@ export function SharePanel({ project, busy, sharing, keep, action, onImport }: {
   onImport: () => void;
 }) {
   const { list, selected, made, refused = null } = sharing;
-  const [read, setRead] = useState(false), [unread, setUnread] = useState(""), [rights, setRights] = useState(false);
+  const [read, setRead] = useState(false), [unread, setUnread] = useState(""), [rights, setRights] = useState(false), [wrote, setWrote] = useState(false);
   /** Shows a list of the service with the files the project needs ticked. `returned`: the tab was opened again, so a finished ZIP stays while the list is the same. What the person ticked or unticked in the list before stays. */
   const take = (next: ShareList, returned = false) => {
     setRights(false);
@@ -75,7 +75,8 @@ export function SharePanel({ project, busy, sharing, keep, action, onImport }: {
     <details><summary>{left} other project {left === 1 ? "file is" : "files are"} not in the ZIP.</summary>
       <div className="eng-cards" role="group" aria-label="Other project files">{list.others.map(row)}</div></details>
     {!recorded && <RecordVersions project={project} busy={busy} action={action}
-      onRecorded={async () => take(await declaredFiles(project.descriptorPath))} />}
+      onRecorded={async () => { take(await declaredFiles(project.descriptorPath)); setWrote(true); }} />}
+    <Answer tone="done" text={wrote && recorded ? `Recorded in ${recorded}.` : null} />
     {recorded && !selected.includes(recorded) && <p className="eng-alert" role="note">The receiver will not see which tool versions this project uses.</p>}
     {lacking.length > 0 && <p className="eng-alert" role="note" style={{ overflowWrap: "anywhere" }}>The receiver may not be able to build without: {nameList(lacking)}.</p>}
     {selected.length > MOST_FILES && <p className="eng-alert" role="note">A ZIP holds at most {MOST_FILES} files, and {selected.length} are ticked. Untick some.</p>}

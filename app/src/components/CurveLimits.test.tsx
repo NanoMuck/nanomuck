@@ -50,7 +50,7 @@ describe("limits and Monte Carlo in the project settings", () => {
   it("a limit is made with fields, and the project file gets the form that it takes", async () => {
     const descriptor = rc(); delete descriptor.analog.checks;
     await open(descriptor);
-    await tick("Override checks");
+    await tick("Set: Limits on the curves checks");
     expect(held()).toContain("analog.checks — Add a limit, or take the tick away.");
     await click("Add a limit");
     expect([field("Name, limit 1").value, field("Signal, limit 1").value]).toEqual(["Limit 1", "v(out)"]);
@@ -103,10 +103,10 @@ describe("limits and Monte Carlo in the project settings", () => {
     const descriptor = rc(), wanted = descriptor.monteCarlo; delete descriptor.monteCarlo;
     await open(descriptor);
     await click("Configure Statistical variation");
-    expect(held()).toContain('Tick "Override parameters" and add a part that varies.');
+    expect(held()).toContain('Tick "Set: Parts that vary" and add a part.');
     expect(held()).toContain("monteCarlo.measurements — Add a measurement: what is read from every run.");
     await write("monteCarlo.samples", "20"); await write("monteCarlo.seed", "20260930");
-    await tick("Override variation"); await tick("Override parameters");
+    await tick("Set: Kind of variation variation"); await tick("Set: Parts that vary parameters");
     await click("Add a part");
     await write("Name, part 1", "rval"); await write("Middle, part 1", "1000"); await write("Spread (sigma), part 1", "50");
     await click("Add a part");

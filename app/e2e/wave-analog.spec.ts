@@ -304,7 +304,7 @@ test("W5b-A5 S-ANA step 4 on an AC result: the Bode view with phase.csv, margins
 
   // An RC low-pass never reaches 0 dB from above, and the phase file offered here is that of another sweep.
   await page.goto(pageOf("rc-ac.csv", { phase: "two-pole/phase.csv" }));
-  await expect(page.locator(".wave-status")).toHaveText("1 of 1 traces shown");
+  await expect(page.locator(".wave-status")).toHaveText("1 of 1 trace shown");
   await expect(page.locator(".wave-chips")).toContainText("Phase file does not match");
   await menu(page, /^Gain and phase margin/, MEASURE);
   await expect(reading(page, "bandwidth")).toContainText(/159(\.\d+)? Hz/);

@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 import klayout.db as db
@@ -18,6 +19,7 @@ from nanomuckd.chip.magic_log import scan_magic_logs
 from nanomuckd.chip.service import ChipService
 from nanomuckd.drc_findings import drawing_findings, klayout_focus_macro, run_findings
 from nanomuckd.events import EventHub
+from nanomuckd.flows.base import NOW, doing_now
 from nanomuckd.jobs import FlowJobManager
 from nanomuckd.models import Job, ProjectInfo, RuntimeStatus
 from nanomuckd.overview import check_hint
@@ -776,6 +778,36 @@ async def test_fill_is_verified_with_the_foundry_deck(tmp_path: Path, pdk: None,
     fill = next(c for c in job.buildEvidence.checks if c.id == "fill_drc")
     assert fill.status == status, fill.detail
     assert (job.status == "succeeded") == (status == "passed"), job.error
+
+
+async def test_a_build_says_what_it_does_after_the_last_step(tmp_path: Path, pdk: None) -> None:
+    saved: list[str] = []
+
+    class Runtime(FilledChipRuntime):
+        async def run(self, command, cwd, on_output, cancel):
+            if command[0] == "klayout":   # the record on the disk is what the pipeline page reads
+                folder = next(one for one in (cwd, *cwd.parents) if (one / "job.json").is_file())
+                now = doing_now(json.loads((folder / "job.json").read_text(encoding="utf-8")))
+                saved.append(now["text"] if now else "")
+            return await super().run(command, cwd, on_output, cancel)
+
+    _, job = await _run(tmp_path, Runtime(0))
+    assert job.status == "succeeded", job.error
+    said = [line for line in job.logs if line.startswith(NOW)]
+    assert [line.removeprefix(NOW).split(".")[0] for line in said] == [
+        "following every supply rail through the metal of the pad ring",
+        "drawing the picture of the finished layout",
+        "checking the metal fill with the foundry KLayout deck",
+        "simulating the power-up of the pads with the foundry's models",
+        "looking at the clocks, the resets and the start values of the design"]
+    assert [text.split(".")[0] for text in saved] == [
+        "following every supply rail through the metal of the pad ring",
+        "drawing the picture of the finished layout",
+        *["checking the metal fill with the foundry KLayout deck"] * 2]
+    assert abs((datetime.now(UTC) - datetime.fromisoformat(
+        doing_now({"status": "running", "logs": said})["since"])).total_seconds()) < 60
+    assert doing_now({"status": "succeeded", "logs": said}) is None
+    assert doing_now({"status": "running", "logs": ["[nanomuck] Now what?", NOW]}) is None
 
 
 def _chip_gds(path: Path, filler: bool, drawing: bool) -> None:

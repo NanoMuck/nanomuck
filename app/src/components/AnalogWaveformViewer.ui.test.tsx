@@ -14,7 +14,7 @@ describe("analog plot labels", () => {
     const rows = ["time,v(out)", ...Array.from({ length: 11 }, (_, i) => `${i * 1e-4},${(i * 0.18).toFixed(3)}`)];
     m = await render(rows.join("\n"));
     const drawn = labels(await m.repaint());
-    expect(drawn).toContain("µs");                              // one unit for the linear ruler (200 µs ...), never 5.00e-4
+    expect(drawn).toContain("1000 µs");                         // one unit for the linear ruler (200 µs ...), never 5.00e-4
     expect(drawn).toContain("400");
     expect(drawn.some((text) => /e-\d/.test(text))).toBe(false);
     expect(drawn.some((text) => /^1(\.\d+)? V$/.test(text))).toBe(true);

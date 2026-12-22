@@ -5,6 +5,7 @@ import mismatch from "../ide/fixtures/toolchain-lock-mismatch.json";
 import unpinned from "../ide/fixtures/toolchain-lock-unpinned.json";
 import { normalizeLockStatus } from "../ide/toolchain";
 import { HTTP_BASE } from "./client";
+import { whenWritten } from "./written";
 import {
   TOOLCHAIN_TIMEOUT_MS, ToolchainRequestError, allowCustomRun, getProjectLock, getToolchains, pinProject,
   projectLockPath, runRecovery, toolchainsPath,
@@ -14,6 +15,7 @@ const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const DESCRIPTOR = "C:/chips/counter/counter.sbproj";
+const PINNED = { ...unpinned, state: "pinned-matches", written: true };
 
 /** What a request that must fail threw. */
 async function failureOf(promise: Promise<unknown>): Promise<ToolchainRequestError> {
@@ -59,6 +61,17 @@ describe("the toolchain routes", () => {
     expect(JSON.parse(String(init?.body))).toEqual({
       descriptorPath: DESCRIPTOR, bundleId: "lts-test", createdByApp: "NanoMuck IDE 0.4.0-alpha.5" });
     expect(status).toMatchObject({ state: "pinned-matches", written: true });
+  });
+
+  it("tells the Explorer when a lock was written, and only then", async () => {
+    const heard = vi.fn(), stop = whenWritten(heard);
+    try {
+      fetchMock.mockResolvedValueOnce(json(PINNED)); await getProjectLock(DESCRIPTOR);
+      fetchMock.mockResolvedValueOnce(json({ detail: "busy" }, 409)); await failureOf(pinProject({ descriptorPath: DESCRIPTOR }));
+      expect(heard).not.toHaveBeenCalled();
+      fetchMock.mockResolvedValueOnce(json(PINNED)); await pinProject({ descriptorPath: DESCRIPTOR });
+      expect(heard).toHaveBeenCalledTimes(1);
+    } finally { stop(); }
   });
 
   it("says why a pin was refused and keeps the status", async () => {

@@ -1,0 +1,7 @@
+.pad-picker { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pad-picker p { margin: 0; overflow-wrap: anywhere; }
+.pad-picker summary { cursor: pointer; color: var(--accent); }
+.pad-picker .ws-check { user-select: none; } /* a click with Shift marks pads, not text */
+.project-settings .pad-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.project-settings .pad-range label { display: flex; align-items: center; gap: var(--sp-2); margin: 0; }
+.project-settings .pad-range select { width: auto; }

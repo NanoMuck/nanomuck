@@ -679,6 +679,7 @@ register(
                 help="At most 5e22, the number of silicon atoms per cm³. What really dissolves is "
                 "less: look up the solid solubility of your dopant at this temperature.",
                 usual=Usual(USUAL_DOPING.low, SILICON_ATOMS_CM3, "power"),
+                used_when=("profile", "constant-source"),
             ),
             Input(
                 "dose_cm2",
@@ -687,6 +688,7 @@ register(
                 minimum=0,
                 exclusive_minimum=True,
                 optional=True,
+                used_when=("profile", "limited-source"),
             ),
             Input(
                 "d0_cm2_s",
@@ -695,8 +697,16 @@ register(
                 minimum=0,
                 exclusive_minimum=True,
                 optional=True,
+                used_when=("dopant", "custom"),
             ),
-            Input("ea_ev", "Ea (custom dopant)", "eV", minimum=0, optional=True),
+            Input(
+                "ea_ev",
+                "Ea (custom dopant)",
+                "eV",
+                minimum=0,
+                optional=True,
+                used_when=("dopant", "custom"),
+            ),
         ),
         outputs=(
             Output("diffusivity_cm2_s", "Diffusivity D", "cm²/s"),

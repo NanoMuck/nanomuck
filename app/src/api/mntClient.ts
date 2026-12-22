@@ -9,7 +9,7 @@
  *   GET  /api/v1/mnt/process/kinds                    the kinds of steps with their fields, limits, choices and material names
  *   POST /api/v1/mnt/process/simulate                 {descriptorPath | process | template}: cross-section after each step
  *   GET  /api/v1/mnt/masks/library, GET|PUT /api/v1/mnt/masks, POST /api/v1/mnt/masks/preview|export|import
- *   GET|PUT /api/v1/mnt/lab, GET|POST /api/v1/mnt/runs, GET /api/v1/mnt/runs/{id}, PUT /api/v1/mnt/runs/{id}/row,
+ *   GET|PUT /api/v1/mnt/lab, GET|POST /api/v1/mnt/runs, GET|DELETE /api/v1/mnt/runs/{id}, PUT /api/v1/mnt/runs/{id}/row|title,
  *   GET /api/v1/mnt/runs/{id}/print                   printable run card (HTML)
  * and to the measured values of the test coupon (daemon/nanomuckd/microfab_data_api.py):
  *   GET /api/v1/microfabrication/measurements, POST .../measurements/validate|import|compare|adopt-fit
@@ -54,6 +54,8 @@ const json = (method: string, body: unknown): RequestInit => ({ method, headers:
 const q = (descriptorPath: string) => `descriptorPath=${encodeURIComponent(descriptorPath)}`;
 
 export interface CalcInput { key: string; label: string; unit: string; kind: "number" | "choice" | "table"; minimum: number | null; maximum: number | null; choices: string[]; columns: string[]; columnUnits: string[]; optional: boolean; help: string;
+  /** The field has a say only while this choice has this value. A service of an earlier build does not send it. */
+  usedWhen?: { key: string; value: string } | null;
   /** The fewest rows a table may have; 0: an empty table is a value of its own (for example a wafer without films). */
   minRows: number }
 export interface CalcOutputSpec { key: string; label: string; unit: string; help?: string }
@@ -99,7 +101,9 @@ export interface Snapshot { id: string; kind: string; title: string; side?: stri
   notes?: string[];
   /** Something is wrong, or outside the range of a formula. */
   warnings: string[]; shapes: Shape[] }
-export interface Simulation { steps: Snapshot[]; lengthUm: number; zMinNm: number; zMaxNm: number; digest: string; scope: string; label: string }
+export interface Simulation { steps: Snapshot[]; lengthUm: number; zMinNm: number; zMaxNm: number; digest: string; scope: string; label: string;
+  /** The films on the wafer at one place of the cut, from the top down. A material of null is an open gap; no layers at all: the wafer is cut through there. */
+  films?: { xUm: number; everywhere: boolean; layers: { material: string | null; thicknessNm: number }[] | null } }
 export interface MaskDeviceSpec { type: string; title: string; roles: string[]; params: { name: string; label: string; unit: string; default: unknown; minimum: number | null }[];
   /** [left, bottom, right, top] of the device with its default sizes at (0, 0). */
   boundsUm?: [number, number, number, number] }
@@ -168,6 +172,10 @@ export const mntApi = {
   run: (descriptorPath: string, id: string) => call<RunCardState>(`/api/v1/mnt/runs/${encodeURIComponent(id)}?${q(descriptorPath)}`),
   updateRow: (descriptorPath: string, id: string, number: number, changes: Partial<Pick<RunRow, "actual" | "operator" | "date" | "status" | "deviation" | "photos">> | Record<string, unknown>, expectedSha256: string) =>
     call<RunCardState>(`/api/v1/mnt/runs/${encodeURIComponent(id)}/row`, json("PUT", { descriptorPath, number, changes, expectedSha256 })),
+  renameRun: (descriptorPath: string, id: string, title: string, expectedSha256: string) =>
+    call<RunCardState>(`/api/v1/mnt/runs/${encodeURIComponent(id)}/title`, json("PUT", { descriptorPath, title, expectedSha256 })),
+  /** Moves the card to the trash of the project. The answer lists the others. */
+  removeRun: (descriptorPath: string, id: string) => call<RunListing>(`/api/v1/mnt/runs/${encodeURIComponent(id)}/trash`, json("POST", { descriptorPath })),
   readings: (descriptorPath: string) => call<{ datasets: Readings[]; problems: { id: string; problems: string[] }[] }>(`${MEASURED}?${q(descriptorPath)}`),
   checkReadings: (descriptorPath: string, source: ReadingSource) => call<ReadingCheck>(`${MEASURED}/validate`, json("POST", { descriptorPath, ...source })),
   importReadings: (descriptorPath: string, source: ReadingSource) => call<{ dataset: Readings }>(`${MEASURED}/import`, json("POST", { descriptorPath, ...source })),

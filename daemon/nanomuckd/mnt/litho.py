@@ -704,7 +704,19 @@ register(
                 exclusive_minimum=True,
                 help="Centre-to-centre distance of neighbouring lines; at least the line width.",
             ),
-            Input("lines", "Number of lines", "", minimum=1.0, maximum=float(MAX_PROXIMITY_LINES)),
+            Input(
+                "lines",
+                "Number of lines",
+                "",
+                minimum=1.0,
+                maximum=float(MAX_PROXIMITY_LINES),
+                help=f"At most {MAX_PROXIMITY_LINES}. In a longer row the lines in the middle get "
+                "the same dose.",
+                # The middle line is 150 pitches from both ends: 3 β when the pitch is β / 50.
+                over="In a longer row, all lines more than 3 β from both ends get the same dose. "
+                f"Calculate {MAX_PROXIMITY_LINES} lines with an isolated reference line and take "
+                "the dose of the middle line. For this the pitch must be at least β / 50.",
+            ),
             Input(
                 "isolated_line",
                 "Isolated reference line in the pattern",

@@ -39,6 +39,19 @@ async function open(section: string) {
 }
 const wide = JSON.stringify(maskset, null, 2).replace("Narrow", "Wide");
 
+it("says on both pages that the masks of the process and the mask set are separate", async () => {
+  service.process.mockResolvedValue({ configured: true, path: "mnt/process.json", process: { ...process, masks: [{ id: "wires", intervalsAre: "clear", intervals: [[1, 2]] }] }, sha256: "p1", digest: "d" } as unknown as ProcessState);
+  await open("Process");
+  expect(document.body.textContent).toContain("The masks of this process are stretches along the cut, typed for the drawing. They are not taken from the mask set in Masks.");
+  await press("Masks");
+  expect(document.body.textContent).toContain("A process does not change when you change a mask here. It has its own masks, which you change in Process.");
+});
+
+it("says nothing about masks in a process without one", async () => {
+  await open("Process");
+  expect(document.body.textContent).not.toContain("The masks of this process");
+});
+
 it("checks the saved masks again when the text is typed back to them", async () => {
   await open("Masks");
   const saved = field("Mask set JSON").value;
