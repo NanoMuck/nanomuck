@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "version": 2,
+    "flow": "Classic"
+  },
+  "DESIGN_NAME": "counter",
+  "VERILOG_FILES": [
+    "dir::src/counter.sv"
+  ],
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 1.0,
+  "PDK": "sky130A",
+  "STD_CELL_LIBRARY": "sky130_fd_sc_hd",
+  "FP_SIZING": "absolute",
+  "DIE_AREA": [
+    0,
+    0,
+    100,
+    100
+  ],
+  "PNR_SDC_FILE": "dir::constraints/counter.sdc",
+  "SIGNOFF_SDC_FILE": "dir::constraints/counter.sdc"
+}

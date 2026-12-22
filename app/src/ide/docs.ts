@@ -1,0 +1,125 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * The page an (i) popover opens for the rest of an explanation (specification section 3: at most 40 words in the popover,
+ * the remainder in the documentation). The documentation is the repository's docs/ folder. The pages named here are bundled
+ * with the app and shown by its own reader (components/DocsReader.tsx): there is no published site, the repository is
+ * private, and the desktop window cannot open a link elsewhere. Pages are named here, never as free strings in a
+ * component, so a test can check that every page exists and is bundled.
+ */
+export const DOC_PAGES = {
+  analogWorkbench: "user-guide/ANALOG_WORKBENCH.md",
+  asicFlow: "user-guide/ASIC_FLOW.md",
+  buildPerformance: "BUILD_PERFORMANCE.md",
+  buildSettings: "BUILD_SETTINGS.md",
+  characterization: "characterization-and-signoff.md",
+  coupons: "THIN_FILM_COUPONS.md",
+  designRepair: "user-guide/DESIGN_REPAIR.md",
+  designSuite: "user-guide/DESIGN_SUITE.md",
+  examples: "user-guide/EXAMPLES.md",
+  experiments: "EXPERIMENTS.md",
+  firstChip: "FIRST_CHIP.md",
+  firstRun: "user-guide/FIRST_RUN.md",
+  fpgaToAsic: "FPGA_TO_ASIC.md",
+  inferenceLab: "INFERENCE_LAB.md",
+  learning: "user-guide/LEARNING.md",
+  localTrust: "LOCAL_TRUST.md",
+  microfabrication: "MICROFABRICATION.md",
+  mnt: "mnt/README.md",
+  mntCourse: "mnt/COURSE.md",
+  openEvidence: "user-guide/OPEN_EVIDENCE.md",
+  pdks: "PDKS.md",
+  projects: "user-guide/PROJECTS.md",
+  rtlToGds: "RTL_TO_GDS.md",
+  runReview: "WORKSPACE_AND_RUN_REVIEW.md",
+  runtimeSetup: "user-guide/RUNTIME_SETUP.md",
+  simulation: "user-guide/SIMULATION.md",
+  tinyTapeout: "TINYTAPEOUT.md",
+  toolchainPinning: "TOOLCHAIN_PINNING.md",
+  troubleshooting: "user-guide/TROUBLESHOOTING_TOOLS.md",
+  troubleshootingAll: "TROUBLESHOOTING.md",
+  updates: "UPDATES.md",
+  waferSpace: "WAFER_SPACE.md",
+  waveforms: "user-guide/WAVEFORMS.md",
+  workspace: "user-guide/WORKSPACE.md",
+} as const;
+
+export type DocPage = keyof typeof DOC_PAGES;
+
+/** One loader per page above, each its own chunk of the build: a page is read only when somebody opens it. */
+const SOURCES: Record<DocPage, () => Promise<{ default: string }>> = {
+  analogWorkbench: () => import("../../../docs/user-guide/ANALOG_WORKBENCH.md?raw"),
+  asicFlow: () => import("../../../docs/user-guide/ASIC_FLOW.md?raw"),
+  buildPerformance: () => import("../../../docs/BUILD_PERFORMANCE.md?raw"),
+  buildSettings: () => import("../../../docs/BUILD_SETTINGS.md?raw"),
+  characterization: () => import("../../../docs/characterization-and-signoff.md?raw"),
+  coupons: () => import("../../../docs/THIN_FILM_COUPONS.md?raw"),
+  designRepair: () => import("../../../docs/user-guide/DESIGN_REPAIR.md?raw"),
+  designSuite: () => import("../../../docs/user-guide/DESIGN_SUITE.md?raw"),
+  examples: () => import("../../../docs/user-guide/EXAMPLES.md?raw"),
+  experiments: () => import("../../../docs/EXPERIMENTS.md?raw"),
+  firstChip: () => import("../../../docs/FIRST_CHIP.md?raw"),
+  firstRun: () => import("../../../docs/user-guide/FIRST_RUN.md?raw"),
+  fpgaToAsic: () => import("../../../docs/FPGA_TO_ASIC.md?raw"),
+  inferenceLab: () => import("../../../docs/INFERENCE_LAB.md?raw"),
+  learning: () => import("../../../docs/user-guide/LEARNING.md?raw"),
+  localTrust: () => import("../../../docs/LOCAL_TRUST.md?raw"),
+  microfabrication: () => import("../../../docs/MICROFABRICATION.md?raw"),
+  mnt: () => import("../../../docs/mnt/README.md?raw"),
+  mntCourse: () => import("../../../docs/mnt/COURSE.md?raw"),
+  openEvidence: () => import("../../../docs/user-guide/OPEN_EVIDENCE.md?raw"),
+  pdks: () => import("../../../docs/PDKS.md?raw"),
+  projects: () => import("../../../docs/user-guide/PROJECTS.md?raw"),
+  rtlToGds: () => import("../../../docs/RTL_TO_GDS.md?raw"),
+  runReview: () => import("../../../docs/WORKSPACE_AND_RUN_REVIEW.md?raw"),
+  runtimeSetup: () => import("../../../docs/user-guide/RUNTIME_SETUP.md?raw"),
+  simulation: () => import("../../../docs/user-guide/SIMULATION.md?raw"),
+  tinyTapeout: () => import("../../../docs/TINYTAPEOUT.md?raw"),
+  toolchainPinning: () => import("../../../docs/TOOLCHAIN_PINNING.md?raw"),
+  troubleshooting: () => import("../../../docs/user-guide/TROUBLESHOOTING_TOOLS.md?raw"),
+  troubleshootingAll: () => import("../../../docs/TROUBLESHOOTING.md?raw"),
+  updates: () => import("../../../docs/UPDATES.md?raw"),
+  waferSpace: () => import("../../../docs/WAFER_SPACE.md?raw"),
+  waveforms: () => import("../../../docs/user-guide/WAVEFORMS.md?raw"),
+  workspace: () => import("../../../docs/user-guide/WORKSPACE.md?raw"),
+};
+
+/** The text of a page, as shipped with this build. */
+export const loadDoc = (page: DocPage): Promise<string> => SOURCES[page]().then(module => module.default);
+
+/** Where a link written in a page leads: another bundled page, a file that is only in the repository, or the web. */
+export type DocLink =
+  | { kind: "page"; page: DocPage; anchor?: string }
+  | { kind: "file"; path: string }
+  | { kind: "web"; url: string };
+
+export function resolveDocLink(from: DocPage, href: string): DocLink {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return { kind: "web", url: href };
+  const [target, anchor] = href.split("#", 2);
+  if (!target) return { kind: "page", page: from, anchor };
+  const parts = `docs/${DOC_PAGES[from]}`.split("/").slice(0, -1);
+  for (const part of target.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part && part !== ".") parts.push(part);
+  }
+  const path = parts.join("/");
+  const page = (Object.keys(DOC_PAGES) as DocPage[]).find(name => `docs/${DOC_PAGES[name]}` === path);
+  return page ? { kind: "page", page, anchor } : { kind: "file", path };
+}
+
+/** A page somebody asked to read. The id tells two requests for the same page apart. */
+export interface DocRequest { id: number; page: DocPage }
+
+let request: DocRequest | null = null;
+let asked = 0;
+const listeners = new Set<() => void>();
+function announce(next: DocRequest | null): void {
+  request = next;
+  for (const listener of [...listeners]) listener();
+}
+const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+
+/** Show a documentation page in the app, over whatever is open. */
+export const openDoc = (page: DocPage): void => announce({ id: ++asked, page });
+export const closeDoc = (): void => announce(null);
+export const useDocRequest = (): DocRequest | null => useSyncExternalStore(subscribe, () => request, () => null);

@@ -1,0 +1,18 @@
+/* The list of cells to leave out of a build: CellPicker.tsx */
+.cell-picker { display: grid; gap: var(--sp-2); min-width: 0; }
+.cell-picker p { margin: 0; color: var(--muted); }
+.cell-picker [role="alert"] { color: var(--danger, var(--text)); }
+.cell-picker-source code, .cell-picker-table code { font-family: var(--font-mono); color: var(--text); }
+.cell-picker-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3); }
+.cell-picker-tools > .field-help:first-child { flex: 1 1 260px; }
+.cell-picker label { display: grid; gap: var(--sp-1); color: var(--text); }
+.cell-picker label.cell-picker-check { display: flex; align-items: center; gap: var(--sp-2); }
+.cell-picker input:not([type="checkbox"]), .cell-picker textarea { width: 100%; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel); color: var(--text); font: inherit; }
+.cell-picker textarea { font-family: var(--font-mono); resize: vertical; }
+.cell-picker-table { max-height: min(46vh, 420px); overflow: auto; border: 1px solid var(--border); border-radius: var(--r-box); }
+.cell-picker-table table { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); }
+.cell-picker-table th { position: sticky; top: 0; z-index: 1; padding: var(--sp-1) var(--sp-2); background: var(--panel-2); color: var(--muted); text-align: left; font-weight: 600; }
+.cell-picker-table td { padding: 3px var(--sp-2); border-top: 1px solid var(--border); vertical-align: middle; }
+.cell-picker-table td:nth-child(4), .cell-picker-table td:nth-child(5), .cell-picker-table td:nth-child(6) { white-space: nowrap; text-align: right; }
+.cell-picker-table tr.ticked td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.cell-picker-table > p { padding: var(--sp-2); }

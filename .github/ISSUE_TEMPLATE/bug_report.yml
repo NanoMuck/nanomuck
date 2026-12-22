@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in NanoMuck behaves incorrectly
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read this report. Do not describe a security problem here: `SECURITY.md` says what to do
+        instead. Read logs before you paste them and take out what is private, such as your Windows user name,
+        folder names and parts of your design.
+  - type: input
+    id: version
+    attributes:
+      label: NanoMuck version
+      description: "In the app: Help, About NanoMuck & tool versions, the line App."
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: ["Windows + managed WSL", "Linux (native tools)", "Other"]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Example project or project file (.nanomuck), menu path, settings changed.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Job log / step report
+      description: Paste the relevant job log or attach the run's job.json, after you took out what is private. Tool versions are recorded in the run directory.
+      render: text

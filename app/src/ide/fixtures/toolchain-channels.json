@@ -1,0 +1,1281 @@
+{
+  "channels": [
+    {
+      "id": "lts",
+      "label": "LTS",
+      "meaning": "A tested set of tools that the maintainers signed. Only critical fixes change it.",
+      "recommended": "lts-b",
+      "bundles": [
+        {
+          "id": "lts-b",
+          "title": "Test bundle",
+          "channel": "lts",
+          "declaredChannel": "lts",
+          "status": "candidate",
+          "createdAt": "2026-12-01T00:00:00Z",
+          "manifestSha256": "e998e395753f07b7b3301b28487698ab1c0b4d1a3c0c20a9a79c28486978fcbe",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.31.0",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "valid",
+            "code": "ok",
+            "message": "Signed by key 'release-test'.",
+            "keyId": "release-test"
+          },
+          "tested": true,
+          "trust": "tested",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": true,
+          "active": true,
+          "retained": false,
+          "previous": false,
+          "lastKnownGood": false,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "compatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              }
+            ],
+            "notes": [
+              "Source evidence only."
+            ],
+            "requires": []
+          },
+          "install": {
+            "allowed": false,
+            "reason": "Already installed.",
+            "needsOptIn": false,
+            "optInChannel": null,
+            "optIn": null,
+            "request": null
+          },
+          "activate": {
+            "allowed": false,
+            "reason": "Already the active bundle.",
+            "request": null
+          }
+        },
+        {
+          "id": "lts-future",
+          "title": "Test bundle",
+          "channel": "lts",
+          "declaredChannel": "lts",
+          "status": "candidate",
+          "createdAt": "2026-11-25T12:00:00Z",
+          "manifestSha256": "eee89ae066f21c9932a01328bae173343b62886d88bfb56e6fac2869dc5c69da",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.30.7",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "valid",
+            "code": "ok",
+            "message": "Signed by key 'release-test'.",
+            "keyId": "release-test"
+          },
+          "tested": true,
+          "trust": "tested",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": false,
+          "active": false,
+          "retained": false,
+          "previous": false,
+          "lastKnownGood": false,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "incompatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              },
+              {
+                "id": "daemon-version",
+                "state": "blocked",
+                "message": "This bundle needs the daemon >=9.0; this is 0.4.0-alpha.5."
+              }
+            ],
+            "notes": [
+              "Needs about 8 GB of free disk."
+            ],
+            "requires": [
+              "requires: daemon >=9.0"
+            ]
+          },
+          "install": {
+            "allowed": false,
+            "reason": "This bundle needs the daemon >=9.0; this is 0.4.0-alpha.5.",
+            "needsOptIn": false,
+            "optInChannel": null,
+            "optIn": null,
+            "request": null
+          },
+          "activate": {
+            "allowed": false,
+            "reason": "Not installed yet.",
+            "request": null
+          }
+        },
+        {
+          "id": "lts-unsigned",
+          "title": "Test bundle",
+          "channel": "lts",
+          "declaredChannel": "lts",
+          "status": "candidate",
+          "createdAt": "2026-11-24T12:00:00Z",
+          "manifestSha256": "1e83ac43958129dc9a45bed211316e49d7fbe1d9144ba29929a3c0a4509e8927",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.30.7",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "missing",
+            "code": "no-signature",
+            "message": "This manifest has no signature.",
+            "keyId": null
+          },
+          "tested": false,
+          "trust": "unsigned",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": false,
+          "active": false,
+          "retained": false,
+          "previous": false,
+          "lastKnownGood": false,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "compatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              }
+            ],
+            "notes": [
+              "Source evidence only."
+            ],
+            "requires": []
+          },
+          "install": {
+            "allowed": false,
+            "reason": "An unsigned bundle is never accepted into the LTS channel: it has no signature from a key this app trusts.",
+            "needsOptIn": false,
+            "optInChannel": null,
+            "optIn": null,
+            "request": null
+          },
+          "activate": {
+            "allowed": false,
+            "reason": "Not installed yet.",
+            "request": null
+          }
+        },
+        {
+          "id": "lts-a",
+          "title": "Test bundle",
+          "channel": "lts",
+          "declaredChannel": "lts",
+          "status": "candidate",
+          "createdAt": "2026-11-23T12:00:00Z",
+          "manifestSha256": "e70294ad880f68e842f62b6f70573d320152c9b84212f919a176d3f104338dfd",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.30.7",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "valid",
+            "code": "ok",
+            "message": "Signed by key 'release-test'.",
+            "keyId": "release-test"
+          },
+          "tested": true,
+          "trust": "tested",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": true,
+          "active": false,
+          "retained": true,
+          "previous": true,
+          "lastKnownGood": true,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "compatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              }
+            ],
+            "notes": [
+              "Source evidence only."
+            ],
+            "requires": []
+          },
+          "install": {
+            "allowed": false,
+            "reason": "Already installed.",
+            "needsOptIn": false,
+            "optInChannel": null,
+            "optIn": null,
+            "request": null
+          },
+          "activate": {
+            "allowed": true,
+            "reason": null,
+            "request": {
+              "method": "POST",
+              "path": "/api/v1/toolchains/activate",
+              "body": {
+                "bundleId": "lts-a"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "preview",
+      "label": "Preview",
+      "meaning": "Newer tools that are still being tested. They may change before they are promoted.",
+      "recommended": "preview-b",
+      "bundles": [
+        {
+          "id": "preview-unsigned",
+          "title": "Test bundle",
+          "channel": "preview",
+          "declaredChannel": "preview",
+          "status": "candidate",
+          "createdAt": "2026-12-03T12:00:00Z",
+          "manifestSha256": "742f612e44861fea0860883d0af7fe86644a905a7168db45124619617b10e48e",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.33.0",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "missing",
+            "code": "no-signature",
+            "message": "This manifest has no signature.",
+            "keyId": null
+          },
+          "tested": false,
+          "trust": "unsigned",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": false,
+          "active": false,
+          "retained": false,
+          "previous": false,
+          "lastKnownGood": false,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "compatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              }
+            ],
+            "notes": [
+              "Source evidence only."
+            ],
+            "requires": []
+          },
+          "install": {
+            "allowed": false,
+            "reason": "This Preview bundle is unsigned. It can only be installed as a Custom bundle, which you must choose explicitly; it stays labelled unverified.",
+            "needsOptIn": true,
+            "optInChannel": "custom",
+            "optIn": {
+              "allowed": true,
+              "reason": null,
+              "channel": "custom",
+              "request": {
+                "method": "POST",
+                "path": "/api/v1/toolchains/install",
+                "body": {
+                  "bundleId": "preview-unsigned",
+                  "allowUnverified": true
+                }
+              }
+            },
+            "request": null
+          },
+          "activate": {
+            "allowed": false,
+            "reason": "Not installed yet.",
+            "request": null
+          }
+        },
+        {
+          "id": "preview-b",
+          "title": "Test bundle",
+          "channel": "preview",
+          "declaredChannel": "preview",
+          "status": "candidate",
+          "createdAt": "2026-12-02T12:00:00Z",
+          "manifestSha256": "df8f79f6101f77e66bf756501d57a52359aec54da3199744f6381df79d86f8a9",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.32.0",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "valid",
+            "code": "ok",
+            "message": "Signed by key 'release-test'.",
+            "keyId": "release-test"
+          },
+          "tested": true,
+          "trust": "tested",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": false,
+          "active": false,
+          "retained": false,
+          "previous": false,
+          "lastKnownGood": false,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "compatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              }
+            ],
+            "notes": [
+              "Source evidence only."
+            ],
+            "requires": []
+          },
+          "install": {
+            "allowed": true,
+            "reason": null,
+            "needsOptIn": false,
+            "optInChannel": null,
+            "optIn": null,
+            "request": {
+              "method": "POST",
+              "path": "/api/v1/toolchains/install",
+              "body": {
+                "bundleId": "preview-b"
+              }
+            }
+          },
+          "activate": {
+            "allowed": false,
+            "reason": "Not installed yet.",
+            "request": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "custom",
+      "label": "Custom",
+      "meaning": "Your own combination of tools. It is recorded, and always labelled unverified.",
+      "recommended": null,
+      "bundles": [
+        {
+          "id": "custom-c",
+          "title": "Test bundle",
+          "channel": "custom",
+          "declaredChannel": "custom",
+          "status": "candidate",
+          "createdAt": "2026-11-23T12:00:00Z",
+          "manifestSha256": "67d1a1d992203cb587ebddbe82072b91afd3c8524fd47a025fd7fd6ebc6fabd0",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.29.0",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "missing",
+            "code": "no-signature",
+            "message": "This manifest has no signature.",
+            "keyId": null
+          },
+          "tested": false,
+          "trust": "unsigned",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": false,
+          "active": false,
+          "retained": false,
+          "previous": false,
+          "lastKnownGood": false,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "compatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              }
+            ],
+            "notes": [
+              "Source evidence only."
+            ],
+            "requires": []
+          },
+          "install": {
+            "allowed": false,
+            "reason": "This Custom bundle is unsigned. It can only be installed as a Custom bundle, which you must choose explicitly; it stays labelled unverified.",
+            "needsOptIn": true,
+            "optInChannel": "custom",
+            "optIn": {
+              "allowed": true,
+              "reason": null,
+              "channel": "custom",
+              "request": {
+                "method": "POST",
+                "path": "/api/v1/toolchains/install",
+                "body": {
+                  "bundleId": "custom-c",
+                  "allowUnverified": true
+                }
+              }
+            },
+            "request": null
+          },
+          "activate": {
+            "allowed": false,
+            "reason": "Not installed yet.",
+            "request": null
+          }
+        }
+      ]
+    }
+  ],
+  "active": "lts-b",
+  "previous": "lts-a",
+  "lastKnownGood": "lts-a",
+  "newProjectDefault": "lts-b",
+  "restore": {
+    "allowed": true,
+    "reason": null,
+    "target": "lts-a",
+    "request": {
+      "method": "POST",
+      "path": "/api/v1/toolchains/restore",
+      "body": {}
+    }
+  },
+  "installed": [
+    {
+      "bundleId": "lts-a",
+      "active": false,
+      "retained": true,
+      "installedAt": "2026-11-24T03:30:47Z",
+      "manifestSha256": "e70294ad880f68e842f62b6f70573d320152c9b84212f919a176d3f104338dfd",
+      "source": "backend",
+      "previous": true,
+      "lastKnownGood": true,
+      "unverified": false,
+      "channel": "lts"
+    },
+    {
+      "bundleId": "lts-b",
+      "active": true,
+      "retained": false,
+      "installedAt": "2026-11-24T03:30:47Z",
+      "manifestSha256": "e998e395753f07b7b3301b28487698ab1c0b4d1a3c0c20a9a79c28486978fcbe",
+      "source": "backend",
+      "previous": false,
+      "lastKnownGood": false,
+      "unverified": false,
+      "channel": "lts"
+    }
+  ],
+  "install": {
+    "id": "inst-466cfe6bbc69",
+    "bundleId": "lts-b",
+    "state": "done",
+    "outcome": "activated",
+    "channel": "lts",
+    "unverified": false,
+    "activate": true,
+    "startedAt": "2026-11-23T12:00:00Z",
+    "updatedAt": "2026-11-23T12:00:00Z",
+    "finishedAt": "2026-11-23T12:00:00Z",
+    "resumable": false,
+    "interruptedAt": null,
+    "rolledBack": false,
+    "error": null,
+    "progress": null,
+    "artifacts": [
+      {
+        "component": "tool:verilator",
+        "name": "verilator_5.020-1_amd64.deb",
+        "size": 98304,
+        "sha256": "d764ddab4d6f16d871578da9ca5cbdf8014c79ee1e527a29c47724716d81c7f4",
+        "revision": null,
+        "verified": true,
+        "checked": "sha256",
+        "actualSha256": "d764ddab4d6f16d871578da9ca5cbdf8014c79ee1e527a29c47724716d81c7f4",
+        "expected": "d764ddab4d6f16d871578da9ca5cbdf8014c79ee1e527a29c47724716d81c7f4"
+      },
+      {
+        "component": "tool:librelane",
+        "name": "librelane",
+        "size": 0,
+        "sha256": null,
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "verified": true,
+        "checked": "revision",
+        "expected": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "actualRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23"
+      },
+      {
+        "component": "tool:yosys",
+        "name": "yosys",
+        "size": 0,
+        "sha256": null,
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "verified": true,
+        "checked": "revision",
+        "expected": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "actualRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23"
+      },
+      {
+        "component": "tool:openroad",
+        "name": "openroad",
+        "size": 0,
+        "sha256": null,
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "verified": true,
+        "checked": "revision",
+        "expected": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "actualRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23"
+      },
+      {
+        "component": "tool:klayout",
+        "name": "klayout-0.31.0.tar.gz",
+        "size": 98304,
+        "sha256": "715f3a79f1184741a872cf2664aaa39f4d615631779906627431f45a7dc34753",
+        "revision": null,
+        "verified": true,
+        "checked": "sha256",
+        "actualSha256": "715f3a79f1184741a872cf2664aaa39f4d615631779906627431f45a7dc34753",
+        "expected": "715f3a79f1184741a872cf2664aaa39f4d615631779906627431f45a7dc34753"
+      },
+      {
+        "component": "tool:magic",
+        "name": "magic",
+        "size": 0,
+        "sha256": null,
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "verified": true,
+        "checked": "revision",
+        "expected": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "actualRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23"
+      },
+      {
+        "component": "tool:netgen",
+        "name": "netgen",
+        "size": 0,
+        "sha256": null,
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "verified": true,
+        "checked": "revision",
+        "expected": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "actualRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23"
+      },
+      {
+        "component": "pdk:sky130A",
+        "name": "sky130A",
+        "size": 0,
+        "sha256": null,
+        "revision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+        "verified": true,
+        "checked": "revision",
+        "expected": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+        "actualRevision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71"
+      }
+    ],
+    "compatibility": {
+      "state": "compatible",
+      "checks": [
+        {
+          "id": "host-platform",
+          "state": "ok",
+          "message": "Verified on windows-x64; this machine is windows-x64."
+        },
+        {
+          "id": "runtime-platform",
+          "state": "ok",
+          "message": "Runtime platform wsl2."
+        },
+        {
+          "id": "base",
+          "state": "ok",
+          "message": "Base system Ubuntu-24.04."
+        },
+        {
+          "id": "generation",
+          "state": "ok",
+          "message": "Runtime layout generation 1."
+        }
+      ]
+    },
+    "health": {
+      "ok": true,
+      "checks": [
+        {
+          "id": "backend",
+          "ok": true,
+          "message": "The fake runtime reports no problem."
+        }
+      ],
+      "tools": {
+        "verilator": "5.020",
+        "librelane": "3.0.14",
+        "yosys": "0.62",
+        "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "klayout": "0.31.0",
+        "magic": "8.3.623",
+        "netgen": "1.5.316"
+      },
+      "backendOk": true,
+      "problems": []
+    },
+    "deferred": null,
+    "signature": {
+      "state": "valid",
+      "code": "ok",
+      "message": "Signed by key 'release-test'.",
+      "keyId": "release-test"
+    },
+    "previousActive": "lts-a",
+    "failedAt": null,
+    "history": [
+      {
+        "state": "queued",
+        "at": "2026-11-23T12:00:00Z"
+      },
+      {
+        "state": "fetching",
+        "at": "2026-11-23T12:00:00Z"
+      },
+      {
+        "state": "verifying",
+        "at": "2026-11-23T12:00:00Z"
+      },
+      {
+        "state": "health",
+        "at": "2026-11-23T12:00:00Z"
+      },
+      {
+        "state": "activating",
+        "at": "2026-11-23T12:00:00Z"
+      },
+      {
+        "state": "done",
+        "at": "2026-11-23T12:00:00Z"
+      }
+    ],
+    "label": "Done"
+  },
+  "invalid": [
+    {
+      "file": "broken.json",
+      "bundleId": null,
+      "problems": [
+        {
+          "path": "",
+          "message": "not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+          "code": "json",
+          "severity": "error"
+        }
+      ]
+    }
+  ],
+  "busy": {
+    "blocked": false,
+    "reasons": []
+  },
+  "switching": false,
+  "backend": {
+    "id": "fake",
+    "multiBundle": true,
+    "canInstall": true,
+    "reason": null
+  },
+  "runtime": {
+    "available": true,
+    "reason": null,
+    "platform": "wsl2",
+    "base": "Ubuntu-24.04",
+    "generation": 1
+  },
+  "host": {
+    "platform": "windows-x64",
+    "daemon": "0.4.0-alpha.5",
+    "app": "0.4.0-alpha.5"
+  },
+  "detected": null,
+  "trust": {
+    "source": "test-keys.json",
+    "note": "test keys",
+    "problems": [],
+    "keys": [
+      {
+        "id": "release-test",
+        "channels": [
+          "custom",
+          "lts",
+          "preview"
+        ],
+        "status": "active",
+        "notBefore": null,
+        "notAfter": null,
+        "fingerprint": "2c3963cfd75ba04d",
+        "note": "throwaway test key"
+      }
+    ]
+  },
+  "customAdapters": {
+    "cace": [
+      "own-executable"
+    ],
+    "gtkwave": [
+      "own-executable",
+      "apt-version"
+    ],
+    "iverilog": [
+      "own-executable",
+      "apt-version"
+    ],
+    "klayout": [
+      "own-executable",
+      "apt-version"
+    ],
+    "librelane": [
+      "own-executable"
+    ],
+    "magic": [
+      "own-executable",
+      "apt-version"
+    ],
+    "netgen": [
+      "own-executable"
+    ],
+    "ngspice": [
+      "own-executable",
+      "apt-version"
+    ],
+    "openlane": [
+      "own-executable"
+    ],
+    "openroad": [
+      "own-executable"
+    ],
+    "python3": [
+      "own-executable"
+    ],
+    "riscv64-unknown-elf-gcc": [
+      "own-executable"
+    ],
+    "sta": [
+      "own-executable",
+      "apt-version"
+    ],
+    "verilator": [
+      "own-executable",
+      "apt-version"
+    ],
+    "vvp": [
+      "own-executable"
+    ],
+    "xschem": [
+      "own-executable"
+    ],
+    "yosys": [
+      "own-executable",
+      "apt-version"
+    ]
+  },
+  "notes": []
+}

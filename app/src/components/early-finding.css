@@ -1,0 +1,5 @@
+/* The word about a running build that has failed already. The box and its buttons are the message's (.toast in styles.css). */
+.toast.early-finding { border-left: 3px solid var(--danger-line); background: var(--panel-2); color: var(--text); }
+.toast.early-finding small { display: block; margin-top: var(--sp-1); color: var(--muted); }
+/* The sign of a busy Linux has the same place. The question is worth more. */
+.toast.early-finding ~ .toast.busy { display: none; }

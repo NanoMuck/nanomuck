@@ -1,0 +1,10 @@
+* Six-transistor SKY130 1.8 V single-stage operational transconductance amplifier.
+* IREF is a bias node driven by an external current source from VDD.
+.subckt sky130_ota VINP VINM VOUT VDD VSS IREF
+XM1 MIRROR VINP TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM2 VOUT VINM TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM3 MIRROR MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM4 VOUT MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM5 TAIL IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM6 IREF IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+.ends sky130_ota

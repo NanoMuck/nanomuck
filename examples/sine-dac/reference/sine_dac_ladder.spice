@@ -1,0 +1,25 @@
+* The circuit that layout/sine_dac_ladder.mag must match: 8 transistors, 13 equal resistors.
+* B3N to B0N are the bits upside down. Every bit has one switch pair and 20 kOhm into the ladder.
+.subckt sine_dac_ladder B3N B2N B1N B0N OUT VDD VSS
+XP0 D0 B0N VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.15
+XN0 D0 B0N VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.15
+XP1 D1 B1N VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.15
+XN1 D1 B1N VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.15
+XP2 D2 B2N VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.15
+XN2 D2 B2N VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.15
+XP3 D3 B3N VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.15
+XN3 D3 B3N VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.15
+XRT1 VSS T0 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRT2 T0 N0 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRA0 D0 M0 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRB0 M0 N0 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRS0 N0 N1 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRA1 D1 M1 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRB1 M1 N1 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRS1 N1 N2 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRA2 D2 M2 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRB2 M2 N2 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRS2 N2 OUT VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRA3 D3 M3 VSS sky130_fd_pr__res_high_po_1p41 l=44
+XRB3 M3 OUT VSS sky130_fd_pr__res_high_po_1p41 l=44
+.ends sine_dac_ladder

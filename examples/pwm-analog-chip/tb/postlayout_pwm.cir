@@ -1,0 +1,10 @@
+* Reuse the digital PWM stimulus with Magic's verified OTA extraction.
+VDD VDD 0 1.8
+IREF VDD IREF 10u
+* BEGIN AUTO PWM - replace through the IDE bridge after digital simulation.
+VPWM PWM 0 PULSE(0 1.8 12n 10p 10p 80n 160n)
+* END AUTO PWM
+RFILTER PWM FILTER 100k
+CFILTER FILTER 0 10p
+XAMP FILTER VOUT VOUT VDD 0 IREF sky130_ota
+CLOAD VOUT 0 100f

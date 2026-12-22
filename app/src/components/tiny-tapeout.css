@@ -1,0 +1,10 @@
+/* Tiny Tapeout target: the form that makes a project a tile, and the pins of the tile. Semantic tokens only. */
+.tt-todo { color: var(--muted); }
+.tt-panel button[aria-disabled="true"] { opacity: .5; cursor: default; }
+.tt-panel input[aria-invalid="true"] { border-color: var(--danger); }
+.tt-row { display: flex; flex-wrap: wrap; align-items: start; gap: var(--sp-2) var(--sp-3); }
+.tt-row > .field-help { flex: 1 1 200px; }
+.tt-pins { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-2); }
+.tt-pins th { padding-right: var(--sp-2); color: var(--muted); font: var(--fs-caption) var(--font-mono); font-weight: normal; text-align: left; white-space: nowrap; }
+.tt-pins table { width: 100%; }
+.tt-pins caption { padding-bottom: var(--sp-1); color: var(--text); text-align: left; }

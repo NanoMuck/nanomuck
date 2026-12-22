@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "name": "Registered 8-bit ALU",
+  "description": "Intermediate digital example: Arithmetic / datapath. Read README.md for the complete IDE workflow.",
+  "design": {
+    "top": "digital_alu",
+    "sources": [
+      "src/digital_alu.sv"
+    ],
+    "testbenches": [
+      "tb/digital_alu_tb.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "digital_alu_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "dieArea": [
+      0,
+      0,
+      150,
+      150
+    ],
+    "clock": {
+      "port": "clk",
+      "periodNs": 10
+    }
+  }
+}
+

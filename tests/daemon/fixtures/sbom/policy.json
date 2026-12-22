@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "description": "Fixture policy: a decision for every copyleft component of the fixture world.",
+  "decisions": [
+    {
+      "component": "gamma-copyleft",
+      "ecosystem": "pypi",
+      "versions": ["3.*"],
+      "decision": "ship-with-source-offer",
+      "rationale": "Fixture: bundled with its licence text and the offer.",
+      "licenceTexts": ["licences/gamma-copyleft.txt"],
+      "sourceOffer": "SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "weak",
+      "ecosystem": "cargo",
+      "versions": ["0.2.*"],
+      "decision": "ship-with-source-offer",
+      "rationale": "Fixture: an MPL-2.0 crate, unmodified.",
+      "licenceTexts": ["licences/gamma-copyleft.txt"],
+      "sourceOffer": "SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "nsis-lzma-module",
+      "ecosystem": "installer",
+      "decision": "ship-with-source-offer",
+      "rationale": "Fixture: the installer's compression module under the CPL.",
+      "licenceTexts": ["licences/gamma-copyleft.txt"],
+      "sourceOffer": "SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "tool-gpl",
+      "ecosystem": "provisioned",
+      "decision": "separate-process",
+      "rationale": "Fixture: provisioned into the user's runtime, run as its own program.",
+      "counselReview": "pending"
+    }
+  ],
+  "licenceOverrides": [
+    {
+      "component": "hookspack",
+      "ecosystem": "pypi",
+      "licence": "Apache-2.0",
+      "whenOnly": ["hookspack/rthooks/*"],
+      "evidence": "Fixture: its runtime hooks are Apache-2.0; the other hooks run at build time only."
+    }
+  ],
+  "embeddedThirdParty": [
+    {
+      "component": "libfoo",
+      "version": "1.2",
+      "parent": "gamma-copyleft",
+      "files": ["gamma_copyleft/libfoo.dll"],
+      "licence": "LGPL-2.1-or-later",
+      "status": "stated",
+      "evidence": "Fixture: the string 'libfoo 1.2' is in the DLL; its licence is the project's published one.",
+      "decision": "ship-with-source-offer",
+      "rationale": "Fixture: a library the package carries for itself.",
+      "licenceTexts": ["licences/gamma-copyleft.txt"],
+      "sourceOffer": "SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    }
+  ]
+}

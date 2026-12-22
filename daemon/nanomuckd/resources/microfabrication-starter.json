@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "thin-film-exploration",
+  "revision": "0.1.0",
+  "name": "Thin-film sensor process exploration",
+  "laboratory": null,
+  "substrate": {"value": "Glass (candidate)", "status": "assumed", "source": null, "note": "Illustrative candidate only. Ask the lab which substrates it supports."},
+  "materials": [
+    {"id": "sensor-metal", "material": {"value": null, "status": "unknown", "source": null, "note": "Lab must select a compatible conductor and deposition process."}, "thicknessNm": {"value": null, "status": "unknown", "source": null, "note": "Obtain nominal thickness and tolerance from the lab."},
+      "properties": [
+        {"name": "sheet_resistance_ohm_sq", "value": null, "unit": "ohm/sq", "status": "unknown", "source": null, "note": "Not known yet. Measure it on a test coupon or take the lab's value; record an assumption only with a source."},
+        {"name": "resistivity_ohm_m", "value": null, "unit": "ohm*m", "status": "unknown", "source": null, "note": "Not known yet. Depends on the film material and deposition; no value is assumed."},
+        {"name": "tcr_per_k", "value": null, "unit": "1/K", "status": "unknown", "source": null, "note": "Not known yet. Needed for temperature sensing and self-heating; measure it rather than assuming the bulk value."},
+        {"name": "thermal_conductivity_w_mk", "value": null, "unit": "W/(m*K)", "status": "unknown", "source": null, "note": "Not known yet. Needed for heater studies; thin-film values differ from bulk."},
+        {"name": "volumetric_heat_capacity_j_m3k", "value": null, "unit": "J/(m^3*K)", "status": "unknown", "source": null, "note": "Not known yet. Needed for transient heating studies."},
+        {"name": "density_kg_m3", "value": null, "unit": "kg/m^3", "status": "unknown", "source": null, "note": "Not known yet. Depends on the film material."},
+        {"name": "thickness_tolerance_nm", "value": null, "unit": "nm", "status": "unknown", "source": null, "note": "Not known yet. Ask the lab for the deposition's thickness tolerance."}
+      ]}
+  ],
+  "masks": [
+    {"id": "sensor-pattern", "purpose": "Sensor conductor and contact pattern", "layer": {"value": 1, "status": "assumed", "source": null, "note": "Illustrative GDS layer, not a lab assignment."}, "datatype": {"value": 0, "status": "assumed", "source": null, "note": "Illustrative datatype, not a lab assignment."}, "polarity": {"value": null, "status": "unknown", "source": null, "note": "Confirm mask polarity and pattern-transfer process."}}
+  ],
+  "rules": [
+    {"id": "minimum-width", "description": "Minimum patterned conductor width", "valueUm": {"value": null, "status": "unknown", "source": null, "note": "No invented fabrication limit."}},
+    {"id": "minimum-gap", "description": "Minimum spacing between patterned conductors", "valueUm": {"value": null, "status": "unknown", "source": null, "note": "Obtain the lab's process-specific rule."}},
+    {"id": "alignment-tolerance", "description": "Registration tolerance between masks", "valueUm": {"value": null, "status": "unknown", "source": null, "note": "Confirm whether another mask is needed."}}
+  ],
+  "notes": [
+    "Exploratory teaching profile, not the process specification of a lab and not a CMOS PDK.",
+    "Confirm deposition, pattern transfer, etching, substrate compatibility and contact formation.",
+    "Confirm mask format, scale, polarity, alignment marks, pad dimensions and packaging.",
+    "Confirm supervision, cleanroom training, access, budget and measurement equipment.",
+    "A process profile alone creates no masks. Device review exports remain exploratory; no fabrication is authorized."
+  ]
+}

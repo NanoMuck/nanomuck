@@ -1,0 +1,38 @@
+
+Circuit 1 cell sky130_fd_pr__res_high_po_0p35 and Circuit 2 cell sky130_fd_pr__res_high_po_0p35 are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__res_high_po_0p35 is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__res_high_po_0p35 is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__res_high_po_0p35  |Circuit 2: sky130_fd_pr__res_high_po_0p35  
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+3                                          |3                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__res_high_po_0p35 and sky130_fd_pr__res_high_po_0p35 are equivalent.
+
+Subcircuit summary:
+Circuit 1: layout/passives/pwm_bias_res    |Circuit 2: pwm_bias_res                    
+-------------------------------------------|-------------------------------------------
+sky130_fd_pr__res_high_po_0p35 (1)         |sky130_fd_pr__res_high_po_0p35 (1)         
+Number of devices: 1                       |Number of devices: 1                       
+Number of nets: 3                          |Number of nets: 3                          
+---------------------------------------------------------------------------------------
+Resolving symmetries by property value.
+Resolving symmetries by pin name.
+Netlists match uniquely.
+
+Subcircuit pins:
+Circuit 1: layout/passives/pwm_bias_res    |Circuit 2: pwm_bias_res                    
+-------------------------------------------|-------------------------------------------
+R2                                         |R2                                         
+R1                                         |R1                                         
+B                                          |B                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes layout/passives/pwm_bias_res and pwm_bias_res are equivalent.
+
+Final result: Circuits match uniquely.
+.

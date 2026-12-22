@@ -1,0 +1,475 @@
+{
+  "ledger": {
+    "testCase": "rtl-to-gds-counter-0.5.0-rc.1-trial",
+    "title": "Counter RTL to GDSII on SKY130A with the packaged service of a trial build of 0.5.0-rc.1: simulate, build, GDS, restart, 1 ns clock failure (development PC, not the final candidate, no interface, no later run with a corrected clock)",
+    "checklistItems": [
+      "FLOW-1",
+      "FLOW-3"
+    ],
+    "appBuild": {
+      "version": "0.5.0-rc.1",
+      "revision": "24c9128",
+      "dirty": false
+    },
+    "platform": {
+      "os": "Windows 11",
+      "build": "26300",
+      "edition": "Home Single Language",
+      "wsl": true
+    }
+  },
+  "about": {
+    "what": "scripts/verify_rtl_to_gds.py, pointed at the siliconbenchd.exe from the unpacked installer of a trial build, on a spare port, with an empty profile and a project made for this run.",
+    "copy": "The fields `ledger` and `about` were added by hand. Everything after them is what the script wrote.",
+    "letter": "B in docs/LTS_RELEASE_CHECKLIST.md, without the interface: the service of an unpacked installer, on the developer's PC. That is neither class S (it did not run from source) nor class C (the PC has developer tools and a Linux environment that was already set up), so no class is declared.",
+    "notShown": [
+      "The final candidate: the trial build was made from commit 24c9128, and the code was corrected after it",
+      "A later run that passes with a corrected clock",
+      "The interface: the script talks to the service, so no browser and no window was open",
+      "The installed app, a setup from zero, a clean PC, an independent tester",
+      "A run without a connection to the internet"
+    ],
+    "changedInTheLinuxEnvironment": {
+      "found": "A comparison of the Linux environment before and after the run.",
+      "nixStore": "About 135 new entries, 127 of them small recipe files. The others are an interactive bash with its libraries (glibc, readline, ncurses) and two patch files. The disk use grew by about 30 MB, a new copy of the Nix package index included.",
+      "unchanged": [
+        "packages installed by Ubuntu's package manager",
+        "the PDK",
+        "the sources of the tools"
+      ],
+      "cause": "Read in the code, not measured: every tool except Verilator and Icarus is started with `nix develop`, and Nix renews its package index when the copy is older than an hour.",
+      "limit": "The owner had allowed the run on the condition that it stops when a step wants to download something. It did not stop: the download was noticed afterwards, in the comparison."
+    },
+    "evidenceFiles": [
+      {"file": "<trial>/rtl-to-gds-counter.json", "sha256": "ef35f6bd0e77a092265d6ddb9d41685ebe6ade7b476757df83217811373c0342"},
+      {"file": "<trial>/run.log", "sha256": "8c4515f1fa95a86ec95b9927968023b6c6e29bbbe0656f95f9adfaa6e0a3fa6c"},
+      {"file": "<trial>/NOTES.md", "sha256": "a3523862f1b20f3fabe297434680279a5eb1e5d335848edda7c707c9d3dcc0b5"},
+      {"file": "<trial>/environment-before.txt", "sha256": "26b9e961f2362f507e2c8ff24ee5311cb0d61f4468ac0f166d753fe9fb690d6a"},
+      {"file": "<trial>/environment-after.txt", "sha256": "3aae78f2ad758582623c136d1caf77411208836d482fca406453ce33f993e375"},
+      {"file": "<trial>/environment-new-items.txt", "sha256": "1e4ea46cdc6af70a57f5a2e0c94ec8e63c5773e72a521323f131b80577414e2a"}
+    ],
+    "evidenceFilesNote": "The files as the run left them are in the build workspace, not in the repository; <trial> is the folder of this run there."
+  },
+  "date": "2026-12-15",
+  "example": "counter",
+  "checks": [
+    {
+      "check": "constraints file written and used",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "pipeline finished",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "simulation ran and passed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "every build stage ran",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "constraints are no longer the generic ones",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "build checks accepted",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "no shuttle target: precheck not applicable",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "external acceptance never inferred",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "exact tool and PDK versions recorded with the run",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "artifacts belong to their stages",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "a real GDS exists",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "PDK layer names",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "shapes are readable from the final GDS",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "the run is listed after a restart",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "same stages, outcomes, GDS checksum and tool versions after a restart",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "the build job and its artifacts reload",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "the constraints now ask for a 1 ns clock",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "the run failed and says where",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "it names the step and quotes LibreLane",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "it offers what to try next",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "the build outcome is failed, the other outcomes are untouched",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "the earlier run still reopens unchanged",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "the older passing run is now marked stale (files or settings changed)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "the failure also reopens after a restart",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "service": {
+    "kind": "packaged siliconbenchd.exe, isolated profile",
+    "sha256": "4d1ac36ea126496887c962e1813c20cc48d79c7cbf87f58049092347d1d404a8"
+  },
+  "daemon": "0.5.0-rc.1",
+  "layout": {
+    "top": "counter",
+    "bboxUm": [
+      0.0,
+      0.0,
+      100.0,
+      100.0
+    ],
+    "layers": 31,
+    "shapes": 60851
+  },
+  "passing": {
+    "stages": {
+      "inputs": "passed",
+      "simulation": "passed",
+      "rtl_checks": "review",
+      "synthesis": "passed",
+      "floorplan": "passed",
+      "placement": "passed",
+      "cts": "passed",
+      "routing": "passed",
+      "timing": "passed",
+      "physical": "passed",
+      "gds": "passed"
+    },
+    "outcomes": {
+      "build": "review",
+      "target": "not_applicable",
+      "external": "not_established"
+    },
+    "gdsSha256": "c0ceb67d446e05664142d368314d1a501b4dabd5062665205d07f679da03fc00",
+    "tools": {
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "librelane": "LibreLane v3.0.14",
+      "toolchain": "unpinned: default bundle lts-2026.1-candidate",
+      "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+      "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "klayout": "KLayout 0.30.7",
+      "magic": "8.3.623",
+      "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+      "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+    },
+    "jobs": {
+      "simulation": "sim-7030f39ba677",
+      "build": "asic-d2286d08d050"
+    },
+    "stageSeconds": {
+      "inputs": null,
+      "simulation": null,
+      "rtl_checks": 0.975,
+      "synthesis": 0.908,
+      "floorplan": 3.268,
+      "placement": 4.661,
+      "cts": 7.871,
+      "routing": 8.134,
+      "timing": 2.039,
+      "physical": 9.621,
+      "gds": null
+    },
+    "metrics": {
+      "inputs": [
+        {
+          "key": "clock",
+          "label": "Clock clk",
+          "value": 10,
+          "unit": "ns"
+        }
+      ],
+      "rtl_checks": [
+        {
+          "key": "design__lint_error__count",
+          "label": "Lint errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__lint_warning__count",
+          "label": "Lint warnings",
+          "value": 446,
+          "unit": ""
+        },
+        {
+          "key": "design__inferred_latch__count",
+          "label": "Inferred latches",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "synthesis": [
+        {
+          "key": "design__instance__count",
+          "label": "Cells",
+          "value": 26,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__area",
+          "label": "Cell area",
+          "value": 380.3648,
+          "unit": "\u00b5m\u00b2"
+        },
+        {
+          "key": "design__instance_unmapped__count",
+          "label": "Unmapped cells",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "floorplan": [
+        {
+          "key": "design__die__area",
+          "label": "Die area",
+          "value": 10000,
+          "unit": "\u00b5m\u00b2"
+        },
+        {
+          "key": "design__core__area",
+          "label": "Core area",
+          "value": 6761.48,
+          "unit": "\u00b5m\u00b2"
+        },
+        {
+          "key": "design__instance__utilization",
+          "label": "Utilisation",
+          "value": 0.072909,
+          "unit": ""
+        }
+      ],
+      "placement": [
+        {
+          "key": "design__instance__count",
+          "label": "Cells",
+          "value": 126,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__utilization",
+          "label": "Utilisation",
+          "value": 0.0877128,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__displacement__max",
+          "label": "Max displacement",
+          "value": 0,
+          "unit": "\u00b5m"
+        }
+      ],
+      "cts": [
+        {
+          "key": "clock__skew__worst_setup",
+          "label": "Clock skew (setup)",
+          "value": 0.25047,
+          "unit": "ns"
+        },
+        {
+          "key": "design__instance__count__class:clock_buffer",
+          "label": "Clock buffers",
+          "value": 3,
+          "unit": ""
+        }
+      ],
+      "routing": [
+        {
+          "key": "route__wirelength",
+          "label": "Wirelength",
+          "value": 1020,
+          "unit": "\u00b5m"
+        },
+        {
+          "key": "global_route__wirelength",
+          "label": "Global-route wirelength",
+          "value": 1863,
+          "unit": "\u00b5m"
+        },
+        {
+          "key": "route__drc_errors",
+          "label": "Routing DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "route__antenna_violation__count",
+          "label": "Antenna violations",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "timing": [
+        {
+          "key": "timing__setup__ws",
+          "label": "Worst setup slack",
+          "value": 4.372047292393562,
+          "unit": "ns"
+        },
+        {
+          "key": "timing__hold__ws",
+          "label": "Worst hold slack",
+          "value": 0.10885978537834015,
+          "unit": "ns"
+        },
+        {
+          "key": "power__total",
+          "label": "Total power",
+          "value": 0.00030565468478016555,
+          "unit": "W"
+        }
+      ],
+      "physical": [
+        {
+          "key": "magic__drc_error__count",
+          "label": "Magic DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "klayout__drc_error__count",
+          "label": "KLayout DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__lvs_error__count",
+          "label": "LVS errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__xor_difference__count",
+          "label": "XOR differences",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "gds": [
+        {
+          "key": "design__instance__count__stdcell",
+          "label": "Standard cells",
+          "value": 139,
+          "unit": ""
+        },
+        {
+          "key": "design__die__area",
+          "label": "Die area",
+          "value": 10000,
+          "unit": "\u00b5m\u00b2"
+        }
+      ]
+    },
+    "technology": {
+      "pdk": "sky130A",
+      "scl": "sky130_fd_sc_hd",
+      "flow": "librelane",
+      "title": "SkyWater SKY130",
+      "recordedPdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+    }
+  },
+  "failure": {
+    "stages": {
+      "inputs": "passed",
+      "simulation": "not_run",
+      "rtl_checks": "passed",
+      "synthesis": "passed",
+      "floorplan": "passed",
+      "placement": "passed",
+      "cts": "passed",
+      "routing": "passed",
+      "timing": "failed",
+      "physical": "passed",
+      "gds": "passed"
+    },
+    "outcomes": {
+      "build": "failed",
+      "target": "not_applicable",
+      "external": "not_established"
+    },
+    "gdsSha256": "9939b746693078b00198e784fc99f82bfd5022b343fc5a4ea528745643c2502c",
+    "tools": {
+      "librelane": "LibreLane v3.0.14",
+      "toolchain": "unpinned: default bundle lts-2026.1-candidate",
+      "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+      "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "klayout": "KLayout 0.30.7",
+      "magic": "8.3.623",
+      "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+      "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+    },
+    "timingDetail": "Step checker setupviolations did not finish. LibreLane says: Setup violations found in the following corners:; * max_ff_n40C_1v95; * max_ss_100C_1v60; * min_ff_n40C_1v95; * min_ss_100C_1v60; * nom_ff_n40C_1v95; * nom_ss_100C_1v60",
+    "timingHint": "Lengthen the clock period, enable post-route repair (Key parameters: RUN_POST_GRT_RESIZER_TIMING), or shorten the critical path shown in the step's max.rpt.",
+    "clockNs": 1.0
+  },
+  "result": "passed",
+  "transientReadErrors": 0
+}

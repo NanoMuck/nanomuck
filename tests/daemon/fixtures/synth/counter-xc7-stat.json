@@ -1,0 +1,43 @@
+{
+   "creator": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+   "invocation": "stat -json ",
+   "modules": {
+      "\\counter": {
+         "num_wires":         15,
+         "num_wire_bits":     43,
+         "num_pub_wires":     4,
+         "num_pub_wire_bits": 11,
+         "num_ports":         4,
+         "num_port_bits":     11,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         19,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "CARRY4": 2,
+            "FDCE": 8,
+            "INV": 9
+         }
+      }
+   },
+      "design": {
+         "num_wires":         15,
+         "num_wire_bits":     43,
+         "num_pub_wires":     4,
+         "num_pub_wire_bits": 11,
+         "num_ports":         4,
+         "num_port_bits":     11,
+         "num_memories":      0,
+         "num_memory_bits":   0,
+         "num_processes":     0,
+         "num_cells":         19,
+         "num_submodules":       0,
+         "num_cells_by_type": {
+            "CARRY4": 2,
+            "FDCE": 8,
+            "INV": 9
+         }
+      }
+}
+

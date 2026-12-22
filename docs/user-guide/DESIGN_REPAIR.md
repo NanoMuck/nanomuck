@@ -1,0 +1,58 @@
+# Investigate and improve a design
+
+**Improve design** collects the recorded findings of a project and says, for each one, where to look, what can be changed and how to check the
+repair. It reads saved results only. It starts no tool, changes no file and waives nothing.
+
+## Open it
+
+Search (Ctrl+Shift+P) for **Improve design**, or choose it under **Panels** in the menu button. It opens as a tab in the middle, beside the editor.
+
+## Work through a finding
+
+1. **Current design** lists the findings of the latest full runs: blockers (errors) and review items (warnings). Type a net, a check or a run into the
+   search field to narrow the list.
+2. Read the card. **Finding and recorded details** unfolds the original message. Below it stand three short paragraphs: **1 · Investigate**,
+   **2 · Parameters and source** and **3 · Verify the repair**.
+3. Press one of its buttons. **Inspect this run** opens exactly that run in Run review, with its checks, violations, events, metrics and reports. **Open source
+   location** goes to the line, when the finding names one. **Review relevant settings** opens the right part of the project settings.
+4. Change one thing on purpose: the source, a constraint or a setting. Then run the same check again and compare the numbers with the old run. The old
+   run stays.
+
+**Previous runs** shows what older runs found. Those cards are for comparison. They do not count as blockers of today.
+
+When a source file or a setting changed since a run, a line says that some results are out of date. A pass from before the change is no new pass.
+**Refresh evidence** reads everything again.
+
+## If it stays empty or fails
+
+| What you see | What it means |
+| --- | --- |
+| *No current findings indexed* | No saved run reported a problem. It does not prove that every check was run. Look in **Run review** for checks that are missing |
+| *Could not refresh evidence* | The service did not answer. Choose **Refresh evidence**. What you still see is from the last good read |
+| A finding you already repaired | The check was not run again since. Run it, then refresh |
+
+## Typical repairs
+
+- **A signal edge is too slow (transition).** Look at the driving cell, the number of receivers and the corner. Split the load or let the flow add buffers.
+- **Too much load (capacitance).** Look at the clock tree, the length of the wire and the limit of the cell library.
+- **Clock or reset findings.** Look at the real synchronizer and at how the reset is released. A check of the structure alone does not prove a clock crossing.
+- **A memory block does not fit.** Compare the slot of the target with the full size of the block. A finding from an older, smaller slot may be gone.
+
+Do not loosen a limit to make a warning disappear. A good setup time does not clear an electrical finding.
+
+## Names of runs
+
+A saved run has a readable name: project, kind of run and date. Results, Run review, **History** and the findings show it, and you can search for it in
+Problems and Results. The ID of the run stays the name of its folder, and waivers use it.
+
+## Service and tools
+
+**Connection & runtime identity** at the bottom of the panel unfolds the address of the service, its version and the state of the Linux environment.
+**Inspect runtime setup** opens the setup. A window that answers and tools that work are two different things: the service can be fine while a chip tool is missing.
+
+After a lost connection during a run request, look into **History** before you start the run again: the service may have received the first one.
+
+For people who run the window from the source code: it looks for the service on port 8765 of this PC. `VITE_NANOMUCKD_HTTP` and `VITE_NANOMUCKD_WS` change that when the window is built.
+
+The other engineering tools: [Characterization and signoff](../characterization-and-signoff.md), [Run review](../WORKSPACE_AND_RUN_REVIEW.md#completed-runs), and
+**Cross-probe**, which finds a signal in the source and in the native tools ([Waveforms](WAVEFORMS.md)).

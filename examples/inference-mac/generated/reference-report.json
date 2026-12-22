@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "tool": "qref.py",
+  "script": "ref/gen_vectors.py",
+  "command": "python3 -I -B ref/gen_vectors.py [SB_NAME=VALUE ...]",
+  "python": {
+    "requires": "3.10 or newer",
+    "verifiedWith": [
+      "3.12",
+      "3.13"
+    ],
+    "note": "integer-only code: the interpreter version does not change a byte of the generated files; the version of a particular run is in the script runner's script-manifest.json"
+  },
+  "stage": "mv_accel",
+  "params": {
+    "SB_DATA_BITS": 8,
+    "SB_ACC_BITS": 20,
+    "SB_LANES": 4,
+    "SB_ROWS": 4,
+    "SB_COLS": 36,
+    "SB_SHIFT": 9,
+    "SB_ROUND": 1,
+    "SB_SAT": 1,
+    "SB_OUT_BITS": 8,
+    "SB_WEIGHT_MEM": 0
+  },
+  "stageParams": {
+    "qmac": {
+      "SB_DATA_BITS": 8,
+      "SB_ACC_BITS": 24,
+      "SB_SHIFT": 9,
+      "SB_ROUND": 1,
+      "SB_SAT": 1,
+      "SB_OUT_BITS": 8
+    },
+    "mv_accel": {
+      "SB_DATA_BITS": 8,
+      "SB_ACC_BITS": 20,
+      "SB_LANES": 4,
+      "SB_ROWS": 4,
+      "SB_COLS": 36,
+      "SB_SHIFT": 9,
+      "SB_ROUND": 1,
+      "SB_SAT": 1,
+      "SB_OUT_BITS": 8,
+      "SB_WEIGHT_MEM": 0
+    }
+  },
+  "model": {
+    "path": "model/weights.json",
+    "sha256": "2a8a29487698498b4909591415338616464ab5bfc5cd3a22a154a55f9a434674",
+    "classes": [
+      "bar",
+      "cross",
+      "ring",
+      "slash"
+    ],
+    "weightsSha256": "033be680fe7fe19fa5f05fb589d3e1c84860a9260e6e526aa257755f2353d240",
+    "editedAfterTraining": false,
+    "note": "trained offline by ref/train.py; never retrained by this script"
+  },
+  "images": 24,
+  "vectors": 44,
+  "vectorCounts": {
+    "qmac": {
+      "streams": 26,
+      "terms": 267
+    },
+    "mv_accel": {
+      "images": 24,
+      "edge": 20,
+      "total": 44
+    }
+  },
+  "qmacStreams": [
+    "zeros",
+    "single positive product",
+    "single negative product",
+    "all -2^(B-1) products",
+    "most negative products",
+    "largest positive products",
+    "alternating extremes",
+    "peak then fall",
+    "rounding tie -5/2 ulp",
+    "rounding tie -3/2 ulp",
+    "rounding tie -1/2 ulp",
+    "rounding tie 1/2 ulp",
+    "rounding tie 3/2 ulp",
+    "rounding tie 5/2 ulp",
+    "output at clamp max-1",
+    "output at clamp max",
+    "output at clamp max+1",
+    "output at clamp min+1",
+    "output at clamp min",
+    "output at clamp min-1",
+    "just below the tie above the clamp",
+    "on the tie above the clamp",
+    "just above the tie above the clamp",
+    "just below the tie under the clamp",
+    "on the tie under the clamp",
+    "just above the tie under the clamp"
+  ],
+  "edgeVectors": [
+    "zeros",
+    "row 0 aligned to the largest positive sum",
+    "row 0 aligned to the largest negative sum",
+    "row 1 aligned to the largest positive sum",
+    "row 1 aligned to the largest negative sum",
+    "row 2 aligned to the largest positive sum",
+    "row 2 aligned to the largest negative sum",
+    "row 3 aligned to the largest positive sum",
+    "row 3 aligned to the largest negative sum",
+    "all -2^(B-1)",
+    "all 2^(B-1)-1",
+    "alternating extremes",
+    "row 0 just below the positive output clamp",
+    "row 0 just above the positive output clamp",
+    "row 0 just below the negative output clamp",
+    "row 0 just above the negative output clamp",
+    "rounding tie, positive accumulator, even floor",
+    "rounding tie, positive accumulator, odd floor",
+    "rounding tie, negative accumulator, even floor",
+    "rounding tie, negative accumulator, odd floor"
+  ],
+  "accuracy": {
+    "dataset": "on this 24-image synthetic set: generated 6x6 glyph images, 4 classes x 6, never used for training; no claim is made for any other data",
+    "images": 24,
+    "float": {
+      "correct": 23,
+      "total": 24
+    },
+    "quantised": {
+      "correct": 23,
+      "total": 24
+    }
+  },
+  "confusion": {
+    "classes": [
+      "bar",
+      "cross",
+      "ring",
+      "slash"
+    ],
+    "float": [
+      [
+        5,
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        6,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        6,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        6
+      ]
+    ],
+    "quantised": [
+      [
+        5,
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        6,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        6,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        6
+      ]
+    ]
+  },
+  "expectedEvents": {
+    "qmac": {
+      "ovf": 0,
+      "sat": 8
+    },
+    "mv_accel": {
+      "ovf": 0,
+      "sat": 19
+    }
+  },
+  "predicted": {
+    "cyclesPerInference": 37,
+    "loadCycles": 0,
+    "inputCyclesPerVector": 36,
+    "totalCycles": 3256,
+    "formula": "cycles per inference = ROWS * (COLS / LANES) + 1 = 4 * (36 / 4) + 1 = 37; load cycles = ROWS * COLS when SB_WEIGHT_MEM = 1 else 0; total = load + vectors * (COLS + 1 + cycles per inference)"
+  },
+  "files": {
+    "generated/vectors.svh": "ca1e187d3b9194039f7e65c67455143439cc6cb6ec2e9532b2ad8d23defd5d29",
+    "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+    "generated/expected_counts.svh": "bc9b0bd675479b1139fe2ee78b961fd91826090d5fdb707f64d0d2d60b27f185",
+    "model/weights.json": "2a8a29487698498b4909591415338616464ab5bfc5cd3a22a154a55f9a434674"
+  }
+}

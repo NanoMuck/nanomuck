@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "note": "Bulk literature values at about room temperature. Thin films often differ (resistivity higher, thermal conductivity lower, TCR lower): use these as labelled starting values and replace them with your lab's or your own measured values. Only values whose source is named are listed; a property that is missing here is unknown, not zero.",
+  "sources": {
+    "crc": "CRC Handbook of Chemistry and Physics (W. M. Haynes, ed.), CRC Press; bulk values near 293-300 K",
+    "sze": "S. M. Sze and K. K. Ng, Physics of Semiconductor Devices, 3rd ed., Wiley 2007, appendices",
+    "sze2": "S. M. Sze, Physics of Semiconductor Devices, 2nd ed., Wiley 1981, table of properties of Si at 300 K",
+    "hopcroft": "M. A. Hopcroft, W. D. Nix and T. W. Kenny, What is the Young's modulus of silicon?, J. Microelectromech. Syst. 19(2), 229-238 (2010)",
+    "malitson": "I. H. Malitson, Interspecimen comparison of the refractive index of fused silica, J. Opt. Soc. Am. 55, 1205 (1965)",
+    "iec60751": "IEC 60751, industrial platinum resistance thermometers (nominal alpha between 0 and 100 degC)",
+    "pdg": "J. D. Plummer, M. D. Deal and P. B. Griffin, Silicon VLSI Technology, Prentice Hall 2000"
+  },
+  "materials": [
+    {"id": "si", "name": "Silicon (single crystal)", "category": "semiconductor", "color": "#8a8f98",
+     "etchable": ["koh-anisotropic", "dry-anisotropic", "wet-isotropic"], "crystalline": true,
+     "properties": [
+       {"name": "density_kg_m3", "value": 2329, "unit": "kg/m^3", "source": "crc"},
+       {"name": "relative_permittivity", "value": 11.9, "unit": "", "source": "sze2", "note": "At 300 K. Many texts use 11.7, which is 2 % lower."},
+       {"name": "bandgap_ev", "value": 1.12, "unit": "eV", "source": "sze", "note": "At 300 K."},
+       {"name": "intrinsic_carrier_cm3", "value": 9.65e9, "unit": "cm^-3", "source": "sze", "note": "At 300 K."},
+       {"name": "electron_affinity_ev", "value": 4.05, "unit": "eV", "source": "sze"},
+       {"name": "youngs_modulus_100_pa", "value": 130e9, "unit": "Pa", "source": "hopcroft", "note": "Along a <100> direction. Silicon is anisotropic: choose the value for your beam direction."},
+       {"name": "youngs_modulus_110_pa", "value": 169e9, "unit": "Pa", "source": "hopcroft", "note": "Along a <110> direction (the usual edge direction of a (100) wafer)."},
+       {"name": "biaxial_modulus_pa", "value": 180.5e9, "unit": "Pa", "source": "hopcroft", "note": "Biaxial modulus E/(1-nu) of the (100) plane, for Stoney's equation. The elastic constants c11 = 165.7 and c12 = 63.9 GPa (Mason, 1958) give 180.3 GPa."}
+     ]},
+    {"id": "sio2", "name": "Silicon dioxide (thermal / fused silica)", "category": "dielectric", "color": "#9ecae1",
+     "etchable": ["wet-isotropic", "dry-anisotropic"],
+     "properties": [
+       {"name": "relative_permittivity", "value": 3.9, "unit": "", "source": "sze", "note": "Thermal oxide."},
+       {"name": "refractive_index", "value": 1.457, "unit": "", "source": "malitson", "note": "Fused silica at 632.8 nm; thermal oxide is close to this value."},
+       {"name": "density_kg_m3", "value": 2200, "unit": "kg/m^3", "source": "crc", "note": "Fused silica."}
+     ]},
+    {"id": "si3n4", "name": "Silicon nitride (LPCVD)", "category": "dielectric", "color": "#74c476",
+     "etchable": ["dry-anisotropic", "wet-isotropic"], "masksKoh": true,
+     "properties": [
+       {"name": "relative_permittivity", "value": 7.5, "unit": "", "source": "sze"}
+     ],
+     "notes": "Stress, modulus and refractive index depend strongly on the deposition (stoichiometric or low-stress); take them from your lab."},
+    {"id": "al", "name": "Aluminium", "category": "metal", "color": "#bdbdbd",
+     "etchable": ["wet-isotropic", "dry-anisotropic"],
+     "properties": [
+       {"name": "resistivity_ohm_m", "value": 2.65e-8, "unit": "ohm*m", "source": "crc", "note": "Bulk, 293 K."},
+       {"name": "density_kg_m3", "value": 2700, "unit": "kg/m^3", "source": "crc"},
+       {"name": "thermal_conductivity_w_mk", "value": 237, "unit": "W/(m*K)", "source": "crc", "note": "Bulk, 300 K."}
+     ]},
+    {"id": "au", "name": "Gold", "category": "metal", "color": "#e6b422",
+     "etchable": ["wet-isotropic"],
+     "properties": [
+       {"name": "resistivity_ohm_m", "value": 2.214e-8, "unit": "ohm*m", "source": "crc", "note": "Bulk, 293 K."},
+       {"name": "density_kg_m3", "value": 19300, "unit": "kg/m^3", "source": "crc"},
+       {"name": "thermal_conductivity_w_mk", "value": 317, "unit": "W/(m*K)", "source": "crc", "note": "Bulk, 300 K."}
+     ]},
+    {"id": "cu", "name": "Copper", "category": "metal", "color": "#d08c60",
+     "etchable": ["wet-isotropic"],
+     "properties": [
+       {"name": "resistivity_ohm_m", "value": 1.678e-8, "unit": "ohm*m", "source": "crc", "note": "Bulk, 293 K."},
+       {"name": "density_kg_m3", "value": 8960, "unit": "kg/m^3", "source": "crc"},
+       {"name": "thermal_conductivity_w_mk", "value": 401, "unit": "W/(m*K)", "source": "crc", "note": "Bulk, 300 K."}
+     ]},
+    {"id": "pt", "name": "Platinum", "category": "metal", "color": "#a6a6c8",
+     "etchable": ["dry-anisotropic"],
+     "properties": [
+       {"name": "resistivity_ohm_m", "value": 1.05e-7, "unit": "ohm*m", "source": "crc", "note": "Bulk, 293 K."},
+       {"name": "tcr_per_k", "value": 3.85e-3, "unit": "1/K", "source": "iec60751", "note": "Wire-wound and thin-film sensors to IEC 60751; an unannealed sputtered film is usually lower."},
+       {"name": "density_kg_m3", "value": 21450, "unit": "kg/m^3", "source": "crc"},
+       {"name": "thermal_conductivity_w_mk", "value": 71.6, "unit": "W/(m*K)", "source": "crc", "note": "Bulk, 300 K."}
+     ]},
+    {"id": "ag", "name": "Silver", "category": "metal", "color": "#d9d9d9",
+     "etchable": ["wet-isotropic"],
+     "properties": [
+       {"name": "resistivity_ohm_m", "value": 1.587e-8, "unit": "ohm*m", "source": "crc", "note": "Bulk, 293 K."},
+       {"name": "density_kg_m3", "value": 10490, "unit": "kg/m^3", "source": "crc"},
+       {"name": "thermal_conductivity_w_mk", "value": 429, "unit": "W/(m*K)", "source": "crc", "note": "Bulk, 300 K."}
+     ]},
+    {"id": "cr", "name": "Chromium (adhesion layer)", "category": "metal", "color": "#6b6b80",
+     "etchable": ["wet-isotropic"],
+     "properties": [
+       {"name": "density_kg_m3", "value": 7150, "unit": "kg/m^3", "source": "crc"},
+       {"name": "thermal_conductivity_w_mk", "value": 93.7, "unit": "W/(m*K)", "source": "crc", "note": "Bulk, 300 K."}
+     ]},
+    {"id": "ti", "name": "Titanium (adhesion layer)", "category": "metal", "color": "#7f7f99",
+     "etchable": ["wet-isotropic", "dry-anisotropic"],
+     "properties": [
+       {"name": "density_kg_m3", "value": 4506, "unit": "kg/m^3", "source": "crc"},
+       {"name": "thermal_conductivity_w_mk", "value": 21.9, "unit": "W/(m*K)", "source": "crc", "note": "Bulk, 300 K."}
+     ]},
+    {"id": "polysi", "name": "Polysilicon (LPCVD)", "category": "semiconductor", "color": "#c49c94",
+     "etchable": ["dry-anisotropic", "wet-isotropic", "koh-anisotropic"],
+     "properties": [],
+     "notes": "Resistivity, stress and modulus depend on doping, grain size and anneal: no value is listed."},
+    {"id": "resist", "name": "Photoresist", "category": "resist", "color": "#e377c2",
+     "etchable": ["strip"],
+     "properties": [],
+     "notes": "The thickness comes from your own spin curve: open Design, area \"Optical lithography\", calculator \"Resist thickness from spin speed (your own spin curve)\"."}
+  ]
+}

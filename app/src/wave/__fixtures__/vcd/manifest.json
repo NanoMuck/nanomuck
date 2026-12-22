@@ -1,0 +1,8059 @@
+{
+ "version": 1,
+ "generated": "2026-11-25",
+ "policy": {
+  "timeBackwards": "clamp to previous time + issue",
+  "unsupportedValueChars": "lower-cased and kept (u w l h -)",
+  "glitches": "kept in file order",
+  "emptyTimestamps": "no time step allocated; endTime = last timestamp seen",
+  "issueKinds": {
+   "unbalanced-scope": "skipped-line",
+   "time-backwards": "time-order",
+   "inexact-time": "inexact-time",
+   "truncated": "truncated",
+   "unknown-id": "skipped-line",
+   "unknown-token": "skipped-line",
+   "vector-too-long": "skipped-line",
+   "bad-time": "skipped-line",
+   "no-enddefinitions": "typed error not-a-vcd, shown as state E2 (26-empty, 27-header-only) or R1 (28-not-a-vcd, 17-truncated-header)"
+  },
+  "legacyAgrees": "true when the legacy parseVcd (verbatim copy in app/src/wave/__tests__/legacy) reproduces the expectation; the only difference tolerated is the cosmetic range in the name (`count [3:0]` for `count`, listed in legacyCosmetic); otherwise legacyDifferences says why",
+  "defaultRows": "WRITTEN BY HAND from the file (see DEFAULT_ROWS in scripts/wave/gen-vcd.mjs); never produced by the SIG-13 rule"
+ },
+ "handWrittenDefaultRows": [
+  "04-scopes-hier.vcd",
+  "19-aliases.vcd",
+  "counter.vcd",
+  "mv_accel.vcd",
+  "qmac.vcd",
+  "tiny8_cpu.vcd"
+ ],
+ "fixtures": [
+  {
+   "file": "01-icarus-style.vcd",
+   "title": "Icarus-style header (multi-line keywords), $dumpvars, trimmed vector values",
+   "severity": "dialect",
+   "tags": [
+    "header",
+    "dumpvars",
+    "vector-extension"
+   ],
+   "notes": "Icarus writes $date/$version/$timescale as keyword line + tab-indented text + $end line; vectors are trimmed (b1 for a 4-bit bus). Observed on this PC: no Icarus-produced VCD found (all real files are Verilator); this dialect is from knowledge of vvp.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "timescale ticks (want 1ps)"
+   ],
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ps",
+    "endTime": "20",
+    "signals": [
+     {
+      "s": "top",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "rst",
+      "t": "reg",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "count",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     }
+    ],
+    "changes": {
+     "top.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ],
+      [
+       "15",
+       "1"
+      ],
+      [
+       "20",
+       "0"
+      ]
+     ],
+     "top.rst": [
+      [
+       "0",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ]
+     ],
+     "top.count": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "10",
+       "0001"
+      ],
+      [
+       "20",
+       "0010"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "18-crlf-trailing-space.vcd",
+   "title": "CRLF line endings, trailing blanks, blank lines (same content as 01)",
+   "severity": "real",
+   "tags": [
+    "crlf",
+    "whitespace"
+   ],
+   "notes": "A file edited or produced on Windows; a parser comparing a line to \"$end\" without trimming fails.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "timescale ticks (want 1ps)"
+   ],
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ps",
+    "endTime": "20",
+    "signals": [
+     {
+      "s": "top",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "rst",
+      "t": "reg",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "count",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     }
+    ],
+    "changes": {
+     "top.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ],
+      [
+       "15",
+       "1"
+      ],
+      [
+       "20",
+       "0"
+      ]
+     ],
+     "top.rst": [
+      [
+       "0",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ]
+     ],
+     "top.count": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "10",
+       "0001"
+      ],
+      [
+       "20",
+       "0010"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "02-verilator-style.vcd",
+   "title": "Verilator-style: indented scopes, aliases (same id in two scopes), ids # and c, , array-element names, real var, no $dumpvars, two blank lines after $enddefinitions",
+   "severity": "real",
+   "tags": [
+    "alias",
+    "idcode",
+    "real",
+    "array-name",
+    "no-dumpvars"
+   ],
+   "notes": "Matches the headers of examples/tiny8-processor/tiny8_cpu.vcd and the 2.4 GB RISC-V chip.vcd: ids # $ and 2-char ids are real; clk/data are declared twice with one id (598 aliases of 1798 vars in chip.vcd).",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "real-treated-as-bit-string",
+    "signal-missing(alias/regex)"
+   ],
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ps",
+    "endTime": "10000",
+    "signals": [
+     {
+      "s": "TOP.tb",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "TOP.tb",
+      "n": "data",
+      "t": "wire",
+      "w": 8,
+      "r": "7:0"
+     },
+     {
+      "s": "TOP.tb",
+      "n": "seen",
+      "t": "wire",
+      "w": 32,
+      "r": "31:0"
+     },
+     {
+      "s": "TOP.tb",
+      "n": "CLK_NS",
+      "t": "real",
+      "w": 64
+     },
+     {
+      "s": "TOP.tb.dut",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "TOP.tb.dut",
+      "n": "data",
+      "t": "wire",
+      "w": 8,
+      "r": "7:0"
+     },
+     {
+      "s": "TOP.tb.dut",
+      "n": "mem[0]",
+      "t": "wire",
+      "w": 8,
+      "r": "7:0"
+     },
+     {
+      "s": "TOP.tb.dut",
+      "n": "mem[1]",
+      "t": "wire",
+      "w": 8,
+      "r": "7:0"
+     }
+    ],
+    "changes": {
+     "TOP.tb.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5000",
+       "1"
+      ],
+      [
+       "10000",
+       "0"
+      ]
+     ],
+     "TOP.tb.data": [
+      [
+       "0",
+       "00000000"
+      ],
+      [
+       "5000",
+       "10100101"
+      ]
+     ],
+     "TOP.tb.seen": [
+      [
+       "0",
+       "00000000000000000000000000000000"
+      ],
+      [
+       "5100",
+       "00000000000000000000000000000001"
+      ]
+     ],
+     "TOP.tb.CLK_NS": [
+      [
+       "0",
+       "10"
+      ],
+      [
+       "10000",
+       "10.5"
+      ]
+     ],
+     "TOP.tb.dut.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5000",
+       "1"
+      ],
+      [
+       "10000",
+       "0"
+      ]
+     ],
+     "TOP.tb.dut.data": [
+      [
+       "0",
+       "00000000"
+      ],
+      [
+       "5000",
+       "10100101"
+      ]
+     ],
+     "TOP.tb.dut.mem[0]": [
+      [
+       "0",
+       "00000001"
+      ]
+     ],
+     "TOP.tb.dut.mem[1]": [
+      [
+       "0",
+       "00000010"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "03-ts-1ns-inline.vcd",
+   "title": "timescale variant: 1ns",
+   "severity": "dialect",
+   "tags": [
+    "timescale"
+   ],
+   "notes": "One-line form (Verilator).",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "7",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 2,
+      "r": "1:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "00"
+      ],
+      [
+       "7",
+       "11"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "03-ts-spaced.vcd",
+   "title": "timescale variant: 1ns",
+   "severity": "dialect",
+   "tags": [
+    "timescale"
+   ],
+   "notes": "Number and unit separated by a space (GHDL, many tools).",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "7",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 2,
+      "r": "1:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "00"
+      ],
+      [
+       "7",
+       "11"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "03-ts-10ps.vcd",
+   "title": "timescale variant: 10ps",
+   "severity": "dialect",
+   "tags": [
+    "timescale"
+   ],
+   "notes": "Multiplier 10.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "10ps",
+    "endTime": "7",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 2,
+      "r": "1:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "00"
+      ],
+      [
+       "7",
+       "11"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "03-ts-100fs-multiline.vcd",
+   "title": "timescale variant: 100fs",
+   "severity": "dialect",
+   "tags": [
+    "timescale"
+   ],
+   "notes": "Icarus-like multi-line, multiplier 100.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "timescale ticks (want 100fs)"
+   ],
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "100fs",
+    "endTime": "7",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 2,
+      "r": "1:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "00"
+      ],
+      [
+       "7",
+       "11"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "03-ts-1s.vcd",
+   "title": "timescale variant: 1s",
+   "severity": "dialect",
+   "tags": [
+    "timescale"
+   ],
+   "notes": "Seconds, no prefix.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1s",
+    "endTime": "7",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 2,
+      "r": "1:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "00"
+      ],
+      [
+       "7",
+       "11"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "03-ts-1us.vcd",
+   "title": "timescale variant: 1us",
+   "severity": "dialect",
+   "tags": [
+    "timescale"
+   ],
+   "notes": "Micro prefix spelled us.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1us",
+    "endTime": "7",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 2,
+      "r": "1:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "00"
+      ],
+      [
+       "7",
+       "11"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "03-ts-missing.vcd",
+   "title": "timescale variant: missing",
+   "severity": "rare",
+   "tags": [
+    "timescale"
+   ],
+   "notes": "No $timescale: show raw ticks, never invent a unit (GTKWave assumes 1 s? unspecified by the standard).",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": null,
+    "endTime": "7",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 2,
+      "r": "1:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "00"
+      ],
+      [
+       "7",
+       "11"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "03-ts-odd-multiplier.vcd",
+   "title": "timescale variant: 5ns",
+   "severity": "dialect",
+   "tags": [
+    "timescale"
+   ],
+   "notes": "Not 1/10/100 (illegal by the standard) but seen from hand-written files: accept.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "5ns",
+    "endTime": "7",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 2,
+      "r": "1:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "00"
+      ],
+      [
+       "7",
+       "11"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "04-scopes-hier.vcd",
+   "title": "Nested scopes of every 1364 kind plus 1800 kinds; same leaf name (clk, count) in different scopes",
+   "severity": "real",
+   "tags": [
+    "scope",
+    "name-collision"
+   ],
+   "notes": "Distinct ids here, but a viewer that keys signals by leaf name (or only by id) collides top.clk/top.dut.clk and u0.count/u1.count.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "defaultRows": [
+    "top.clk"
+   ],
+   "defaultRowsScope": "top",
+   "defaultRowsDirect": 1,
+   "defaultRowsNote": "clk changes once after the initial dump. The signals of top.dut, u0, u1, ifc and pkg are not direct signals of top.",
+   "handWritten": true,
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "10",
+    "signals": [
+     {
+      "s": "top",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top.dut",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top.dut.do_it",
+      "n": "busy",
+      "t": "reg",
+      "w": 1
+     },
+     {
+      "s": "top.dut.calc",
+      "n": "result",
+      "t": "integer",
+      "w": 32
+     },
+     {
+      "s": "top.dut.blk",
+      "n": "tmp",
+      "t": "reg",
+      "w": 1
+     },
+     {
+      "s": "top.dut.f1",
+      "n": "fk",
+      "t": "reg",
+      "w": 1
+     },
+     {
+      "s": "top.u0",
+      "n": "count",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "top.u1",
+      "n": "count",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "top.ifc",
+      "n": "valid",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top.pkg",
+      "n": "K",
+      "t": "parameter",
+      "w": 8
+     }
+    ],
+    "changes": {
+     "top.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ]
+     ],
+     "top.dut.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ]
+     ],
+     "top.dut.do_it.busy": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ]
+     ],
+     "top.dut.calc.result": [
+      [
+       "0",
+       "00000000000000000000000000000001"
+      ]
+     ],
+     "top.dut.blk.tmp": [
+      [
+       "0",
+       "0"
+      ]
+     ],
+     "top.dut.f1.fk": [
+      [
+       "0",
+       "0"
+      ]
+     ],
+     "top.u0.count": [
+      [
+       "0",
+       "0001"
+      ],
+      [
+       "10",
+       "0010"
+      ]
+     ],
+     "top.u1.count": [
+      [
+       "0",
+       "0010"
+      ],
+      [
+       "10",
+       "0011"
+      ]
+     ],
+     "top.ifc.valid": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ]
+     ],
+     "top.pkg.K": [
+      [
+       "0",
+       "00000101"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "30-scopes-unbalanced.vcd",
+   "title": "Extra $upscope and a scope never closed",
+   "severity": "malformed",
+   "tags": [
+    "scope",
+    "robustness"
+   ],
+   "notes": "Must not throw or pop below the root; unclosed scope is fine.",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "0",
+    "issues": [
+     "unbalanced-scope"
+    ],
+    "signals": [
+     {
+      "s": "a.b",
+      "n": "x",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "c",
+      "n": "y",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "a.b.x": [
+      [
+       "0",
+       "1"
+      ]
+     ],
+     "c.y": [
+      [
+       "0",
+       "0"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "05-var-types-1364.vcd",
+   "title": "Every IEEE 1364 $var type (event integer parameter real realtime reg supply0/1 time tri* wand wire wor)",
+   "severity": "dialect",
+   "tags": [
+    "var-type"
+   ],
+   "notes": "Viewer must accept any type word, keep it for display, and pick the value decoder from type+size (real/realtime -> r values, event -> pulse).",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "real-treated-as-bit-string"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "9",
+    "signals": [
+     {
+      "s": "top",
+      "n": "v_event",
+      "t": "event",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_integer",
+      "t": "integer",
+      "w": 32
+     },
+     {
+      "s": "top",
+      "n": "v_parameter",
+      "t": "parameter",
+      "w": 8
+     },
+     {
+      "s": "top",
+      "n": "v_real",
+      "t": "real",
+      "w": 64
+     },
+     {
+      "s": "top",
+      "n": "v_realtime",
+      "t": "realtime",
+      "w": 64
+     },
+     {
+      "s": "top",
+      "n": "v_reg",
+      "t": "reg",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_supply0",
+      "t": "supply0",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_supply1",
+      "t": "supply1",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_time",
+      "t": "time",
+      "w": 64
+     },
+     {
+      "s": "top",
+      "n": "v_tri",
+      "t": "tri",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_triand",
+      "t": "triand",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_trior",
+      "t": "trior",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_trireg",
+      "t": "trireg",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_tri0",
+      "t": "tri0",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_tri1",
+      "t": "tri1",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_wand",
+      "t": "wand",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_wire",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "v_wor",
+      "t": "wor",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.v_event": [
+      [
+       "0",
+       "1"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_integer": [
+      [
+       "0",
+       "00000000000000000000000000000011"
+      ],
+      [
+       "9",
+       "00000000000000000000000000000101"
+      ]
+     ],
+     "top.v_parameter": [
+      [
+       "0",
+       "00000011"
+      ],
+      [
+       "9",
+       "00000101"
+      ]
+     ],
+     "top.v_real": [
+      [
+       "0",
+       "1.5"
+      ],
+      [
+       "9",
+       "-2"
+      ]
+     ],
+     "top.v_realtime": [
+      [
+       "0",
+       "1.5"
+      ],
+      [
+       "9",
+       "-2"
+      ]
+     ],
+     "top.v_reg": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_supply0": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_supply1": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_time": [
+      [
+       "0",
+       "0000000000000000000000000000000000000000000000000000000000000011"
+      ],
+      [
+       "9",
+       "0000000000000000000000000000000000000000000000000000000000000101"
+      ]
+     ],
+     "top.v_tri": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_triand": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_trior": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_trireg": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_tri0": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_tri1": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_wand": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_wire": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "top.v_wor": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "05-var-types-1800.vcd",
+   "title": "SystemVerilog-era $var types (logic bit int shortint longint byte shortreal)",
+   "severity": "dialect",
+   "tags": [
+    "var-type"
+   ],
+   "notes": "Emitted by 1800-aware simulators; shortreal is real with size 32.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "real-treated-as-bit-string"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "0",
+    "signals": [
+     {
+      "s": "top",
+      "n": "s_logic",
+      "t": "logic",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "s_bit",
+      "t": "bit",
+      "w": 8
+     },
+     {
+      "s": "top",
+      "n": "s_int",
+      "t": "int",
+      "w": 32
+     },
+     {
+      "s": "top",
+      "n": "s_shortint",
+      "t": "shortint",
+      "w": 16
+     },
+     {
+      "s": "top",
+      "n": "s_longint",
+      "t": "longint",
+      "w": 64
+     },
+     {
+      "s": "top",
+      "n": "s_byte",
+      "t": "byte",
+      "w": 8
+     },
+     {
+      "s": "top",
+      "n": "s_shortreal",
+      "t": "shortreal",
+      "w": 32
+     },
+     {
+      "s": "top",
+      "n": "s_integer",
+      "t": "integer",
+      "w": 32
+     }
+    ],
+    "changes": {
+     "top.s_logic": [
+      [
+       "0",
+       "1"
+      ]
+     ],
+     "top.s_bit": [
+      [
+       "0",
+       "00001001"
+      ]
+     ],
+     "top.s_int": [
+      [
+       "0",
+       "00000000000000000000000000001001"
+      ]
+     ],
+     "top.s_shortint": [
+      [
+       "0",
+       "0000000000001001"
+      ]
+     ],
+     "top.s_longint": [
+      [
+       "0",
+       "0000000000000000000000000000000000000000000000000000000000001001"
+      ]
+     ],
+     "top.s_byte": [
+      [
+       "0",
+       "00001001"
+      ]
+     ],
+     "top.s_shortreal": [
+      [
+       "0",
+       "0.25"
+      ]
+     ],
+     "top.s_integer": [
+      [
+       "0",
+       "00000000000000000000000000001001"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "06-names-ranges.vcd",
+   "title": "Names with [msb:lsb] ranges (both orders), array-element names, bit-select, escaped identifier, dotted name",
+   "severity": "real",
+   "tags": [
+    "name",
+    "range",
+    "escaped"
+   ],
+   "notes": "Verilator writes name and range as two tokens (\"bus [7:0]\"); array elements are one token (\"mem[3]\"). A viewer must not glue the range into the display name or the cross-probe name.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "5",
+    "signals": [
+     {
+      "s": "top",
+      "n": "bus",
+      "t": "wire",
+      "w": 8,
+      "r": "7:0"
+     },
+     {
+      "s": "top",
+      "n": "rbus",
+      "t": "wire",
+      "w": 8,
+      "r": "0:7"
+     },
+     {
+      "s": "top",
+      "n": "mem[3]",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "q",
+      "t": "wire",
+      "w": 1,
+      "r": "5"
+     },
+     {
+      "s": "top",
+      "n": "\\esc!id[1]",
+      "t": "reg",
+      "w": 4
+     },
+     {
+      "s": "top",
+      "n": "a.b",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "w16",
+      "t": "wire",
+      "w": 16,
+      "r": "15:0"
+     }
+    ],
+    "changes": {
+     "top.bus": [
+      [
+       "0",
+       "10000001"
+      ],
+      [
+       "5",
+       "00000001"
+      ]
+     ],
+     "top.rbus": [
+      [
+       "0",
+       "00000001"
+      ],
+      [
+       "5",
+       "00000001"
+      ]
+     ],
+     "top.mem[3]": [
+      [
+       "0",
+       "1"
+      ],
+      [
+       "5",
+       "0"
+      ]
+     ],
+     "top.q": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5",
+       "1"
+      ]
+     ],
+     "top.\\esc!id[1]": [
+      [
+       "0",
+       "1010"
+      ],
+      [
+       "5",
+       "0101"
+      ]
+     ],
+     "top.a.b": [
+      [
+       "0",
+       "1"
+      ],
+      [
+       "5",
+       "0"
+      ]
+     ],
+     "top.w16": [
+      [
+       "0",
+       "1111111100000000"
+      ],
+      [
+       "5",
+       "0000000000000001"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "07-idcodes.vcd",
+   "title": "300 signals: every printable single-char id code (94) incl. # $ 0 1 b r x z s, then 206 two-char ids",
+   "severity": "real",
+   "tags": [
+    "idcode"
+   ],
+   "notes": "Verilator really uses # and $ as ids and 2-char ids from 95+ signals (chip.vcd: ids up to 2 chars). A value line like \"10\" is value 1 + id 0; a vector \"b1010 #\" has id #.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "300",
+    "signals": [
+     {
+      "s": "t",
+      "n": "s0",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s1",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s2",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s3",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s4",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v5",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s6",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s7",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s8",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s9",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s10",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s11",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s12",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s13",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s14",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v15",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s16",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s17",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s18",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s19",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s20",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s21",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s22",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s23",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s24",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v25",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s26",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s27",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s28",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s29",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s30",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s31",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s32",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s33",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s34",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v35",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s36",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s37",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s38",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s39",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s40",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s41",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s42",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s43",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s44",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v45",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s46",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s47",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s48",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s49",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s50",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s51",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s52",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s53",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s54",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v55",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s56",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s57",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s58",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s59",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s60",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s61",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s62",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s63",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s64",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v65",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s66",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s67",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s68",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s69",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s70",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s71",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s72",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s73",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s74",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v75",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s76",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s77",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s78",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s79",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s80",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s81",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s82",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s83",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s84",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v85",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s86",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s87",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s88",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s89",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s90",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s91",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s92",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s93",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s94",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v95",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s96",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s97",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s98",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s99",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s100",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s101",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s102",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s103",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s104",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v105",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s106",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s107",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s108",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s109",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s110",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s111",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s112",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s113",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s114",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v115",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s116",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s117",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s118",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s119",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s120",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s121",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s122",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s123",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s124",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v125",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s126",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s127",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s128",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s129",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s130",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s131",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s132",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s133",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s134",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v135",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s136",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s137",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s138",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s139",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s140",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s141",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s142",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s143",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s144",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v145",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s146",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s147",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s148",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s149",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s150",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s151",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s152",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s153",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s154",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v155",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s156",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s157",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s158",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s159",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s160",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s161",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s162",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s163",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s164",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v165",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s166",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s167",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s168",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s169",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s170",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s171",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s172",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s173",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s174",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v175",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s176",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s177",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s178",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s179",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s180",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s181",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s182",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s183",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s184",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v185",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s186",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s187",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s188",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s189",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s190",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s191",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s192",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s193",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s194",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v195",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s196",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s197",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s198",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s199",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s200",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s201",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s202",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s203",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s204",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v205",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s206",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s207",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s208",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s209",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s210",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s211",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s212",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s213",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s214",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v215",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s216",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s217",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s218",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s219",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s220",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s221",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s222",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s223",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s224",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v225",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s226",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s227",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s228",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s229",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s230",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s231",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s232",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s233",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s234",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v235",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s236",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s237",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s238",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s239",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s240",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s241",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s242",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s243",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s244",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v245",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s246",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s247",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s248",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s249",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s250",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s251",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s252",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s253",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s254",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v255",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s256",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s257",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s258",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s259",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s260",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s261",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s262",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s263",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s264",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v265",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s266",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s267",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s268",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s269",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s270",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s271",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s272",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s273",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s274",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v275",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s276",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s277",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s278",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s279",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s280",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s281",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s282",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s283",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s284",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v285",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s286",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s287",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s288",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s289",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s290",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s291",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s292",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s293",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s294",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "v295",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "t",
+      "n": "s296",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s297",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s298",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "t",
+      "n": "s299",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "t.s0": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "1",
+       "1"
+      ]
+     ],
+     "t.s1": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "2",
+       "1"
+      ]
+     ],
+     "t.s2": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "3",
+       "1"
+      ]
+     ],
+     "t.s3": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "4",
+       "1"
+      ]
+     ],
+     "t.s4": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5",
+       "1"
+      ]
+     ],
+     "t.v5": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "6",
+       "1010"
+      ]
+     ],
+     "t.s6": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "7",
+       "1"
+      ]
+     ],
+     "t.s7": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "8",
+       "1"
+      ]
+     ],
+     "t.s8": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9",
+       "1"
+      ]
+     ],
+     "t.s9": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ]
+     ],
+     "t.s10": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "11",
+       "1"
+      ]
+     ],
+     "t.s11": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "12",
+       "1"
+      ]
+     ],
+     "t.s12": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "13",
+       "1"
+      ]
+     ],
+     "t.s13": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "14",
+       "1"
+      ]
+     ],
+     "t.s14": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "15",
+       "1"
+      ]
+     ],
+     "t.v15": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "16",
+       "1010"
+      ]
+     ],
+     "t.s16": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "17",
+       "1"
+      ]
+     ],
+     "t.s17": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "18",
+       "1"
+      ]
+     ],
+     "t.s18": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "19",
+       "1"
+      ]
+     ],
+     "t.s19": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "20",
+       "1"
+      ]
+     ],
+     "t.s20": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "21",
+       "1"
+      ]
+     ],
+     "t.s21": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "22",
+       "1"
+      ]
+     ],
+     "t.s22": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "23",
+       "1"
+      ]
+     ],
+     "t.s23": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "24",
+       "1"
+      ]
+     ],
+     "t.s24": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "25",
+       "1"
+      ]
+     ],
+     "t.v25": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "26",
+       "1010"
+      ]
+     ],
+     "t.s26": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "27",
+       "1"
+      ]
+     ],
+     "t.s27": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "28",
+       "1"
+      ]
+     ],
+     "t.s28": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "29",
+       "1"
+      ]
+     ],
+     "t.s29": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "30",
+       "1"
+      ]
+     ],
+     "t.s30": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "31",
+       "1"
+      ]
+     ],
+     "t.s31": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "32",
+       "1"
+      ]
+     ],
+     "t.s32": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "33",
+       "1"
+      ]
+     ],
+     "t.s33": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "34",
+       "1"
+      ]
+     ],
+     "t.s34": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "35",
+       "1"
+      ]
+     ],
+     "t.v35": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "36",
+       "1010"
+      ]
+     ],
+     "t.s36": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "37",
+       "1"
+      ]
+     ],
+     "t.s37": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "38",
+       "1"
+      ]
+     ],
+     "t.s38": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "39",
+       "1"
+      ]
+     ],
+     "t.s39": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "40",
+       "1"
+      ]
+     ],
+     "t.s40": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "41",
+       "1"
+      ]
+     ],
+     "t.s41": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "42",
+       "1"
+      ]
+     ],
+     "t.s42": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "43",
+       "1"
+      ]
+     ],
+     "t.s43": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "44",
+       "1"
+      ]
+     ],
+     "t.s44": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "45",
+       "1"
+      ]
+     ],
+     "t.v45": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "46",
+       "1010"
+      ]
+     ],
+     "t.s46": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "47",
+       "1"
+      ]
+     ],
+     "t.s47": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "48",
+       "1"
+      ]
+     ],
+     "t.s48": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "49",
+       "1"
+      ]
+     ],
+     "t.s49": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "50",
+       "1"
+      ]
+     ],
+     "t.s50": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "51",
+       "1"
+      ]
+     ],
+     "t.s51": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "52",
+       "1"
+      ]
+     ],
+     "t.s52": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "53",
+       "1"
+      ]
+     ],
+     "t.s53": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "54",
+       "1"
+      ]
+     ],
+     "t.s54": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "55",
+       "1"
+      ]
+     ],
+     "t.v55": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "56",
+       "1010"
+      ]
+     ],
+     "t.s56": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "57",
+       "1"
+      ]
+     ],
+     "t.s57": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "58",
+       "1"
+      ]
+     ],
+     "t.s58": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "59",
+       "1"
+      ]
+     ],
+     "t.s59": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "60",
+       "1"
+      ]
+     ],
+     "t.s60": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "61",
+       "1"
+      ]
+     ],
+     "t.s61": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "62",
+       "1"
+      ]
+     ],
+     "t.s62": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "63",
+       "1"
+      ]
+     ],
+     "t.s63": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "64",
+       "1"
+      ]
+     ],
+     "t.s64": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "65",
+       "1"
+      ]
+     ],
+     "t.v65": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "66",
+       "1010"
+      ]
+     ],
+     "t.s66": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "67",
+       "1"
+      ]
+     ],
+     "t.s67": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "68",
+       "1"
+      ]
+     ],
+     "t.s68": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "69",
+       "1"
+      ]
+     ],
+     "t.s69": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "70",
+       "1"
+      ]
+     ],
+     "t.s70": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "71",
+       "1"
+      ]
+     ],
+     "t.s71": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "72",
+       "1"
+      ]
+     ],
+     "t.s72": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "73",
+       "1"
+      ]
+     ],
+     "t.s73": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "74",
+       "1"
+      ]
+     ],
+     "t.s74": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "75",
+       "1"
+      ]
+     ],
+     "t.v75": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "76",
+       "1010"
+      ]
+     ],
+     "t.s76": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "77",
+       "1"
+      ]
+     ],
+     "t.s77": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "78",
+       "1"
+      ]
+     ],
+     "t.s78": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "79",
+       "1"
+      ]
+     ],
+     "t.s79": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "80",
+       "1"
+      ]
+     ],
+     "t.s80": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "81",
+       "1"
+      ]
+     ],
+     "t.s81": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "82",
+       "1"
+      ]
+     ],
+     "t.s82": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "83",
+       "1"
+      ]
+     ],
+     "t.s83": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "84",
+       "1"
+      ]
+     ],
+     "t.s84": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "85",
+       "1"
+      ]
+     ],
+     "t.v85": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "86",
+       "1010"
+      ]
+     ],
+     "t.s86": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "87",
+       "1"
+      ]
+     ],
+     "t.s87": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "88",
+       "1"
+      ]
+     ],
+     "t.s88": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "89",
+       "1"
+      ]
+     ],
+     "t.s89": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "90",
+       "1"
+      ]
+     ],
+     "t.s90": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "91",
+       "1"
+      ]
+     ],
+     "t.s91": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "92",
+       "1"
+      ]
+     ],
+     "t.s92": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "93",
+       "1"
+      ]
+     ],
+     "t.s93": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "94",
+       "1"
+      ]
+     ],
+     "t.s94": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "95",
+       "1"
+      ]
+     ],
+     "t.v95": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "96",
+       "1010"
+      ]
+     ],
+     "t.s96": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "97",
+       "1"
+      ]
+     ],
+     "t.s97": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "98",
+       "1"
+      ]
+     ],
+     "t.s98": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "99",
+       "1"
+      ]
+     ],
+     "t.s99": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "100",
+       "1"
+      ]
+     ],
+     "t.s100": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "101",
+       "1"
+      ]
+     ],
+     "t.s101": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "102",
+       "1"
+      ]
+     ],
+     "t.s102": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "103",
+       "1"
+      ]
+     ],
+     "t.s103": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "104",
+       "1"
+      ]
+     ],
+     "t.s104": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "105",
+       "1"
+      ]
+     ],
+     "t.v105": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "106",
+       "1010"
+      ]
+     ],
+     "t.s106": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "107",
+       "1"
+      ]
+     ],
+     "t.s107": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "108",
+       "1"
+      ]
+     ],
+     "t.s108": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "109",
+       "1"
+      ]
+     ],
+     "t.s109": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "110",
+       "1"
+      ]
+     ],
+     "t.s110": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "111",
+       "1"
+      ]
+     ],
+     "t.s111": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "112",
+       "1"
+      ]
+     ],
+     "t.s112": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "113",
+       "1"
+      ]
+     ],
+     "t.s113": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "114",
+       "1"
+      ]
+     ],
+     "t.s114": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "115",
+       "1"
+      ]
+     ],
+     "t.v115": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "116",
+       "1010"
+      ]
+     ],
+     "t.s116": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "117",
+       "1"
+      ]
+     ],
+     "t.s117": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "118",
+       "1"
+      ]
+     ],
+     "t.s118": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "119",
+       "1"
+      ]
+     ],
+     "t.s119": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "120",
+       "1"
+      ]
+     ],
+     "t.s120": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "121",
+       "1"
+      ]
+     ],
+     "t.s121": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "122",
+       "1"
+      ]
+     ],
+     "t.s122": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "123",
+       "1"
+      ]
+     ],
+     "t.s123": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "124",
+       "1"
+      ]
+     ],
+     "t.s124": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "125",
+       "1"
+      ]
+     ],
+     "t.v125": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "126",
+       "1010"
+      ]
+     ],
+     "t.s126": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "127",
+       "1"
+      ]
+     ],
+     "t.s127": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "128",
+       "1"
+      ]
+     ],
+     "t.s128": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "129",
+       "1"
+      ]
+     ],
+     "t.s129": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "130",
+       "1"
+      ]
+     ],
+     "t.s130": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "131",
+       "1"
+      ]
+     ],
+     "t.s131": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "132",
+       "1"
+      ]
+     ],
+     "t.s132": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "133",
+       "1"
+      ]
+     ],
+     "t.s133": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "134",
+       "1"
+      ]
+     ],
+     "t.s134": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "135",
+       "1"
+      ]
+     ],
+     "t.v135": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "136",
+       "1010"
+      ]
+     ],
+     "t.s136": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "137",
+       "1"
+      ]
+     ],
+     "t.s137": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "138",
+       "1"
+      ]
+     ],
+     "t.s138": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "139",
+       "1"
+      ]
+     ],
+     "t.s139": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "140",
+       "1"
+      ]
+     ],
+     "t.s140": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "141",
+       "1"
+      ]
+     ],
+     "t.s141": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "142",
+       "1"
+      ]
+     ],
+     "t.s142": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "143",
+       "1"
+      ]
+     ],
+     "t.s143": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "144",
+       "1"
+      ]
+     ],
+     "t.s144": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "145",
+       "1"
+      ]
+     ],
+     "t.v145": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "146",
+       "1010"
+      ]
+     ],
+     "t.s146": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "147",
+       "1"
+      ]
+     ],
+     "t.s147": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "148",
+       "1"
+      ]
+     ],
+     "t.s148": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "149",
+       "1"
+      ]
+     ],
+     "t.s149": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "150",
+       "1"
+      ]
+     ],
+     "t.s150": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "151",
+       "1"
+      ]
+     ],
+     "t.s151": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "152",
+       "1"
+      ]
+     ],
+     "t.s152": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "153",
+       "1"
+      ]
+     ],
+     "t.s153": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "154",
+       "1"
+      ]
+     ],
+     "t.s154": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "155",
+       "1"
+      ]
+     ],
+     "t.v155": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "156",
+       "1010"
+      ]
+     ],
+     "t.s156": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "157",
+       "1"
+      ]
+     ],
+     "t.s157": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "158",
+       "1"
+      ]
+     ],
+     "t.s158": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "159",
+       "1"
+      ]
+     ],
+     "t.s159": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "160",
+       "1"
+      ]
+     ],
+     "t.s160": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "161",
+       "1"
+      ]
+     ],
+     "t.s161": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "162",
+       "1"
+      ]
+     ],
+     "t.s162": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "163",
+       "1"
+      ]
+     ],
+     "t.s163": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "164",
+       "1"
+      ]
+     ],
+     "t.s164": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "165",
+       "1"
+      ]
+     ],
+     "t.v165": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "166",
+       "1010"
+      ]
+     ],
+     "t.s166": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "167",
+       "1"
+      ]
+     ],
+     "t.s167": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "168",
+       "1"
+      ]
+     ],
+     "t.s168": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "169",
+       "1"
+      ]
+     ],
+     "t.s169": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "170",
+       "1"
+      ]
+     ],
+     "t.s170": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "171",
+       "1"
+      ]
+     ],
+     "t.s171": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "172",
+       "1"
+      ]
+     ],
+     "t.s172": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "173",
+       "1"
+      ]
+     ],
+     "t.s173": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "174",
+       "1"
+      ]
+     ],
+     "t.s174": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "175",
+       "1"
+      ]
+     ],
+     "t.v175": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "176",
+       "1010"
+      ]
+     ],
+     "t.s176": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "177",
+       "1"
+      ]
+     ],
+     "t.s177": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "178",
+       "1"
+      ]
+     ],
+     "t.s178": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "179",
+       "1"
+      ]
+     ],
+     "t.s179": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "180",
+       "1"
+      ]
+     ],
+     "t.s180": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "181",
+       "1"
+      ]
+     ],
+     "t.s181": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "182",
+       "1"
+      ]
+     ],
+     "t.s182": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "183",
+       "1"
+      ]
+     ],
+     "t.s183": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "184",
+       "1"
+      ]
+     ],
+     "t.s184": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "185",
+       "1"
+      ]
+     ],
+     "t.v185": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "186",
+       "1010"
+      ]
+     ],
+     "t.s186": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "187",
+       "1"
+      ]
+     ],
+     "t.s187": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "188",
+       "1"
+      ]
+     ],
+     "t.s188": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "189",
+       "1"
+      ]
+     ],
+     "t.s189": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "190",
+       "1"
+      ]
+     ],
+     "t.s190": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "191",
+       "1"
+      ]
+     ],
+     "t.s191": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "192",
+       "1"
+      ]
+     ],
+     "t.s192": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "193",
+       "1"
+      ]
+     ],
+     "t.s193": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "194",
+       "1"
+      ]
+     ],
+     "t.s194": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "195",
+       "1"
+      ]
+     ],
+     "t.v195": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "196",
+       "1010"
+      ]
+     ],
+     "t.s196": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "197",
+       "1"
+      ]
+     ],
+     "t.s197": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "198",
+       "1"
+      ]
+     ],
+     "t.s198": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "199",
+       "1"
+      ]
+     ],
+     "t.s199": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "200",
+       "1"
+      ]
+     ],
+     "t.s200": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "201",
+       "1"
+      ]
+     ],
+     "t.s201": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "202",
+       "1"
+      ]
+     ],
+     "t.s202": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "203",
+       "1"
+      ]
+     ],
+     "t.s203": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "204",
+       "1"
+      ]
+     ],
+     "t.s204": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "205",
+       "1"
+      ]
+     ],
+     "t.v205": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "206",
+       "1010"
+      ]
+     ],
+     "t.s206": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "207",
+       "1"
+      ]
+     ],
+     "t.s207": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "208",
+       "1"
+      ]
+     ],
+     "t.s208": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "209",
+       "1"
+      ]
+     ],
+     "t.s209": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "210",
+       "1"
+      ]
+     ],
+     "t.s210": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "211",
+       "1"
+      ]
+     ],
+     "t.s211": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "212",
+       "1"
+      ]
+     ],
+     "t.s212": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "213",
+       "1"
+      ]
+     ],
+     "t.s213": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "214",
+       "1"
+      ]
+     ],
+     "t.s214": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "215",
+       "1"
+      ]
+     ],
+     "t.v215": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "216",
+       "1010"
+      ]
+     ],
+     "t.s216": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "217",
+       "1"
+      ]
+     ],
+     "t.s217": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "218",
+       "1"
+      ]
+     ],
+     "t.s218": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "219",
+       "1"
+      ]
+     ],
+     "t.s219": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "220",
+       "1"
+      ]
+     ],
+     "t.s220": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "221",
+       "1"
+      ]
+     ],
+     "t.s221": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "222",
+       "1"
+      ]
+     ],
+     "t.s222": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "223",
+       "1"
+      ]
+     ],
+     "t.s223": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "224",
+       "1"
+      ]
+     ],
+     "t.s224": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "225",
+       "1"
+      ]
+     ],
+     "t.v225": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "226",
+       "1010"
+      ]
+     ],
+     "t.s226": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "227",
+       "1"
+      ]
+     ],
+     "t.s227": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "228",
+       "1"
+      ]
+     ],
+     "t.s228": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "229",
+       "1"
+      ]
+     ],
+     "t.s229": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "230",
+       "1"
+      ]
+     ],
+     "t.s230": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "231",
+       "1"
+      ]
+     ],
+     "t.s231": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "232",
+       "1"
+      ]
+     ],
+     "t.s232": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "233",
+       "1"
+      ]
+     ],
+     "t.s233": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "234",
+       "1"
+      ]
+     ],
+     "t.s234": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "235",
+       "1"
+      ]
+     ],
+     "t.v235": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "236",
+       "1010"
+      ]
+     ],
+     "t.s236": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "237",
+       "1"
+      ]
+     ],
+     "t.s237": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "238",
+       "1"
+      ]
+     ],
+     "t.s238": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "239",
+       "1"
+      ]
+     ],
+     "t.s239": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "240",
+       "1"
+      ]
+     ],
+     "t.s240": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "241",
+       "1"
+      ]
+     ],
+     "t.s241": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "242",
+       "1"
+      ]
+     ],
+     "t.s242": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "243",
+       "1"
+      ]
+     ],
+     "t.s243": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "244",
+       "1"
+      ]
+     ],
+     "t.s244": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "245",
+       "1"
+      ]
+     ],
+     "t.v245": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "246",
+       "1010"
+      ]
+     ],
+     "t.s246": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "247",
+       "1"
+      ]
+     ],
+     "t.s247": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "248",
+       "1"
+      ]
+     ],
+     "t.s248": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "249",
+       "1"
+      ]
+     ],
+     "t.s249": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "250",
+       "1"
+      ]
+     ],
+     "t.s250": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "251",
+       "1"
+      ]
+     ],
+     "t.s251": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "252",
+       "1"
+      ]
+     ],
+     "t.s252": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "253",
+       "1"
+      ]
+     ],
+     "t.s253": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "254",
+       "1"
+      ]
+     ],
+     "t.s254": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "255",
+       "1"
+      ]
+     ],
+     "t.v255": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "256",
+       "1010"
+      ]
+     ],
+     "t.s256": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "257",
+       "1"
+      ]
+     ],
+     "t.s257": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "258",
+       "1"
+      ]
+     ],
+     "t.s258": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "259",
+       "1"
+      ]
+     ],
+     "t.s259": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "260",
+       "1"
+      ]
+     ],
+     "t.s260": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "261",
+       "1"
+      ]
+     ],
+     "t.s261": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "262",
+       "1"
+      ]
+     ],
+     "t.s262": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "263",
+       "1"
+      ]
+     ],
+     "t.s263": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "264",
+       "1"
+      ]
+     ],
+     "t.s264": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "265",
+       "1"
+      ]
+     ],
+     "t.v265": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "266",
+       "1010"
+      ]
+     ],
+     "t.s266": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "267",
+       "1"
+      ]
+     ],
+     "t.s267": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "268",
+       "1"
+      ]
+     ],
+     "t.s268": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "269",
+       "1"
+      ]
+     ],
+     "t.s269": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "270",
+       "1"
+      ]
+     ],
+     "t.s270": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "271",
+       "1"
+      ]
+     ],
+     "t.s271": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "272",
+       "1"
+      ]
+     ],
+     "t.s272": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "273",
+       "1"
+      ]
+     ],
+     "t.s273": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "274",
+       "1"
+      ]
+     ],
+     "t.s274": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "275",
+       "1"
+      ]
+     ],
+     "t.v275": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "276",
+       "1010"
+      ]
+     ],
+     "t.s276": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "277",
+       "1"
+      ]
+     ],
+     "t.s277": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "278",
+       "1"
+      ]
+     ],
+     "t.s278": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "279",
+       "1"
+      ]
+     ],
+     "t.s279": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "280",
+       "1"
+      ]
+     ],
+     "t.s280": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "281",
+       "1"
+      ]
+     ],
+     "t.s281": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "282",
+       "1"
+      ]
+     ],
+     "t.s282": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "283",
+       "1"
+      ]
+     ],
+     "t.s283": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "284",
+       "1"
+      ]
+     ],
+     "t.s284": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "285",
+       "1"
+      ]
+     ],
+     "t.v285": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "286",
+       "1010"
+      ]
+     ],
+     "t.s286": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "287",
+       "1"
+      ]
+     ],
+     "t.s287": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "288",
+       "1"
+      ]
+     ],
+     "t.s288": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "289",
+       "1"
+      ]
+     ],
+     "t.s289": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "290",
+       "1"
+      ]
+     ],
+     "t.s290": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "291",
+       "1"
+      ]
+     ],
+     "t.s291": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "292",
+       "1"
+      ]
+     ],
+     "t.s292": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "293",
+       "1"
+      ]
+     ],
+     "t.s293": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "294",
+       "1"
+      ]
+     ],
+     "t.s294": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "295",
+       "1"
+      ]
+     ],
+     "t.v295": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "296",
+       "1010"
+      ]
+     ],
+     "t.s296": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "297",
+       "1"
+      ]
+     ],
+     "t.s297": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "298",
+       "1"
+      ]
+     ],
+     "t.s298": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "299",
+       "1"
+      ]
+     ],
+     "t.s299": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "300",
+       "1"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "08-dump-commands.vcd",
+   "title": "$dumpvars, $dumpoff (all x), $dumpon, $dumpall",
+   "severity": "dialect",
+   "tags": [
+    "dump-commands"
+   ],
+   "notes": "Values inside $dump* ... $end are ordinary changes. Between $dumpoff and $dumpon the x values mean \"not dumped\", not \"unknown\": the viewer should hatch that region (expect.dumpRegions) rather than draw x. $dumpall repeats current values (no real change).",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "40",
+    "dumpRegions": [
+     [
+      "20",
+      "30"
+     ]
+    ],
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 3,
+      "r": "2:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ],
+      [
+       "20",
+       "x"
+      ],
+      [
+       "30",
+       "1"
+      ],
+      [
+       "35",
+       "1"
+      ],
+      [
+       "40",
+       "0"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "xxx"
+      ],
+      [
+       "10",
+       "101"
+      ],
+      [
+       "20",
+       "xxx"
+      ],
+      [
+       "30",
+       "101"
+      ],
+      [
+       "35",
+       "101"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "11-values-xz.vcd",
+   "title": "4-state values: x z X Z, vector left-extension (0 / x / z fill), uppercase B, vector form on a 1-bit var",
+   "severity": "real",
+   "tags": [
+    "xz",
+    "vector-extension"
+   ],
+   "notes": "IEEE 1364 18.2.1: a vector shorter than its size is left-filled with 0 if its left bit is 0/1, with x if x, with z if z. Icarus trims leading zeros (b1 for 8 bits); Verilator writes full width.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "8",
+    "signals": [
+     {
+      "s": "top",
+      "n": "bus",
+      "t": "wire",
+      "w": 8,
+      "r": "7:0"
+     },
+     {
+      "s": "top",
+      "n": "bit",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "vbit",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.bus": [
+      [
+       "0",
+       "xxxxxxxx"
+      ],
+      [
+       "1",
+       "zzzzzzzz"
+      ],
+      [
+       "2",
+       "00000001"
+      ],
+      [
+       "3",
+       "0000010x"
+      ],
+      [
+       "4",
+       "xxxxxx01"
+      ],
+      [
+       "5",
+       "zzzzzzz1"
+      ],
+      [
+       "6",
+       "xxxxxx1z"
+      ],
+      [
+       "7",
+       "11111111"
+      ],
+      [
+       "8",
+       "00000000"
+      ]
+     ],
+     "top.bit": [
+      [
+       "0",
+       "x"
+      ],
+      [
+       "1",
+       "z"
+      ],
+      [
+       "2",
+       "1"
+      ],
+      [
+       "3",
+       "x"
+      ],
+      [
+       "4",
+       "z"
+      ],
+      [
+       "5",
+       "0"
+      ]
+     ],
+     "top.vbit": [
+      [
+       "0",
+       "1"
+      ],
+      [
+       "1",
+       "x"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "32-ghdl-std-logic.vcd",
+   "title": "VHDL std_logic characters (U X 0 1 Z W L H -) written by GHDL",
+   "severity": "dialect",
+   "tags": [
+    "std_logic",
+    "extension"
+   ],
+   "notes": "Not in IEEE 1364 (only 0 1 x z) but GTKWave and GHDL use them. Keep u w l h - as distinct states (lower-cased) instead of dropping the line; draw like x with a different hatch.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "changes-missing"
+   ],
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1fs",
+    "endTime": "8000",
+    "extension": true,
+    "signals": [
+     {
+      "s": "top",
+      "n": "s",
+      "t": "reg",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "d",
+      "t": "reg",
+      "w": 8,
+      "r": "7:0"
+     }
+    ],
+    "changes": {
+     "top.s": [
+      [
+       "0",
+       "u"
+      ],
+      [
+       "1000",
+       "x"
+      ],
+      [
+       "2000",
+       "0"
+      ],
+      [
+       "3000",
+       "1"
+      ],
+      [
+       "4000",
+       "z"
+      ],
+      [
+       "5000",
+       "w"
+      ],
+      [
+       "6000",
+       "l"
+      ],
+      [
+       "7000",
+       "h"
+      ],
+      [
+       "8000",
+       "-"
+      ]
+     ],
+     "top.d": [
+      [
+       "0",
+       "uuuuuuuu"
+      ],
+      [
+       "1000",
+       "xxxxxxxx"
+      ],
+      [
+       "2000",
+       "01010101"
+      ],
+      [
+       "3000",
+       "zzzzzzzz"
+      ],
+      [
+       "4000",
+       "wwwwwwww"
+      ],
+      [
+       "5000",
+       "llhhllhh"
+      ],
+      [
+       "6000",
+       "--------"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "12-reals.vcd",
+   "title": "Real values: plain, exponent, uppercase R/E, leading dot, extremes, nan/inf; real declared with size 64 and with size 1",
+   "severity": "real",
+   "tags": [
+    "real"
+   ],
+   "notes": "Verilator declares real 64 (observed: CLK_NS in chip.vcd); Icarus declares real 1. C printf can print nan/inf/-nan which JS Number() rejects.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "real-treated-as-bit-string",
+    "wrong-value"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "9",
+    "signals": [
+     {
+      "s": "top",
+      "n": "v",
+      "t": "real",
+      "w": 64
+     },
+     {
+      "s": "top",
+      "n": "w",
+      "t": "real",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.v": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "1",
+       "1.5"
+      ],
+      [
+       "2",
+       "-0.25"
+      ],
+      [
+       "3",
+       "1e-9"
+      ],
+      [
+       "4",
+       "2500"
+      ],
+      [
+       "5",
+       "0.5"
+      ],
+      [
+       "6",
+       "-1.7976931348623157e+308"
+      ],
+      [
+       "7",
+       "NaN"
+      ],
+      [
+       "8",
+       "Infinity"
+      ],
+      [
+       "9",
+       "-Infinity"
+      ]
+     ],
+     "top.w": [
+      [
+       "0",
+       "3.14"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "13-strings.vcd",
+   "title": "String variables (s<text> <id>)",
+   "severity": "dialect",
+   "tags": [
+    "string"
+   ],
+   "notes": "Verilog-2005+ string extension (GTKWave, Surfer). Escaping of spaces is tool specific; none observed on this PC.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "string-dropped"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "20",
+    "signals": [
+     {
+      "s": "top",
+      "n": "state",
+      "t": "string",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.state": [
+      [
+       "0",
+       "idle"
+      ],
+      [
+       "10",
+       "running"
+      ],
+      [
+       "20",
+       "done"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "14-events.vcd",
+   "title": "event variables: occurrences, twice in one timestep",
+   "severity": "dialect",
+   "tags": [
+    "event"
+   ],
+   "notes": "An event has no level: draw ticks, never a held line. Two triggers in one timestep stay two records.",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "30",
+    "signals": [
+     {
+      "s": "top",
+      "n": "trig",
+      "t": "event",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.trig": [
+      [
+       "5",
+       "1"
+      ],
+      [
+       "15",
+       "1"
+      ],
+      [
+       "15",
+       "1"
+      ],
+      [
+       "30",
+       "1"
+      ]
+     ],
+     "top.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "15-time-large.vcd",
+   "title": "Timestamps beyond 2^53 (2^53-1, 2^53, 2^53+1, 2^64-1)",
+   "severity": "rare",
+   "tags": [
+    "time",
+    "bigint"
+   ],
+   "notes": "Number() maps 2^53 and 2^53+1 to the same double, collapsing distinct steps. Parse exactly (BigInt on the rare >15-digit path), store a quantised Float64 offset, and flag precision loss.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "wrong-time"
+   ],
+   "expect": {
+    "timescale": "1fs",
+    "endTime": "18446744073709551615",
+    "exactTimes": true,
+    "issues": [
+     "inexact-time"
+    ],
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "9007199254740991",
+       "1"
+      ],
+      [
+       "9007199254740992",
+       "0"
+      ],
+      [
+       "9007199254740993",
+       "1"
+      ],
+      [
+       "18446744073709551615",
+       "0"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "16-time-order.vcd",
+   "title": "Duplicate and backwards timestamps",
+   "severity": "malformed",
+   "tags": [
+    "time",
+    "order"
+   ],
+   "notes": "Duplicate #10 is a continuation (legal). #5 after #10 is invalid (concatenated runs, buggy writers): clamp to 10, count an issue, never break the sorted-time invariant that binary search needs.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "wrong-time"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "20",
+    "issues": [
+     "time-backwards"
+    ],
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ],
+      [
+       "20",
+       "0"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "34-empty-timestamps.vcd",
+   "title": "Timestamps with no value change (Verilator writes one per eval)",
+   "severity": "real",
+   "tags": [
+    "time",
+    "empty-timestamp"
+   ],
+   "notes": "Real: 3,659,065 of 3,674,662 timestamps in the 50 MB chip.vcd are empty. Do not allocate a time step for them; keep the last one as the end time (what compact_vcd does in Python).",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": "1ps",
+    "endTime": "25",
+    "timesteps": [
+     "0",
+     "15"
+    ],
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "15",
+       "1"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "17-truncated-vector.vcd",
+   "title": "File cut inside a vector change (value without id, no final newline)",
+   "severity": "malformed",
+   "tags": [
+    "truncated"
+   ],
+   "notes": "Killed simulation / disk full. Drop the incomplete record, keep everything before it, show a \"file ends abruptly\" notice.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "30",
+    "issues": [
+     "truncated"
+    ],
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ],
+      [
+       "20",
+       "0"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "10",
+       "0001"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "17-truncated-scalar.vcd",
+   "title": "File cut after a scalar value (id missing)",
+   "severity": "malformed",
+   "tags": [
+    "truncated"
+   ],
+   "notes": "Same policy as the vector case.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "30",
+    "issues": [
+     "truncated"
+    ],
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ],
+      [
+       "20",
+       "0"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "10",
+       "0001"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "17-truncated-header.vcd",
+   "title": "File cut inside the header (no $enddefinitions)",
+   "severity": "malformed",
+   "tags": [
+    "truncated",
+    "header"
+   ],
+   "notes": "Show the signals declared so far? (no data exists); at minimum an explicit \"incomplete header\" message instead of an empty plot.",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "0",
+    "issues": [
+     "no-enddefinitions",
+     "truncated"
+    ],
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.a": []
+    }
+   }
+  },
+  {
+   "file": "19-aliases.vcd",
+   "title": "One id code shared by three declarations in different scopes",
+   "severity": "real",
+   "tags": [
+    "alias"
+   ],
+   "notes": "Real: 598 of 1798 $var lines in the RISC-V chip.vcd are aliases; the current viewer keys by id and silently drops all but the first declaration. Store one data column, many signal entries.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "signal-missing(alias/regex)"
+   ],
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "defaultRows": [
+    "top.clk",
+    "top.d [3:0]"
+   ],
+   "defaultRowsScope": "top",
+   "defaultRowsDirect": 2,
+   "defaultRowsNote": "d changes once after the initial dump, so it stands after the clock. top.dut.clk_i and top.dut.sub.clk are aliases of clk in deeper scopes (one id code).",
+   "handWritten": true,
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "10",
+    "signals": [
+     {
+      "s": "top",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "d",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "top.dut",
+      "n": "clk_i",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top.dut",
+      "n": "d_in",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "top.dut.sub",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ]
+     ],
+     "top.d": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "5",
+       "1111"
+      ]
+     ],
+     "top.dut.clk_i": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ]
+     ],
+     "top.dut.d_in": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "5",
+       "1111"
+      ]
+     ],
+     "top.dut.sub.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "20-no-changes.vcd",
+   "title": "A signal that never changes and one that is never dumped",
+   "severity": "real",
+   "tags": [
+    "empty-signal"
+   ],
+   "notes": "never_dumped has no value at all: show \"no data\" (not x, not 0). const_hi has exactly one record.",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "10",
+    "signals": [
+     {
+      "s": "top",
+      "n": "const_hi",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "never_dumped",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "tog",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.const_hi": [
+      [
+       "0",
+       "1"
+      ]
+     ],
+     "top.never_dumped": [],
+     "top.tog": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "21-glitches.vcd",
+   "title": "Several changes of one signal inside one timestep (delta-cycle glitches, zero-width pulse)",
+   "severity": "real",
+   "tags": [
+    "glitch",
+    "delta"
+   ],
+   "notes": "Keep every record in file order (cheap) so the viewer can mark \"glitch at t\" and the cursor readout can show the final value; draw the last value of the step.",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ps",
+    "endTime": "20",
+    "signals": [
+     {
+      "s": "top",
+      "n": "g",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     }
+    ],
+    "changes": {
+     "top.g": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ],
+      [
+       "20",
+       "1"
+      ],
+      [
+       "20",
+       "0"
+      ]
+     ],
+     "top.b": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "10",
+       "0001"
+      ],
+      [
+       "10",
+       "0010"
+      ],
+      [
+       "10",
+       "0011"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "22-comments-noise.vcd",
+   "title": "$comment blocks (header and body) whose text looks like value changes and timestamps",
+   "severity": "rare",
+   "tags": [
+    "comment"
+   ],
+   "notes": "A line-oriented parser that does not track $comment..$end applies \"b1010 !\", jumps to #999 and corrupts the rest of the trace.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "changes-extra",
+    "endTime 999 (want 20)"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "20",
+    "signals": [
+     {
+      "s": "top",
+      "n": "a",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.a": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "10",
+       "1"
+      ],
+      [
+       "20",
+       "0"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "23-free-form-tokens.vcd",
+   "title": "Free-form tokenisation: several records per line, keyword split over lines, vector value and id on separate lines",
+   "severity": "rare",
+   "tags": [
+    "tokens"
+   ],
+   "notes": "IEEE 1364 defines the file as whitespace-separated tokens; real writers emit one record per line, but hand-written or post-processed files use this. Tokenise, do not split on lines.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "endTime NaN (want 10)",
+    "signal-missing(alias/regex)",
+    "timescale 1ns$end$scopemoduletop (want 1ns)"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "10",
+    "signals": [
+     {
+      "s": "top",
+      "n": "clk",
+      "t": "wire",
+      "w": 1
+     },
+     {
+      "s": "top",
+      "n": "d",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     }
+    ],
+    "changes": {
+     "top.clk": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "5",
+       "1"
+      ],
+      [
+       "10",
+       "0"
+      ]
+     ],
+     "top.d": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "5",
+       "0101"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "24-wide-vectors.vcd",
+   "title": "Vectors of 33, 64, 65, 128, 256 and 1024 bits",
+   "severity": "real",
+   "tags": [
+    "wide"
+   ],
+   "notes": "Real: 512-bit pht in chip.vcd, 288-bit buses in mv_accel.vcd. parseInt(bits,2) is exact only to 53 bits, so the current busLabel prints wrong hex above that. expect.hex holds the exact hex strings.",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "wrong-hex(>53 bits)"
+   ],
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ps",
+    "endTime": "1",
+    "signals": [
+     {
+      "s": "top",
+      "n": "w33",
+      "t": "wire",
+      "w": 33,
+      "r": "32:0"
+     },
+     {
+      "s": "top",
+      "n": "w64",
+      "t": "wire",
+      "w": 64,
+      "r": "63:0"
+     },
+     {
+      "s": "top",
+      "n": "w65",
+      "t": "wire",
+      "w": 65,
+      "r": "64:0"
+     },
+     {
+      "s": "top",
+      "n": "w128",
+      "t": "wire",
+      "w": 128,
+      "r": "127:0"
+     },
+     {
+      "s": "top",
+      "n": "w256",
+      "t": "wire",
+      "w": 256,
+      "r": "255:0"
+     },
+     {
+      "s": "top",
+      "n": "w1024",
+      "t": "wire",
+      "w": 1024,
+      "r": "1023:0"
+     }
+    ],
+    "changes": {
+     "top.w33": [
+      [
+       "0",
+       "111111111111111111111111111111111"
+      ],
+      [
+       "1",
+       "000000000000000000000000000000001"
+      ]
+     ],
+     "top.w64": [
+      [
+       "0",
+       "1111111111111111111111111111111111111111111111111111111111111111"
+      ],
+      [
+       "1",
+       "0000000000000000000000000000000000000000000000000000000000000001"
+      ]
+     ],
+     "top.w65": [
+      [
+       "0",
+       "10000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      [
+       "1",
+       "00000000000000000000000000000000000000000000000000000000000000001"
+      ]
+     ],
+     "top.w128": [
+      [
+       "0",
+       "10101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010"
+      ],
+      [
+       "1",
+       "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+      ]
+     ],
+     "top.w256": [
+      [
+       "0",
+       "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      [
+       "1",
+       "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+      ]
+     ],
+     "top.w1024": [
+      [
+       "0",
+       "1011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011001100110011"
+      ],
+      [
+       "1",
+       "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001"
+      ]
+     ]
+    },
+    "hex": {
+     "top.w33": [
+      "1ffffffff"
+     ],
+     "top.w64": [
+      "ffffffffffffffff"
+     ],
+     "top.w65": [
+      "10000000000000000"
+     ],
+     "top.w128": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     ],
+     "top.w256": [
+      "8000000000000000000000000000000000000000000000000000000000000000"
+     ],
+     "top.w1024": [
+      "b333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333"
+     ]
+    }
+   }
+  },
+  {
+   "file": "25-malformed-records.vcd",
+   "title": "Undeclared id, unknown token, over-long vector, stray $upscope, empty timestamp token",
+   "severity": "malformed",
+   "tags": [
+    "robustness"
+   ],
+   "notes": "Nothing here may throw; every record that can be understood is kept, each defect is counted (expect.issues).",
+   "legacyAgrees": true,
+   "legacyCosmetic": [
+    "range-in-name"
+   ],
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "20",
+    "issues": [
+     "unknown-id",
+     "unknown-token",
+     "vector-too-long",
+     "bad-time"
+    ],
+    "signals": [
+     {
+      "s": "top",
+      "n": "b",
+      "t": "wire",
+      "w": 4,
+      "r": "3:0"
+     },
+     {
+      "s": "top",
+      "n": "c",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.b": [
+      [
+       "0",
+       "0000"
+      ],
+      [
+       "10",
+       "1111"
+      ]
+     ],
+     "top.c": [
+      [
+       "0",
+       "0"
+      ],
+      [
+       "20",
+       "1"
+      ]
+     ]
+    }
+   }
+  },
+  {
+   "file": "26-empty.vcd",
+   "title": "Zero-byte file",
+   "severity": "rare",
+   "tags": [
+    "empty"
+   ],
+   "notes": "Show \"empty file\", not a blank plot or a crash.",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": null,
+    "endTime": "0",
+    "issues": [
+     "no-enddefinitions"
+    ],
+    "signals": [],
+    "changes": {}
+   }
+  },
+  {
+   "file": "27-header-only.vcd",
+   "title": "Header terminator only (21 bytes)",
+   "severity": "real",
+   "tags": [
+    "empty"
+   ],
+   "notes": "Real: 24 copies of this exact file exist under C:/sbw (a failed or stubbed simulation). Valid VCD with zero signals: say \"no signals were traced\".",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": null,
+    "endTime": "0",
+    "signals": [],
+    "changes": {}
+   }
+  },
+  {
+   "file": "28-not-a-vcd.vcd",
+   "title": "Text that is not a VCD",
+   "severity": "rare",
+   "tags": [
+    "robustness"
+   ],
+   "notes": "Report \"not a VCD (no $enddefinitions)\".",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": null,
+    "endTime": "0",
+    "issues": [
+     "no-enddefinitions"
+    ],
+    "signals": [],
+    "changes": {}
+   }
+  },
+  {
+   "file": "29-bom-utf8.vcd",
+   "title": "UTF-8 byte order mark and non-ASCII signal name",
+   "severity": "rare",
+   "tags": [
+    "encoding"
+   ],
+   "notes": "Decode names as UTF-8 (TextDecoder), skip a BOM; latin1 decoding gives mojibake.",
+   "legacyAgrees": true,
+   "expect": {
+    "timescale": "1ns",
+    "endTime": "5",
+    "signals": [
+     {
+      "s": "top",
+      "n": "température",
+      "t": "wire",
+      "w": 1
+     }
+    ],
+    "changes": {
+     "top.température": [
+      [
+       "0",
+       "1"
+      ],
+      [
+       "5",
+       "0"
+      ]
+     ]
+    }
+   }
+  }
+ ],
+ "real": [
+  {
+   "file": "counter.vcd",
+   "path": "app/e2e/fixtures/wave/real/counter.vcd",
+   "synthetic": false,
+   "origin": "Verilator run of a repository example (the counter testbench)",
+   "use": "S-BEG: clk, rst_n, enable, count [7:0] and the dut scope",
+   "bytes": 19380,
+   "sha256": "cfece3457614cdaeb90e62c42337f47852b22382ef9841251d117b7c273a0a92",
+   "producer": "Generated by VerilatedVcd",
+   "timescale": "1ps",
+   "declared": 10,
+   "ids": 6,
+   "changeRecords": 1064,
+   "endTime": "2660000",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "alias-dropped"
+   ],
+   "defaultRows": [
+    "TOP.counter_tb.clk",
+    "TOP.counter_tb.rst_n",
+    "TOP.counter_tb.enable",
+    "TOP.counter_tb.count [7:0]"
+   ],
+   "defaultRowsScope": "TOP.counter_tb",
+   "defaultRowsDirect": 4,
+   "defaultRowsNote": "Clock, reset, then enable and count (both change more than twice). WIDTH (dut scope) and expected (unnamedblk1) stay in the tree.",
+   "handWritten": true
+  },
+  {
+   "file": "tiny8_cpu.vcd",
+   "path": "app/e2e/fixtures/wave/real/tiny8_cpu.vcd",
+   "synthetic": false,
+   "origin": "examples/tiny8-processor/tiny8_cpu.vcd (tracked in the repository)",
+   "use": "91 declared, 70 ids: the aliases the legacy viewer drops",
+   "bytes": 5785,
+   "sha256": "6f60005119791c9661b6739b49cff43c49704b333178c70519d2c4877786ee3e",
+   "producer": "Generated by VerilatedVcd",
+   "timescale": "1ps",
+   "declared": 91,
+   "ids": 70,
+   "changeRecords": 185,
+   "endTime": "180000",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "alias-dropped"
+   ],
+   "defaultRows": [
+    "TOP.tiny8_cpu_tb.clk",
+    "TOP.tiny8_cpu_tb.rst_n",
+    "TOP.tiny8_cpu_tb.output_data [7:0]",
+    "TOP.tiny8_cpu_tb.output_valid",
+    "TOP.tiny8_cpu_tb.seen [31:0]",
+    "TOP.tiny8_cpu_tb.halted"
+   ],
+   "defaultRowsScope": "TOP.tiny8_cpu_tb",
+   "defaultRowsDirect": 6,
+   "defaultRowsNote": "halted changes once after the initial dump, so it stands last (6 of 6 shown). The 80 other declarations live in dut, alu and the adder scopes.",
+   "handWritten": true
+  },
+  {
+   "file": "qmac.vcd",
+   "path": "app/e2e/fixtures/wave/real/qmac.vcd",
+   "synthetic": false,
+   "origin": "Verilator run of a repository example (the quantised multiply-accumulate testbench)",
+   "use": "128 direct signals in the testbench scope, 24-bit and 25-bit buses",
+   "bytes": 119615,
+   "sha256": "33173c713c1156e638497e5677ddf60a3040eb98cad42ba93a5b54ab5a4ae4d7",
+   "producer": "Generated by VerilatedVcd",
+   "timescale": "1ps",
+   "declared": 180,
+   "ids": 134,
+   "changeRecords": 5061,
+   "endTime": "3026000",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "alias-dropped"
+   ],
+   "defaultRows": [
+    "TOP.qmac_tb.clk",
+    "TOP.qmac_tb.rst_n",
+    "TOP.qmac_tb.valid",
+    "TOP.qmac_tb.first",
+    "TOP.qmac_tb.last",
+    "TOP.qmac_tb.feature [7:0]",
+    "TOP.qmac_tb.weight [7:0]",
+    "TOP.qmac_tb.result [23:0]",
+    "TOP.qmac_tb.quantized [7:0]",
+    "TOP.qmac_tb.result_valid",
+    "TOP.qmac_tb.sat_count [15:0]",
+    "TOP.qmac_tb.cycles [31:0]",
+    "TOP.qmac_tb.offset [31:0]"
+   ],
+   "defaultRowsScope": "TOP.qmac_tb",
+   "defaultRowsDirect": 128,
+   "defaultRowsNote": "13 of 128 direct signals shown (115 constant or idle hidden): the parameters, have_first and the first_* mismatch records change at most once.",
+   "handWritten": true
+  },
+  {
+   "file": "mv_accel.vcd",
+   "path": "app/e2e/fixtures/wave/real/mv_accel.vcd",
+   "synthetic": false,
+   "origin": "Verilator run of a repository example (the matrix-vector accelerator testbench), TRIMMED",
+   "use": "145 direct signals in the testbench scope; 80-bit bus (wrong hex in the legacy viewer)",
+   "slice": {
+    "fullBytes": 2726476,
+    "fullSha256": "e5dc9373958dfd1ebb399fa5d978f636336608b3ffb6135353eff04f8a36762f",
+    "cutBeforeTime": "2375000",
+    "recipe": "the header of the full trace (9,971 bytes) and its value changes up to, not including, the first line \"#2375000\"; no other edit"
+   },
+   "bytes": 87792,
+   "sha256": "b9ed1ba40c382dece82268b37944f08b3078f8f77a7659771aa25418d75be8d1",
+   "producer": "Generated by VerilatedVcd",
+   "timescale": "1ps",
+   "declared": 235,
+   "ids": 165,
+   "changeRecords": 3935,
+   "endTime": "2370000",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "alias-dropped",
+    "wrong-hex(>53 bits)"
+   ],
+   "defaultRows": [
+    "TOP.mv_accel_tb.clk",
+    "TOP.mv_accel_tb.rst_n",
+    "TOP.mv_accel_tb.in_we",
+    "TOP.mv_accel_tb.in_addr [5:0]",
+    "TOP.mv_accel_tb.in_data [7:0]",
+    "TOP.mv_accel_tb.start",
+    "TOP.mv_accel_tb.busy",
+    "TOP.mv_accel_tb.done",
+    "TOP.mv_accel_tb.acc_flat [79:0]",
+    "TOP.mv_accel_tb.out_flat [31:0]",
+    "TOP.mv_accel_tb.cycles [31:0]",
+    "TOP.mv_accel_tb.latency [31:0]",
+    "TOP.mv_accel_tb.class_idx [1:0]",
+    "TOP.mv_accel_tb.measured_latency [31:0]",
+    "TOP.mv_accel_tb.images_seen [31:0]"
+   ],
+   "defaultRowsScope": "TOP.mv_accel_tb",
+   "defaultRowsDirect": 145,
+   "defaultRowsNote": "Slice of the real trace (up to #2375000): class_idx, measured_latency and images_seen change once in the slice, so they stand last; 15 of 145 direct signals shown (130 never change).",
+   "handWritten": true
+  }
+ ],
+ "synthetic": [
+  {
+   "file": "counter_small.vcd",
+   "path": "app/e2e/fixtures/wave/real/counter_small.vcd",
+   "synthetic": true,
+   "origin": "generated by scripts/wave/gen-vcd.mjs synthetic (labelled synthetic, not a recording)",
+   "use": "B1: a small file (about 11 KB, 12 declared signals) in the Verilator dialect",
+   "bytes": 11464,
+   "sha256": "867f2c1829055d5a5b8793a63170b8edf66a814e691d515579b438e147ee4635",
+   "producer": "Generated by VerilatedVcd",
+   "timescale": "1ps",
+   "declared": 12,
+   "ids": 10,
+   "changeRecords": 947,
+   "endTime": "2225000",
+   "legacyAgrees": false,
+   "legacyDifferences": [
+    "alias-dropped"
+   ]
+  }
+ ]
+}

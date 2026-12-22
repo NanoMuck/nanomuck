@@ -1,0 +1,226 @@
+# Release notes
+
+## 0.5.0-rc.6 — 22 December 2026
+
+**Windows 11 x64 release candidate. The installer is UNSIGNED.** It replaces 0.5.0-rc.5, installs over it and keeps projects, builds, settings and the Linux environment. **It is not
+an LTS release**: there is no support period, and no clean PC and no outside tester has tried it. This note was written before the installer was built. What is checked on the installer
+itself is recorded beside the release, not here.
+
+This version repairs the window. Several complete projects were made in 0.5.0-rc.5 with mouse and keyboard only, and every place that was wrong, unclear or in the way was written down.
+What is still open is in the list of known limits at the end of this section.
+
+### Nothing you typed gets lost
+
+* **Every way out asks first:** the x of a tab, closing the window, opening another project, reloading, an update. The question names each thing that is not saved.
+* **Closing the window ends the program.** If a build runs, NanoMuck asks: go on in the background, or stop it. In the background it finishes the build, saves the result and then ends.
+* **The project trash lists everything** that was moved there, also on earlier days, and brings it back to its place. A move to the trash has an **Undo**.
+* **Rename a file and the project follows.** The settings that name the file change in the same step.
+* **A file that was deleted outside** keeps its text on the screen, with **Save it again**.
+* **Magic writes only the parts you changed.** Its command `writeall force` used to rewrite other files too. When a drawing uses a changed part of the process kit, a box offers to save your own parts.
+* **A file can get a name that differs only in capitals.**
+
+### Failures say why
+
+* **A failed run names the file, the line and the reason,** and a button goes there. A warning of Verilator no longer stops a simulation; it is listed under **Problems**.
+* **A circuit simulation that left a part out is red.** It used to be green with the result of another circuit.
+* **"Runtime blocked" is gone while Linux is only slow or busy.** A tool is now ready, switched off, not installed, another version, or without an answer.
+
+* **A failed run comes to the front** with its reason. **Open failing check** always opens something: the time of the failure, the line, the setting, or what the tool said.
+* **A build whose clock reaches no register** no longer shows setup and hold timing as passed. Builds made before keep their old result: build again.
+* **The same chip is not built twice by accident.** NanoMuck offers to watch the build that runs.
+* **Monte Carlo measures like the limits of the project,** and says for each measurement whether it is inside. A measurement with `mean` gives another number than before: the right one.
+* **A failed chip build keeps every check that ran** and names its tool's own error, the file and the worst place of a timing fault. Before, only the last sentence was left.
+* **A cancelled run is called cancelled, not failed,** and hides no earlier result: not in the stages, not in an export and not in the signoff.
+* **A run without limits is "Finished", not "Passed".** Green now means that something was compared.
+* **The advice fits the fault.** After a hold fault, the big button no longer leads to the clock, which cannot repair it.
+* **Nothing is claimed before the project is read:** the big button says **Reading the project** for that time.
+* **Stopping a run that is older than a minute asks once.**
+* **A chip build that has failed its timing already says so while it runs,** often more than an hour before its end, and offers to stop.
+* **Start values that only an FPGA gives are named.** In a chip such a register starts at random. Every build checks it now, so a build can need a reset or a waiver that needed none before.
+* **A design without a test is not simulated any more.** NanoMuck says what is missing.
+* **A check that failed before your last change is asked for again.** The big button no longer calls such a project finished.
+* **Two data files with the same name are never mixed up.** A test has to name them with their path.
+
+### Circuits and drawings
+
+* **One button chooses the circuit:** **Use this circuit** beside **Run SPICE** takes the drawing or the circuit file on the screen.
+* **A number with a comma in a circuit file stops the run** with the line and the number to write. The simulator read `10,5k` as something else and said nothing.
+* **A SKY130 transistor placed in Xschem can be simulated.** Its sizes were written in a form that the simulator did not know.
+* **Masks:** no shape is lost and no two devices grow together without a word. If a finger or a lead would disappear, the export is refused and names it.
+* **Simulations after the layout connect the pins by name.** If you once changed the order of the pins in a test circuit to make it work, turn it back to the order of the reference circuit.
+* **Drawings with parts from other files, and GF180 drawings with PNP transistors,** go through the layout check. A check made before this version has to be run once more.
+* **Each layout run has its own button,** and a saved check that passed is enough for the two simulations after it.
+* **The metal filler keeps the distance** that the foundry asks for beside wide metal. Chip builds made before are out of date for this reason.
+* **The overview of the gates** draws at most 150 cells, so it no longer stops the window.
+* **Layout files are drawn in the window** with the names and colours of the process and a scale bar, and the rule errors of a check are a list that leads to the place.
+* **Saving in Magic never writes into the process kit,** and parts of a drawing are followed in every folder of the project.
+* **The result of an AC analysis opens as people read it:** frequency on a logarithmic axis, decibels and degrees.
+* **The settings of an analysis stay open** while you type into them.
+* **Waveforms show signals that change a single time,** such as `done`. They used to be hidden as constant.
+
+### Numbers
+
+* **10,5 is read as 10.5** in every form. `1,000` can mean two things, so NanoMuck asks. A wrong number is said at its field and never changed in silence.
+* **The calculators** show their results as tables, and **Keep in project** saves them.
+
+### Projects and files
+
+* **Recent projects** are on the start page and in the menus, and a project can be closed.
+* **Project files end in `.nanomuck`.** Files that end in `.sbproj` open as before and keep their name.
+* **Links to known web pages** open in your browser, and after an export NanoMuck says where the file is.
+* **The window opens where it was** and as large as it was.
+* **Only one window:** a second start brings the first one to the front.
+* **The line at the bottom says what runs,** also in a project that is not open.
+* **The Explorer works with the keyboard:** arrow keys, F2 for a new name, Delete for the project trash.
+* **New files appear by themselves** in the Explorer. Names that Windows or Verilog cannot use are refused with the reason.
+* **Search finds whole words** and the words on the buttons.
+* **A new drawing project** knows its process, so the first layout check can start.
+* **The stage Build says what is missing** when a project has no settings for a chip yet, and leads there.
+* **A panel in large view stays large** when another column opens.
+* **Every stage button opens the newest run,** and an output of an older one says **earlier run**.
+* **The menu has Edit, Run, Tools and Terminal again.**
+
+### Colours
+
+* **Seven families of colours** (Mint, Ocean, Violet, Paper, Rose, Graphite, Christmas), and **Soft light**, a theme between dark and light. Choose them in the IDE settings or in the View menu.
+
+### Faster
+
+* **The results no longer flicker** while a build runs, and the list is asked for only when a run starts or ends.
+* **Linux stays awake while you work** and for up to 10 minutes after the last use, so the next check starts at once. It keeps some memory in use for that time.
+
+### After you install it
+
+* **Results may be out of date once.** In a project whose drawing is put together from other drawings, all results made before this version have to be made again.
+* **Way back:** 0.5.0-rc.5 does not open files that end in `.nanomuck`. Rename the file to `.sbproj` first. A project that uses a new setting (own blocks in a chip, a time or a range in a Monte Carlo measurement) is refused there: take the setting out, or keep a copy.
+
+### Known limits
+
+* The installer is not signed, so Windows asks before it starts.
+* More than a third of the more than 500 places on the list are repaired, among them nearly all that could give a wrong result or lose work. The others are mostly wording, comfort and layout of the window.
+* A real chip build without a clock was not run again after its messages were changed.
+* The saving rules of Magic were tried in the real Magic, not by hand in the window inside NanoMuck.
+* The early word about failed timing was proven on saved builds, not on a build that was running.
+* Several files cannot be open side by side yet: another file takes the place of the open one, and NanoMuck asks first if something is not saved.
+
+## 0.5.0-rc.5 — 22 December 2026
+
+**Windows 11 x64 release candidate. The installer is UNSIGNED.** This is the first version that is meant for everybody; the versions before it were not
+public ([what they brought](RELEASE_HISTORY.md)). **It is not an LTS release**: there is no support period, and no clean PC and no outside tester has tried
+it. This note was written before the installer was built. What is checked on the installer itself is recorded beside the release, not here.
+
+### The program has a new name
+
+The program is called NanoMuck now. It was called Wafersmith in 0.5.0-rc.4 and SiliconBench until 0.5.0-rc.3. It is the same program. If you used it under an old name:
+
+* **NanoMuck installs beside the old program.** It has a folder, settings and a Start menu entry of its own, so the list of recent projects and the window's settings start empty. Your
+  chips from the **Learn** labs are in the settings of the old program: export them there (**Export my work**) and import them here (**Import work…**). The ticks of the lessons in
+  **Learn the IDE** start again, and so do the paths of your own tools and your answers to **Run code from this project?**
+* **The Linux environment goes on working.** If there is none with the name `NanoMuck`, the program uses `Wafersmith`, and then `SiliconBench`. Nothing is downloaded again. So do not
+  remove it while you use NanoMuck. Its disk can be inside the folder of the old program: before you uninstall that program or delete its folder, look at the line `installLocation` in
+  `%LOCALAPPDATA%\Wafersmith\runtime-setup.json` or `%LOCALAPPDATA%\SiliconBench\runtime-setup.json`. In commands of these guides write the name that `wsl --list` shows.
+* **Your projects open as before, with the builds of Wafersmith.** The hidden folder `.wafersmith` of a project keeps its name, so nothing has to be built again. The recorded tool versions
+  (`wafersmith.lock.json`, `siliconbench.lock.json`), the tool requirements and a ZIP made with **Share project** are read as before. The runs of SiliconBench stay in the folder
+  `.siliconbench` beside it; NanoMuck does not show them and does not change them.
+* **Only one of the programs can be open at a time,** because they use the same local port. NanoMuck says which one is open. Its background service can keep running after its window
+  is closed: if the message comes back, restart the computer.
+* **Environment variables have new names.** If you set one yourself: `WAFERSMITH_…` is now `NANOMUCK_…`. The old ones are not read.
+
+### Changed since 0.5.0-rc.4
+
+* **A chip with a pad ring no longer ends with pad-ring findings that nobody can fix.** Magic checks the pads as simplified drawings, and reported `nwell.4` and "illegal overlap" where the
+  real pads have no fault. NanoMuck now checks each of these places on the real layout, and follows the supply metal around the whole ring. A finding passes only with that proof. A
+  real short, a supply rail in two pieces or a rule that comes back still fails the build. So does an error that only the real layout has.
+* **Each finding says where it is:** its rule, layer, coordinates and pad cells, whether it is a fault, and why. Open it with **Show locations**.
+* **Check the pad ring again** does this for a build that you already have. It takes some minutes and builds nothing.
+* **Problems have buttons that act on them:** check again, show the locations, open the build settings that change the result, or write the timing constraints.
+* **The start page has two ways in:** **Create new project** and **Examples**. In a low window the page scrolls, so **Create project** is always within reach.
+* **Waive…** is always visible at a finding that asks for a decision. It used to appear only under the mouse.
+* **"Settings saved" is said as soon as it is true.** It used to wait until every tool had answered.
+* **When Linux is slow to answer, NanoMuck says so and asks again by itself.** It used to say "Runtime needs attention" until you looked for the reason.
+* **A new logo.**
+
+### New
+
+* **A plus button in the Explorer adds files.** Choose the kind of file (`.sv`, `.v`, testbench, schematic, layout, timing, C and more), type a name, and it is in the project: with its ending, in
+  its folder, and in the list that the simulation and the build use. The same window copies files you already have from this PC.
+* **The cells a build may not use are ticked in a list** (`EXTRA_EXCLUDED_CELLS`). **Leave out cells…** beside the LibreLane variables lists every cell of the project's
+  library with a sentence on what it is and, after a build, the slowest step of each cell and how often it is in the chip. It marks the weak ones: the smallest NOR and
+  AND-OR / OR-AND-invert gates with three or more transistors in a row. On the GF180 library these are exactly the 11 gates that were left out by hand in the RISC-V chip.
+* **An (i) beside the fields says what they are for, in one sentence:** in the settings, the new-project form, the analysis, the chip plan, the build, the imports and the micro and nano forms.
+  In the waveform viewer, in lists you tick and in search boxes, the words beside the box say it.
+* **A whole chip with its own pads: RISC-V Microcontroller Chip.** The small RISC-V computer (a 32-bit processor, RV32E, with memory, inputs and outputs, a serial port and a timer)
+  as a complete GF180MCU chip on the template of wafer.space: a ring of 56 pads with protection against static discharge, power pads, a seal ring around the chip, and metal
+  fill. Its build on 20 December 2026 was accepted with every check passed, and so was the official precheck of wafer.space. It is a teaching design; no chip of it was made, and nothing was sent to anybody. wafer.space had no open run on 19 December 2026
+  ([the guide](../examples/mcu-chip/GUIDE.md)).
+* **wafer.space Chip Lab is offered again**: a counter as a whole chip, the smaller start. With the two, **New project** has 20 samples, two for each of ten areas
+  ([examples](user-guide/EXAMPLES.md)). The first build of either one downloads its own chip tools, several GB.
+* **Your own design can become a whole chip.** In a project without a target, the wafer.space window names the settings that are missing and then offers **Add the pad frame**: wafer.space's pads
+  with their protection against sparks, the power pads and the seal ring around your module. A timing file made for the module alone stays in the project but is not used there: it would replace the one
+  of the frame and leave the chip without a clock. The small RISC-V chip was made this way too, from an empty project, and its build came out the same as the sample.
+* **You can simulate a circuit that you drew.** The page of an Xschem sheet has the button **Simulate this sheet**; **Run SPICE** then uses that sheet. A new project with a drawing remembers the
+  chosen process, so Xschem opens with its symbols and the simulation uses its models ([Circuits](user-guide/ANALOG_WORKBENCH.md)).
+* **The installer brings the licence files of all packages along** (`THIRD_PARTY\third-party-licences.zip`), and **About** says which texts there are.
+
+### Changed
+
+* **The background service is offered as a whole under the GPL, version 3 or later,** because it contains KLayout. Our own source code stays under the Apache License 2.0, and so does the
+  window. The complete source of both is part of the release. [NOTICE](../NOTICE) and [the source offer](../THIRD_PARTY/SOURCE_OFFER.txt) have the details.
+* **The service no longer answers in a browser.** The pages are in the window only. `http://127.0.0.1:8765/` shows nothing any more; the API is where it was.
+* **Setup does not depend on the language of Windows any more** when it looks whether WSL works. When virtualization is switched off in the firmware, it says what to switch on. On a PC that has no WSL yet,
+  Windows asks for an administrator first. Only stand-ins were used to test this; no PC with another language was tried.
+* **A program of the chip tools that asks a question no longer waits for ever:** every command in the Linux environment now gets an empty input.
+* **Run review explains the messages of a whole chip.** A chip with pads brings about 28,000 lines with the word "warning" or "error" from the tools, because the same small cells are in it thousands of times.
+  Lines of one kind now share one entry, the known ones have their reason, and where a line could mean a fault, NanoMuck looks into the files of the run first. The record of such a run also names the tools of
+  wafer.space that really ran; before, it named those of the normal environment. Long logs are read to their end (up to 256 MB each); before, reading stopped after 8 MB.
+* **The wafer.space window shows the setup and hold times of all nine corners after a build.** The table was planned, but it never appeared for a real build. The results of such a chip also name its
+  real top cell (`chip_top`) and the constraints of the template, which the build found complete.
+* **One failed question to WSL no longer ends a chip build** when NanoMuck looks for the folder of the design: it asks again, and if that does not help, the message says what WSL answered.
+* **Typing numbers in the layout editor works.** The program no longer changes a number while you type it, negative numbers are possible, and a corner may pass the opposite one.
+  Before, 1860 could become 2860.
+* **A simulation tidies up.** Each Verilator run left the program it had built in the temporary folder of the Linux environment, up to 150 MB a time. It is removed now when the run ends,
+  fails or is stopped. What older versions left there goes when Linux clears its temporary files.
+* **A saved file keeps its line ends.** A change that you take back leaves the same file, so an earlier result stays valid.
+* **Problems shows why a test failed**, in the words of the testbench, and not only "Verilog $stop". A transistor whose size differs between layout and reference is named in words too.
+* **In a project with a circuit and a chip, the next step is the RTL simulation** when only the circuit was simulated. Saved analysis settings mark older results as out of date at once.
+* **F5 works as soon as a new project is on the screen.** Before, the window was busy until it had checked the tools, half a minute on a slow PC, and F5 did nothing without a word. When F5
+  cannot start a run, it now says why.
+* **The layout of a whole chip is complete at first sight.** A chip has many more shapes than one picture can hold. The viewer stopped at the limit, and half of the pads were missing. Now
+  it leaves out small shapes in all layers alike and says from which size on it draws. Cell outlines and names are light on the dark picture; they were black.
+* **An enlarged panel shows every tab that comes to its front.** A waveform that opened there stayed black. A file opened from an enlarged **Results** ends the enlargement, so it can be seen.
+* **The list of the process kits is there at once.** On a small PC it took 27 seconds, and until then a new project could not choose GF180MCU or IHP. It is half a second now.
+* **A click on the edge of a tab keeps its panel open.** In the side regions a click on the outer part of the active tab could fold the panel away.
+* **The Quantised inference lab stays in front** when a simulation that it started ends. The waveform is in a new tab, and a note offers it.
+
+### Removed
+
+* The unused window of the service with the packages pywebview, pythonnet and clr-loader, and the script that made a shortcut for it. The service program is about 6.5 MB smaller.
+* **The solutions of the Learn course are not in the public source.** The course itself is complete. The tests that need the solutions are skipped without them, and say so.
+
+### What was run with the real tools
+
+On 20 December 2026, on one developer PC, from source and without the window. This list was written before the installer was built. All 20 samples started from **New project** and were left as they came.
+
+* **Both whole chips on GF180MCU, each with every check passed and the official precheck of wafer.space clear:** RISC-V Microcontroller Chip and wafer.space Chip Lab. Each took about an hour. The test program of the
+  microcontroller passed in both simulators with 907 steps compared. Only the source was simulated: there is no simulation of the finished gates for these chips.
+* **Chip builds of single blocks, each accepted with every check passed:** seven on SKY130 (Counter Lab, FIFO Lab, Tiny8 Processor, Portable inference MAC, Build Experiment Lab, and the digital halves of PWM to Analog
+  Lab and Sine DAC Lab), one on GF180MCU, one on SG13G2, and the three Tiny Tapeout samples on IHP SG13CMOS5L. One of the Tiny Tapeout builds stopped the first time, because one question to WSL failed while the PC
+  was busy; the reason was not recorded. NanoMuck now asks again and records the reason, and the repeated build passed.
+* **Circuits and layouts:** RC low-pass, SKY130 Op-Amp, PWM to Analog Lab, Sine DAC Lab and the two process node samples met all their limits. The five of them that have a layout passed the rule checks and the comparison,
+  and their extracted circuits met the limits.
+* **Proofs:** the equivalence and the formal checks of FIFO Lab passed.
+* **Films, sensors and the empty project** opened without a warning. The process sample says on purpose that nine of its values are not confirmed.
+
+Not run again for this version: the experiments with several builds, the sweeps over corners, the Monte Carlo runs, and the checks of the exported Tiny Tapeout repositories
+([0.5.0-rc.3](RELEASE_HISTORY.md#what-was-run-with-the-real-tools) has them).
+
+### Known limits
+
+* **The installer is not signed.** Windows warns about it, and Smart App Control blocks it ([Install](user-guide/INSTALL.md)).
+* **The limits of [0.5.0-rc.3](RELEASE_HISTORY.md#known-limits) and of the versions before it still apply,** except where a point above says otherwise.
+* **On GF180MCU and IHP a corner changes the transistors only,** and the kit's random variation on the IHP processes works in one way only.
+* **A pad ring of your own on SKY130 is not ready.** In a trial with the RISC-V design, the fill of the second metal layer broke two rules of the kit beside the wide supply wires. For a whole chip of your
+  own use the frame of wafer.space on GF180MCU.
+* **The values in the samples for films, MEMS and nano are for teaching.** No laboratory has checked them.
+* **No lawyer has read the licence texts.** They are the project's own reading of the licences.
+* An accepted build means that the checks on this PC passed. It does not mean that a foundry or a shuttle takes the design, and nobody has made a chip with this version.

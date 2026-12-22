@@ -1,0 +1,607 @@
+"""Design hierarchy and connectivity from the project's own RTL, without EDA tools.
+
+A light Verilog/SystemVerilog indexer: it applies `ifdef/`ifndef/`else/`elsif/`endif with
+the view's defines (synthesis adds SYNTHESIS, as Yosys does), then finds every module, its
+ports (ANSI and non-ANSI) and every instantiation with its parameter overrides and port
+connections. From the design top it builds the instance tree the user navigates, marks
+modules that no source defines (hard macros and cells when the target names them, missing
+otherwise) and, for wafer.space projects, ties each SRAM macro instance to its placement in
+``target.srams`` and each own block to its placement in ``target.blocks``.
+
+It is an index for navigation and integration checks, not an elaborator: generate loops
+are shown once (marked), and parameter values are kept as written.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from nanomuckd.hdl import posix_path
+from nanomuckd.models import ProjectInfo
+from nanomuckd.projects import ProjectError, ProjectService
+
+KEYWORDS = set("""
+always always_comb always_ff always_latch and assert assign assume automatic begin bit
+buf bufif0 bufif1 byte case casex casez cmos const continue cover deassign default
+defparam disable do edge else end endcase endfunction endgenerate endinterface endmodule
+endpackage endprimitive endspecify endtable endtask enum event export extern final for
+force foreach forever fork function generate genvar if iff import initial inout input int
+integer interface join join_any join_none localparam logic longint macromodule module
+nand negedge nmos nor not notif0 notif1 or output package packed parameter pmos posedge
+primitive priority pulldown pullup rcmos real realtime reg release repeat return rnmos
+rpmos rtran rtranif0 rtranif1 shortint signed specify specparam static string struct
+supply0 supply1 table task time tran tranif0 tranif1 tri tri0 tri1 triand trior trireg
+type typedef union unique unsigned var void wait wand while wire wor xnor xor
+""".split())
+DIRECTIONS = {"input", "output", "inout"}
+MAX_NODES = 20000
+
+TOKEN = re.compile(r"""
+    (?P<ws>\s+)
+  | (?P<id>\\\S+|[A-Za-z_][A-Za-z0-9_$]*)
+  | (?P<num>\d[\d_]*(?:'[sS]?[bBoOdDhH][0-9a-fA-FxXzZ_?]+)?|'[sS]?[bBoOdDhH][0-9a-fA-FxXzZ_?]+)
+  | (?P<str>"(?:\\.|[^"\\])*")
+  | (?P<macro>`[A-Za-z_][A-Za-z0-9_]*)
+  | (?P<op>::|\*\*|[(){}\[\];,.#=:@?<>!~&|^+\-*/%'])
+""", re.X)
+
+
+@dataclass
+class Token:
+    kind: str
+    text: str
+    line: int
+
+
+@dataclass
+class Port:
+    name: str
+    direction: str
+    range: str = ""
+
+
+@dataclass
+class Instance:
+    name: str
+    module: str
+    line: int
+    params: dict[str, str] = field(default_factory=dict)
+    connections: dict[str, str] = field(default_factory=dict)
+    positional: list[str] = field(default_factory=list)
+    generated: bool = False
+
+
+@dataclass
+class Module:
+    name: str
+    file: str
+    line: int
+    ports: list[Port] = field(default_factory=list)
+    instances: list[Instance] = field(default_factory=list)
+
+
+def strip_comments(text: str) -> str:
+    """Comments become spaces; newlines are kept so line numbers stay true."""
+    out, index, size = [], 0, len(text)
+    while index < size:
+        char = text[index]
+        if char == '"':
+            end = index + 1
+            while end < size and text[end] != '"' and text[end] != "\n":
+                end += 2 if text[end] == "\\" else 1
+            out.append(text[index:end + 1])
+            index = end + 1
+        elif text.startswith("//", index):
+            end = text.find("\n", index)
+            end = size if end < 0 else end
+            out.append(" " * (end - index))
+            index = end
+        elif text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            end = size if end < 0 else end + 2
+            out.append("".join("\n" if c == "\n" else " " for c in text[index:end]))
+            index = end
+        else:
+            out.append(char)
+            index += 1
+    return "".join(out)
+
+
+def preprocess(text: str, defines: set[str]) -> str:
+    """Apply conditional compilation. Inactive lines become empty lines; `define/`undef
+    update the define set (shared across files, in source order, as tools do)."""
+    lines, stack = [], []  # stack entries: (active, any_branch_taken, parent_active)
+    for line in strip_comments(text).split("\n"):
+        stripped = line.strip()
+        active = all(entry[0] for entry in stack)
+        word = re.match(r"`(ifdef|ifndef|elsif|else|endif|define|undef)\b\s*(\w*)", stripped)
+        if word:
+            directive, name = word.groups()
+            if directive in {"ifdef", "ifndef"}:
+                taken = (name in defines) == (directive == "ifdef")
+                stack.append([active and taken, taken, active])
+            elif directive == "elsif" and stack:
+                entry = stack[-1]
+                taken = not entry[1] and name in defines
+                entry[0] = entry[2] and taken
+                entry[1] = entry[1] or taken
+            elif directive == "else" and stack:
+                entry = stack[-1]
+                entry[0] = entry[2] and not entry[1]
+                entry[1] = True
+            elif directive == "endif" and stack:
+                stack.pop()
+            elif directive == "define" and active and name:
+                defines.add(name)
+            elif directive == "undef" and active and name:
+                defines.discard(name)
+            lines.append("")
+            continue
+        directive_only = re.match(r"`(include|timescale|default_nettype|resetall|celldefine"
+                                  r"|endcelldefine)\b", stripped)
+        lines.append(line if active and not directive_only else "")
+    return "\n".join(lines)
+
+
+def tokenize(text: str) -> list[Token]:
+    tokens, line = [], 1
+    for match in TOKEN.finditer(text):
+        kind, value = match.lastgroup, match.group()
+        if kind == "ws":
+            line += value.count("\n")
+            continue
+        tokens.append(Token(kind or "op", value, line))
+    return tokens
+
+
+def _balanced(tokens: list[Token], index: int) -> int:
+    """Index just past the bracket group starting at tokens[index]."""
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    depth, opener = 0, tokens[index].text
+    closer = pairs[opener]
+    while index < len(tokens):
+        text = tokens[index].text
+        if text == opener:
+            depth += 1
+        elif text == closer:
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    return index
+
+
+def _text(tokens: list[Token]) -> str:
+    out = ""
+    for token in tokens:
+        if out and (token.kind in {"id", "num", "macro"} and out[-1].isalnum()):
+            out += " "
+        out += token.text
+    return out
+
+
+def _split_commas(tokens: list[Token]) -> list[list[Token]]:
+    parts, current, depth = [], [], 0
+    for token in tokens:
+        if token.text in "([{":
+            depth += 1
+        elif token.text in ")]}":
+            depth -= 1
+        if token.text == "," and depth == 0:
+            parts.append(current)
+            current = []
+        else:
+            current.append(token)
+    if current:
+        parts.append(current)
+    return parts
+
+
+def _ports_from_header(tokens: list[Token]) -> tuple[list[Port], list[str]]:
+    """ANSI ports with directions, or (non-ANSI) bare port names."""
+    ports, names, direction, width = [], [], "", ""
+    for part in _split_commas(tokens):
+        words = [token for token in part if token.text not in {"wire", "reg", "logic", "var",
+                                                               "signed", "unsigned"}]
+        if not words:
+            continue
+        if words[0].text in DIRECTIONS:
+            direction, width = words[0].text, ""
+            words = words[1:]
+        ranges = [i for i, token in enumerate(words) if token.text == "["]
+        if ranges and ranges[0] == 0:
+            end = _balanced(words, 0)
+            width, words = _text(words[:end]), words[end:]
+        name = next((token.text for token in words if token.kind == "id"), None)
+        if not name:
+            continue
+        if direction:
+            ports.append(Port(name, direction, width))
+        else:
+            names.append(name)
+    return ports, names
+
+
+def _parse_instance(tokens: list[Token], index: int,
+                    generated: bool) -> tuple[list[Instance], int] | None:
+    """`type [#(params)] name [range] (connections) [, name (...)]* ;` at tokens[index]."""
+    module = tokens[index].text
+    cursor = index + 1
+    params: dict[str, str] = {}
+    if cursor < len(tokens) and tokens[cursor].text == "#":
+        if cursor + 1 >= len(tokens) or tokens[cursor + 1].text != "(":
+            return None
+        end = _balanced(tokens, cursor + 1)
+        for position, part in enumerate(_split_commas(tokens[cursor + 2:end - 1])):
+            if len(part) >= 2 and part[0].text == "." and part[1].kind == "id":
+                inner = part[3:-1] if len(part) > 3 else []
+                params[part[1].text] = _text(inner)
+            elif part:
+                params[f"#{position}"] = _text(part)
+        cursor = end
+    found = []
+    while (cursor < len(tokens) and tokens[cursor].kind == "id"
+           and tokens[cursor].text not in KEYWORDS):
+        name, line = tokens[cursor].text, tokens[cursor].line
+        cursor += 1
+        if cursor < len(tokens) and tokens[cursor].text == "[":
+            cursor = _balanced(tokens, cursor)
+        if cursor >= len(tokens) or tokens[cursor].text != "(":
+            return None
+        end = _balanced(tokens, cursor)
+        instance = Instance(name, module, line, dict(params), generated=generated)
+        for part in _split_commas(tokens[cursor + 1:end - 1]):
+            if part and part[0].text == "." and len(part) >= 2:
+                if part[1].text == "*":
+                    instance.connections["*"] = "*"
+                elif len(part) == 2:
+                    instance.connections[part[1].text] = part[1].text
+                else:
+                    instance.connections[part[1].text] = _text(part[3:-1])
+            elif part:
+                instance.positional.append(_text(part))
+        found.append(instance)
+        cursor = end
+        if cursor < len(tokens) and tokens[cursor].text == ",":
+            cursor += 1
+            continue
+        break
+    if found and cursor < len(tokens) and tokens[cursor].text == ";":
+        return found, cursor + 1
+    return None
+
+
+def parse(text: str, file: str, defines: set[str]) -> list[Module]:
+    tokens = tokenize(preprocess(text, defines))
+    modules, index = [], 0
+    while index < len(tokens):
+        if tokens[index].text not in {"module", "macromodule"}:
+            index += 1
+            continue
+        start = index
+        index += 1
+        while index < len(tokens) and tokens[index].text in {"automatic", "static"}:
+            index += 1
+        if index >= len(tokens) or tokens[index].kind != "id":
+            continue
+        module = Module(tokens[index].text, file, tokens[start].line)
+        index += 1
+        while index < len(tokens) and tokens[index].text == "import":   # package imports
+            while index < len(tokens) and tokens[index].text != ";":
+                index += 1
+            index += 1
+        if index < len(tokens) and tokens[index].text == "#":
+            index = _balanced(tokens, index + 1) if index + 1 < len(tokens) else index + 1
+        bare: list[str] = []
+        if index < len(tokens) and tokens[index].text == "(":
+            end = _balanced(tokens, index)
+            module.ports, bare = _ports_from_header(tokens[index + 1:end - 1])
+            index = end
+        depth_generate = 0
+        blocks: list[bool] = []  # open begin blocks: True for the body of a genvar loop
+        loop_end = -1            # where the head of the last genvar loop ends
+        statement_start = True
+        while index < len(tokens) and tokens[index].text != "endmodule":
+            token = tokens[index]
+            if token.text == "generate":
+                depth_generate += 1
+            elif token.text == "endgenerate":
+                depth_generate = max(0, depth_generate - 1)
+            elif [part.text for part in tokens[index:index + 3]] == ["for", "(", "genvar"]:
+                loop_end = _balanced(tokens, index + 1)  # a loop of the module needs no "generate"
+            elif token.text == "begin":
+                blocks.append(index == loop_end)
+            elif token.text == "end" and blocks:
+                blocks.pop()
+            if statement_start and token.text in DIRECTIONS and bare:
+                end = index
+                while end < len(tokens) and tokens[end].text != ";":
+                    end += 1
+                ports, _ = _ports_from_header(tokens[index:end])
+                module.ports += [port for port in ports if port.name in bare]
+                index, statement_start = end + 1, True
+                continue
+            if (statement_start and token.kind == "id" and token.text not in KEYWORDS
+                    and not token.text.startswith("\\")):
+                result = _parse_instance(tokens, index,
+                                         depth_generate > 0 or any(blocks) or index == loop_end)
+                if result:
+                    instances, index = result
+                    module.instances += instances
+                    statement_start = True
+                    continue
+            # An instantiation starts a statement: after ';', block keywords, a generate
+            # condition's ')' or a block label (`begin : name`). Gate primitives (and, or…)
+            # are keywords, so they never count as hierarchy.
+            statement_start = token.text in {";", "begin", "end", "endgenerate", "generate",
+                                             "else", ")", "endcase", "endfunction", "endtask"}
+            if (token.kind == "id" and index >= 2 and tokens[index - 1].text == ":"
+                    and tokens[index - 2].text in {"begin", "end"}):
+                statement_start = True
+            index += 1
+        if bare and len(module.ports) < len(bare):    # undeclared directions
+            known = {port.name for port in module.ports}
+            module.ports += [Port(name, "") for name in bare if name not in known]
+        modules.append(module)
+        index += 1
+    return modules
+
+
+NETS = {"wire", "uwire", "tri", "tri0", "tri1", "wand", "wor", "triand", "trior", "supply0",
+        "supply1", "reg", "logic"}
+
+
+def _without_attributes(statement: list[str]) -> list[str]:
+    """A statement without the ``(* ... *)`` in front of it."""
+    while statement[:2] == ["(", "*"]:
+        end = next((index for index in range(3, len(statement))
+                    if statement[index - 1:index + 1] == ["*", ")"]), len(statement))
+        statement = statement[end + 1:]
+    return statement
+
+
+def module_names(text: str, defines: set[str]) -> dict[str, bool]:
+    """Every module that a text defines, and whether it does something: False for an empty frame,
+    which has nothing but ports, parameters and nets without a value."""
+    without_contents = {"parameter", "localparam", "timeunit", "timeprecision"}
+    found: dict[str, bool] = {}
+    name = ""
+    statement: list[str] | None = None   # its words so far; None outside a module
+    for token in tokenize(preprocess(text, defines)):
+        if token.text in {"module", "macromodule"}:
+            name, statement = "", []
+        elif statement is None:
+            continue
+        elif token.text not in {";", "endmodule"}:
+            statement.append(token.text)
+        else:
+            if not name:
+                name = next((word for word in statement if word not in {"automatic", "static"}), "")
+                found[name] = False
+            elif ((words := _without_attributes(statement)) and words[0] not in without_contents
+                    and (words[0] not in DIRECTIONS | NETS or "=" in words)):
+                found[name] = True
+            statement = None if token.text == "endmodule" else []
+    return found
+
+
+def index_project(project: ProjectInfo, projects: ProjectService,
+                  view: str) -> tuple[dict[str, Module], dict[str, Module], list[str]]:
+    """(modules of the design's sources, modules of the own blocks' frames, warnings).
+
+    A frame only shows the pins of a block, so it is no module of the design, also when a source
+    list names its file."""
+    from nanomuckd.blocks import frame_files
+
+    design = project.descriptor.get("design") or {}
+    cells_of = frame_files(project.descriptor)
+    defines = {name for name in (design.get("defines") or {})}
+    if view == "synthesis":
+        defines.add("SYNTHESIS")
+    else:
+        defines |= {"SIMULATION", "VERILATOR"}
+    root = Path(project.root)
+    modules: dict[str, Module] = {}
+    frames: dict[str, Module] = {}
+    warnings = []
+    for directory in design.get("includeDirs") or []:      # `define in shared headers
+        folder = root / directory
+        if not folder.is_dir():
+            continue
+        headers = sorted(folder.glob("*.vh")) + sorted(folder.glob("*.svh"))
+        for header in headers:
+            preprocess(header.read_text(encoding="utf-8", errors="replace"), defines)
+    for relative in design.get("sources") or []:
+        path = root / relative
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            warnings.append(f"Source {relative} cannot be read")
+            continue
+        cells = cells_of.get(posix_path(relative), ())
+        for module in parse(text, relative, defines):
+            if module.name in cells:
+                frames[module.name] = module
+                continue
+            if module.name in modules:
+                warnings.append(f"Module {module.name} is defined in {modules[module.name].file} "
+                                f"and {relative}")
+            modules[module.name] = module
+    listed = set(map(posix_path, design.get("sources") or []))
+    for relative, cells in cells_of.items():
+        if relative in listed:
+            continue
+        try:
+            text = projects._inside_root(project.root, relative).read_text(  # noqa: SLF001
+                encoding="utf-8", errors="replace")
+        except (OSError, ProjectError):
+            warnings.append(f"The frame {relative} of the own block {', '.join(cells)} "
+                            "cannot be read")
+            continue
+        frames.update((module.name, module) for module in parse(text, relative, defines))
+    return modules, frames, warnings
+
+
+def _macro_kind(name: str, macros: set[str]) -> str:
+    if name in macros:
+        return "macro"
+    if re.match(r"(gf180mcu|sky130|sg13g2|sg13cmos5l|asap7)_", name):
+        return "cell"
+    return "missing"
+
+
+def hierarchy(project: ProjectInfo, projects: ProjectService,
+              view: str = "synthesis") -> dict[str, Any]:
+    from nanomuckd.targets import wafer_space
+
+    modules, frames, warnings = index_project(project, projects, view)
+    known = {**frames, **modules}   # as in the checks, a model of a block wins over its frame
+    design = project.descriptor.get("design") or {}
+    top = design.get("top") or ""
+    macros: set[str] = set()
+    placements: dict[str, dict] = {}
+    block_places: dict[str, dict] = {}
+    own_blocks: dict[str, set[str]] = {}   # cell -> its supply pins, which the build connects
+    ws = wafer_space.target_of(project.descriptor)
+    if ws:
+        domain = wafer_space.DOMAINS.get(ws.get("domain", "5v"))
+        if domain:
+            macros.add(f"{domain.sram}__{wafer_space.SRAM_MACRO}")
+        placements = {sram["instance"]: sram for sram in ws.get("srams") or []}
+        # The project's own hard blocks: a cell of its own layout, placed like an SRAM.
+        block_places = {block["instance"]: block for block in ws.get("blocks") or []
+                        if isinstance(block, dict) and isinstance(block.get("instance"), str)
+                        and isinstance(block.get("cell"), str)}
+        own_blocks = {block["cell"]: set(block.get("power") or ("VDD", "VSS"))
+                      for block in block_places.values()}
+        macros |= set(own_blocks)
+    macros |= set((project.descriptor.get("blocks") or {}).keys())
+    count = 0
+
+    def node(instance: str, module_name: str, path: str, parent_line: int | None,
+             connections: dict[str, str], params: dict[str, str], generated: bool,
+             stack: tuple[str, ...]) -> dict[str, Any]:
+        nonlocal count
+        count += 1
+        module = known.get(module_name)
+        entry: dict[str, Any] = {
+            "instance": instance, "module": module_name, "path": path,
+            "kind": "module" if module and module_name not in own_blocks
+            else _macro_kind(module_name, macros),
+            "connections": connections, "params": params, "generated": generated,
+            "instantiatedAt": parent_line, "children": [],
+        }
+        relative = path.split(".", 1)[1] if "." in path else ""
+        placed = placements.get(relative) or block_places.get(relative)
+        if placed:
+            entry["placement"] = {key: placed.get(key) for key in ("location", "orientation")}
+        if module:
+            entry.update(file=module.file, line=module.line,
+                         ports=[port.__dict__ for port in module.ports])
+            if module_name in stack:
+                entry["kind"] = "recursive"
+                return entry
+            for child in module.instances:
+                if count >= MAX_NODES:
+                    entry["truncated"] = True
+                    break
+                names = [port.name for port in known[child.module].ports] \
+                    if child.module in known else []
+                links = dict(child.connections)
+                for position, expression in enumerate(child.positional):
+                    links[names[position] if position < len(names) else f"#{position}"] = expression
+                entry["children"].append(node(child.name, child.module, f"{path}.{child.name}",
+                                              child.line, links, child.params, child.generated,
+                                              (*stack, module_name)))
+        return entry
+
+    tree = node(top, top, top, None, {}, {}, False, ()) if top in modules else None
+    if tree is None:
+        warnings.append(f"The design top {top or '(unset)'} is not defined in the sources")
+    seen: set[str] = set()
+    paths: dict[str, str] = {}
+    sites: dict[str, tuple[str | None, int | None]] = {}   # instance -> where it is written
+
+    def walk(entry: dict[str, Any], parent_file: str | None = None) -> None:
+        seen.add(entry["module"])
+        paths[entry["path"]] = entry["module"]
+        sites[entry["path"]] = (parent_file, entry["instantiatedAt"])
+        for child in entry["children"]:
+            walk(child, entry.get("file"))
+    if tree:
+        walk(tree)
+    missing = sorted({path for path, module in paths.items()
+                      if module not in known and _macro_kind(module, macros) == "missing"})
+    issues = [f"{path}: module {paths[path]} is not defined in any source" for path in missing]
+    # The same findings with a location, for the Problems panel: (severity, message, file, line).
+    problems: list[dict[str, Any]] = [
+        {"severity": "error", "message": f"Module {paths[path]} is not defined in any source",
+         "instance": path, "file": sites[path][0], "line": sites[path][1]} for path in missing]
+    # Input ports an instance leaves unconnected (outputs may be left open on purpose).
+    unconnected: list[str] = []
+
+    def inputs(entry: dict[str, Any]) -> None:
+        for child in entry["children"]:
+            links = child["connections"]
+            if child["kind"] in {"module", "macro"} and "*" not in links:
+                supply = own_blocks.get(child["module"], ())
+                for port in child.get("ports", []):
+                    if (port["direction"] == "input" and port["name"] not in links
+                            and port["name"] not in supply):
+                        unconnected.append(f"{child['path']}: input {port['name']} is not "
+                                           "connected")
+                        problems.append({"severity": "warning", "message":
+                                         f"Input {port['name']} of {child['instance']} "
+                                         f"({child['module']}) is not connected",
+                                         "instance": child["path"], "file": entry.get("file"),
+                                         "line": child["instantiatedAt"]})
+            inputs(child)
+    if tree:
+        inputs(tree)
+    issues += unconnected
+    if ws and tree and view == "synthesis":   # macros exist only in the synthesis view
+        sram_cell = next(iter(name for name in macros if name.endswith(wafer_space.SRAM_MACRO)), "")
+        for relative in placements:
+            module = paths.get(f"{top}.{relative}")
+            if module is None:
+                issues.append(f"target.srams {relative}: no such instance in {top}")
+                problems.append({"severity": "error", "message": issues[-1], "target": True})
+            elif module != sram_cell:
+                issues.append(f"target.srams {relative}: the instance is {module}, not {sram_cell}")
+                problems.append({"severity": "error", "message": issues[-1], "target": True})
+        unplaced = sorted(path for path, module in paths.items()
+                          if module == sram_cell and path.split(".", 1)[-1] not in placements)
+        issues += [f"{path}: SRAM macro has no placement in target.srams" for path in unplaced]
+        problems += [{"severity": "error", "message": f"SRAM macro {path} has no placement in "
+                      "target.srams", "instance": path, "file": sites[path][0],
+                      "line": sites[path][1], "target": True} for path in unplaced]
+        for relative, block in block_places.items():
+            module = paths.get(f"{top}.{relative}")
+            if module is None:
+                issues.append(f"target.blocks {relative}: no such instance in {top}")
+                problems.append({"severity": "error", "message": issues[-1], "target": True})
+            elif module != block["cell"]:
+                issues.append(f"target.blocks {relative}: the instance is {module}, "
+                              f"not {block['cell']}")
+                problems.append({"severity": "error", "message": issues[-1], "target": True})
+        unplaced = sorted(path for path, module in paths.items()
+                          if module in own_blocks and path.split(".", 1)[-1] not in block_places)
+        issues += [f"{path}: own block has no placement in target.blocks" for path in unplaced]
+        problems += [{"severity": "error", "message": f"Own block {path} has no placement in "
+                      "target.blocks", "instance": path, "file": sites[path][0],
+                      "line": sites[path][1], "target": True} for path in unplaced]
+    unused = sorted(name for name in modules if name not in seen)
+    problems += [{"severity": "info", "message": f"Module {name} is defined but never "
+                  f"instantiated from {top}", "file": modules[name].file,
+                  "line": modules[name].line} for name in unused if tree]
+    problems += [{"severity": "warning", "message": warning} for warning in warnings]
+    # Every module's definition, for editor navigation (go to definition, hover ports).
+    definitions = {name: {"file": module.file, "line": module.line,
+                          "ports": [port.__dict__ for port in module.ports]}
+                   for name, module in known.items()}
+    return {"top": top, "view": view, "tree": tree, "modules": len(modules), "instances": count,
+            "unused": unused, "issues": issues, "warnings": warnings, "problems": problems,
+            "definitions": definitions}

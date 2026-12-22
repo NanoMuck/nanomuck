@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "name": "Digital Verification Lab",
+  "description": "Gate full-adder: lint, assertions and independent behavioral equivalence.",
+  "design": { "top": "adder", "sources": ["src/adder.sv"], "testbenches": ["tb/adder_tb.sv"] },
+  "simulation": { "engine": "verilator", "top": "adder_tb", "trace": true },
+  "digitalVerification": {
+    "formal": { "sources": ["src/adder.sv", "formal/adder_assert.sv"], "top": "adder_assert", "depth": 8 },
+    "equivalence": { "referenceSources": ["reference/adder.sv"], "referenceTop": "adder_reference" }
+  }
+}

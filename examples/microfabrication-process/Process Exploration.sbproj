@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "name": "Thin-film Resistor Lab",
+  "description": "Exploratory thin-film resistor: process knowledge, geometry and mask review—not lab-approved fabrication.",
+  "microfabrication": {"profile": "process/process-profile.json", "device": "process/device.json"}
+}

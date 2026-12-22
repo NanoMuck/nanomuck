@@ -1,0 +1,70 @@
+/* Open evidence: the header above an opened report, and the highlighted line. Colours are theme tokens defined
+   for every theme in styles.css (see pipeline.css); no raw colours here. A line is never marked by colour alone:
+   the header says its number in words, and the highlight also has a bar in the gutter. */
+.ev { box-sizing: border-box; flex: none; max-height: 46%; overflow: auto; padding: var(--sp-2) var(--sp-3) var(--sp-2); border-bottom: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: var(--fs-caption); line-height: 1.45; }
+.ev:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ev :is(p, pre) { margin: 0; }
+.ev p + p, .ev p + div, .ev div + p, .ev p + pre { margin-top: var(--sp-1); }
+.ev code { font-family: var(--font-mono); font-size: var(--fs-caption); }
+.ev-saved { color: var(--muted); }
+.ev-key { color: var(--text); font-weight: 600; }
+.ev-message { margin-top: 2px; padding: var(--sp-1) var(--sp-2); max-height: 12em; overflow: auto; border-left: 3px solid var(--danger-line); border-radius: var(--r-box); background: var(--panel-2); font-family: var(--font-mono); font-size: var(--fs-caption); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev-none { color: var(--muted); }
+.ev-where, .ev-why { color: var(--muted); font-size: var(--fs-caption); }
+.ev-line { padding: var(--sp-1) var(--sp-2); border-left: 3px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-2); font-weight: 600; }
+.ev-line[data-tone="ok"] { border-left-color: var(--ok-line); background: var(--ok-bg); }
+.ev-line[data-tone="warn"] { border-left-color: var(--warn-line); background: var(--warn-bg); }
+.ev-link { margin-right: var(--sp-2); padding: 2px var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
+.ev-link:hover { border-color: var(--info-line); }
+.ev-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The viewer: header above, the report below. The editor keeps its place when no evidence is shown. */
+.output-text.evidence-view { display: flex; flex-direction: column; }
+.evidence-editor { flex: 1 1 auto; min-height: 0; }
+.output-evidence-only { display: flex; flex-direction: column; width: 100%; height: 100%; }
+.output-evidence-only .ev { max-height: none; flex: 1 1 auto; }
+
+/* The line the tool's output names (Monaco decorations): a tint across the line and a bar in the gutter. */
+.evidence-line { background: var(--warn-bg); outline: 1px solid var(--warn-line); outline-offset: -1px; }
+.evidence-line-gutter { width: 5px !important; margin-left: var(--sp-1); background: var(--warn); }
+
+/* Run review: the findings a report can be opened for. */
+.run-review .review-findings { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); }
+.run-review .review-findings :is(h3, p, ul) { margin: 0; }
+.run-review .review-findings p { margin-top: 2px; color: var(--muted); }
+.run-review .review-findings ul { margin-top: var(--sp-2); padding: 0; list-style: none; }
+.run-review .review-findings li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-1) 0; border-top: 1px solid var(--border); }
+.run-review .review-findings li:first-child { border-top: 0; }
+.ev-message:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Run review (Results, Review view): sections as a segmented control; the redact box sits with the export it changes. */
+.run-review .review-sections { display: flex; flex-wrap: wrap; align-self: flex-start; max-width: 100%; }
+.review-export { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); }
+.review-export-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.review-export-redact { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--h-ctl); }
+.review-export p { margin: 0; color: var(--muted); }
+
+/* The facts of the finding as a two-column list (one column when the document is narrow); the line and its links under them. */
+.ev { container-type: inline-size; }
+.ev-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--sp-3); margin: var(--sp-1) 0; }
+.ev-facts > .ev-row { display: contents; }
+.ev-facts dt { color: var(--muted); font-weight: 400; }
+.ev-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ev-facts .ev-wide { grid-column: 1 / -1; }
+.ev-facts .ev-message { max-height: 7.5em; margin: 0; }
+/* The tool's message: one line until it is opened. */
+.ev-quote > summary { cursor: pointer; white-space: nowrap; overflow: hidden; }
+.ev-preview { display: inline-block; max-width: calc(100% - var(--sp-5)); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-family: var(--font-mono); }
+.ev-shown, .ev-quote[open] .ev-preview { display: none; }
+.ev-quote[open] .ev-shown { display: inline; color: var(--muted); }
+.ev-line-row .ev-also { margin: 0; }
+.ev-more > summary { min-height: 24px; display: list-item; align-content: center; cursor: pointer; }
+.ev-more[open] { flex-basis: 100%; }
+.ev-quote > summary:focus-visible, .ev-more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.ev-line-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ev-line-row .ev-line { flex: 1 1 14em; }
+.ev-line-row .ev-link, .ev-facts .ev-link { min-height: 24px; margin: 0; }
+@container (max-width: 479px) {
+  .ev-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ev-facts dd { margin-bottom: var(--sp-1); }
+}

@@ -1,0 +1,39 @@
+/*
+ * The top bar (docs/UI_DESIGN_V2.md sections 2 and 3): 44 px, one row, the only navigation.
+ * Semantic tokens only; every one exists in all three themes (tests/daemon/test_packaging.py).
+ */
+.topbar { grid-row: 1; grid-column: 1; z-index: 12; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--sp-3); height: var(--row-top); padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--panel); color: var(--text); user-select: none; }
+.topbar-side { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.topbar-end { justify-content: flex-end; }
+.topbar-brand { flex: none; width: 32px; height: 32px; }
+.topbar-icon { color: var(--text); }
+.project-switcher { gap: var(--sp-1); min-width: 0; max-width: 24ch; color: var(--text); font-weight: 600; }
+.project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.stagebar ol { display: flex; align-items: center; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.stage { display: inline-flex; align-items: center; gap: var(--sp-2); box-sizing: border-box; height: var(--h-ctl-lg); padding: 0 var(--sp-3); border: 1px solid transparent; border-radius: var(--r-box); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-body); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.stage:hover { background: var(--panel-3); color: var(--text); }
+.stage:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.stage[aria-current="step"] { border-color: var(--accent); background: var(--panel-3); color: var(--text); }
+.stage[aria-disabled="true"] { color: var(--text-disabled); cursor: not-allowed; }
+.stage[aria-disabled="true"]:hover { background: transparent; }
+
+/* One line high: what does not fit beside the icon (first the shortcut) wraps below the box, where it is not drawn. */
+.topbar-search { display: inline-flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; overflow: hidden; align-items: center; column-gap: var(--sp-2); row-gap: var(--h-ctl); box-sizing: border-box; height: var(--h-ctl); min-width: var(--h-ctl-lg); padding: 0 var(--sp-3); border: 1px solid var(--border-control); border-radius: var(--r-box); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-body); line-height: calc(var(--h-ctl) - 2px); white-space: nowrap; cursor: pointer; }
+.topbar-search:hover { background: var(--panel-3); color: var(--text); }
+.topbar-search:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.topbar-search > svg { height: calc(var(--h-ctl) - 2px); }
+.topbar-search kbd { margin-left: var(--sp-3); color: var(--muted); font: inherit; font-size: var(--fs-caption); }
+
+/* The split primary: one filled-accent button, its menu attached on the right. */
+.split-primary { display: inline-flex; align-items: stretch; flex: none; }
+.split-primary .ui-btn { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-primary-more { box-sizing: border-box; height: var(--h-ctl-lg); min-width: var(--h-ctl); padding: 0 var(--sp-1); border: 1px solid var(--accent); border-left-color: var(--on-accent); border-radius: 0 var(--r-box) var(--r-box) 0; background: var(--accent); color: var(--on-accent); }
+.split-primary-more:hover, .split-primary-more[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 86%, var(--text)); color: var(--on-accent); }
+.split-primary-more:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Narrow windows: the search keeps its icon and its name, the stage names stay (the marks are what the width goes to last). */
+@media (max-width: 1100px) { .topbar-search-text, .topbar-search kbd { display: none; } .topbar-search { padding: 0 var(--sp-2); } }
+@media (max-width: 900px) { .stage-name { display: none; } .stage { padding: 0 var(--sp-2); } .project-switcher { max-width: 12ch; } }
+@media (max-width: 640px) { .topbar { gap: var(--sp-1); } .project-switcher { display: none; } }
+@media (forced-colors: active) { .stage[aria-current="step"] { border-color: Highlight; } }

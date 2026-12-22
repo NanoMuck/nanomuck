@@ -1,0 +1,86 @@
+{
+  "verdict": "verified-combination",
+  "verified": true,
+  "label": "Verified combination",
+  "base": "lts-a",
+  "overrides": {
+    "klayout": "0.31.0"
+  },
+  "matchedBundle": "lts-b",
+  "tools": [
+    {
+      "id": "klayout",
+      "version": "0.31.0",
+      "source": "override",
+      "bundleVersion": "0.30.7",
+      "adapters": [
+        "own-executable",
+        "apt-version"
+      ]
+    },
+    {
+      "id": "librelane",
+      "version": "3.0.14",
+      "source": "bundle",
+      "bundleVersion": "3.0.14",
+      "adapters": [
+        "own-executable"
+      ]
+    },
+    {
+      "id": "magic",
+      "version": "8.3.623",
+      "source": "bundle",
+      "bundleVersion": "8.3.623",
+      "adapters": [
+        "own-executable",
+        "apt-version"
+      ]
+    },
+    {
+      "id": "netgen",
+      "version": "1.5.316",
+      "source": "bundle",
+      "bundleVersion": "1.5.316",
+      "adapters": [
+        "own-executable"
+      ]
+    },
+    {
+      "id": "openroad",
+      "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "source": "bundle",
+      "bundleVersion": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "adapters": [
+        "own-executable"
+      ]
+    },
+    {
+      "id": "verilator",
+      "version": "5.020",
+      "source": "bundle",
+      "bundleVersion": "5.020",
+      "adapters": [
+        "own-executable",
+        "apt-version"
+      ]
+    },
+    {
+      "id": "yosys",
+      "version": "0.62",
+      "source": "bundle",
+      "bundleVersion": "0.62",
+      "adapters": [
+        "own-executable",
+        "apt-version"
+      ]
+    }
+  ],
+  "reasons": [
+    "Bundle lts-b is tested with exactly these versions."
+  ],
+  "refusals": [],
+  "evidence": [
+    "S"
+  ]
+}

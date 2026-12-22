@@ -1,0 +1,187 @@
+import { runChip } from "../ide/runChip";
+import { verdictOfResult } from "../ide/resultWords";
+import { LAYOUT_RUNS, type LayoutRun } from "../ide/layoutRuns";
+import { formatWhen } from "../ide/dates";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Activity, AlertTriangle, CheckCircle2, Play, Square } from "lucide-react";
+import { PanelTools } from "./PanelTools";
+import { api } from "../api/client";
+import type { Job, JobArtifact, ProjectResult, ToolStatus } from "../types";
+import { circuitOfRun } from "../ide/simulatedCircuit";
+import { RecordedCommands } from "./CopyCommand";
+import "./workbench.css";
+
+export type RunDomain = "digital" | "analog" | "layout";
+export type { LayoutRun };
+
+/** The first lines a tool reported as errors, to show without opening the log; without one its warnings: in older records a
+ * warning could end the run, and the only error line said how many there were. */
+export function errorLines(logs: string[], limit = 8): string[] {
+  const errors = logs.filter(line => /(^|\s)(%?Error|%Fatal|ERROR|Error:|error:|FATAL|fatal error)/.test(line) && !/^%Error: Exiting due to /.test(line));
+  const found = errors.length ? errors : logs.filter(line => /^(\[[^\]]*\]\s*)?%Warning|^WARNING: |:\d+: warning: /.test(line));
+  return found.filter((line, index) => line !== found[index - 1]).slice(0, limit);
+}
+
+/** Whether the service's sentence already holds what this line of the tool says. */
+const says = (message: string, line = "") => {
+  const words = line.replace(/^(\[[^\]]*\]\s*)?%?(Error|Fatal)[\w-]*:\s*/i, "").trim();
+  return words !== "" && message.includes(words);
+};
+
+/** Where a failure is repaired: the settings that hold the cause, else the line the tool named. No button without the way there. */
+function repair(details: Job["errorDetails"], onPlace?: (file: string, line: number) => void, onSettings?: (section: string) => void): { label: string; go: () => void } | null {
+  if (details?.action?.startsWith("settings.") && onSettings) {
+    const section = details.action.slice("settings.".length);
+    return { label: section === "design" ? "Open the list of files" : "Open these settings", go: () => onSettings(section) };
+  }
+  const file = details?.file;
+  if (!file || !onPlace || (details.action && details.action !== "open.file")) return null;
+  return { label: details.line ? `Open ${file}, line ${details.line}` : `Open ${file}`, go: () => onPlace(file, details.line ?? 1) };
+}
+
+/** Waveforms first: the output a user most often opens after a simulation. */
+export function orderOutputs(artifacts: JobArtifact[]): JobArtifact[] {
+  const rank = (artifact: JobArtifact) => /\.(vcd|fst)$/i.test(artifact.name) || /\.csv$/i.test(artifact.name) ? 0 : /\.(gds|png|svg)$/i.test(artifact.name) ? 1 : 2;
+  return [...artifacts].sort((a, b) => rank(a) - rank(b));
+}
+
+function duration(job: Job): string | null {
+  if (!job.startedAt || !job.completedAt) return null;
+  const seconds = (Date.parse(job.completedAt) - Date.parse(job.startedAt)) / 1000;
+  return Number.isFinite(seconds) && seconds >= 0 ? (seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.round(seconds / 60)} min`) : null;
+}
+
+function titles(domain: RunDomain, layoutRun: LayoutRun, job: Job): [string, string] {
+  const layout = domain === "layout";
+  if (job.status === "succeeded") {
+    if (layout && layoutRun === "rc") return ["RC transient finished", "Magic extracted distributed resistors and capacitors; ngspice produced a waveform."];
+    if (layout && layoutRun === "transient") return ["C transient finished", "The capacitance-aware circuit produced a waveform."];
+    if (layout) return ["Physical verification passed", "Magic DRC is clean and Netgen LVS matches the reference."];
+    return ["Simulation finished", domain === "analog"
+      ? "ngspice completed the saved analysis. Open the waveform and compare it with what the circuit should do; a finished run is not a pass."
+      : "The run completed. Open the waveform to check the behaviour; a finished run is not a passing testbench unless the testbench checks it."];
+  }
+  if (job.status === "failed") return ["Run needs attention", job.errorDetails?.message || job.error || "The tool reported an error; see the lines below and the log."];
+  if (job.status === "cancelled") return ["Run stopped", "The run was cancelled before it finished."];
+  if (layout && layoutRun === "rc") return ["RC transient running", "Extracting distributed RC and simulating the resulting network…"];
+  if (layout && layoutRun === "transient") return ["C transient running", "Simulating the capacitance-aware extraction…"];
+  if (layout) return ["Layout run in progress", "Running DRC, extracting devices, rendering GDS, and comparing LVS…"];
+  return ["Simulation running", domain === "analog" ? "Solving the saved analysis…" : "Compiling RTL and running the testbench…"];
+}
+
+/** The run output of the digital, analog or layout workbench: whether its tool is ready, the
+ * run of this session or else the last recorded one (marked when it is out of date), its outputs
+ * and errors, and the run action with the reason it is unavailable. */
+export function RunOutputPanel({ domain, layoutRun = "verification", toolName, tool, job, recorded, runLabel, runHint, busy,
+  layoutTabs, onRun, onStop, onOpen, onRuntimeSetup, onProjectTools, onResults, onPlace, onSettings }: {
+  domain: RunDomain; layoutRun?: LayoutRun; toolName: string;
+  /** null while the tool check is still running. */
+  tool: ToolStatus | null;
+  /** The run started in this session, if any. */
+  job: Job | null;
+  /** The project's latest recorded result of this kind (from the overview), used when no run is live. */
+  recorded?: ProjectResult | null;
+  runLabel: string; runHint?: string; busy: boolean;
+  layoutTabs?: ReactNode;
+  onRun: () => void; onStop: () => void;
+  onOpen: (job: Job, artifact: JobArtifact) => void;
+  onRuntimeSetup: () => void;
+  /** The project's own tool choices: the way out when the tool is there but the project asks for another version. */
+  onProjectTools?: () => void;
+  onResults?: (jobId: string) => void;
+  /** Opens a source file at a line. */
+  onPlace?: (file: string, line: number) => void;
+  /** Opens a section of the project settings. */
+  onSettings?: (section: string) => void;
+}) {
+  const [recordedJob, setRecordedJob] = useState<Job | null>(null);
+  const [recordedError, setRecordedError] = useState<string | null>(null);
+  const latest = useRef(0);
+  const recordedId = job ? undefined : recorded?.job;
+  useEffect(() => {
+    const request = ++latest.current;
+    setRecordedJob(null); setRecordedError(null);
+    if (recordedId) void api.getJob(recordedId)
+      .then(found => { if (request === latest.current) setRecordedJob(found); })
+      .catch(reason => { if (request === latest.current) setRecordedError(reason instanceof Error ? reason.message : String(reason)); });
+  }, [recordedId]);
+  useEffect(() => () => { latest.current++; }, []);
+
+  const shown = job ?? recordedJob;
+  // In a low panel the reason of a failed run must not end below the edge. Only this panel scrolls, never the window around it.
+  const body = useRef<HTMLDivElement>(null), failed = shown?.status === "failed" ? shown.id : null;
+  useEffect(() => {
+    const view = body.current?.getBoundingClientRect(), card = body.current?.querySelector(".simulation-result")?.getBoundingClientRect();
+    if (failed && view && card && card.bottom > view.bottom) body.current!.scrollTop += Math.min(card.bottom - view.bottom, card.top - view.top);
+  }, [failed]);
+  const historical = !job && Boolean(recordedJob);
+  const running = shown?.status === "running" || shown?.status === "queued";
+  // Only a definite "not available" blocks the run: a check that is still open, failed or came without the field says nothing.
+  const missing = tool?.available === false;
+  const unavailable = busy || running ? "A run is in progress." : missing ? `${toolName} is not available: ${tool.detail}` : "";
+  const errors = shown?.status === "failed" ? errorLines(shown.logs) : [];
+  // What the report says, when the overview has read this very run; an exit code alone is no verdict.
+  const verdict = shown && recorded?.job === shown.id && !running ? verdictOfResult(recorded) : null;
+  const word = shown && (running ? { status: "running", label: shown.status === "queued" ? "Queued" : "Running" } : runChip({ status: shown.status, kind: shown.kind, ...verdict }));
+  const look = { passed: "succeeded", failed: "failed" }[word?.status ?? ""] ?? (running ? shown!.status : shown?.status === "cancelled" ? "cancelled" : "finished");
+  /** The sentence of the service: how many limits passed, the last line of the test. */
+  const said = verdict && shown?.status === "succeeded" ? recorded!.detail.split(" Out of date:")[0] : null;
+  const [title, detail] = shown ? titles(domain, layoutRun, shown) : ["", ""];
+  const details = shown?.status === "failed" ? shown.errorDetails : null;
+  const known = Boolean(details?.file || details?.hint || details?.action) || says(detail, errors[0]);
+  const place = repair(details, onPlace, onSettings);
+  const outputs = shown ? orderOutputs(shown.artifacts) : [];
+  const circuit = shown && circuitOfRun(shown);
+
+  return <section className={`simulation-panel ro-panel ${domain === "layout" ? "layout-run-panel" : ""}`} aria-label={`${domain === "layout" ? "Layout" : domain === "analog" ? "Analog" : "Digital"} run output`}>
+    {/* The dock tab is this panel's title and its close button; the run's Stop is a tool of the strip. */}
+    {job && running && <PanelTools><button type="button" onClick={onStop}><Square size={12} aria-hidden="true" /> Stop</button></PanelTools>}
+    {layoutTabs}
+    <div className="ro-body" ref={body}>
+      <div className="ro-tool" role="status">
+        <span className={`ro-dot ${missing ? "missing" : tool?.available ? "ready" : "checking"}`} aria-hidden="true" />
+        <div><strong>{missing ? `${toolName} unavailable` : tool?.available ? `${toolName} ready` : `Checking ${toolName}…`}</strong>
+          <p>{missing ? tool.detail : tool?.available ? tool.version ?? tool.detail : "Asking the runtime which tool version is installed."}</p></div>
+        {missing && (onProjectTools && (tool.state === "other_version" || tool.state === "off")
+          ? <button onClick={onProjectTools}>Open the project's tools</button>
+          : <button onClick={onRuntimeSetup}>Open Runtime setup</button>)}
+      </div>
+      <div className="ro-actions">
+        <button className="ro-primary" disabled={Boolean(unavailable)} title={unavailable || undefined} onClick={onRun}><Play size={13} /> {runLabel}</button>
+        <span className="ro-muted">{unavailable || runHint}</span>
+      </div>
+      {shown ? <article className="ro-run" aria-label={historical ? "Last recorded run" : "Current run"}>
+        <div className="ro-run-head">
+          <span className={`job-status ${look}`}>{word!.label}</span>
+          <strong>{historical ? "Last recorded run" : "This session"}</strong>
+          {historical && recorded?.state === "stale" && <span className="ro-stale" title={recorded.staleReason}>Out of date{recorded.staleReason ? `: ${recorded.staleReason}` : ""}</span>}
+          {circuit && <span className="ro-muted" title="The circuit that this run simulated">{circuit}</span>}
+          <small>{formatWhen(shown.createdAt)}{duration(shown) ? ` · ${duration(shown)}` : ""} · {Object.values(shown.toolVersions ?? {})[0] ?? ""}</small>
+        </div>
+        <div className={`simulation-result ${look}`}>
+          {look === "succeeded" ? <CheckCircle2 size={22} /> : look === "failed" ? <AlertTriangle size={22} /> : <Activity size={22} />}
+          {/* What went wrong comes before the exit code: the list below the card can be out of sight. */}
+          <div><strong>{title}</strong>{errors.length > 0 && !known && <p className="ro-first-error">{errors[0]}</p>}{said && <p className="ro-reason">{said}</p>}<p className={known ? "ro-reason" : undefined}>{detail}</p>
+            {details?.hint && <p>{details.hint}</p>}
+            {place && <div className="ro-actions"><button type="button" onClick={place.go}>{place.label}</button></div>}</div>
+        </div>
+        {running && <p className="ro-muted">Stage: {shown.stage}</p>}
+        {errors.length > (known ? 1 : 0) && <pre className="ro-errors" aria-label="First errors">{errors.join("\n")}</pre>}
+        {outputs.length > 0 && <div className="ro-outputs" aria-label="Outputs"><span className="ro-muted">Outputs:</span>
+          {outputs.map((artifact, index) => <button key={artifact.path} className={index === 0 ? "ro-primary" : ""} onClick={() => onOpen(shown, artifact)}>
+            {index === 0 && /\.(vcd|fst|csv)$/i.test(artifact.name) ? `Open waveform (${artifact.name})` : artifact.name}</button>)}
+          {onResults && !running && <button onClick={() => onResults(shown.id)}>Show in Results</button>}</div>}
+        <details className="simulation-technical">
+          <summary>Technical command and log</summary>
+          {/* UX-7: every recorded command exactly as run, quoted for PowerShell or bash, with a copy button */}
+          <RecordedCommands commands={shown.commands} />
+          {shown.commands.length === 0 && <p className="ro-muted">No command has been recorded for this run.</p>}
+          <pre className="job-log">{shown.logs.length ? shown.logs.join("\n") : "Waiting for output…"}</pre>
+        </details>
+      </article>
+        : recordedError ? <div className="ro-run" role="alert"><strong>The last recorded run ({recorded?.job}) could not be loaded.</strong>
+            <p className="ro-muted">{recordedError}</p>{onResults && recorded?.job && <div className="ro-actions"><button onClick={() => onResults(recorded.job!)}>Look for it in Results</button></div>}</div>
+        : <p className="ro-muted">{recorded?.job ? "Loading the last recorded run…" : `No ${domain === "layout" ? "layout" : "simulation"} run yet. ${runLabel} starts one; its outputs then open here.`}</p>}
+    </div>
+  </section>;
+}

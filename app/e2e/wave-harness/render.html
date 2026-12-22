@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <title>wave render harness</title>
+    <style>
+      /* The page around the viewer: a fixed box, so the pixel checks know where everything is. */
+      html, body { margin: 0; padding: 0; }
+      #stage { position: relative; width: 800px; height: 260px; }
+      #stage canvas { position: absolute; left: 0; top: 0; width: 800px; height: 260px; }
+    </style>
+  </head>
+  <body>
+    <div id="stage" class="wave-root"></div>
+    <script type="module" src="./render.ts"></script>
+  </body>
+</html>

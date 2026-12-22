@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wafersmith:schema:measurement-dataset",
+  "title": "NanoMuck measurement dataset (dataset.json)",
+  "description": "An immutable record of measurements imported from one CSV file: .wafersmith/measurements/<id>/dataset.json, written once next to the byte-for-byte raw file (raw.csv) and sha256.json. The same file defines the fit record (fit-<id>.json) under $defs/fitRecord. Nothing in NanoMuck rewrites either after it is written; sha256.json lets anyone check that.",
+  "type": "object", "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "id", "importedAt", "importer", "fabricationApproved", "scope", "raw", "process", "coupon", "rows", "summary", "warnings", "skippedRows", "duplicateOf"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "kind": {"const": "measurement-dataset"},
+    "id": {"type": "string", "pattern": "^meas-[0-9a-f]{12}$"},
+    "importedAt": {"type": "string", "minLength": 20, "maxLength": 40, "description": "ISO 8601 time of the import, UTC."},
+    "importer": {"type": "object", "additionalProperties": false, "required": ["name", "version"],
+      "properties": {"name": {"type": "string"}, "version": {"type": "string"}}},
+    "fabricationApproved": {"const": false},
+    "scope": {"type": "string", "description": "What the record does and does not establish."},
+    "raw": {"type": "object", "additionalProperties": false,
+      "required": ["file", "originalFilename", "sha256", "bytes", "delimiter", "decimalComma", "bom", "lineEndings", "columns", "ignoredColumns"],
+      "properties": {
+        "file": {"const": "raw.csv"},
+        "originalFilename": {"type": "string", "maxLength": 128, "description": "Display name only; never used as a path."},
+        "sha256": {"$ref": "#/$defs/sha256", "description": "SHA-256 of raw.csv, the file exactly as supplied."},
+        "bytes": {"type": "integer", "minimum": 0},
+        "delimiter": {"enum": [",", ";"]},
+        "decimalComma": {"type": "boolean", "description": "True when any number used a decimal comma (accepted only with the semicolon delimiter)."},
+        "bom": {"type": "boolean"},
+        "lineEndings": {"enum": ["lf", "crlf", "cr", "mixed", "none"]},
+        "columns": {"type": "array", "items": {"type": "string"}},
+        "ignoredColumns": {"type": "array", "items": {"type": "string"}, "description": "Columns that are not part of the measurement format; they stay in raw.csv."}
+      }},
+    "process": {"type": "object", "additionalProperties": false, "required": ["profilePath", "profileSha256", "profileRevision"],
+      "description": "The process profile at import time.",
+      "properties": {"profilePath": {"type": "string"}, "profileSha256": {"$ref": "#/$defs/sha256"}, "profileRevision": {"type": "string"}}},
+    "coupon": {"type": "object", "additionalProperties": false, "required": ["couponPath", "couponSha256", "couponRevision", "devices"],
+      "description": "The saved coupon at import time and the number of squares of each of its devices then.",
+      "properties": {
+        "couponPath": {"type": "string"}, "couponSha256": {"$ref": "#/$defs/sha256"}, "couponRevision": {"type": "string"},
+        "devices": {"type": "array", "maxItems": 64, "items": {"type": "object", "additionalProperties": false, "required": ["id", "squares"],
+          "properties": {"id": {"type": "string"}, "squares": {"type": "number", "exclusiveMinimum": 0}}}}
+      }},
+    "rows": {"type": "array", "maxItems": 100000, "items": {"$ref": "#/$defs/row"}},
+    "summary": {"type": "object", "additionalProperties": false,
+      "required": ["rowCount", "devices", "samples", "instruments", "quantities", "missingCalibration", "missingTemperature", "temperatureRangeC"],
+      "properties": {
+        "rowCount": {"type": "integer", "minimum": 0},
+        "devices": {"type": "array", "items": {"type": "string"}},
+        "samples": {"type": "array", "items": {"type": "string"}},
+        "instruments": {"type": "array", "items": {"type": "string"}},
+        "quantities": {"type": "object", "propertyNames": {"enum": ["resistance", "sheet_resistance", "voltage", "current", "temperature"]}, "additionalProperties": {"type": "integer", "minimum": 1}},
+        "missingCalibration": {"type": "integer", "minimum": 0},
+        "missingTemperature": {"type": "integer", "minimum": 0},
+        "temperatureRangeC": {"type": ["array", "null"], "minItems": 2, "maxItems": 2, "items": {"type": "number"}}
+      }},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "skippedRows": {"type": "array", "description": "Template rows left blank, reported rather than silently dropped.",
+      "items": {"type": "object", "additionalProperties": false, "required": ["line", "deviceId", "reason"],
+        "properties": {"line": {"type": "integer", "minimum": 1}, "deviceId": {"type": ["string", "null"]}, "reason": {"type": "string"}}}},
+    "duplicateOf": {"type": "array", "description": "Earlier datasets with the same raw SHA-256 at import time. A duplicate is reported and still allowed.", "items": {"type": "string", "pattern": "^meas-[0-9a-f]{12}$"}}
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "row": {
+      "type": "object", "additionalProperties": false,
+      "required": ["row", "line", "deviceId", "sampleId", "quantity", "instrument", "value", "unit", "uncertainty", "normalised", "temperatureC", "calibrationRef", "operator", "notes"],
+      "properties": {
+        "row": {"type": "integer", "minimum": 1, "description": "Data row number, 1 = first measurement row (blank and template-blank rows are not counted)."},
+        "line": {"type": "integer", "minimum": 1, "description": "Physical line of the CSV file on which the record ends (the header is line 1)."},
+        "deviceId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,23}$"},
+        "sampleId": {"type": "string", "minLength": 1, "maxLength": 128},
+        "quantity": {"enum": ["resistance", "sheet_resistance", "voltage", "current", "temperature"]},
+        "instrument": {"type": "string", "minLength": 1, "maxLength": 128},
+        "value": {"type": "number", "description": "As supplied, in `unit`."},
+        "unit": {"enum": ["ohm", "kohm", "Mohm", "mohm", "V", "mV", "A", "mA", "uA", "C", "K"]},
+        "uncertainty": {"type": "number", "exclusiveMinimum": 0, "description": "Absolute, in `unit`."},
+        "normalised": {"type": "object", "additionalProperties": false, "required": ["value", "uncertainty", "unit"],
+          "description": "SI-based values: ohm, ohm/sq (sheet resistance), V, A, degC. Converted with exact decimal arithmetic; a kelvin reading is offset by 273.15, its uncertainty is not.",
+          "properties": {"value": {"type": "number"}, "uncertainty": {"type": "number", "exclusiveMinimum": 0}, "unit": {"enum": ["ohm", "ohm/sq", "V", "A", "degC"]}}},
+        "temperatureC": {"type": ["number", "null"], "minimum": -273.15, "description": "Temperature of the sample during the measurement; null when not recorded."},
+        "calibrationRef": {"type": ["string", "null"], "maxLength": 256, "description": "null when not recorded."},
+        "operator": {"type": ["string", "null"], "maxLength": 128},
+        "notes": {"type": ["string", "null"], "maxLength": 2000}
+      }
+    },
+    "fitRecord": {
+      "description": "fit-<id>.json beside the dataset: a weighted least-squares fit of the sheet resistance (R = Rs x squares) to the dataset's two-terminal resistance rows. It is content-addressed (the id is a hash of the data and the algorithm), written once, and never written into the process profile; adopting it is a separate action.",
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "kind", "id", "fabricationApproved", "datasetId", "datasetRawSha256", "createdAt", "coupon", "profileSha256", "algorithm", "points", "result", "caveats"],
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "kind": {"const": "sheet-resistance-fit"},
+        "id": {"type": "string", "pattern": "^fit-[0-9a-f]{12}$"},
+        "fabricationApproved": {"const": false},
+        "datasetId": {"type": "string", "pattern": "^meas-[0-9a-f]{12}$"},
+        "datasetRawSha256": {"$ref": "#/$defs/sha256"},
+        "createdAt": {"type": "string"},
+        "coupon": {"type": "object", "additionalProperties": false, "required": ["couponPath", "couponSha256", "couponRevision"],
+          "properties": {"couponPath": {"type": "string"}, "couponSha256": {"$ref": "#/$defs/sha256"}, "couponRevision": {"type": "string"}}},
+        "profileSha256": {"$ref": "#/$defs/sha256"},
+        "algorithm": {"type": "object", "additionalProperties": false, "required": ["name", "version", "model", "weights", "outlierRule", "outlierSigma"],
+          "properties": {"name": {"type": "string"}, "version": {"type": "integer"}, "model": {"type": "string"}, "weights": {"type": "string"}, "outlierRule": {"type": "string"}, "outlierSigma": {"type": "number"}}},
+        "points": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false,
+          "required": ["rowIndex", "deviceId", "sampleId", "instrument", "squares", "measuredOhm", "uncertaintyOhm", "fittedOhm", "standardisedResidual", "deviationInSigma", "outlier"],
+          "properties": {
+            "rowIndex": {"type": "integer", "minimum": 0, "description": "Index into the dataset's rows array."},
+            "deviceId": {"type": "string"}, "sampleId": {"type": "string"}, "instrument": {"type": "string"},
+            "squares": {"type": "number", "exclusiveMinimum": 0},
+            "measuredOhm": {"type": "number"}, "uncertaintyOhm": {"type": "number", "exclusiveMinimum": 0},
+            "fittedOhm": {"type": "number"},
+            "standardisedResidual": {"type": "number", "description": "(measured - fitted) / uncertainty."},
+            "deviationInSigma": {"type": ["number", "null"], "description": "Resistance per square minus the weighted median, in units of its own uncertainty per square; null with fewer than 3 points."},
+            "outlier": {"type": "boolean", "description": "A flag for review; the point stays in the fit."}
+          }}},
+        "result": {"type": "object", "additionalProperties": false,
+          "required": ["sheetResistanceOhmSq", "standardErrorOhmSq", "standardErrorWithScatterOhmSq", "chiSquared", "degreesOfFreedom", "reducedChiSquared", "pointCount", "medianOhmPerSquare"],
+          "properties": {
+            "sheetResistanceOhmSq": {"type": "number"},
+            "standardErrorOhmSq": {"type": "number", "description": "1 / sqrt(sum of w s^2): from the stated uncertainties alone."},
+            "standardErrorWithScatterOhmSq": {"type": ["number", "null"], "description": "The standard error times sqrt(max(1, reduced chi-squared)); null with a single point."},
+            "chiSquared": {"type": "number", "minimum": 0},
+            "degreesOfFreedom": {"type": "integer", "minimum": 0},
+            "reducedChiSquared": {"type": ["number", "null"]},
+            "pointCount": {"type": "integer", "minimum": 1},
+            "medianOhmPerSquare": {"type": ["number", "null"]}
+          }},
+        "caveats": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

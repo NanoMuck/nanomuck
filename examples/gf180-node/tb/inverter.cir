@@ -1,0 +1,6 @@
+* Sources and load for the inverter that Magic read from the layout.
+* Input and load are the same as in analog/inverter.cir, so you can compare the curves.
+Vdd VDD 0 3.3
+Vin A 0 PULSE(0 3.3 1n 0.1n 0.1n 4n 10n)
+Cl Y 0 10f
+XINV A Y VDD 0 inverter

@@ -1,0 +1,545 @@
+// @vitest-environment jsdom
+import { act, createRef, useState, type ComponentType, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import { answer, openQuestion } from "../ide/ask";
+import { useUnsaved } from "../ide/unsaved";
+import { layoutKey, legacyLayoutKey, serializeSnapshot, type LayoutSnapshot } from "../layout/regions";
+import { TileWorkspace, WorkspaceTile, type WorkspaceHandle } from "./TileWorkspace";
+
+/* A small fake of the parts of dockview the workspace uses: grid groups, three edge groups, panels, moves, and the events. Geometry is the
+   browser's job and is tested in e2e/regions.spec.ts; here the rules are: where a panel goes, what the budget asks for, what is vetoed. */
+interface FakeGroup { id: string; element: HTMLElement; panels: FakePanel[]; activePanel?: FakePanel; api: { location: { type: string }; setConstraints: ReturnType<typeof vi.fn>; isCollapsed: () => boolean } }
+interface FakePanel { id: string; group: FakeGroup; api: { title: string; isActive: boolean; group: FakeGroup; setActive: () => void; setTitle: ReturnType<typeof vi.fn>; close: () => void; moveTo: (options: { group?: FakeGroup; index?: number; position?: string }) => void; onDidActiveChange: () => { dispose(): void }; onDidGroupChange: () => { dispose(): void } } }
+const dock = vi.hoisted(() => {
+  const listeners = new Map<string, Set<(event: unknown) => void>>();
+  const on = (name: string) => (listener: (event: unknown) => void) => { const set = listeners.get(name) ?? new Set(); set.add(listener); listeners.set(name, set); return { dispose: () => set.delete(listener) }; };
+  const fire = (name: string, event: unknown) => [...(listeners.get(name) ?? [])].forEach(listener => listener(event));
+  const state = {
+    groups: [] as FakeGroup[], active: undefined as FakePanel | undefined, nextGroup: 1, maximized: false, rerender: () => {},
+    edges: new Map<string, { id: string; visible: boolean; collapsed: boolean; header: string; setSize: ReturnType<typeof vi.fn>; collapse: ReturnType<typeof vi.fn>; expand: ReturnType<typeof vi.fn> }>(),
+    adds: [] as Array<{ id: string; group: string; direction?: string }>, moves: [] as string[], listeners,
+  };
+  const group = (id: string, type: string): FakeGroup => {
+    const element = document.createElement("div");
+    const made: FakeGroup = { id, element, panels: [], api: { location: { type }, setConstraints: vi.fn(), isCollapsed: () => [...state.edges.values()].some(edge => edge.id === id && edge.collapsed) } };
+    state.groups.push(made); fire("didAddGroup", made); return made;
+  };
+  const dropGroup = (target: FakeGroup) => { if (target.api.location.type === "grid" && target.panels.length === 0) { state.groups.splice(state.groups.indexOf(target), 1); fire("didRemoveGroup", target); } };
+  const place = (panel: FakePanel, target: FakeGroup, index?: number) => {
+    const from = panel.group;
+    from.panels = from.panels.filter(item => item !== panel);
+    if (from.activePanel === panel) from.activePanel = from.panels[0];
+    panel.group = target; panel.api.group = target;
+    target.panels.splice(index ?? target.panels.length, 0, panel);
+    target.activePanel ??= panel;
+    if (from !== target) dropGroup(from);
+  };
+  const api = {
+    get groups() { return state.groups; }, get panels() { return state.groups.flatMap(item => item.panels); }, get activePanel() { return state.active; },
+    getPanel: (id: string) => api.panels.find(panel => panel.id === id), getGroup: (id: string) => state.groups.find(item => item.id === id),
+    addGroup: () => group(`grid-${state.nextGroup++}`, "grid"),
+    addEdgeGroup: (position: string, options: { id: string }) => {
+      group(options.id, "edge");
+      state.edges.set(position, { id: options.id, visible: true, collapsed: false, header: "top", setSize: vi.fn(), collapse: vi.fn(() => { state.edges.get(position)!.collapsed = true; }), expand: vi.fn(() => { state.edges.get(position)!.collapsed = false; }) });
+      return api.getEdgeGroup(position);
+    },
+    getEdgeGroup: (position: string) => { const edge = state.edges.get(position); return edge && { id: edge.id, setConstraints: vi.fn(), isCollapsed: () => edge.collapsed, collapse: edge.collapse, expand: edge.expand, setSize: edge.setSize, getHeaderPosition: () => edge.header, setHeaderPosition: (value: string) => { edge.header = value; }, onDidCollapsedChange: on(`collapsed:${position}`) }; },
+    isEdgeGroupVisible: (position: string) => state.edges.get(position)?.visible ?? false,
+    setEdgeGroupVisible: (position: string, visible: boolean) => { state.edges.get(position)!.visible = visible; },
+    addPanel: (options: { id: string; title: string; inactive?: boolean; position?: { referenceGroup?: string; direction?: string } }) => {
+      let target = state.groups.find(item => item.id === options.position?.referenceGroup) ?? state.groups.find(item => item.api.location.type === "grid") ?? group(`grid-${state.nextGroup++}`, "grid");
+      if (options.position?.direction === "right") { target = group(`grid-${state.nextGroup++}`, "grid"); state.maximized = false; } // as the real dock does
+      state.adds.push({ id: options.id, group: target.id, ...(options.position?.direction ? { direction: options.position.direction } : {}) });
+      const panel: FakePanel = { id: options.id, group: target, api: {
+        title: options.title, isActive: false, group: target, setTitle: vi.fn(),
+        setActive: () => { state.active = panel; panel.group.activePanel = panel; state.rerender(); fire("activePanel", { panel }); },
+        close: () => { api.removePanel(panel); },
+        moveTo: ({ group: to, index, position }) => { if (position === "right") { place(panel, group(`grid-${state.nextGroup++}`, "grid")); state.moves.push(`${panel.id}->new-column`); } else if (to) { place(panel, to, index); state.moves.push(`${panel.id}->${to.id}`); } },
+        onDidActiveChange: () => ({ dispose() {} }), onDidGroupChange: () => ({ dispose() {} }),
+      } };
+      target.panels.splice(options.position?.direction === "right" ? 0 : target.panels.length, 0, panel); target.activePanel ??= panel;
+      fire("addPanel", panel); return panel;
+    },
+    removePanel: (panel: FakePanel) => {
+      const from = panel.group; from.panels = from.panels.filter(item => item !== panel); if (from.activePanel === panel) from.activePanel = from.panels[0];
+      if (state.active === panel) state.active = undefined;
+      fire("removePanel", panel); dropGroup(from);
+    },
+    hasMaximizedGroup: () => state.maximized, maximizeGroup: vi.fn(() => { state.maximized = true; }), exitMaximizedGroup: vi.fn(() => { state.maximized = false; }),
+    addFloatingGroup: vi.fn(),
+    onWillShowOverlay: on("overlay"), onWillDrop: on("drop"), onWillDragGroup: on("dragGroup"), onDidRemovePanel: on("removePanel"), onDidAddPanel: on("addPanel"),
+    onDidAddGroup: on("didAddGroup"), onDidMovePanel: on("movePanel"), onDidRemoveGroup: on("didRemoveGroup"), onDidActivePanelChange: on("activePanel"), onDidLayoutChange: on("layout"),
+  };
+  return { api, state, fire };
+});
+vi.mock("dockview-react", async () => {
+  const React = await import("react");
+  return { DockviewReact: ({ onReady, rightHeaderActionsComponent: Actions }: { onReady: (event: unknown) => void; rightHeaderActionsComponent?: ComponentType<{ group: FakeGroup; activePanel?: FakePanel }> }) => {
+    const [, tick] = React.useReducer((value: number) => value + 1, 0);
+    dock.state.rerender = tick;
+    React.useEffect(() => { onReady({ api: dock.api }); }, []);
+    return <>{dock.state.groups.map(group => Actions && group.activePanel ? <Actions key={group.id} group={group} activePanel={group.activePanel} /> : null)}</>;
+  } };
+});
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const fresh = () => {
+  localStorage.clear(); dock.state.groups = []; dock.state.active = undefined; dock.state.nextGroup = 1; dock.state.maximized = false;
+  dock.state.edges.clear(); dock.state.adds.length = 0; dock.state.moves.length = 0; dock.state.listeners.clear(); vi.clearAllMocks();
+};
+afterEach(() => vi.restoreAllMocks());
+const mount = async (node: ReactNode) => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(node));
+  return { host, root, done: async () => { await act(async () => root.unmount()); host.remove(); } };
+};
+const menuRow = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(row => row.querySelector(".ui-menu-label")?.textContent === name);
+const groupOf = (id: string) => dock.api.getPanel(id)?.group.id;
+const stubWorkspaceSize = (width: number, height: number) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+  const box = this.classList.contains("tile-workspace") ? { width, height } : { width: 0, height: 0 };
+  return { ...box, x: 0, y: 0, top: 0, left: 0, right: box.width, bottom: box.height, toJSON() {} } as DOMRect;
+});
+const KEY = layoutKey("project", "write");
+
+it("has no permanent Windows strip; the panel menu holds Expand/Restore, Move to, Pop out and Close", async () => {
+  fresh();
+  const hide = vi.fn();
+  const view = await mount(<TileWorkspace storageKey={KEY}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Checks" onClose={hide}>Checks</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    expect(view.host.querySelector(".tile-manager, select")).toBeNull();
+    const names = [...view.host.querySelectorAll("button")].map(button => button.textContent);
+    for (const gone of ["Focus", "Float", "Maximize", "Hide", "Restore", "Reset layout"]) expect(names).not.toContain(gone);
+    await act(async () => dock.api.getPanel("overview")!.api.setActive());
+    const trigger = view.host.querySelector<HTMLElement>('[aria-label="Panel menu, Checks"]')!;
+    await act(async () => trigger.click());
+    expect(["Move to left", "Move to bottom", "Move to centre"].map(name => !!menuRow(name))).toEqual([true, true, true]);
+    expect(menuRow("Move to right")).toBeUndefined(); // it is already there
+    await act(async () => menuRow("Expand")!.click());
+    expect(view.host.querySelector('[aria-label="Panel menu, Checks"]')).not.toBeNull();
+    await act(async () => view.host.querySelector<HTMLElement>('[aria-label="Panel menu, Checks"]')!.click());
+    await act(async () => menuRow("Restore")!.click());
+    await act(async () => view.host.querySelector<HTMLElement>('[aria-label="Panel menu, Checks"]')!.click());
+    await act(async () => menuRow("Pop out (experimental)")!.click());
+    expect(dock.api.addFloatingGroup).toHaveBeenCalledOnce();
+    await act(async () => view.host.querySelector<HTMLElement>('[aria-label="Panel menu, Checks"]')!.click());
+    await act(async () => menuRow("Close")!.click());
+    expect(hide).toHaveBeenCalledOnce();
+  } finally { await view.done(); }
+});
+
+it("Expand on a document maximizes its column and hides the other regions; Restore brings them back", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Overview">Overview</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    await act(async () => handle.current!.toggleExpand("design"));
+    expect(dock.api.maximizeGroup).toHaveBeenCalledOnce();
+    expect(["left", "right", "bottom"].map(region => dock.api.isEdgeGroupVisible(region))).toEqual([false, false, false]);
+    expect(handle.current!.isExpanded()).toBe(true);
+    await act(async () => handle.current!.toggleExpand());
+    expect(dock.api.exitMaximizedGroup).toHaveBeenCalledOnce();
+    expect(handle.current!.isExpanded()).toBe(false);
+    expect(dock.api.isEdgeGroupVisible("left")).toBe(true);
+  } finally { await view.done(); }
+});
+
+it("Escape brings the other panels back, also with the focus on a tick box, but not while text is typed", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+  </TileWorkspace>);
+  const workspace = view.host.querySelector(".tile-workspace")!;
+  const escape = async (type: string) => {
+    const input = document.createElement("input"); input.type = type; workspace.append(input);
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    input.remove();
+  };
+  try {
+    await act(async () => handle.current!.toggleExpand("design"));
+    for (const type of ["text", "search", "number"]) await escape(type);
+    expect(handle.current!.isExpanded()).toBe(true);
+    await escape("checkbox");
+    expect(handle.current!.isExpanded()).toBe(false);
+    await act(async () => handle.current!.toggleExpand("design"));
+    await escape("radio");
+    expect(handle.current!.isExpanded()).toBe(false);
+  } finally { await view.done(); }
+});
+
+it("a document opened from another enlarged region ends Expand; one in the enlarged group, or one a run opens, does not", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const tiles = (request?: { id: string; sequence: number; passive?: boolean }) => <TileWorkspace storageKey={KEY} ref={handle} focusRequest={request}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+    <WorkspaceTile id="output:run:wave.vcd" title="wave.vcd" renderer="always" viewer>Wave</WorkspaceTile>
+  </TileWorkspace>;
+  const view = await mount(tiles());
+  const render = (node: ReactNode) => act(async () => view.root.render(node));
+  try {
+    await act(async () => handle.current!.toggleExpand("design"));
+    await render(tiles({ id: "output:run:wave.vcd", sequence: 1 }));
+    expect(handle.current!.isExpanded(), "the document is in the enlarged group").toBe(true);
+    await act(async () => handle.current!.toggleExpand());
+    await act(async () => handle.current!.toggleExpand("explorer"));
+    await render(tiles({ id: "output:run:wave.vcd", sequence: 2, passive: true }));
+    expect(handle.current!.isExpanded(), "what a run opens by itself changes nothing").toBe(true);
+    await render(tiles({ id: "output:run:wave.vcd", sequence: 3 }));
+    expect(handle.current!.isExpanded(), "what somebody opened is shown").toBe(false);
+  } finally { await view.done(); }
+});
+
+it("Expand without a name restores what is enlarged, also when another panel came to the front behind it", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    await act(async () => handle.current!.toggleExpand("design"));
+    expect(handle.current!.isExpanded()).toBe(true);
+    await act(async () => { dock.api.getPanel("explorer")!.api.setActive(); });
+    await act(async () => handle.current!.toggleExpand());
+    expect(handle.current!.isExpanded()).toBe(false);
+    expect(dock.api.isEdgeGroupVisible("left")).toBe(true);
+    expect(dock.api.activePanel?.id).toBe("design"); // the person goes on where they worked
+  } finally { await view.done(); }
+});
+
+it("a repeated tool request focuses its existing tab without recreating it", async () => {
+  fresh();
+  const view = await mount(<div />);
+  const render = (sequence: number) => <TileWorkspace storageKey={KEY} focusRequest={{ id: "overview", sequence }}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Checks">Checks</WorkspaceTile>
+  </TileWorkspace>;
+  try {
+    await act(async () => view.root.render(render(1)));
+    const checks = dock.api.getPanel("overview");
+    await act(async () => dock.api.getPanel("design")!.api.setActive());
+    await act(async () => view.root.render(render(2)));
+    expect(dock.api.getPanel("overview")).toBe(checks);
+    expect(dock.state.active?.id).toBe("overview");
+    expect(dock.api.panels).toHaveLength(2);
+  } finally { await view.done(); }
+});
+
+it("every panel goes to its home region, one group per region, and reset moves panels instead of re-creating them", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="learning" title="Learn">Learn</WorkspaceTile>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="results" title="Results">Results</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Overview">Overview</WorkspaceTile>
+    <WorkspaceTile id="simulation" title="Run output">Run</WorkspaceTile>
+    <WorkspaceTile id="terminal" title="Terminal">Term</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    const where = () => Object.fromEntries(dock.api.panels.map(panel => [panel.id, panel.group.id]));
+    expect(where()).toEqual({ learning: "grid-1", design: "grid-1", explorer: "region-left", results: "region-right", overview: "region-right", simulation: "region-bottom", terminal: "region-bottom" });
+    expect([...dock.state.edges.keys()].sort()).toEqual(["bottom", "left", "right"]);
+    expect(dock.state.groups.filter(group => group.api.location.type === "grid")).toHaveLength(1);
+    const before = dock.api.panels.map(panel => panel.id);
+    dock.state.adds.length = 0;
+    await act(async () => handle.current!.reset());
+    expect(dock.state.adds).toEqual([]);
+    expect(dock.api.panels.map(panel => panel.id).sort()).toEqual([...before].sort());
+    expect(where()).toMatchObject({ explorer: "region-left", overview: "region-right", terminal: "region-bottom" });
+  } finally { await view.done(); }
+});
+
+it("asks before a tab with unsaved work or with a question of its own goes, and closes the others at once", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  let may = false;
+  function Host() {
+    const [open, setOpen] = useState(["design", "chip", "checks"]);
+    useUnsaved("Chip and pads", open.includes("chip"), "chip");
+    const tile = (id: string, more = {}) => open.includes(id) && <WorkspaceTile id={id} title={id} onClose={() => setOpen(now => now.filter(item => item !== id))} {...more}>{id}</WorkspaceTile>;
+    return <TileWorkspace ref={handle} storageKey={KEY}>{tile("design", { mayClose: async () => may })}{tile("chip", { renderer: "always" })}{tile("checks")}</TileWorkspace>;
+  }
+  const view = await mount(<Host />);
+  const ids = () => dock.api.panels.map(panel => panel.id).sort();
+  const press = (id: string) => act(async () => handle.current!.close(id));
+  try {
+    await press("checks");
+    expect(ids()).toEqual(["chip", "design"]);
+    await press("design");
+    expect(ids()).toEqual(["chip", "design"]);
+    may = true;
+    await press("design");
+    expect(ids()).toEqual(["chip"]);
+    await press("chip");
+    expect(openQuestion()).toMatchObject({ list: ["Chip and pads"], yes: "Discard and close" });
+    await act(async () => answer("no"));
+    expect(ids()).toEqual(["chip"]);
+    await press("chip");
+    await act(async () => answer("yes"));
+    expect(ids()).toEqual([]);
+  } finally { await view.done(); }
+});
+
+it("a closed tab stays closed on later renders, including the editor's", async () => {
+  fresh();
+  let bump = () => {};
+  function Host() {
+    const [editor, setEditor] = useState(true);
+    const [, setTick] = useState(0);
+    bump = () => setTick(value => value + 1);
+    return <TileWorkspace storageKey={KEY}>
+      {editor && <WorkspaceTile id="design" title="Design" onClose={() => setEditor(false)}>Design</WorkspaceTile>}
+      <WorkspaceTile id="overview" title="Checks">Checks</WorkspaceTile>
+    </TileWorkspace>;
+  }
+  const view = await mount(<Host />);
+  try {
+    expect(dock.api.panels.map(panel => panel.id).sort()).toEqual(["design", "overview"]);
+    await act(async () => dock.api.getPanel("design")!.api.close());
+    await act(async () => bump());
+    await act(async () => bump());
+    expect(dock.api.panels.map(panel => panel.id)).toEqual(["overview"]);
+    expect(dock.state.groups.filter(group => group.api.location.type === "grid")).toHaveLength(1);
+  } finally { await view.done(); }
+});
+
+it("opens a new panel in its home region, and the focus request of the command that opened it makes it the active tab", async () => {
+  fresh();
+  const view = await mount(<div />);
+  const render = (extra: boolean) => <TileWorkspace storageKey={KEY} focusRequest={extra ? { id: "pipeline", sequence: 1 } : undefined}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Overview">Overview</WorkspaceTile>
+    {extra && <WorkspaceTile id="pipeline" title="Pipeline">Pipeline</WorkspaceTile>}
+  </TileWorkspace>;
+  try {
+    await act(async () => view.root.render(render(false)));
+    await act(async () => view.root.render(render(true)));
+    expect(groupOf("pipeline")).toBe("region-right");
+    expect(dock.state.active?.id).toBe("pipeline");
+    expect(groupOf("overview")).toBe("region-right");
+  } finally { await view.done(); }
+});
+
+it("a comparison opens beside the document, in the second centre column", async () => {
+  fresh();
+  const view = await mount(<div />);
+  const render = (compare: boolean) => <TileWorkspace storageKey={KEY} focusRequest={compare ? { id: "pinned", sequence: 1 } : undefined}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Overview">Overview</WorkspaceTile>
+    {compare && <WorkspaceTile id="pinned" title="Compare" beside>Compare</WorkspaceTile>}
+  </TileWorkspace>;
+  try {
+    stubWorkspaceSize(1300, 800);
+    await act(async () => view.root.render(render(false)));
+    await act(async () => view.root.render(render(true)));
+    const columns = dock.state.groups.filter(group => group.api.location.type === "grid");
+    expect(columns).toHaveLength(2);
+    expect(groupOf("pinned")).toBe(columns[1]!.id);
+    expect(groupOf("design")).toBe(columns[0]!.id);
+    expect(dock.state.active?.id).toBe("pinned");
+  } finally { await view.done(); }
+});
+
+it("what a run opens by itself waits while a document is large, and comes to the front after it", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<div />);
+  const render = (sequence: number) => <TileWorkspace storageKey={KEY} ref={handle} focusRequest={sequence ? { id: "problems", sequence, quiet: true, passive: true } : undefined}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="console" title="Run output">Output</WorkspaceTile>
+    <WorkspaceTile id="problems" title="Problems">Problems</WorkspaceTile>
+  </TileWorkspace>;
+  try {
+    await act(async () => view.root.render(render(0)));
+    await act(async () => handle.current!.toggleExpand("design"));
+    await act(async () => view.root.render(render(1)));
+    expect(dock.api.isEdgeGroupVisible("bottom")).toBe(false);
+    expect(dock.state.active?.id).toBe("design");
+    expect(handle.current!.isExpanded()).toBe(true);
+    await act(async () => handle.current!.toggleExpand());
+    expect(dock.api.isEdgeGroupVisible("bottom")).toBe(true);
+    expect(dock.state.groups.find(group => group.panels.some(panel => panel.id === "problems"))?.activePanel?.id).toBe("problems");
+    expect(dock.state.active?.id).toBe("design"); // the person goes on where they were
+  } finally { await view.done(); }
+});
+
+it("a second column that arrives while a document is large ends the large view as a whole", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<div />);
+  const render = (compare: boolean) => <TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+    {compare && <WorkspaceTile id="pinned" title="Compare" beside>Compare</WorkspaceTile>}
+  </TileWorkspace>;
+  try {
+    stubWorkspaceSize(1300, 800);
+    await act(async () => view.root.render(render(false)));
+    await act(async () => handle.current!.toggleExpand("design"));
+    expect(dock.api.isEdgeGroupVisible("left")).toBe(false);
+    await act(async () => view.root.render(render(true)));
+    expect(handle.current!.isExpanded()).toBe(false);
+    expect(dock.api.isEdgeGroupVisible("left")).toBe(true);
+  } finally { await view.done(); }
+});
+
+it("a new preview replaces the previous one; a kept preview stays; the editor is never replaced", async () => {
+  fresh();
+  const closed: string[] = [];
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<div />);
+  const render = (outputs: string[]) => <TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    {outputs.map(id => <WorkspaceTile key={id} id={`output:${id}`} title={id} onClose={reason => closed.push(`${id}:${reason ?? "user"}`)}>{id}</WorkspaceTile>)}
+  </TileWorkspace>;
+  try {
+    await act(async () => view.root.render(render(["a"])));
+    await act(async () => view.root.render(render(["a", "b"])));
+    expect(dock.api.panels.map(panel => panel.id).sort()).toEqual(["design", "output:b"]);
+    expect(closed).toEqual(["a:replaced"]); // told apart from a close by the user: nothing else may take the front because of it
+    await act(async () => handle.current!.pin("output:b"));
+    await act(async () => view.root.render(render(["b", "c"])));
+    expect(dock.api.panels.map(panel => panel.id).sort()).toEqual(["design", "output:b", "output:c"]);
+  } finally { await view.done(); }
+});
+
+it("a document a run opened replaces only an earlier one a run opened, and a passive request brings it forward without the focus or Expand", async () => {
+  fresh();
+  stubWorkspaceSize(300, 200); // too small for a viewer: an ordinary request would expand it
+  const closed: string[] = [];
+  const view = await mount(<div />);
+  const render = (outputs: string[], focus?: { id: string; sequence: number; passive?: boolean }) => <TileWorkspace storageKey={KEY} focusRequest={focus}>
+    <WorkspaceTile id="design" title="Design"><button>in the editor</button></WorkspaceTile>
+    {outputs.map(id => <WorkspaceTile key={id} id={`output:${id}`} title={id} viewer background={id.startsWith("run")} onClose={reason => closed.push(`${id}:${reason ?? "user"}`)}>{id}</WorkspaceTile>)}
+  </TileWorkspace>;
+  const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve(null)))); });
+  try {
+    await act(async () => view.root.render(render(["report"])));
+    await act(async () => view.root.render(render(["report", "run1"])));
+    expect(closed).toEqual([]); // the preview the user chose stays
+    await act(async () => view.root.render(render(["report", "run1", "run2"])));
+    expect(closed).toEqual(["run1:replaced"]);
+    const focused = document.activeElement;
+    await act(async () => view.root.render(render(["report", "run2"], { id: "output:run2", sequence: 1, passive: true })));
+    await frame();
+    expect(dock.api.activePanel?.id).toBe("output:run2");
+    expect(document.activeElement).toBe(focused);
+    expect(dock.api.maximizeGroup).not.toHaveBeenCalled();
+  } finally { await view.done(); }
+});
+
+it("a stage change keeps what the new stage had kept open and in the second column, for documents that arrive after it", async () => {
+  fresh();
+  stubWorkspaceSize(1600, 900);
+  const review = layoutKey("project", "review");
+  const side = { tabs: [] as string[], mode: "open" as const, size: 240 };
+  localStorage.setItem(review, serializeSnapshot({ v: 2, regions: { left: side, right: side, bottom: side }, centre: [{ tabs: ["design", "output:a"] }, { tabs: ["output:b"] }], recent: [], pinned: ["output:a", "output:b"] } satisfies LayoutSnapshot));
+  const closed: string[] = [];
+  const view = await mount(<div />);
+  const render = (stage: "write" | "review", outputs: string[]) => <TileWorkspace storageKey={stage === "write" ? KEY : review} preset={stage}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    {outputs.map(id => <WorkspaceTile key={id} id={`output:${id}`} title={id} onClose={() => closed.push(id)}>{id}</WorkspaceTile>)}
+  </TileWorkspace>;
+  try {
+    await act(async () => view.root.render(render("write", [])));
+    await act(async () => view.root.render(render("review", [])));
+    await act(async () => view.root.render(render("review", ["a", "b"])));
+    expect(closed).toEqual([]);
+    expect(groupOf("output:b")).not.toBe(groupOf("output:a"));
+  } finally { await view.done(); }
+});
+
+it("collapses the least recently used side region to a rail when the window is short, and keeps the others open", async () => {
+  fresh();
+  stubWorkspaceSize(700, 600);
+  const view = await mount(<TileWorkspace storageKey={KEY}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Overview">Overview</WorkspaceTile>
+    <WorkspaceTile id="problems" title="Problems">Problems</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    await act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => resolve(null))); });
+    const left = dock.state.edges.get("left")!; const right = dock.state.edges.get("right")!;
+    expect(right.collapse).toHaveBeenCalled();
+    expect(left.collapse).not.toHaveBeenCalled();
+    expect(left.setSize).toHaveBeenCalledWith({ width: expect.any(Number) });
+    expect(left.setSize.mock.calls.at(-1)![0].width).toBeGreaterThanOrEqual(200);
+  } finally { await view.done(); }
+});
+
+it("refuses a split, a drop on a window edge and a move to another region, and allows reordering", async () => {
+  fresh();
+  const view = await mount(<TileWorkspace storageKey={KEY}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Overview">Overview</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    const attempt = (name: string, event: Record<string, unknown>) => {
+      const preventDefault = vi.fn();
+      dock.state.listeners.get(name)!.forEach(listener => listener({ preventDefault, getData: () => ({ groupId: "grid-1" }), ...event }));
+      return preventDefault.mock.calls.length > 0;
+    };
+    const centre = dock.api.getGroup("grid-1"), left = dock.api.getGroup("region-left"), right = dock.api.getGroup("region-right");
+    expect([attempt("overlay", { kind: "edge", position: "left", group: centre }), attempt("drop", { kind: "edge", position: "top", group: centre })]).toEqual([true, true]);
+    expect(attempt("overlay", { kind: "content", position: "right", group: centre })).toBe(true);
+    expect(attempt("drop", { kind: "tab", group: left })).toBe(true); // centre to left
+    expect(attempt("drop", { kind: "tab", group: right })).toBe(true);
+    expect(attempt("drop", { kind: "tab", group: centre })).toBe(false); // reordering inside the centre
+    expect(attempt("drop", { kind: "content", position: "center", group: centre })).toBe(false);
+    const dragGroup = vi.fn(); dock.state.listeners.get("dragGroup")!.forEach(listener => listener({ nativeEvent: { preventDefault: dragGroup } }));
+    expect(dragGroup).toHaveBeenCalled();
+  } finally { await view.done(); }
+});
+
+it("saves the arrangement as layout version 2 and restores it; the old key only triggers one notice", async () => {
+  fresh();
+  const notices: string[] = [];
+  localStorage.setItem(legacyLayoutKey("project"), "{\"grid\":{}}");
+  const first = await mount(<TileWorkspace storageKey={KEY} legacyKey={legacyLayoutKey("project")} onNotice={message => notices.push(message)}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Overview">Overview</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    expect(notices).toHaveLength(1);
+    expect(groupOf("overview")).toBe("region-right"); // the old layout was not read for geometry
+    await act(async () => { dock.fire("layout", {}); await new Promise(resolve => setTimeout(resolve, 300)); });
+    const saved = JSON.parse(localStorage.getItem(KEY)!) as LayoutSnapshot;
+    expect(saved.v).toBe(2);
+    expect(saved.regions.right.tabs).toEqual(["overview"]);
+    expect(localStorage.getItem(legacyLayoutKey("project"))).toBe("{\"grid\":{}}"); // never deleted
+  } finally { await first.done(); }
+
+  fresh();
+  const snapshot: LayoutSnapshot = {
+    v: 2, recent: ["bottom"], pinned: [],
+    regions: { left: { tabs: ["overview"], mode: "rail", size: 300 }, right: { tabs: [], mode: "open", size: 380 }, bottom: { tabs: ["explorer"], mode: "open", size: 200 } },
+    centre: [{ tabs: ["design"] }],
+  };
+  localStorage.setItem(KEY, serializeSnapshot(snapshot));
+  const second = await mount(<TileWorkspace storageKey={KEY} onNotice={message => notices.push(message)}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Overview">Overview</WorkspaceTile>
+    <WorkspaceTile id="results" title="Results">Results</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    expect(notices).toHaveLength(1); // a v2 layout exists: no second notice
+    expect(groupOf("overview")).toBe("region-left"); // where the user put it
+    expect(groupOf("explorer")).toBe("region-bottom");
+    expect(groupOf("results")).toBe("region-right"); // new panel: its home region
+  } finally { await second.done(); }
+});

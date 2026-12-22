@@ -1,0 +1,92 @@
+{
+  "about": "What scripts/personal_data_gate.py lets pass, with the reason. 'path' is a pattern for a file name or for its end; '!' separates a packed file from the file that holds it. 'packageOnly' marks what only the built files contain. 'names' lists the made-up home folders that an entry is for: any other name in that file is a finding. Never write a real name or another matched text here.",
+  "allowed": [
+    {
+      "path": "targets/wafer-space/run3/*",
+      "rule": "personal-mail",
+      "reason": "Copyright lines and the author list of the pinned wafer.space template, written by its authors for publication. The files are kept byte for byte."
+    },
+    {
+      "path": "targets/tinytapeout/*/template/test/tb.gtkw",
+      "rule": "home-folder",
+      "reason": "A folder of the Tiny Tapeout template's own author, in the pinned upstream file. The file is kept byte for byte."
+    },
+    {
+      "path": "tests/daemon/fixtures/sbom/schema/jsf-0.82.SNAPSHOT.schema.json",
+      "rule": "personal-mail",
+      "reason": "The author's address in the published CycloneDX schema, kept as published."
+    },
+    {
+      "path": "tests/daemon/test_diagnostics.py",
+      "rule": "home-folder",
+      "names": ["AdaLovelace", "Katherine"],
+      "reason": "Made-up names that test how a diagnostics bundle hides a home folder."
+    },
+    {
+      "path": "tests/daemon/test_evidence_ledger.py",
+      "rule": "home-folder",
+      "names": ["alice", "someone", "x"],
+      "reason": "Made-up names that test how the evidence ledger hides a home folder."
+    },
+    {
+      "path": "app/src/components/ViewerDocument.test.tsx",
+      "rule": "home-folder",
+      "names": ["a"],
+      "reason": "A made-up one-letter folder in a test of the file viewer."
+    },
+    {
+      "path": "app/src/ide/runReviewExport.test.ts",
+      "rule": "home-folder",
+      "names": ["alice"],
+      "reason": "A made-up name that tests how the findings export hides a home folder."
+    },
+    {
+      "path": "*-third-party-licences.zip!*",
+      "rule": "personal-mail",
+      "packageOnly": true,
+      "reason": "Copyright holders named in licence files that must be passed on unchanged."
+    },
+    {
+      "path": "*.dist-info/*",
+      "rule": "personal-mail",
+      "packageOnly": true,
+      "reason": "Authors named in the published details of the Python packages in the service program."
+    },
+    {
+      "path": "PYZ.pyz!bz2",
+      "rule": "personal-mail",
+      "packageOnly": true,
+      "reason": "The author named in the source of Python's own bz2 module."
+    },
+    {
+      "path": "base_library.zip!io.pyc",
+      "rule": "personal-mail",
+      "packageOnly": true,
+      "reason": "The authors named in the source of Python's own io module."
+    },
+    {
+      "path": "python3*.dll",
+      "rule": "personal-mail",
+      "packageOnly": true,
+      "reason": "The authors named in the io module that is built into Python itself."
+    },
+    {
+      "path": "*_x64-setup.exe!part *!cargo/*",
+      "rule": "personal-mail",
+      "packageOnly": true,
+      "reason": "Copyright holders named in licence files that the installer brings along unchanged."
+    },
+    {
+      "path": "klayout/*.pdb",
+      "rule": "home-folder",
+      "packageOnly": true,
+      "reason": "A folder on the build machine of the KLayout package, in the published file."
+    },
+    {
+      "path": "assets/viz-*.js",
+      "rule": "home-folder",
+      "packageOnly": true,
+      "reason": "The made-up home folder that Emscripten gives every program, inside the viz package."
+    }
+  ]
+}

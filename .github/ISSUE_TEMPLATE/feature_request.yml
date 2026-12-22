@@ -1,0 +1,22 @@
+name: Feature or flow request
+description: Propose a capability, PDK, flow or IDE feature
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to design or verify, and what is in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Which upstream tool or PDK feature would NanoMuck integrate? (NanoMuck integrates engines; it does not reimplement them.)
+  - type: checkboxes
+    id: roadmap
+    attributes:
+      label: Roadmap
+      options:
+        - label: I checked ROADMAP.md for an existing item

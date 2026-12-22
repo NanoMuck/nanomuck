@@ -1,0 +1,782 @@
+                       # SPDX-License-Identifier: Apache-2.0
+                       # selftest.s - does every instruction and every trap what the RISC-V manual says?
+                       #
+                       # Each group puts its number into tp. A wrong result jumps to fail:, which ends the simulation with
+                       # that number; 0 means that all groups passed. Nothing here depends on time, so the processor and
+                       # the reference model must do exactly the same steps: the testbench compares each one with
+                       # sw/images/selftest.trace. The expected numbers were worked out by hand from the manual.
+                               .include "mcu.inc"
+                       # SPDX-License-Identifier: Apache-2.0
+                       # mcu.inc - names of the chip registers, the first instructions, and two helpers.
+                       # Every program starts with   .include "mcu.inc"   and has the labels  start  and  trap .
+
+                       # ---- addresses -------------------------------------------------------------------------------
+                               .equ RAM,          0x01000000   # 8 MB of memory for data; needs  call ram_on  first
+                               .equ IO,           0x02000000   # the registers below are at IO + offset
+                               .equ GPIO_OUT,     0x00         # output pins uo[7:0]; bit 4 belongs to the UART
+                               .equ GPIO_IN,      0x04         # input pins ui[7:0]
+                               .equ GPIO_RISE,    0x08         # 1 = this pin went from 0 to 1; write 1 to clear
+                               .equ GPIO_IE,      0x0C         # which GPIO_RISE bits interrupt
+                               .equ UART_DATA,    0x10         # read: last byte received; write: send a byte
+                               .equ UART_STATUS,  0x14         # bit 0 ready to send, bit 1 byte waiting, bit 2 byte lost
+                               .equ UART_DIV,     0x18         # clocks per bit
+                               .equ UART_IE,      0x1C         # bit 0: interrupt while a byte waits
+                               .equ TIME,         0x20         # counts clocks
+                               .equ TIMECMP,      0x24         # alarm when TIME gets this value; writing clears the alarm
+                               .equ TIMER_STATUS, 0x28         # bit 0: alarm
+                               .equ RAM_CMD,      0x30         # write: send one byte as a command to the RAM chip
+                               .equ ID,           0x34         # reads 0x53424D31, the letters SBM1
+                               .equ SIM_EXIT,     0xFC         # simulation only: ends the test, 0 = passed
+
+                       # ---- address 0: the processor starts here ----------------------------------------------------
+00000000  0480006f     reset:  j    start
+00000004                       .org 0x10                       # every trap and every interrupt comes here
+00000010  04c0006f             j    trap
+
+                       # ---- send: waits until the UART is free, then sends the byte in a0. Needs gp = IO, uses t0 ----
+00000014  0141a283     send:   lw   t0, UART_STATUS(gp)
+00000018  0012f293             andi t0, t0, 1
+0000001c  fe028ce3             beqz t0, send
+00000020  00a1a823             sw   a0, UART_DATA(gp)
+00000024  00008067             ret
+
+                       # ---- ram_on: wakes the RAM chip up. Once, before the first use. Needs gp = IO, uses t0 ---------
+                       # The chip wants 150 us after power-up. 20 rounds are about 4,000 clocks: 160 us at 25 MHz.
+00000028  01400293     ram_on: li   t0, 20
+0000002c  fff28293     1:      addi t0, t0, -1
+00000030  fe029ee3             bnez t0, 1b
+00000034  06600293             li   t0, 0x66                   # "allow a reset"
+00000038  0251a823             sw   t0, RAM_CMD(gp)
+0000003c  09900293             li   t0, 0x99                   # "reset"
+00000040  0251a823             sw   t0, RAM_CMD(gp)
+00000044  00008067             ret
+
+                       # ---- the program follows ---------------------------------------------------------------------
+
+00000048  020001b7     start:  li   gp, IO
+0000004c  fddff0ef             call ram_on
+00000050  0240006f             j    group1
+
+00000054  0e41ae23     fail:   sw   tp, SIM_EXIT(gp)           # the number of the group that went wrong
+00000058  0000006f     1:      j    1b
+
+                       # Remembers why (a4), where (a5) and mstatus (s1), then goes on behind the instruction.
+0000005c  34202773     trap:   csrr a4, mcause
+00000060  341027f3             csrr a5, mepc
+00000064  300024f3             csrr s1, mstatus
+00000068  00478393             addi t2, a5, 4
+0000006c  34139073             csrw mepc, t2
+00000070  30200073             mret
+
+                       # ---- 1: every register keeps its own value, x0 stays 0 ---------------------------------------
+00000074  00100093     group1: li   x1,  0x00000001
+00000078  02000113             li   x2,  0x00000020
+0000007c  40000193             li   x3,  0x00000400
+00000080  00008237             li   x4,  0x00008000
+00000084  001002b7             li   x5,  0x00100000
+00000088  02000337             li   x6,  0x02000000
+0000008c  400003b7             li   x7,  0x40000000
+00000090  00800413             li   x8,  0x00000008
+00000094  10000493             li   x9,  0x00000100
+00000098  00002537             li   x10, 0x00002000
+0000009c  000405b7             li   x11, 0x00040000
+000000a0  00800637             li   x12, 0x00800000
+000000a4  100006b7             li   x13, 0x10000000
+000000a8  80000737             li   x14, 0x80000000
+000000ac  00200793             li   x15, 0x00000002
+000000b0  00578013             addi x0,  x15, 5
+000000b4  000080b3             add  x1,  x1, x0
+000000b8  002080b3             add  x1,  x1, x2
+000000bc  003080b3             add  x1,  x1, x3
+000000c0  004080b3             add  x1,  x1, x4
+000000c4  005080b3             add  x1,  x1, x5
+000000c8  006080b3             add  x1,  x1, x6
+000000cc  007080b3             add  x1,  x1, x7
+000000d0  008080b3             add  x1,  x1, x8
+000000d4  009080b3             add  x1,  x1, x9
+000000d8  00a080b3             add  x1,  x1, x10
+000000dc  00b080b3             add  x1,  x1, x11
+000000e0  00c080b3             add  x1,  x1, x12
+000000e4  00d080b3             add  x1,  x1, x13
+000000e8  00e080b3             add  x1,  x1, x14
+000000ec  00f080b3             add  x1,  x1, x15
+000000f0  d294a137             li   x2,  0xD294A52B            # the sum when each one was right
+000000f4  52b10113
+000000f8  020001b7             li   gp, IO
+000000fc  00100213             li   tp, 1
+00000100  f4209ae3             bne  x1, x2, fail
+00000104  f40018e3             bnez x0, fail
+
+                       # ---- 2: add, addi, sub -----------------------------------------------------------------------
+00000108  00200213             li   tp, 2
+0000010c  80000537             li   a0, 0x7FFFFFFF
+00000110  fff50513
+00000114  00100593             li   a1, 1
+00000118  00b50633             add  a2, a0, a1                 # runs over into the sign
+0000011c  800006b7             li   a3, 0x80000000
+00000120  f2d61ae3             bne  a2, a3, fail
+00000124  fff00513             li   a0, -1
+00000128  00b50633             add  a2, a0, a1
+0000012c  f20614e3             bnez a2, fail
+00000130  40b00633             sub  a2, x0, a1
+00000134  f2a610e3             bne  a2, a0, fail
+00000138  40b68633             sub  a2, a3, a1
+0000013c  800006b7             li   a3, 0x7FFFFFFF
+00000140  fff68693
+00000144  f0d618e3             bne  a2, a3, fail
+00000148  12345537             li   a0, 0x12345678
+0000014c  67850513
+00000150  80050613             addi a2, a0, -2048
+00000154  123456b7             li   a3, 0x12344E78
+00000158  e7868693
+0000015c  eed61ce3             bne  a2, a3, fail
+00000160  7ff50513             addi a0, a0, 2047               # the same register as source and target
+00000164  123466b7             li   a3, 0x12345E77
+00000168  e7768693
+0000016c  eed514e3             bne  a0, a3, fail
+
+                       # ---- 3: slt, slti, sltu, sltiu ---------------------------------------------------------------
+00000170  00300213             li   tp, 3
+00000174  ffb00513             li   a0, -5
+00000178  00300593             li   a1, 3
+0000017c  00b52633             slt  a2, a0, a1                 # -5 < 3
+00000180  00100693             li   a3, 1
+00000184  ecd618e3             bne  a2, a3, fail
+00000188  00a5a633             slt  a2, a1, a0
+0000018c  ec0614e3             bnez a2, fail
+00000190  00b5a633             slt  a2, a1, a1
+00000194  ec0610e3             bnez a2, fail
+00000198  00b53633             sltu a2, a0, a1                 # without sign -5 is very large
+0000019c  ea061ce3             bnez a2, fail
+000001a0  00a5b633             sltu a2, a1, a0
+000001a4  ead618e3             bne  a2, a3, fail
+000001a8  00b5b633             sltu a2, a1, a1
+000001ac  ea0614e3             bnez a2, fail
+000001b0  ffc52613             slti a2, a0, -4
+000001b4  ead610e3             bne  a2, a3, fail
+000001b8  ffb52613             slti a2, a0, -5
+000001bc  e8061ce3             bnez a2, fail
+000001c0  fff5b613             sltiu a2, a1, -1                # -1 becomes 0xFFFFFFFF
+000001c4  e8d618e3             bne  a2, a3, fail
+000001c8  00553613             sltiu a2, a0, 5
+000001cc  e80614e3             bnez a2, fail
+000001d0  0035b613             sltiu a2, a1, 3
+000001d4  e80610e3             bnez a2, fail
+000001d8  80000537             li   a0, 0x80000000             # the most negative against the most positive
+000001dc  800005b7             li   a1, 0x7FFFFFFF
+000001e0  fff58593
+000001e4  00b52633             slt  a2, a0, a1
+000001e8  e6d616e3             bne  a2, a3, fail
+000001ec  00b53633             sltu a2, a0, a1
+000001f0  e60612e3             bnez a2, fail
+000001f4  00103613             seqz a2, x0
+000001f8  e4d61ee3             bne  a2, a3, fail
+000001fc  00a03633             snez a2, a0
+00000200  e4d61ae3             bne  a2, a3, fail
+
+                       # ---- 4: xor, or, and -------------------------------------------------------------------------
+00000204  00400213             li   tp, 4
+00000208  ff00f537             li   a0, 0xFF00F0C3
+0000020c  0c350513
+00000210  0ff0b5b7             li   a1, 0x0FF0AA55
+00000214  a5558593
+00000218  00b54633             xor  a2, a0, a1
+0000021c  f0f066b7             li   a3, 0xF0F05A96
+00000220  a9668693
+00000224  e2d618e3             bne  a2, a3, fail
+00000228  00b56633             or   a2, a0, a1
+0000022c  fff106b7             li   a3, 0xFFF0FAD7
+00000230  ad768693
+00000234  e2d610e3             bne  a2, a3, fail
+00000238  00b57633             and  a2, a0, a1
+0000023c  0f00a6b7             li   a3, 0x0F00A041
+00000240  04168693
+00000244  e0d618e3             bne  a2, a3, fail
+00000248  fff54613             xori a2, a0, -1
+0000024c  00ff16b7             li   a3, 0x00FF0F3C
+00000250  f3c68693
+00000254  e0d610e3             bne  a2, a3, fail
+00000258  70f56613             ori  a2, a0, 0x70F
+0000025c  ff00f6b7             li   a3, 0xFF00F7CF
+00000260  7cf68693
+00000264  ded618e3             bne  a2, a3, fail
+00000268  f0057613             andi a2, a0, -256
+0000026c  ff00f6b7             li   a3, 0xFF00F000
+00000270  ded612e3             bne  a2, a3, fail
+
+                       # ---- 5: shifts -------------------------------------------------------------------------------
+00000274  00500213             li   tp, 5
+00000278  80000537             li   a0, 0x80000181
+0000027c  18150513
+00000280  00451613             slli a2, a0, 4
+00000284  000026b7             li   a3, 0x00001810
+00000288  81068693
+0000028c  dcd614e3             bne  a2, a3, fail
+00000290  00455613             srli a2, a0, 4
+00000294  080006b7             li   a3, 0x08000018
+00000298  01868693
+0000029c  dad61ce3             bne  a2, a3, fail
+000002a0  40455613             srai a2, a0, 4
+000002a4  f80006b7             li   a3, 0xF8000018
+000002a8  01868693
+000002ac  dad614e3             bne  a2, a3, fail
+000002b0  00051613             slli a2, a0, 0
+000002b4  daa610e3             bne  a2, a0, fail
+000002b8  01f51613             slli a2, a0, 31
+000002bc  800006b7             li   a3, 0x80000000
+000002c0  d8d61ae3             bne  a2, a3, fail
+000002c4  01f55613             srli a2, a0, 31
+000002c8  00100693             li   a3, 1
+000002cc  d8d614e3             bne  a2, a3, fail
+000002d0  41f55613             srai a2, a0, 31
+000002d4  fff00693             li   a3, -1
+000002d8  d6d61ee3             bne  a2, a3, fail
+000002dc  fe100593             li   a1, 0xFFFFFFE1             # only the lowest five bits count: 1
+000002e0  00b51633             sll  a2, a0, a1
+000002e4  30200693             li   a3, 0x00000302
+000002e8  d6d616e3             bne  a2, a3, fail
+000002ec  00b55633             srl  a2, a0, a1
+000002f0  400006b7             li   a3, 0x400000C0
+000002f4  0c068693
+000002f8  d4d61ee3             bne  a2, a3, fail
+000002fc  40b55633             sra  a2, a0, a1
+00000300  c00006b7             li   a3, 0xC00000C0
+00000304  0c068693
+00000308  d4d616e3             bne  a2, a3, fail
+0000030c  02000593             li   a1, 32                     # that is 0
+00000310  40b55633             sra  a2, a0, a1
+00000314  d4a610e3             bne  a2, a0, fail
+00000318  4086d613             srai a2, a3, 8
+0000031c  ffc006b7             li   a3, 0xFFC00000
+00000320  d2d61ae3             bne  a2, a3, fail
+
+                       # ---- 6: lui, auipc ---------------------------------------------------------------------------
+00000324  00600213             li   tp, 6
+00000328  fffff537             lui  a0, 0xFFFFF
+0000032c  fffff5b7             li   a1, -4096
+00000330  d2b512e3             bne  a0, a1, fail
+00000334  00000517     here:   auipc a0, 0
+00000338  000005b7             la   a1, here
+0000033c  33458593
+00000340  d0b51ae3             bne  a0, a1, fail
+00000344  80001517     there:  auipc a0, 0x80001
+00000348  000005b7             la   a1, there
+0000034c  34458593
+00000350  80001637             li   a2, 0x80001000
+00000354  00c585b3             add  a1, a1, a2
+00000358  ceb51ee3             bne  a0, a1, fail
+
+                       # ---- 7: branches, taken and not taken --------------------------------------------------------
+0000035c  00700213             li   tp, 7
+00000360  fff00513             li   a0, -1
+00000364  00100593             li   a1, 1
+00000368  00a50463             beq  a0, a0, 1f
+0000036c  0780006f             j    fail7
+00000370  06b50a63     1:      beq  a0, a1, fail7
+00000374  00b51463             bne  a0, a1, 1f
+00000378  06c0006f             j    fail7
+0000037c  06b59463     1:      bne  a1, a1, fail7
+00000380  00b54463             blt  a0, a1, 1f
+00000384  0600006f             j    fail7
+00000388  04a5ce63     1:      blt  a1, a0, fail7
+0000038c  04b5cc63             blt  a1, a1, fail7
+00000390  00a5d463             bge  a1, a0, 1f
+00000394  0500006f             j    fail7
+00000398  00b5d463     1:      bge  a1, a1, 1f
+0000039c  0480006f             j    fail7
+000003a0  04b55263     1:      bge  a0, a1, fail7
+000003a4  00a5e463             bltu a1, a0, 1f
+000003a8  03c0006f             j    fail7
+000003ac  02b56c63     1:      bltu a0, a1, fail7
+000003b0  02a56a63             bltu a0, a0, fail7
+000003b4  00b57463             bgeu a0, a1, 1f
+000003b8  02c0006f             j    fail7
+000003bc  00a57463     1:      bgeu a0, a0, 1f
+000003c0  0240006f             j    fail7
+000003c4  02a5f063     1:      bgeu a1, a0, fail7
+000003c8  00300613             li   a2, 3                      # a loop goes backwards
+000003cc  fff60613     1:      addi a2, a2, -1
+000003d0  fec04ee3             bgt  a2, x0, 1b
+000003d4  00061863             bnez a2, fail7
+000003d8  28000a63             beq  x0, x0, pad1               # 1 KB ahead and back again
+000003dc  5e000a63     back1:  beq  x0, x0, pad2               # 2 KB ahead and back again
+000003e0  00a5d463     back2:  ble  a0, a1, group8
+000003e4  c71ff06f     fail7:  j    fail
+
+                       # ---- 8: jal, jalr ----------------------------------------------------------------------------
+000003e8  00800213     group8: li   tp, 8
+000003ec  0140006f             j    2f
+000003f0  000005b7     1:      la   a1, 3f                     # arrives here from below
+000003f4  40458593
+000003f8  08b09263             bne  ra, a1, fail8
+000003fc  00c0006f             j    4f
+00000400  ff1ff0ef     2:      jal  ra, 1b                     # backwards
+00000404  0780006f     3:      j    fail8
+00000408  00000537     4:      la   a0, 5f
+0000040c  41850513
+00000410  000505e7             jalr a1, 0(a0)
+00000414  0680006f             j    fail8
+00000418  00000637     5:      la   a2, 4b
+0000041c  40860613
+00000420  00c60613             addi a2, a2, 12
+00000424  04c59c63             bne  a1, a2, fail8
+00000428  00000537             la   a0, 6f + 100
+0000042c  49c50513
+00000430  f9d50567             jalr a0, -99(a0)                # target and source are the same; bit 0 is dropped
+00000434  0480006f             j    fail8
+00000438  00000637     6:      la   a2, 6b - 4
+0000043c  43460613
+00000440  02c51e63             bne  a0, a2, fail8
+00000444  00000537             la   a0, 7f
+00000448  45c50513
+0000044c  800005b7             li   a1, 0x80000000
+00000450  00b56533             or   a0, a0, a1                 # address bits above 24 are dropped
+00000454  00050067             jr   a0
+00000458  0240006f             j    fail8
+0000045c  024000ef     7:      call add_one
+00000460  020000ef             call add_one
+00000464  ffe50513             addi a0, a0, -2
+00000468  800005b7             li   a1, 0x80000000
+0000046c  40b50533             sub  a0, a0, a1
+00000470  000005b7             la   a1, 7b
+00000474  45c58593
+00000478  00b50863             beq  a0, a1, group9
+0000047c  bd9ff06f     fail8:  j    fail
+                       add_one:
+00000480  00150513             addi a0, a0, 1
+00000484  00008067             ret
+
+                       # ---- 9: loads from the flash -----------------------------------------------------------------
+00000488  00900213     group9: li   tp, 9
+0000048c  00000537             la   a0, bytes
+00000490  53450513
+00000494  00052583             lw   a1, 0(a0)
+00000498  8281f637             li   a2, 0x8281F27F
+0000049c  27f60613
+000004a0  08c59863             bne  a1, a2, fail9
+000004a4  00050583             lb   a1, 0(a0)
+000004a8  07f00613             li   a2, 0x7F
+000004ac  08c59263             bne  a1, a2, fail9
+000004b0  00150583             lb   a1, 1(a0)
+000004b4  ff200613             li   a2, -14                    # 0xF2 with its sign
+000004b8  06c59c63             bne  a1, a2, fail9
+000004bc  00250583             lb   a1, 2(a0)
+000004c0  f8100613             li   a2, -127
+000004c4  06c59663             bne  a1, a2, fail9
+000004c8  00354583             lbu  a1, 3(a0)
+000004cc  08200613             li   a2, 0x82
+000004d0  06c59063             bne  a1, a2, fail9
+000004d4  00154583             lbu  a1, 1(a0)
+000004d8  0f200613             li   a2, 0xF2
+000004dc  04c59a63             bne  a1, a2, fail9
+000004e0  00051583             lh   a1, 0(a0)
+000004e4  fffff637             li   a2, 0xFFFFF27F
+000004e8  27f60613
+000004ec  04c59263             bne  a1, a2, fail9
+000004f0  00451583             lh   a1, 4(a0)
+000004f4  00003637             li   a2, 0x3412
+000004f8  41260613
+000004fc  02c59a63             bne  a1, a2, fail9
+00000500  00255583             lhu  a1, 2(a0)
+00000504  00008637             li   a2, 0x8281
+00000508  28160613
+0000050c  02c59263             bne  a1, a2, fail9
+00000510  7ff50513             addi a0, a0, 2047
+00000514  80552583             lw   a1, -2043(a0)              # the second word
+00000518  78563637             li   a2, 0x78563412
+0000051c  41260613
+00000520  00c59863             bne  a1, a2, fail9
+00000524  0001a003             lw   x0, 0(gp)                  # a load into x0 changes nothing
+00000528  00001463             bnez x0, fail9
+0000052c  0100006f             j    group10
+00000530  b25ff06f     fail9:  j    fail
+00000534  7f f2 81 82  bytes:  .byte 0x7F, 0xF2, 0x81, 0x82, 0x12, 0x34, 0x56, 0x78
+00000538  12 34 56 78
+
+                       # ---- 10: stores and loads in the RAM ---------------------------------------------------------
+                       group10:
+0000053c  00a00213             li   tp, 10
+00000540  01000137             li   sp, RAM + 0x100
+00000544  10010113
+00000548  89abd537             li   a0, 0x89ABCDEF
+0000054c  def50513
+00000550  00a12023             sw   a0, 0(sp)
+00000554  fea12e23             sw   a0, -4(sp)
+00000558  00012583             lw   a1, 0(sp)
+0000055c  0ab51663             bne  a0, a1, fail10
+00000560  11223537             li   a0, 0x11223344             # a byte store takes the lowest byte only
+00000564  34450513
+00000568  00a10023             sb   a0, 0(sp)
+0000056c  00012583             lw   a1, 0(sp)
+00000570  89abd637             li   a2, 0x89ABCD44
+00000574  d4460613
+00000578  08c59863             bne  a1, a2, fail10
+0000057c  00a101a3             sb   a0, 3(sp)
+00000580  00a100a3             sb   a0, 1(sp)
+00000584  00a10123             sb   a0, 2(sp)
+00000588  00012583             lw   a1, 0(sp)
+0000058c  44444637             li   a2, 0x44444444
+00000590  44460613
+00000594  06c59a63             bne  a1, a2, fail10
+00000598  00a11123             sh   a0, 2(sp)
+0000059c  00012583             lw   a1, 0(sp)
+000005a0  33444637             li   a2, 0x33444444
+000005a4  44460613
+000005a8  06c59063             bne  a1, a2, fail10
+000005ac  9abd0537             li   a0, 0x9ABCFEDC
+000005b0  edc50513
+000005b4  00a11023             sh   a0, 0(sp)
+000005b8  00011583             lh   a1, 0(sp)
+000005bc  edc00613             li   a2, 0xFFFFFEDC
+000005c0  04c59463             bne  a1, a2, fail10
+000005c4  00015583             lhu  a1, 0(sp)
+000005c8  00010637             li   a2, 0xFEDC
+000005cc  edc60613
+000005d0  02c59c63             bne  a1, a2, fail10
+000005d4  00110583             lb   a1, 1(sp)
+000005d8  ffe00613             li   a2, -2
+000005dc  02c59663             bne  a1, a2, fail10
+000005e0  00114583             lbu  a1, 1(sp)
+000005e4  0fe00613             li   a2, 0xFE
+000005e8  02c59063             bne  a1, a2, fail10
+000005ec  ffc12583             lw   a1, -4(sp)                 # the neighbour is unchanged
+000005f0  89abd637             li   a2, 0x89ABCDEF
+000005f4  def60613
+000005f8  00c59863             bne  a1, a2, fail10
+000005fc  00212e23             sw   sp, 28(sp)                 # an offset whose bits look like register x28
+00000600  01c12583             lw   a1, 28(sp)
+00000604  00258463             beq  a1, sp, group11
+00000608  a4dff06f     fail10: j    fail
+
+                       # ---- 11: a program in the RAM ----------------------------------------------------------------
+                       group11:
+0000060c  00b00213             li   tp, 11
+00000610  00000537             la   a0, small                  # copy four instructions
+00000614  65c50513
+00000618  010005b7             li   a1, RAM + 0x200
+0000061c  20058593
+00000620  00400613             li   a2, 4
+00000624  00052683     1:      lw   a3, 0(a0)
+00000628  00d5a023             sw   a3, 0(a1)
+0000062c  00450513             addi a0, a0, 4
+00000630  00458593             addi a1, a1, 4
+00000634  fff60613             addi a2, a2, -1
+00000638  fe0616e3             bnez a2, 1b
+0000063c  0000100f             fence.i
+00000640  010005b7             li   a1, RAM + 0x200
+00000644  20058593
+00000648  000580e7             jalr ra, 0(a1)
+0000064c  00b51663             bne  a0, a1, fail11             # a0: the address where it ran
+00000650  02b00593             li   a1, 43
+00000654  00b68e63             beq  a3, a1, group12
+00000658  9fdff06f     fail11: j    fail
+0000065c  00000517     small:  auipc a0, 0
+00000660  02a00693             li   a3, 42
+00000664  00168693             addi a3, a3, 1
+00000668  00008067             ret
+
+0000066c  d60008e3     pad1:   beq  x0, x0, back1              # for group 7
+
+                       # ---- 12: addresses without memory, and writes to the flash -----------------------------------
+                       group12:
+00000670  00c00213             li   tp, 12
+00000674  00000537             la   a0, bytes
+00000678  53450513
+0000067c  00052583             lw   a1, 0(a0)
+00000680  00252023             sw   sp, 0(a0)                  # the flash cannot be written
+00000684  002500a3             sb   sp, 1(a0)
+00000688  00052603             lw   a2, 0(a0)
+0000068c  02c59263             bne  a1, a2, fail12
+00000690  03000537             li   a0, 0x03000000
+00000694  00252023             sw   sp, 0(a0)
+00000698  00052583             lw   a1, 0(a0)                  # nothing is there: 0
+0000069c  00059a63             bnez a1, fail12
+000006a0  81000537             li   a0, 0x81000100             # not the RAM: all address bits count
+000006a4  10050513
+000006a8  00052583             lw   a1, 0(a0)
+000006ac  00058463             beqz a1, group13
+000006b0  9a5ff06f     fail12: j    fail
+
+                       # ---- 13: control registers -------------------------------------------------------------------
+                       group13:
+000006b4  00d00213             li   tp, 13
+000006b8  fff00593             li   a1, -1
+000006bc  30402573             csrr a0, mie                    # values after reset
+000006c0  18051063             bnez a0, fail13
+000006c4  34102573             csrr a0, mepc
+000006c8  16051c63             bnez a0, fail13
+000006cc  34202573             csrr a0, mcause
+000006d0  16051863             bnez a0, fail13
+000006d4  30002573             csrr a0, mstatus
+000006d8  00002637             li   a2, 0x1800
+000006dc  80060613
+000006e0  16c51063             bne  a0, a2, fail13
+000006e4  30059573             csrrw a0, mstatus, a1           # gives the old value, writes the new one
+000006e8  14c51c63             bne  a0, a2, fail13
+000006ec  30047573             csrrci a0, mstatus, 8
+000006f0  00002637             li   a2, 0x1888                 # only bits 3 and 7 can be written
+000006f4  88860613
+000006f8  14c51463             bne  a0, a2, fail13
+000006fc  30006573             csrrsi a0, mstatus, 0
+00000700  00002637             li   a2, 0x1880
+00000704  88060613
+00000708  12c51c63             bne  a0, a2, fail13
+0000070c  300fd573             csrrwi a0, mstatus, 31          # 31 is a number here, not register x31
+00000710  30002573             csrr a0, mstatus
+00000714  00002637             li   a2, 0x1808
+00000718  80860613
+0000071c  12c51263             bne  a0, a2, fail13
+00000720  f7700693             li   a3, 0xFFFFFF77             # all bits except the two that exist
+00000724  30069073             csrw mstatus, a3
+00000728  30002573             csrr a0, mstatus
+0000072c  00002637             li   a2, 0x1800
+00000730  80060613
+00000734  10c51663             bne  a0, a2, fail13
+00000738  fffff6b7             li   a3, 0xFFFFF77F
+0000073c  77f68693
+00000740  30469073             csrw mie, a3
+00000744  30402573             csrr a0, mie
+00000748  0e051c63             bnez a0, fail13
+0000074c  30459073             csrw mie, a1
+00000750  30402573             csrr a0, mie
+00000754  00001637             li   a2, 0x880
+00000758  88060613
+0000075c  0ec51263             bne  a0, a2, fail13
+00000760  08000693             li   a3, 0x80
+00000764  3046b573             csrrc a0, mie, a3
+00000768  0cc51c63             bne  a0, a2, fail13
+0000076c  3046a573             csrrs a0, mie, a3
+00000770  00001637             li   a2, 0x800
+00000774  80060613
+00000778  0cc51463             bne  a0, a2, fail13
+0000077c  30401073             csrrw x0, mie, x0
+00000780  30402573             csrrs a0, mie, x0
+00000784  0a051e63             bnez a0, fail13
+00000788  34459073             csrw mip, a1                    # no interrupt is waiting, writing does nothing
+0000078c  34402573             csrr a0, mip
+00000790  0a051863             bnez a0, fail13
+00000794  30559573             csrrw a0, mtvec, a1             # fixed
+00000798  01000613             li   a2, 0x10
+0000079c  0ac51263             bne  a0, a2, fail13
+000007a0  30502573             csrr a0, mtvec
+000007a4  08c51e63             bne  a0, a2, fail13
+000007a8  34159073             csrw mepc, a1
+000007ac  34102573             csrr a0, mepc
+000007b0  02000637             li   a2, 0x01FFFFFC
+000007b4  ffc60613
+000007b8  08c51463             bne  a0, a2, fail13
+000007bc  00001537             li   a0, 0x1234
+000007c0  23450513
+000007c4  34151573             csrrw a0, mepc, a0              # swap with one register
+000007c8  06c51c63             bne  a0, a2, fail13
+000007cc  3415b573             csrrc a0, mepc, a1
+000007d0  00001637             li   a2, 0x1234
+000007d4  23460613
+000007d8  06c51463             bne  a0, a2, fail13
+000007dc  34259073             csrw mcause, a1
+000007e0  34202573             csrr a0, mcause
+000007e4  80000637             li   a2, 0x8000000F
+000007e8  00f60613
+000007ec  04c51a63             bne  a0, a2, fail13
+000007f0  34201073             csrw mcause, x0
+000007f4  34202573             csrr a0, mcause
+000007f8  04051463             bnez a0, fail13
+000007fc  34359073             csrw mtval, a1
+00000800  34302573             csrr a0, mtval
+00000804  02051e63             bnez a0, fail13
+00000808  30101573             csrrw a0, misa, x0
+0000080c  40000637             li   a2, 0x40000010             # 32 bits, letter E
+00000810  01060613
+00000814  02c51663             bne  a0, a2, fail13
+00000818  30102573             csrr a0, misa
+0000081c  02c51263             bne  a0, a2, fail13
+00000820  f1402573             csrr a0, mhartid
+00000824  00051e63             bnez a0, fail13
+00000828  f1103573             csrrc a0, mvendorid, x0         # x0 means: do not write, so this is allowed
+0000082c  00051a63             bnez a0, fail13
+00000830  f1206573             csrrsi a0, marchid, 0
+00000834  00051663             bnez a0, fail13
+00000838  f1307573             csrrci a0, mimpid, 0
+0000083c  00050463             beqz a0, group14
+00000840  815ff06f     fail13: j    fail
+
+                       # ---- 14: traps that the program asks for, and mstatus around them ----------------------------
+                       group14:
+00000844  00e00213             li   tp, 14
+00000848  30001073             csrw mstatus, x0
+0000084c  00000073     1:      ecall
+00000850  00b00513             li   a0, 11
+00000854  08a71263             bne  a4, a0, fail14
+00000858  00001537             la   a0, 1b
+0000085c  84c50513
+00000860  06a79c63             bne  a5, a0, fail14
+00000864  00002537             li   a0, 0x1800                 # inside: interrupts off, they were off before
+00000868  80050513
+0000086c  06a49663             bne  s1, a0, fail14
+00000870  300025f3             csrr a1, mstatus
+00000874  00002537             li   a0, 0x1880                 # after mret
+00000878  88050513
+0000087c  04a59e63             bne  a1, a0, fail14
+00000880  30046073             csrrsi x0, mstatus, 8
+00000884  00100073     1:      ebreak
+00000888  00300513             li   a0, 3
+0000088c  04a71663             bne  a4, a0, fail14
+00000890  00001537             la   a0, 1b
+00000894  88450513
+00000898  04a79063             bne  a5, a0, fail14
+0000089c  00002537             li   a0, 0x1880                 # inside: off now, on before
+000008a0  88050513
+000008a4  02a49a63             bne  s1, a0, fail14
+000008a8  300025f3             csrr a1, mstatus
+000008ac  00002537             li   a0, 0x1888
+000008b0  88850513
+000008b4  02a59263             bne  a1, a0, fail14
+000008b8  343025f3             csrr a1, mtval
+000008bc  00059e63             bnez a1, fail14
+000008c0  10500073             wfi                             # these three do nothing
+000008c4  0ff0000f             fence
+000008c8  0000100f             fence.i
+000008cc  30001073             csrw mstatus, x0
+000008d0  30401073             csrw mie, x0
+000008d4  0080006f             j    group15
+000008d8  f7cff06f     fail14: j    fail
+
+                       # ---- 15: wrong addresses ---------------------------------------------------------------------
+                       group15:
+000008dc  00f00213             li   tp, 15
+000008e0  600df537             li   a0, 0x600DF00D
+000008e4  00d50513
+000008e8  00a12023             sw   a0, 0(sp)
+000008ec  00050593             mv   a1, a0
+000008f0  00400613             li   a2, 4                      # cause of a wrong load
+000008f4  00000713             li   a4, 0
+000008f8  00112583             lw   a1, 1(sp)
+000008fc  0cc71863             bne  a4, a2, fail15
+00000900  00000713             li   a4, 0
+00000904  00212583             lw   a1, 2(sp)
+00000908  0cc71263             bne  a4, a2, fail15
+0000090c  00000713             li   a4, 0
+00000910  00312583             lw   a1, 3(sp)
+00000914  0ac71c63             bne  a4, a2, fail15
+00000918  00000713             li   a4, 0
+0000091c  00111583             lh   a1, 1(sp)
+00000920  0ac71663             bne  a4, a2, fail15
+00000924  00000713             li   a4, 0
+00000928  00315583     1:      lhu  a1, 3(sp)
+0000092c  0ac71063             bne  a4, a2, fail15
+00000930  08a59e63             bne  a1, a0, fail15             # the register has its old value
+00000934  000016b7             la   a3, 1b
+00000938  92868693
+0000093c  08d79863             bne  a5, a3, fail15
+00000940  00600613             li   a2, 6                      # cause of a wrong store
+00000944  00000713             li   a4, 0
+00000948  00c120a3             sw   a2, 1(sp)
+0000094c  08c71063             bne  a4, a2, fail15
+00000950  00000713             li   a4, 0
+00000954  00c12123             sw   a2, 2(sp)
+00000958  06c71a63             bne  a4, a2, fail15
+0000095c  00000713             li   a4, 0
+00000960  00c110a3             sh   a2, 1(sp)
+00000964  06c71463             bne  a4, a2, fail15
+00000968  00000713             li   a4, 0
+0000096c  00c111a3             sh   a2, 3(sp)
+00000970  04c71e63             bne  a4, a2, fail15
+00000974  00012583             lw   a1, 0(sp)                  # the memory is unchanged
+00000978  04a59a63             bne  a1, a0, fail15
+0000097c  00050093             mv   ra, a0
+00000980  fff00713             li   a4, -1
+00000984  ef 00 60 00  1:      .word 0x006000EF                # jal ra, 1b + 6
+00000988  04071263             bnez a4, fail15                 # cause 0
+0000098c  000016b7             la   a3, 1b
+00000990  98468693
+00000994  02d79c63             bne  a5, a3, fail15
+00000998  fff00713             li   a4, -1
+0000099c  000015b7             la   a1, 1b + 2
+000009a0  98658593
+000009a4  000580e7             jalr ra, 0(a1)
+000009a8  02071263             bnez a4, fail15
+000009ac  02a09063             bne  ra, a0, fail15             # no return address was written
+000009b0  fff00713             li   a4, -1
+000009b4  63 03 00 00          .word 0x00000363                # beq x0, x0 to an address 6 further on
+000009b8  00071a63             bnez a4, fail15
+000009bc  fff00713             li   a4, -1
+000009c0  63 13 00 00          .word 0x00001363                # bne x0, x0: not taken, so no trap
+000009c4  00075463             bge  a4, x0, fail15
+000009c8  00c0006f             j    group16
+000009cc  e88ff06f     fail15: j    fail
+
+000009d0  a00008e3     pad2:   beq  x0, x0, back2              # for group 7
+
+                       # ---- 16: words that are no instruction of this chip ------------------------------------------
+                       group16:
+000009d4  01000213             li   tp, 16
+000009d8  00200613             li   a2, 2                      # the cause
+000009dc  600df2b7             li   t0, 0x600DF00D
+000009e0  00d28293
+000009e4  00028513             mv   a0, t0
+000009e8  00000713             li   a4, 0
+000009ec  00 00 00 00          .word 0x00000000                # all bits 0
+000009f0  0ec71c63             bne  a4, a2, fail16
+000009f4  00000713             li   a4, 0
+000009f8  ff ff ff ff          .word 0xFFFFFFFF                # all bits 1
+000009fc  0ec71663             bne  a4, a2, fail16
+00000a00  00000713             li   a4, 0
+00000a04  33 08 00 00          .word 0x00000833                # add x16, x0, x0
+00000a08  0ec71063             bne  a4, a2, fail16
+00000a0c  00000713             li   a4, 0
+00000a10  b3 02 08 00          .word 0x000802B3                # add t0, x16, x0
+00000a14  0cc71a63             bne  a4, a2, fail16
+00000a18  00000713             li   a4, 0
+00000a1c  b3 02 00 01          .word 0x010002B3                # add t0, x0, x16
+00000a20  0cc71463             bne  a4, a2, fail16
+00000a24  00000713             li   a4, 0
+00000a28  23 20 41 01          .word 0x01412023                # sw x20, 0(sp)
+00000a2c  0ac71e63             bne  a4, a2, fail16
+00000a30  00000713             li   a4, 0
+00000a34  63 84 0a 00          .word 0x000A8463                # beq x21, x0, 8 further on
+00000a38  0ac71863             bne  a4, a2, fail16
+00000a3c  00000713             li   a4, 0
+00000a40  37 08 00 00          .word 0x00000837                # lui x16, 0
+00000a44  0ac71263             bne  a4, a2, fail16
+00000a48  00000713             li   a4, 0
+00000a4c  b3 02 73 02          .word 0x027302B3                # mul t0, t1, t2
+00000a50  08c71c63             bne  a4, a2, fail16
+00000a54  00000713             li   a4, 0
+00000a58  93 92 12 02          .word 0x02129293                # slli with a sixth shift bit
+00000a5c  08c71663             bne  a4, a2, fail16
+00000a60  00000713             li   a4, 0
+00000a64  83 32 01 00          .word 0x00013283                # ld t0, 0(sp)
+00000a68  08c71063             bne  a4, a2, fail16
+00000a6c  00000713             li   a4, 0
+00000a70  e7 10 00 00          .word 0x000010E7                # jalr with the wrong function number
+00000a74  06c71a63             bne  a4, a2, fail16
+00000a78  00000713             li   a4, 0
+00000a7c  63 20 00 00          .word 0x00002063                # a branch that does not exist
+00000a80  06c71463             bne  a4, a2, fail16
+00000a84  00000713             li   a4, 0
+00000a88  73 00 20 10          .word 0x10200073                # sret: there is no supervisor mode
+00000a8c  04c71e63             bne  a4, a2, fail16
+00000a90  00000713             li   a4, 0
+00000a94  340012f3             csrrw t0, 0x340, x0             # mscratch: this chip does not have it
+00000a98  04c71863             bne  a4, a2, fail16
+00000a9c  00000713             li   a4, 0
+00000aa0  c00022f3             csrr t0, 0xC00                  # cycle: neither
+00000aa4  04c71263             bne  a4, a2, fail16
+00000aa8  00000713             li   a4, 0
+00000aac  f14012f3             csrrw t0, mhartid, x0           # writing a register that is read only
+00000ab0  02c71c63             bne  a4, a2, fail16
+00000ab4  00000713             li   a4, 0
+00000ab8  f120e2f3             csrrsi t0, marchid, 1
+00000abc  02c71663             bne  a4, a2, fail16
+00000ac0  00000713             li   a4, 0
+00000ac4  00000593             li   a1, 0
+00000ac8  f115a2f3     1:      csrrs t0, mvendorid, a1         # a1 is 0, but only x0 means "do not write"
+00000acc  00c71e63             bne  a4, a2, fail16
+00000ad0  000016b7             la   a3, 1b
+00000ad4  ac868693
+00000ad8  00d79863             bne  a5, a3, fail16
+00000adc  00a29663             bne  t0, a0, fail16             # none of them wrote t0
+
+00000ae0  0e01ae23             sw   x0, SIM_EXIT(gp)           # passed
+00000ae4  0000006f     1:      j    1b
+00000ae8  d6cff06f     fail16: j    fail

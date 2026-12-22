@@ -1,0 +1,6 @@
+/* Process nodes: the table always has the width of the window, so the last column (what is installed) is never cut off. Long names
+   and addresses break instead. The columns: the node, five domains, what is installed. */
+.process-nodes .node-matrix { width: 100%; min-width: 0; table-layout: fixed; }
+.process-nodes .node-matrix :is(th, td) { width: 12.4%; min-width: 0; overflow-wrap: anywhere; }
+.process-nodes .node-matrix :is(th, td):is(:first-child, :last-child) { width: 19%; }
+.process-nodes .node-matrix code { white-space: normal; overflow-wrap: anywhere; }

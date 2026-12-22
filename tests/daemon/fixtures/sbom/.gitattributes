@@ -1,0 +1,5 @@
+# The CycloneDX schema files are copies checked by SHA-256 (schema/SOURCES.json): keep their bytes.
+schema/*.json -text
+# The fake packages' files are read byte for byte as well (RECORD hashes, licence texts): the
+# fixture trees must come out of a checkout exactly as they went in on every platform.
+site-packages/** -text

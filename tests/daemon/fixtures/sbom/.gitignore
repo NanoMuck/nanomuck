@@ -1,0 +1,3 @@
+# The repository ignores *.pyd. The fake native extension of fixture package beta is a fixture
+# (tests read its bytes and its RECORD hash), not a build artefact: a clean checkout needs it.
+!site-packages/beta/_speedups.pyd

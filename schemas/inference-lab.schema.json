@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wafersmith:schema:inference-lab",
+  "title": "NanoMuck quantised inference lab descriptor (ai/inference-lab.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "parameters", "stages"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "title": {"type": "string", "minLength": 1, "maxLength": 120},
+    "description": {"type": "string", "maxLength": 2000},
+    "parameters": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/$defs/parameter"}},
+    "rules": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/rule"}},
+    "stages": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/stage"}},
+    "presets": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/preset"}},
+    "scripts": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/script"}},
+    "reference": {
+      "type": "object", "additionalProperties": false, "required": ["report"],
+      "properties": {"report": {"$ref": "#/$defs/relativePath"}}
+    }
+  },
+  "$defs": {
+    "relativePath": {
+      "type": "string", "minLength": 1, "maxLength": 240,
+      "description": "Project-relative path with forward slashes; no segment may start with a dot, so neither '..' nor hidden folders such as .wafersmith are accepted.",
+      "pattern": "^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*(?:/[A-Za-z0-9_+-][A-Za-z0-9_.+-]*)*$"
+    },
+    "parameterId": {"type": "string", "maxLength": 48, "pattern": "^SB_[A-Z0-9_]+$"},
+    "stageId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+    "moduleName": {"type": "string", "maxLength": 128, "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"},
+    "int": {"type": "integer", "minimum": -1000000, "maximum": 1000000},
+    "label": {"type": "string", "minLength": 1, "maxLength": 120},
+    "text": {"type": "string", "maxLength": 1000},
+    "parameter": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "type", "min", "max", "default"],
+      "properties": {
+        "id": {"$ref": "#/$defs/parameterId"},
+        "label": {"$ref": "#/$defs/label"},
+        "description": {"$ref": "#/$defs/text"},
+        "unit": {"type": "string", "maxLength": 16},
+        "type": {"const": "int"},
+        "min": {"$ref": "#/$defs/int"},
+        "max": {"$ref": "#/$defs/int"},
+        "default": {"$ref": "#/$defs/int"},
+        "choices": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/int"}}
+      }
+    },
+    "rule": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "expr", "message"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$"},
+        "expr": {"type": "string", "minLength": 1, "maxLength": 200},
+        "message": {"type": "string", "minLength": 1, "maxLength": 300}
+      }
+    },
+    "stage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "top", "testbench", "files"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stageId"},
+        "label": {"$ref": "#/$defs/label"},
+        "description": {"$ref": "#/$defs/text"},
+        "top": {"$ref": "#/$defs/moduleName"},
+        "testbench": {"$ref": "#/$defs/moduleName"},
+        "files": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/relativePath"}},
+        "parameters": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/parameterId"}},
+        "defaults": {
+          "type": "object", "maxProperties": 64,
+          "propertyNames": {"$ref": "#/$defs/parameterId"},
+          "additionalProperties": {"$ref": "#/$defs/int"}
+        }
+      }
+    },
+    "preset": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "stage", "values"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stageId"},
+        "label": {"$ref": "#/$defs/label"},
+        "description": {"$ref": "#/$defs/text"},
+        "stage": {"$ref": "#/$defs/stageId"},
+        "values": {
+          "type": "object", "minProperties": 1, "maxProperties": 64,
+          "propertyNames": {"$ref": "#/$defs/parameterId"},
+          "additionalProperties": {"$ref": "#/$defs/int"}
+        }
+      }
+    },
+    "script": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "path"],
+      "properties": {
+        "id": {"$ref": "#/$defs/stageId"},
+        "label": {"$ref": "#/$defs/label"},
+        "description": {"$ref": "#/$defs/text"},
+        "path": {"allOf": [{"$ref": "#/$defs/relativePath"}, {"pattern": "^[A-Za-z0-9_].*\\.py$"}]},
+        "args": {
+          "type": "array", "maxItems": 16,
+          "items": {"type": "string", "pattern": "^[A-Za-z0-9_./:=,+@%-]{1,256}$"}
+        },
+        "outputs": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/relativePath"}},
+        "stages": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/stageId"}},
+        "timeoutSeconds": {"type": "integer", "minimum": 1, "maximum": 300}
+      }
+    }
+  }
+}

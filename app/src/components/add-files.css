@@ -1,0 +1,13 @@
+/* The dialog of the Explorer's plus button: AddFilesDialog.tsx. */
+.add-files { display: grid; gap: var(--sp-3); }
+.add-files-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); color: var(--muted); }
+.add-files-pick button { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.add-files-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-2) var(--sp-4); align-items: start; }
+.add-files-types h3 { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-caption); font-weight: 600; }
+.project-settings .add-files-type { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-2); min-height: 26px; margin: 0; padding: 0 var(--sp-2); border: 1px solid transparent; border-radius: var(--r-box); cursor: pointer; }
+.project-settings .add-files-type input { width: auto; margin: 0; }
+.add-files-type:hover { background: var(--panel-3); }
+.add-files-type[data-selected="true"] { border-color: var(--border); background: var(--panel-3); }
+.add-files-type code { color: var(--muted); }
+.add-files-place { margin: calc(-1 * var(--sp-2)) 0 0; color: var(--muted); font-size: var(--fs-caption); }
+.add-files-picked ul { max-height: 30dvh; margin: var(--sp-2) 0; overflow: auto; }

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "readOnly": true,
+  "runId": "asic-c1ns00000001",
+  "runName": "Counter · ASIC build (1 ns clock)",
+  "jobStatus": "failed",
+  "finding": {
+    "kind": "step",
+    "id": "73-checker-holdviolations",
+    "label": "Hold timing",
+    "status": "failed"
+  },
+  "check": "hold",
+  "stage": "timing",
+  "stageLabel": "Timing & power analysis",
+  "step": {
+    "directory": "73-checker-holdviolations",
+    "id": "Checker.HoldViolations",
+    "name": "checker holdviolations",
+    "state": "failed"
+  },
+  "tool": "LibreLane",
+  "message": "",
+  "messageNote": "LibreLane wrote no message for this step in flow.log.",
+  "hint": "Check the min.rpt path: an input without a synchroniser (declare it asynchronous only if the RTL synchronises it), or raise the hold-repair margin.",
+  "report": {
+    "path": ".wafersmith/runs/asic-c1ns00000001/design/runs/asic-c1ns00000001/55-openroad-stapostpnr/max_ss_100C_1v60/min.rpt",
+    "name": "min.rpt",
+    "inRun": "55-openroad-stapostpnr/max_ss_100C_1v60/min.rpt",
+    "step": "55-openroad-stapostpnr",
+    "bytes": 3231,
+    "exists": true,
+    "mediaType": "text/plain",
+    "tool": "OpenROAD",
+    "note": null
+  },
+  "line": {
+    "number": 44,
+    "text": "-1.136978   slack (VIOLATED)",
+    "confidence": "exact",
+    "reason": null,
+    "how": "The line with slack -1.136978 ns: it equals the worst hold slack the STA step recorded for corner max_ss_100C_1v60."
+  },
+  "source": null,
+  "constraint": {
+    "kind": "clock",
+    "source": "sdc",
+    "file": ".wafersmith/runs/asic-c1ns00000001/design/constraints/counter.sdc",
+    "line": 7,
+    "text": "create_clock -name clk -period 1 [get_ports clk]",
+    "periodNs": 1.0
+  },
+  "constraintRelevant": true,
+  "alsoFailed": [
+    {
+      "kind": "step",
+      "id": "72-checker-setupviolations",
+      "label": "Setup timing"
+    }
+  ]
+}

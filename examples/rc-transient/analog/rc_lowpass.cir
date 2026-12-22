@@ -1,0 +1,7 @@
+* NanoMuck canonical RC low-pass circuit
+Vin in 0 PULSE(0 1 0 1u 1u 5m 10m)
+.param rval=1000
+.param cval=0.000001
+R1 in out {rval}
+C1 out 0 {cval}
+.end

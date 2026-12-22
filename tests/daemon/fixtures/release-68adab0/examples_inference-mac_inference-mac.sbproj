@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "name": "Portable inference MAC",
+  "description": "Signed fixed-point streaming dot-product building block; not a trained character recognition engine. Read README.md.",
+  "design": {"top": "inference_mac", "sources": ["src/inference_mac.sv"], "testbenches": ["tb/inference_mac_tb.sv"]},
+  "simulation": {"engine": "verilator", "top": "inference_mac_tb", "trace": true},
+  "asic": {"flow": "librelane", "pdk": "sky130A", "scl": "sky130_fd_sc_hd", "clock": {"port": "clk", "periodNs": 25}}
+}

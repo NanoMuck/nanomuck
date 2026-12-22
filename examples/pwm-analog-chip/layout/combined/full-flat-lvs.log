@@ -1,0 +1,282 @@
+
+Circuit 1 cell sky130_fd_pr__pfet_01v8_hvt and Circuit 2 cell sky130_fd_pr__pfet_01v8_hvt are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__pfet_01v8_hvt is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__pfet_01v8_hvt is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__pfet_01v8_hvt     |Circuit 2: sky130_fd_pr__pfet_01v8_hvt     
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+3                                          |3                                          
+4                                          |4                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__pfet_01v8_hvt and sky130_fd_pr__pfet_01v8_hvt are equivalent.
+
+Circuit 1 cell sky130_fd_pr__nfet_01v8 and Circuit 2 cell sky130_fd_pr__nfet_01v8 are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__nfet_01v8 is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__nfet_01v8 is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__nfet_01v8         |Circuit 2: sky130_fd_pr__nfet_01v8         
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+3                                          |3                                          
+4                                          |4                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__nfet_01v8 and sky130_fd_pr__nfet_01v8 are equivalent.
+
+Circuit 1 cell sky130_fd_pr__special_nfet_01v8 and Circuit 2 cell sky130_fd_pr__special_nfet_01v8 are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__special_nfet_01v8 is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__special_nfet_01v8 is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__special_nfet_01v8 |Circuit 2: sky130_fd_pr__special_nfet_01v8 
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+3                                          |3                                          
+4                                          |4                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__special_nfet_01v8 and sky130_fd_pr__special_nfet_01v8 are equivalent.
+
+Circuit 1 cell sky130_fd_pr__pfet_01v8 and Circuit 2 cell sky130_fd_pr__pfet_01v8 are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__pfet_01v8 is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__pfet_01v8 is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__pfet_01v8         |Circuit 2: sky130_fd_pr__pfet_01v8         
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+3                                          |3                                          
+4                                          |4                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__pfet_01v8 and sky130_fd_pr__pfet_01v8 are equivalent.
+
+Circuit 1 cell sky130_fd_pr__res_high_po_0p35 and Circuit 2 cell sky130_fd_pr__res_high_po_0p35 are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__res_high_po_0p35 is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__res_high_po_0p35 is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__res_high_po_0p35  |Circuit 2: sky130_fd_pr__res_high_po_0p35  
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+3                                          |3                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__res_high_po_0p35 and sky130_fd_pr__res_high_po_0p35 are equivalent.
+
+Circuit 1 cell sky130_fd_pr__cap_mim_m3_1 and Circuit 2 cell sky130_fd_pr__cap_mim_m3_1 are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__cap_mim_m3_1 is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__cap_mim_m3_1 is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__cap_mim_m3_1      |Circuit 2: sky130_fd_pr__cap_mim_m3_1      
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__cap_mim_m3_1 and sky130_fd_pr__cap_mim_m3_1 are equivalent.
+
+Circuit 1 cell sky130_fd_pr__diode_pw2nd_05v5 and Circuit 2 cell sky130_fd_pr__diode_pw2nd_05v5 are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__diode_pw2nd_05v5 is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__diode_pw2nd_05v5 is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__diode_pw2nd_05v5  |Circuit 2: sky130_fd_pr__diode_pw2nd_05v5  
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__diode_pw2nd_05v5 and sky130_fd_pr__diode_pw2nd_05v5 are equivalent.
+Flattening unmatched subcell pwm4 in circuit tt_um_siliconbench_pwm (1)(1 instance)
+Flattening unmatched subcell sky130_fd_sc_hd__decap_3 in circuit tt_um_siliconbench_pwm (1)(1610 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__fill_1 in circuit tt_um_siliconbench_pwm (1)(82 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__fill_2 in circuit tt_um_siliconbench_pwm (1)(22 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__tapvpwrvgnd_1 in circuit tt_um_siliconbench_pwm (1)(90 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__inv_2 in circuit tt_um_siliconbench_pwm (1)(2 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__and3_2 in circuit tt_um_siliconbench_pwm (1)(1 instance)
+Flattening unmatched subcell sky130_fd_sc_hd__a21oi_2 in circuit tt_um_siliconbench_pwm (1)(3 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__nor2_2 in circuit tt_um_siliconbench_pwm (1)(1 instance)
+Flattening unmatched subcell sky130_fd_sc_hd__xor2_2 in circuit tt_um_siliconbench_pwm (1)(2 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__and2b_2 in circuit tt_um_siliconbench_pwm (1)(2 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__nand2b_2 in circuit tt_um_siliconbench_pwm (1)(4 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__a21o_2 in circuit tt_um_siliconbench_pwm (1)(1 instance)
+Flattening unmatched subcell sky130_fd_sc_hd__a41oi_2 in circuit tt_um_siliconbench_pwm (1)(1 instance)
+Flattening unmatched subcell sky130_fd_sc_hd__dfrtp_2 in circuit tt_um_siliconbench_pwm (1)(4 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__clkbuf_16 in circuit tt_um_siliconbench_pwm (1)(3 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__dlygate4sd3_1 in circuit tt_um_siliconbench_pwm (1)(5 instances)
+Flattening unmatched subcell sky130_fd_sc_hd__clkdlybuf4s25_1 in circuit tt_um_siliconbench_pwm (1)(6 instances)
+Flattening unmatched subcell sky130_ota in circuit tt_um_siliconbench_pwm (1)(1 instance)
+Flattening unmatched subcell pwm_filter_res in circuit tt_um_siliconbench_pwm (1)(1 instance)
+Flattening unmatched subcell pwm_bias_res in circuit tt_um_siliconbench_pwm (1)(1 instance)
+Flattening unmatched subcell pwm_filter_cap in circuit tt_um_siliconbench_pwm (1)(1 instance)
+
+Cell protected_flat (0) disconnected node: ena
+Cell protected_flat (0) disconnected node: ua[2]
+Cell protected_flat (0) disconnected node: ua[3]
+Cell protected_flat (0) disconnected node: ua[4]
+Cell protected_flat (0) disconnected node: ua[5]
+Cell protected_flat (0) disconnected node: ua[6]
+Cell protected_flat (0) disconnected node: ua[7]
+Cell protected_flat (0) disconnected node: ui_in[4]
+Cell protected_flat (0) disconnected node: ui_in[5]
+Cell protected_flat (0) disconnected node: ui_in[6]
+Cell protected_flat (0) disconnected node: ui_in[7]
+Cell protected_flat (0) disconnected node: uio_in[0]
+Cell protected_flat (0) disconnected node: uio_in[1]
+Cell protected_flat (0) disconnected node: uio_in[2]
+Cell protected_flat (0) disconnected node: uio_in[3]
+Cell protected_flat (0) disconnected node: uio_in[4]
+Cell protected_flat (0) disconnected node: uio_in[5]
+Cell protected_flat (0) disconnected node: uio_in[6]
+Cell protected_flat (0) disconnected node: uio_in[7]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ena
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[2]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[3]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[4]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[5]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[6]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[7]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ui_in[4]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ui_in[5]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ui_in[6]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ui_in[7]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[0]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[1]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[2]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[3]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[4]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[5]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[6]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[7]
+Class protected_flat (0):  Merged 3413 parallel devices.
+Class tt_um_siliconbench_pwm (1):  Merged 3413 parallel devices.
+Cell protected_flat (0) disconnected node: ena
+Cell protected_flat (0) disconnected node: ua[2]
+Cell protected_flat (0) disconnected node: ua[3]
+Cell protected_flat (0) disconnected node: ua[4]
+Cell protected_flat (0) disconnected node: ua[5]
+Cell protected_flat (0) disconnected node: ua[6]
+Cell protected_flat (0) disconnected node: ua[7]
+Cell protected_flat (0) disconnected node: ui_in[4]
+Cell protected_flat (0) disconnected node: ui_in[5]
+Cell protected_flat (0) disconnected node: ui_in[6]
+Cell protected_flat (0) disconnected node: ui_in[7]
+Cell protected_flat (0) disconnected node: uio_in[0]
+Cell protected_flat (0) disconnected node: uio_in[1]
+Cell protected_flat (0) disconnected node: uio_in[2]
+Cell protected_flat (0) disconnected node: uio_in[3]
+Cell protected_flat (0) disconnected node: uio_in[4]
+Cell protected_flat (0) disconnected node: uio_in[5]
+Cell protected_flat (0) disconnected node: uio_in[6]
+Cell protected_flat (0) disconnected node: uio_in[7]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ena
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[2]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[3]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[4]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[5]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[6]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ua[7]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ui_in[4]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ui_in[5]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ui_in[6]
+Cell tt_um_siliconbench_pwm (1) disconnected node: ui_in[7]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[0]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[1]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[2]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[3]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[4]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[5]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[6]
+Cell tt_um_siliconbench_pwm (1) disconnected node: uio_in[7]
+Subcircuit summary:
+Circuit 1: protected_flat                  |Circuit 2: tt_um_siliconbench_pwm          
+-------------------------------------------|-------------------------------------------
+sky130_fd_pr__pfet_01v8_hvt (1870->163)    |sky130_fd_pr__pfet_01v8_hvt (1870->163)    
+sky130_fd_pr__nfet_01v8 (1858->157)        |sky130_fd_pr__nfet_01v8 (1858->157)        
+sky130_fd_pr__cap_mim_m3_1 (6->1)          |sky130_fd_pr__cap_mim_m3_1 (6->1)          
+sky130_fd_pr__special_nfet_01v8 (16)       |sky130_fd_pr__special_nfet_01v8 (16)       
+r (23)                                     |r (23)                                     
+sky130_fd_pr__diode_pw2nd_05v5 (7)         |sky130_fd_pr__diode_pw2nd_05v5 (7)         
+sky130_fd_pr__pfet_01v8 (2)                |sky130_fd_pr__pfet_01v8 (2)                
+sky130_fd_pr__res_high_po_0p35 (2)         |sky130_fd_pr__res_high_po_0p35 (2)         
+Number of devices: 371                     |Number of devices: 371                     
+Number of nets: 201                        |Number of nets: 201                        
+---------------------------------------------------------------------------------------
+Resolving symmetries by property value.
+Resolving symmetries by pin name.
+Resolving symmetries by net name.
+Netlists match with 9 symmetries.
+
+Subcircuit pins:
+Circuit 1: protected_flat                  |Circuit 2: tt_um_siliconbench_pwm          
+-------------------------------------------|-------------------------------------------
+uio_out[0]                                 |uio_out[0]                                 
+uo_out[4]                                  |uo_out[4]                                  
+uio_out[1]                                 |uio_out[1]                                 
+uo_out[5]                                  |uo_out[5]                                  
+uio_out[2]                                 |uio_out[2]                                 
+uio_oe[0]                                  |uio_oe[0]                                  
+uo_out[6]                                  |uo_out[6]                                  
+uio_out[3]                                 |uio_out[3]                                 
+uo_out[7]                                  |uo_out[7]                                  
+uio_oe[1]                                  |uio_oe[1]                                  
+uio_out[4]                                 |uio_out[4]                                 
+uio_oe[2]                                  |uio_oe[2]                                  
+uio_out[5]                                 |uio_out[5]                                 
+uio_oe[3]                                  |uio_oe[3]                                  
+uio_out[6]                                 |uio_out[6]                                 
+uio_oe[4]                                  |uio_oe[4]                                  
+uio_out[7]                                 |uio_out[7]                                 
+uio_oe[5]                                  |uio_oe[5]                                  
+uo_out[1]                                  |uo_out[1]                                  
+uio_oe[6]                                  |uio_oe[6]                                  
+uo_out[2]                                  |uo_out[2]                                  
+uio_oe[7]                                  |uio_oe[7]                                  
+uo_out[3]                                  |uo_out[3]                                  
+ua[1]                                      |ua[1]                                      
+uo_out[0]                                  |uo_out[0]                                  
+clk                                        |clk                                        
+rst_n                                      |rst_n                                      
+ui_in[2]                                   |ui_in[2]                                   
+ui_in[0]                                   |ui_in[0]                                   
+ui_in[3]                                   |ui_in[3]                                   
+ui_in[1]                                   |ui_in[1]                                   
+ua[0]                                      |ua[0]                                      
+VGND                                       |VGND                                       
+VDPWR                                      |VDPWR                                      
+ena                                        |ena                                        
+ua[2]                                      |ua[2]                                      
+ua[3]                                      |ua[3]                                      
+ua[4]                                      |ua[4]                                      
+ua[5]                                      |ua[5]                                      
+ua[6]                                      |ua[6]                                      
+ua[7]                                      |ua[7]                                      
+ui_in[4]                                   |ui_in[4]                                   
+ui_in[5]                                   |ui_in[5]                                   
+ui_in[6]                                   |ui_in[6]                                   
+ui_in[7]                                   |ui_in[7]                                   
+uio_in[0]                                  |uio_in[0]                                  
+uio_in[1]                                  |uio_in[1]                                  
+uio_in[2]                                  |uio_in[2]                                  
+uio_in[3]                                  |uio_in[3]                                  
+uio_in[4]                                  |uio_in[4]                                  
+uio_in[5]                                  |uio_in[5]                                  
+uio_in[6]                                  |uio_in[6]                                  
+uio_in[7]                                  |uio_in[7]                                  
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes protected_flat and tt_um_siliconbench_pwm are equivalent.
+
+Final result: Circuits match uniquely.
+.

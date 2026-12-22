@@ -1,0 +1,21 @@
+{
+  "name": "nanomuck",
+  "version": "0.5.0-rc.6",
+  "private": true,
+  "workspaces": ["app"],
+  "overrides": {
+    "monaco-editor": {
+      "dompurify": "3.4.16"
+    },
+    "source-map-js": "1.2.2"
+  },
+  "scripts": {
+    "dev": "npm --workspace app run dev",
+    "build": "npm --workspace app run build",
+    "test": "npm --workspace app run test",
+    "check": "npm --workspace app run check",
+    "e2e": "npm --workspace app run e2e",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev"
+  }
+}

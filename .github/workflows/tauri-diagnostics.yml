@@ -1,0 +1,32 @@
+name: tauri-source-diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Diagnostic compilation only — not an installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force src-tauri/resources | Out-Null
+          # Same explicit resource placeholder as the Linux cargo-check gate.
+          # This executable is never run, installed or offered as a product.
+          New-Item -ItemType File src-tauri/resources/nanomuckd.exe | Out-Null
+          New-Item -ItemType Directory -Force work/installer | Out-Null
+          New-Item -ItemType File work/installer/third-party-licences.zip | Out-Null
+          npm run tauri -- --version
+          npm run tauri -- build --ci --debug --no-bundle
+          $buildExit = $LASTEXITCODE
+          git status --porcelain
+          git diff -- src-tauri/Cargo.toml src-tauri/gen/schemas
+          if ($buildExit -ne 0) { throw "Diagnostic compilation failed: $buildExit" }

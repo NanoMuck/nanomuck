@@ -1,0 +1,52 @@
+/* Digital and analog workbenches: analysis settings, run output, waveform readouts.
+   Theme tokens only (defined for every theme in styles.css); no raw colours. */
+
+/* Analysis settings */
+.analog-workbench > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); cursor: pointer; }
+.analog-workbench > summary span { color: var(--text); font-size: var(--fs-caption); }
+.aw-dirty { padding: 1px var(--sp-2); border-radius: var(--r-box); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-caption); font-style: normal; }
+.analog-workbench-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2) var(--sp-4); align-items: start; }
+.aw-field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-caption); color: var(--text); }
+.aw-field.aw-wide { grid-column: span 2; }
+.aw-input { display: flex; align-items: stretch; }
+.aw-input input { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.aw-unit { display: grid; place-items: center; min-width: 30px; padding: 0 var(--sp-2); border: 1px solid var(--border); border-left: 0; border-radius: 0 var(--r-box) var(--r-box) 0; background: var(--panel-2); color: var(--muted); font-size: var(--fs-caption); }
+.aw-field input[aria-invalid="true"] { border-color: var(--danger-line); }
+.aw-hint { color: var(--muted); font-size: var(--fs-caption); }
+.aw-bad { color: var(--danger); font-size: var(--fs-caption); }
+.aw-warn { color: var(--warn); font-size: var(--fs-caption); }
+.aw-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+.aw-status { color: var(--muted); font-size: var(--fs-caption); }
+.analog-workbench .aw-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Run output */
+.ro-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.ro-body { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); overflow: auto; }
+.ro-tool { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.ro-tool > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.ro-tool p { margin: 0; color: var(--muted); font-size: var(--fs-caption); }
+.ro-dot { flex: none; width: 9px; height: 9px; margin-top: var(--sp-1); border-radius: 50%; background: var(--muted); }
+.ro-dot.ready { background: var(--ok); }
+.ro-dot.missing { background: var(--warn); }
+.ro-dot.checking { animation: ro-pulse 1.2s ease-in-out infinite; }
+@keyframes ro-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .ro-dot.checking { animation: none; } }
+.ro-run { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); }
+.ro-run-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.ro-run-head small, .ro-muted { color: var(--muted); font-size: var(--fs-caption); }
+.ro-stale { padding: 1px var(--sp-2); border-radius: var(--r-box); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-caption); }
+.ro-outputs { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
+.simulation-result .ro-first-error { color: var(--text); font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.simulation-result .ro-reason { color: var(--text); overflow-wrap: anywhere; }
+.simulation-result .ro-actions { margin-top: var(--sp-2); }
+.ro-errors { margin: 0; padding: var(--sp-2) var(--sp-2); border-left: 3px solid var(--danger-line); background: var(--danger-bg); font-family: var(--font-mono); font-size: var(--fs-caption); white-space: pre-wrap; overflow-x: auto; }
+.ro-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
+.ro-panel .ro-body button { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--fs-caption); line-height: 1.3; cursor: pointer; }
+.ro-panel .ro-body button.ro-primary { border-color: var(--accent); color: var(--accent); }
+.ro-panel .ro-body button:disabled { opacity: 0.55; cursor: not-allowed; }
+.ro-panel .ro-body button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ro-run-head .job-status { font-size: var(--fs-caption); padding: 1px var(--sp-2); }
+.ro-tool strong { font-size: var(--fs-body); }
+
+.ro-tool > div { min-width: 0; }
+.ro-tool button, .ro-actions button { flex: none; height: var(--h-ctl); white-space: nowrap; }

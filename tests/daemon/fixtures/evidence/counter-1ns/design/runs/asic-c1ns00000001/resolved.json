@@ -1,0 +1,18 @@
+{
+  "DESIGN_NAME": "counter",
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 1,
+  "PNR_SDC_FILE": "/tmp/nanomuck-flow-asic-c1ns00000001/constraints/counter.sdc",
+  "SIGNOFF_SDC_FILE": "/tmp/nanomuck-flow-asic-c1ns00000001/constraints/counter.sdc",
+  "SETUP_VIOLATION_CORNERS": null,
+  "HOLD_VIOLATION_CORNERS": [
+    "*"
+  ],
+  "TIMING_VIOLATION_CORNERS": [
+    "*tt*"
+  ],
+  "CLOCK_UNCERTAINTY_CONSTRAINT": 0.25,
+  "IO_DELAY_CONSTRAINT": 20,
+  "PDK": "sky130A",
+  "STD_CELL_LIBRARY": "sky130_fd_sc_hd"
+}

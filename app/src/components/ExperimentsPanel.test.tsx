@@ -1,0 +1,291 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import { artifactSummary, candidateProblem, formatDelta, formatMetric, groupArtifacts, metricDelta, parseCandidateValues } from "../experiments/format";
+import type { Experiment, ExperimentCandidate, ExperimentCatalogue, ExperimentPlan, ProjectInfo } from "../types";
+import { ExperimentsPanel } from "./ExperimentsPanel";
+
+vi.mock("../api/client", () => ({ api: {
+  experimentCatalogue: vi.fn(), listExperiments: vi.fn(), previewExperiment: vi.fn(), createExperiment: vi.fn(),
+  experimentAction: vi.fn(), candidateAction: vi.fn(), exportExperiment: vi.fn(), promotionPreview: vi.fn(),
+  promoteCandidate: vi.fn(), getJob: vi.fn(),
+} }));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const project: ProjectInfo = { root: "demo", descriptorPath: "demo/counter.sbproj", descriptor: {
+  schemaVersion: 1, name: "Demo", design: { top: "counter", sources: ["src/counter.sv"], testbenches: [] },
+  asic: { flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 } },
+} };
+
+const catalogue: ExperimentCatalogue = {
+  hardMaxRuns: 64, defaultMaxRuns: 8, execution: "sequential",
+  workflows: [
+    { id: "asic", label: "Digital ASIC · LibreLane Classic", supported: true, reason: "Runs Build ASIC per candidate.", measurementSignals: [], analysisType: null, parameters: [
+      { id: "asic.tuning.FP_CORE_UTIL", label: "Core utilization", unit: "%", kind: "number", description: "Floorplan utilization.", consumedBy: "LibreLane config.json FP_CORE_UTIL", exclusiveMinimum: 0, exclusiveMaximum: 100, applicable: false, note: "This project sets a fixed die area.", caution: null, baseline: null },
+      { id: "asic.tuning.PL_TARGET_DENSITY_PCT", label: "Placement density", unit: "%", kind: "number", description: "Placement density.", consumedBy: "LibreLane config.json PL_TARGET_DENSITY_PCT", exclusiveMinimum: 0, maximum: 100, applicable: true, note: null, caution: null, baseline: null },
+      { id: "asic.tuning.SYNTH_STRATEGY", label: "Synthesis strategy", unit: "", kind: "enum", description: "ABC strategy.", consumedBy: "LibreLane config.json SYNTH_STRATEGY", options: ["AREA 0", "DELAY 2"], applicable: true, note: null, caution: null, baseline: null },
+    ] },
+    { id: "analog", label: "Analog SPICE · ngspice", supported: false, reason: "This project has no analog (ngspice) section.", parameters: [], measurementSignals: [], analysisType: null },
+    { id: "mixed", label: "Mixed-signal", supported: false, reason: "No general executable mixed-signal workflow exists.", parameters: [], measurementSignals: [], analysisType: null },
+  ],
+};
+
+const plan: ExperimentPlan = { runCount: 3, maxRuns: 8, errors: [], warnings: [], inputs: ["src/counter.sv"], candidates: [
+  { id: "baseline", label: "Baseline · Placement density default", isBaseline: true, settings: { "asic.tuning.PL_TARGET_DENSITY_PCT": null }, descriptorSha256: "a".repeat(64), changes: [] },
+  { id: "c01", label: "Placement density 40 %", isBaseline: false, settings: { "asic.tuning.PL_TARGET_DENSITY_PCT": 40 }, descriptorSha256: "b".repeat(64), changes: [{ parameter: "asic.tuning.PL_TARGET_DENSITY_PCT", label: "Placement density", unit: "%", baseline: null, value: 40 }] },
+  { id: "c02", label: "Placement density 60 %", isBaseline: false, settings: { "asic.tuning.PL_TARGET_DENSITY_PCT": 60 }, descriptorSha256: "c".repeat(64), changes: [{ parameter: "asic.tuning.PL_TARGET_DENSITY_PCT", label: "Placement density", unit: "%", baseline: null, value: 60 }] },
+] };
+
+function candidate(id: string, overrides: Partial<ExperimentCandidate>): ExperimentCandidate {
+  return {
+    id, label: id, isBaseline: false, settings: { "asic.tuning.PL_TARGET_DENSITY_PCT": 40 }, descriptorSha256: "d".repeat(64), status: "succeeded",
+    jobId: `asic-${id}`, attempts: [], startedAt: null, completedAt: null, error: null, generatedConfig: null, configSha256: null,
+    toolVersions: {}, inputFingerprint: {}, artifacts: [{ name: "counter.gds", path: `.wafersmith/runs/asic-${id}/design/runs/x/final/gds/counter.gds`, mediaType: "application/octet-stream" }],
+    measurements: [], evidence: null, ...overrides,
+  };
+}
+const metric = (id: string, value: number | null, unit: string) => ({ id, label: id === "setup_wns" ? "Setup worst slack" : "Total power", unit, value, origin: `LibreLane final/metrics.json · ${id === "setup_wns" ? "timing__setup__ws" : "power__total"}`, note: value === null ? "Key was not reported by this LibreLane run." : null });
+const goodEvidence = { processCompleted: "yes" as const, processDetail: "LibreLane exited with code 0.", artifactsGenerated: ["counter.gds"], timing: "met" as const, timingDetail: "Setup WNS 0.3 ns.", verification: "clean_reported" as const, verificationDetail: "Flow-reported counts." };
+
+function experiment(overrides: Partial<Experiment> = {}): Experiment {
+  return {
+    schemaVersion: 1, kind: "wafersmith.experiment", id: "exp-0123456789", name: "Density sweep", workflow: "asic", workflowLabel: "Digital ASIC · LibreLane Classic",
+    projectRoot: "demo", descriptorPath: "counter.sbproj", projectName: "Demo", createdAt: "2026-10-06T10:00:00Z", updatedAt: "2026-10-06T10:10:00Z",
+    status: "completed_with_failures", cancelRequested: false, maxRuns: 8, executionPolicy: { mode: "sequential", maxConcurrent: 1 },
+    parameters: [{ id: "asic.tuning.PL_TARGET_DENSITY_PCT", label: "Placement density", unit: "%", consumedBy: "LibreLane config.json PL_TARGET_DENSITY_PCT", values: [40, 60], baseline: null }],
+    baseline: { descriptorSha256: "e".repeat(64), settings: { "asic.tuning.PL_TARGET_DENSITY_PCT": null }, descriptor: project.descriptor },
+    inputs: { mode: "snapshot", directory: ".wafersmith/experiments/exp-0123456789/inputs", files: { "src/counter.sv": "f".repeat(64) }, combinedSha256: "9".repeat(64), referenced: [] },
+    environment: { toolVersions: { librelane: "2.4.0" }, pdk: "sky130A", pdkNodeInfo: null }, measurementsConfig: [], notes: [], limitations: ["Not a tapeout certificate."], ownedElsewhere: false,
+    candidates: [
+      candidate("baseline", { isBaseline: true, settings: { "asic.tuning.PL_TARGET_DENSITY_PCT": null }, measurements: [metric("setup_wns", 0.3, "ns"), metric("power_total", null, "W")], evidence: goodEvidence }),
+      candidate("c01", { measurements: [metric("setup_wns", 0.45, "ns"), metric("power_total", null, "W")], evidence: goodEvidence }),
+      candidate("c02", { status: "failed", settings: { "asic.tuning.PL_TARGET_DENSITY_PCT": 60 }, error: "LibreLane exited with code 1", artifacts: [], measurements: [metric("setup_wns", null, "ns"), metric("power_total", null, "W")], evidence: { ...goodEvidence, processCompleted: "no", processDetail: "LibreLane exited with code 1", artifactsGenerated: [], timing: "unavailable", verification: "unavailable" } }),
+    ],
+    ...overrides,
+  };
+}
+
+let root: Root | null = null;
+async function render(props: Partial<Parameters<typeof ExperimentsPanel>[0]> = {}) {
+  const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    const host = document.body; /* dialogs render in a portal on the body, so queries start there */
+  root = createRoot(mountPoint);
+  const handlers = { beforeRun: vi.fn().mockResolvedValue(undefined), beforePromote: vi.fn().mockResolvedValue(undefined), onPromoted: vi.fn().mockResolvedValue(undefined), onOpenOutput: vi.fn(), onOpenNative: vi.fn(), onOpenFile: vi.fn(), onClose: vi.fn() };
+  await act(async () => { root!.render(<ExperimentsPanel project={project} {...handlers} {...props} />); });
+  return { host, handlers };
+}
+function input(element: HTMLInputElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+}
+const button = (host: HTMLElement, text: string) => [...host.querySelectorAll("button")].find((item) => item.textContent?.startsWith(text))!;
+const waitForDebounce = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
+
+afterEach(async () => { if (root) await act(async () => root!.unmount()); root = null; vi.clearAllMocks(); document.body.innerHTML = ""; });
+
+describe("experiment formatting", () => {
+  it("never renders a missing measurement as zero", () => {
+    expect(formatMetric(null, "W")).toBe("unavailable");
+    expect(formatMetric(undefined, "ns")).toBe("unavailable");
+    expect(formatMetric(0, "count")).toBe("0");
+    expect(formatMetric(6761.48, "µm²")).toBe("6761.5 µm²");
+    expect(metricDelta(null, 1)).toBeNull();
+    expect(metricDelta(0.45, null)).toBeNull();
+    expect(formatDelta(metricDelta(0.45, 0.3), "ns")).toBe("+0.15");
+    expect(formatDelta(metricDelta(0.2, 0.3), "ns")).toBe("−0.1");
+    expect(parseCandidateValues("35, 45\n55;x", "number")).toEqual([35, 45, 55, "x"]);
+    expect(parseCandidateValues("5m, 10m", "spice")).toEqual(["5m", "10m"]);
+  });
+
+  it("asks about a lone pair, which can be one number with a comma or two numbers", () => {
+    expect(candidateProblem("35,5")).toBe('"35,5" can be one number or two. Write 35.5, or 35; 5.');
+    expect(candidateProblem("10,5u", "spice")).toBe('"10,5u" can be one number or two. Write 10.5u, or 10; 5u.');
+    expect(candidateProblem("35,5; 40")).toContain("Write 35.5, or 35; 5.");
+    expect(candidateProblem("1,5, 2,5")).toBe('"1,5, 2,5" can be two numbers or four. Write 1.5; 2.5, or 1; 5; 2; 5.');
+    expect(candidateProblem("35, 1,8")).toBe('"35, 1,8" can be two numbers or three. Write 35; 1.8, or 35; 1; 8.');
+    expect(candidateProblem("10,5u, 12,5u", "spice")).toBe('"10,5u, 12,5u" can be two numbers or four. Write 10.5u; 12.5u, or 10; 5u; 12; 5u.');
+    for (const list of ["", "35", "35, 45", "35, 45, 55", "35,45,55", "35,45,55, 65", "35;5", "35.5", "1.5, 2.5"]) expect(candidateProblem(list), list).toBeNull();
+  });
+
+  it("summarizes outputs and groups per-corner timing reports", () => {
+    const base = ".wafersmith/runs/asic-1/design/runs/asic-1";
+    const artifacts = [
+      { name: "dot2_mac.gds", path: `${base}/final/gds/dot2_mac.gds`, mediaType: "application/octet-stream" },
+      { name: "metrics.json", path: `${base}/final/metrics.json`, mediaType: "application/json" },
+      { name: "max.rpt", path: `${base}/54-openroad-stapostpnr/nom_tt_025C_1v80/max.rpt`, mediaType: "text/plain" },
+      { name: "max.rpt", path: `${base}/54-openroad-stapostpnr/nom_ss_100C_1v60/max.rpt`, mediaType: "text/plain" },
+      { name: "min.rpt", path: `${base}/54-openroad-stapostpnr/nom_ss_100C_1v60/min.rpt`, mediaType: "text/plain" },
+    ];
+    expect(artifactSummary(artifacts)).toBe("GDS · metrics · 3 reports");
+    expect(artifactSummary([])).toBe("none");
+    const grouped = groupArtifacts(artifacts);
+    expect(grouped.primary.map((a) => a.name)).toEqual(["dot2_mac.gds", "metrics.json"]);
+    expect(grouped.reports.map((g) => [g.group, g.items.length])).toEqual([
+      ["54-openroad-stapostpnr / nom_tt_025C_1v80", 1], ["54-openroad-stapostpnr / nom_ss_100C_1v60", 2],
+    ]);
+  });
+});
+
+describe("Experiments panel setup", () => {
+  it("previews every candidate configuration and the run count before starting", async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    vi.mocked(api.previewExperiment).mockResolvedValue(plan);
+    const { host } = await render();
+    expect(host.textContent).toContain("This project sets a fixed die area.");
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Vary Core utilization"]')!.disabled).toBe(true);
+    const radios = [...host.querySelectorAll<HTMLInputElement>('input[name="experiment-workflow"]')];
+    expect(radios.map((radio) => radio.disabled)).toEqual([false, true, true]);
+    expect(host.textContent).toContain("No general executable mixed-signal workflow exists.");
+    expect(button(host, "Start experiment").disabled).toBe(true);
+
+    await act(async () => { host.querySelector<HTMLInputElement>('[aria-label="Vary Placement density"]')!.click(); });
+    await act(async () => { input(host.querySelector<HTMLInputElement>('[aria-label="Placement density candidates"]')!, "40, 60"); });
+    await waitForDebounce();
+    expect(api.previewExperiment).toHaveBeenLastCalledWith(expect.objectContaining({
+      workflow: "asic", includeBaseline: true, maxRuns: 8,
+      parameters: [{ id: "asic.tuning.PL_TARGET_DENSITY_PCT", values: [40, 60] }],
+    }), expect.anything());
+    expect(host.querySelector(".run-count span")!.textContent).toBe("3");
+    expect(host.textContent).toContain("No duration estimate is shown");
+    expect(host.textContent).toContain("Placement density: default → 40 %");
+    expect(button(host, "Start 3 runs").disabled).toBe(false);
+  });
+
+  it("sends nothing while a number can mean two things, and keeps an emptied run limit empty", async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    vi.mocked(api.previewExperiment).mockResolvedValue(plan);
+    const { host } = await render();
+    const values = () => host.querySelector<HTMLInputElement>('[aria-label="Placement density candidates"]')!, limit = host.querySelector<HTMLInputElement>('[aria-label="Run limit"]')!;
+    await act(async () => { host.querySelector<HTMLInputElement>('[aria-label="Vary Placement density"]')!.click(); });
+    await act(async () => { input(values(), "35,5"); });
+    await waitForDebounce();
+    expect(api.previewExperiment).not.toHaveBeenCalled();
+    expect(host.querySelector(".experiment-preview")!.textContent).toContain('Placement density: "35,5" can be one number or two. Write 35.5, or 35; 5.');
+    expect(button(host, "Start experiment").disabled).toBe(true);
+    await act(async () => { input(values(), "35.5"); });
+    await act(async () => { input(limit, ""); });
+    await waitForDebounce();
+    expect(limit.value).toBe("");
+    expect(host.querySelector(".experiment-preview")!.textContent).toContain("Run limit: Enter a number.");
+    expect(api.previewExperiment).not.toHaveBeenCalled();
+    await act(async () => { input(limit, "100"); });
+    expect(limit.value).toBe("100");
+    expect(host.querySelector(".experiment-preview")!.textContent).toContain("Run limit: Between 1 and 64.");
+    await act(async () => { input(limit, "12"); });
+    await waitForDebounce();
+    expect(api.previewExperiment).toHaveBeenLastCalledWith(expect.objectContaining({ maxRuns: 12, parameters: [{ id: "asic.tuning.PL_TARGET_DENSITY_PCT", values: [35.5] }] }), expect.anything());
+    expect(button(host, "Start 3 runs").disabled).toBe(false);
+  });
+
+  it("blocks invalid previews and reports a failed start", async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    vi.mocked(api.previewExperiment).mockResolvedValueOnce({ ...plan, errors: ["3 runs exceed the run limit of 2."] });
+    const { host, handlers } = await render();
+    await act(async () => { host.querySelector<HTMLInputElement>('[aria-label="Vary Placement density"]')!.click(); });
+    await act(async () => { input(host.querySelector<HTMLInputElement>('[aria-label="Placement density candidates"]')!, "40, 60"); });
+    await waitForDebounce();
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain("exceed the run limit");
+    expect(button(host, "Start 3 runs").disabled).toBe(true);
+
+    vi.mocked(api.previewExperiment).mockResolvedValue(plan);
+    vi.mocked(api.createExperiment).mockRejectedValue(new Error("LibreLane is not available in the daemon runtime."));
+    await act(async () => { input(host.querySelector<HTMLInputElement>('[aria-label="Run limit"]')!, "9"); });
+    await waitForDebounce();
+    await act(async () => { button(host, "Start 3 runs").click(); });
+    expect(handlers.beforeRun).toHaveBeenCalledOnce();
+    expect([...host.querySelectorAll('[role="alert"]')].map((item) => item.textContent).join(" ")).toContain("LibreLane is not available");
+  });
+});
+
+describe("Experiments panel comparison", () => {
+  it("shows deltas, unavailable metrics, failures and separate evidence columns", async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    vi.mocked(api.listExperiments).mockResolvedValue([experiment()]);
+    const { host } = await render();
+    const table = host.querySelector('[aria-label="Comparison"]')!;
+    const headers = [...table.querySelectorAll("th")].map((th) => th.textContent);
+    expect(headers.slice(0, 6)).toEqual(["Run", "Status", "Process", "Artifacts", "Timing", "Verification evidence"]);
+    expect(headers).toContain("Setup worst slackns");
+    expect(table.querySelector("th[title*='timing__setup__ws']")).not.toBeNull();
+    const rows = [...table.querySelectorAll("tbody tr")];
+    expect(rows).toHaveLength(3);
+    expect(rows[1].textContent).toContain("0.45 ns+0.15");
+    expect(rows[1].querySelectorAll("td.unavailable")).toHaveLength(1);
+    expect(rows[1].textContent).not.toContain("0 W");
+    expect(rows[2].textContent).toContain("Failed");
+    expect(rows[2].textContent).toContain("LibreLane exited with code 1");
+    expect(rows[2].textContent).toContain("Did not complete");
+    expect(rows[2].querySelectorAll("td.metric.unavailable")).toHaveLength(2);
+    expect(host.textContent).toContain("No winner is inferred");
+  });
+
+  it.each([[1, "1 run"], [3, "3 runs"]])("counts the runs of an experiment in the list: %i", async (count, words) => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    const whole = experiment();
+    vi.mocked(api.listExperiments).mockResolvedValue([experiment({ candidates: whole.candidates.slice(0, count) })]);
+    const { host } = await render();
+    expect(host.querySelector('[aria-label="Experiments"] small')!.textContent).toContain(` · ${words} · `);
+  });
+
+  it("explains interrupted runs and offers explicit resume", async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    const interrupted = experiment({ status: "interrupted" });
+    interrupted.candidates[2] = { ...interrupted.candidates[2], status: "pending", error: null };
+    vi.mocked(api.listExperiments).mockResolvedValue([interrupted]);
+    vi.mocked(api.experimentAction).mockResolvedValue({ ...interrupted, status: "queued" });
+    const { host } = await render();
+    expect(host.textContent).toContain("never successful");
+    await act(async () => { button(host, "Resume 1 pending").click(); });
+    expect(api.experimentAction).toHaveBeenCalledWith("demo/counter.sbproj", "exp-0123456789", "resume");
+  });
+
+  it("requires review and confirmation before promoting a candidate", async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    vi.mocked(api.listExperiments).mockResolvedValue([experiment()]);
+    vi.mocked(api.promotionPreview).mockResolvedValue({
+      experimentId: "exp-0123456789", candidateId: "c01", candidateLabel: "c01", currentDescriptor: project.descriptor, proposedDescriptor: project.descriptor,
+      changes: [{ parameter: "asic.tuning.PL_TARGET_DENSITY_PCT", label: "Placement density", unit: "%", current: null, proposed: 40 }],
+      baselineDrift: [], changedSections: [], inputDrift: ["src/counter.sv"], blockers: [],
+      warnings: ["Design inputs changed since the experiment snapshot (src/counter.sv)."],
+    });
+    const promoted = { ...project, descriptor: { ...project.descriptor, asic: { ...project.descriptor.asic!, tuning: { PL_TARGET_DENSITY_PCT: 40 } } } };
+    vi.mocked(api.promoteCandidate).mockResolvedValue({ project: promoted, changes: [] });
+    const { host, handlers } = await render();
+    await act(async () => { button(host, "c01").click(); });
+    expect(host.textContent).toContain("Evidence (kept separate on purpose)");
+    await act(async () => { button(host, "Review promotion").click(); });
+    const review = host.querySelector('[aria-label="Promotion review"]')!;
+    expect(review.textContent).toContain("default");
+    expect(review.textContent).toContain("40 %");
+    expect(review.textContent).toContain("Design inputs changed");
+    const apply = button(host, "Apply to working project");
+    expect(apply.disabled).toBe(true);
+    await act(async () => { host.querySelector<HTMLInputElement>('[aria-label="Confirm promotion"]')!.click(); });
+    expect(apply.disabled).toBe(false);
+    await act(async () => { apply.click(); });
+    expect(handlers.beforePromote).toHaveBeenCalledOnce();
+    expect(api.promoteCandidate).toHaveBeenCalledWith("demo/counter.sbproj", "exp-0123456789", "c01", project.descriptor);
+    expect(handlers.onPromoted).toHaveBeenCalledWith(promoted);
+  });
+
+  it("disables promotion when the daemon reports a blocker", async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    vi.mocked(api.listExperiments).mockResolvedValue([experiment()]);
+    vi.mocked(api.promotionPreview).mockResolvedValue({
+      experimentId: "exp-0123456789", candidateId: "c01", candidateLabel: "c01", currentDescriptor: project.descriptor, proposedDescriptor: project.descriptor,
+      changes: [], baselineDrift: [], changedSections: [], inputDrift: [], warnings: [],
+      blockers: ["Wait for this project's active runs before changing settings."],
+    });
+    const { host } = await render();
+    await act(async () => { button(host, "c01").click(); });
+    await act(async () => { button(host, "Review promotion").click(); });
+    expect(host.querySelector<HTMLInputElement>('[aria-label="Confirm promotion"]')!.disabled).toBe(true);
+    expect(button(host, "Apply to working project").disabled).toBe(true);
+    expect(host.textContent).toContain("active runs");
+  });
+});

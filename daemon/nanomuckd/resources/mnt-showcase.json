@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 1,
+  "note": "The ten showcase projects of the MNT plan (section 6). Each brings a process that the cross-section draws step by step, the calculators that size it, the mask devices of the mask designer and the evaluations for its measurements. Process values are teaching values for a typical university cleanroom, not a lab's approved recipe: replace them with your lab's run sheet.",
+  "projects": [
+    {
+      "id": "thin-film-resistor", "number": 1, "title": "Thin-film resistor test piece",
+      "teaches": "Masks, sheet resistance, measuring", "milestone": 1,
+      "summary": "Platinum resistors and van der Pauw crosses made by lift-off on oxidised silicon; measure the sheet resistance and compare it with the estimate.",
+      "calculators": ["film-sheet-resistance", "film-resistor-design", "film-tcr", "oxidation-deal-grove", "film-deposition-time"],
+      "maskDevices": ["resistor", "kelvin-resistor", "van-der-pauw", "tlm", "alignment-cross"],
+      "evaluations": ["measure-four-point-probe", "measure-van-der-pauw", "measure-tlm"],
+      "process": {
+        "schemaVersion": 1, "id": "thin-film-resistor", "name": "Thin-film resistor test piece (lift-off)", "revision": "0.1.0",
+        "substrate": {"material": "si", "thicknessUm": 525, "orientation": "100"},
+        "cut": {"lengthUm": 300, "columns": 600},
+        "masks": [{"id": "metal", "name": "Metal (lift-off)", "intervalsAre": "clear", "intervals": [[40, 110], [145, 155], [190, 260]]}],
+        "steps": [
+          {"id": "s1", "kind": "clean", "title": "RCA clean", "note": "RCA clean: two hot peroxide baths that remove organic dirt and traces of metal."},
+          {"id": "s2", "kind": "oxidize", "title": "Wet oxidation 1050 °C, 60 min", "side": "both", "ambient": "wet", "temperatureC": 1050, "timeMin": 60},
+          {"id": "s3", "kind": "spin", "title": "Spin lift-off resist 1.4 µm", "thicknessNm": 1400, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s4", "kind": "expose", "title": "Expose metal mask", "mask": "metal"},
+          {"id": "s5", "kind": "develop", "title": "Develop"},
+          {"id": "s6", "kind": "deposit", "title": "Evaporate 10 nm Cr", "material": "cr", "thicknessNm": 10, "mode": "directional", "side": "front", "note": "Chromium makes the platinum stick to the oxide."},
+          {"id": "s7", "kind": "deposit", "title": "Evaporate 100 nm Pt", "material": "pt", "thicknessNm": 100, "mode": "directional", "side": "front"},
+          {"id": "s8", "kind": "strip", "title": "Lift-off in acetone", "material": "resist", "liftoff": true, "note": "Acetone dissolves the resist; the metal on top of it floats away."},
+          {"id": "s9", "kind": "anneal", "title": "Anneal (stabilise the platinum)"},
+          {"id": "s10", "kind": "dice", "title": "Dice into chips"}
+        ]
+      }
+    },
+    {
+      "id": "microheater", "number": 2, "title": "Microheater with temperature sensor",
+      "teaches": "Heat, lift-off, calibration", "milestone": 2,
+      "summary": "A platinum heater and a platinum resistance thermometer on a silicon nitride membrane opened from the back by KOH.",
+      "calculators": ["film-sheet-resistance", "film-tcr", "etch-koh-opening", "mems-membrane-square"],
+      "maskDevices": ["heater-meander", "resistor", "membrane", "alignment-cross"],
+      "evaluations": ["measure-four-point-probe", "measure-uncertainty-budget"],
+      "process": {
+        "schemaVersion": 1, "id": "microheater", "name": "Microheater on a nitride membrane", "revision": "0.1.0",
+        "substrate": {"material": "si", "thicknessUm": 525, "orientation": "100"},
+        "cut": {"lengthUm": 2500, "columns": 1000},
+        "masks": [
+          {"id": "backside-window", "name": "Backside KOH window", "intervalsAre": "clear", "intervals": [[379, 2121]]},
+          {"id": "heater", "name": "Heater and sensor (lift-off)", "intervalsAre": "clear", "intervals": [[1100, 1120], [1160, 1180], [1220, 1240], [1260, 1280], [1320, 1340], [1380, 1400]]}
+        ],
+        "steps": [
+          {"id": "s1", "kind": "clean", "title": "RCA clean", "note": "RCA clean: two hot peroxide baths that remove organic dirt and traces of metal."},
+          {"id": "s2", "kind": "deposit", "title": "LPCVD silicon nitride 500 nm (both sides)", "material": "si3n4", "thicknessNm": 500, "mode": "conformal", "side": "both", "note": "LPCVD: film growth from gas at low pressure in a furnace. Use a low-stress recipe, or the membrane cracks."},
+          {"id": "s3", "kind": "spin", "title": "Spin resist on the back", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface", "side": "back"},
+          {"id": "s4", "kind": "expose", "title": "Expose backside window", "mask": "backside-window", "side": "back", "note": "Align the window to the heater position on the front (back-side alignment)."},
+          {"id": "s5", "kind": "develop", "title": "Develop (back)", "side": "back"},
+          {"id": "s6", "kind": "etch", "title": "Dry etch nitride window (back)", "material": "si3n4", "method": "dry-anisotropic", "side": "back"},
+          {"id": "s7", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s8", "kind": "spin", "title": "Spin lift-off resist (front)", "thicknessNm": 1400, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s9", "kind": "expose", "title": "Expose heater mask", "mask": "heater"},
+          {"id": "s10", "kind": "develop", "title": "Develop"},
+          {"id": "s11", "kind": "deposit", "title": "Evaporate 10 nm Cr", "material": "cr", "thicknessNm": 10, "mode": "directional"},
+          {"id": "s12", "kind": "deposit", "title": "Evaporate 150 nm Pt", "material": "pt", "thicknessNm": 150, "mode": "directional"},
+          {"id": "s13", "kind": "strip", "title": "Lift-off", "material": "resist", "liftoff": true},
+          {"id": "s14", "kind": "etch", "title": "KOH through the wafer (back)", "material": "si", "method": "koh-anisotropic", "side": "back", "note": "KOH: potassium hydroxide solution, which etches silicon but hardly nitride. The etch stops on the front nitride."}
+        ]
+      }
+    },
+    {
+      "id": "cantilever", "number": 3, "title": "Cantilever",
+      "teaches": "Etching, release, vibration", "milestone": 5,
+      "summary": "A polysilicon cantilever on a sacrificial oxide, released in HF; compare its resonance with the formula and the beam finite elements.",
+      "calculators": ["mems-cantilever-static", "mems-cantilever-resonance", "mems-beam-fem", "stress-stoney"],
+      "maskDevices": ["cantilever", "alignment-cross"],
+      "evaluations": ["measure-step-height", "measure-peak-fit"],
+      "process": {
+        "schemaVersion": 1, "id": "cantilever", "name": "Surface-micromachined polysilicon cantilever", "revision": "0.1.0",
+        "substrate": {"material": "si", "thicknessUm": 525, "orientation": "100"},
+        "cut": {"lengthUm": 200, "columns": 800},
+        "masks": [
+          {"id": "anchor", "name": "Anchor openings", "intervalsAre": "clear", "intervals": [[30, 50]]},
+          {"id": "beam", "name": "Beam", "intervalsAre": "opaque", "intervals": [[25, 150]]}
+        ],
+        "steps": [
+          {"id": "s1", "kind": "clean", "title": "RCA clean", "note": "RCA clean: two hot peroxide baths that remove organic dirt and traces of metal."},
+          {"id": "s2", "kind": "deposit", "title": "LPCVD nitride 200 nm (isolation)", "material": "si3n4", "thicknessNm": 200, "mode": "conformal", "side": "front"},
+          {"id": "s3", "kind": "deposit", "title": "Sacrificial oxide 2 µm", "material": "sio2", "thicknessNm": 2000, "mode": "conformal", "side": "front"},
+          {"id": "s4", "kind": "spin", "title": "Spin resist", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s5", "kind": "expose", "title": "Expose anchor mask", "mask": "anchor"},
+          {"id": "s6", "kind": "develop", "title": "Develop"},
+          {"id": "s7", "kind": "etch", "title": "Dry etch anchor through the oxide", "material": "sio2", "method": "dry-anisotropic"},
+          {"id": "s8", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s9", "kind": "deposit", "title": "LPCVD polysilicon 2 µm", "material": "polysi", "thicknessNm": 2000, "mode": "conformal", "side": "front"},
+          {"id": "s10", "kind": "spin", "title": "Spin resist", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s11", "kind": "expose", "title": "Expose beam mask", "mask": "beam"},
+          {"id": "s12", "kind": "develop", "title": "Develop"},
+          {"id": "s13", "kind": "etch", "title": "Dry etch polysilicon", "material": "polysi", "method": "dry-anisotropic"},
+          {"id": "s14", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s15", "kind": "release", "title": "Release in HF (130 µm reach)", "material": "sio2", "depthNm": 130000, "note": "HF is hydrofluoric acid: very dangerous, trained people only. The cut runs along the beam, so here the acid comes from the two ends. In reality it also comes from the long sides and needs to reach only half the beam width."},
+          {"id": "s16", "kind": "note", "title": "Critical-point drying", "note": "Dry without capillary sticking (critical point dryer)."}
+        ]
+      }
+    },
+    {
+      "id": "pressure-sensor", "number": 4, "title": "Silicon-membrane pressure sensor",
+      "teaches": "The complete journey, as in the lab course", "milestone": 5,
+      "summary": "Boron-diffused piezoresistors on a silicon membrane etched from the back in KOH, aluminium contacts: the lab course device from idea to measurement.",
+      "calculators": ["oxidation-deal-grove", "diffusion-junction-depth", "etch-koh-opening", "mems-membrane-square", "mems-piezoresistive-bridge", "film-sheet-resistance"],
+      "maskDevices": ["membrane", "piezoresistor-bridge", "contact-pad", "alignment-cross", "vernier"],
+      "evaluations": ["measure-four-point-probe", "measure-step-height", "measure-uncertainty-budget"],
+      "process": {
+        "schemaVersion": 1, "id": "pressure-sensor", "name": "Piezoresistive silicon-membrane pressure sensor", "revision": "0.1.0",
+        "substrate": {"material": "si", "thicknessUm": 525, "orientation": "100"},
+        "cut": {"lengthUm": 2800, "columns": 1400},
+        "masks": [
+          {"id": "piezoresistors", "name": "Piezoresistor windows", "intervalsAre": "clear", "intervals": [[737, 837], [1963, 2063]]},
+          {"id": "contacts", "name": "Contact holes", "intervalsAre": "clear", "intervals": [[742, 752], [822, 832], [1968, 1978], [2048, 2058]]},
+          {"id": "metal", "name": "Aluminium", "intervalsAre": "opaque", "intervals": [[690, 754], [820, 880], [1920, 1980], [2046, 2110]]},
+          {"id": "membrane-window", "name": "Backside membrane window", "intervalsAre": "clear", "intervals": [[400, 2400]]}
+        ],
+        "steps": [
+          {"id": "s1", "kind": "clean", "title": "RCA clean", "note": "RCA clean: two hot peroxide baths that remove organic dirt and traces of metal."},
+          {"id": "s2", "kind": "oxidize", "title": "Wet oxidation 1100 °C, 120 min (both sides)", "side": "both", "ambient": "wet", "temperatureC": 1100, "timeMin": 120},
+          {"id": "s2a", "kind": "deposit", "title": "LPCVD silicon nitride 150 nm (both sides)", "material": "si3n4", "thicknessNm": 150, "mode": "conformal", "side": "both", "note": "Protects the back during the hours in KOH, which slowly attacks oxide too, and during the oxide etches of the front."},
+          {"id": "s2b", "kind": "etch", "title": "Dry etch the nitride off the front", "material": "si3n4", "method": "dry-anisotropic", "side": "front"},
+          {"id": "s3", "kind": "spin", "title": "Spin resist", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s4", "kind": "expose", "title": "Expose piezoresistor mask", "mask": "piezoresistors"},
+          {"id": "s5", "kind": "develop", "title": "Develop"},
+          {"id": "s6", "kind": "etch", "title": "Open oxide in BHF", "material": "sio2", "method": "wet-isotropic", "overetchPercent": 10, "note": "BHF: buffered hydrofluoric acid, the usual oxide etch. Very dangerous, trained people only."},
+          {"id": "s7", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s8", "kind": "diffuse", "title": "Boron predeposition 1050 °C, 30 min", "dopant": "boron", "temperatureC": 1050, "timeMin": 30, "profile": "constant-source", "surfaceCm3": 1e19, "backgroundCm3": 1e15},
+          {"id": "s9", "kind": "oxidize", "title": "Dry oxidation 1000 °C, 60 min (front)", "side": "front", "ambient": "dry", "temperatureC": 1000, "timeMin": 60},
+          {"id": "s10", "kind": "spin", "title": "Spin resist", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s11", "kind": "expose", "title": "Expose contact mask", "mask": "contacts"},
+          {"id": "s12", "kind": "develop", "title": "Develop"},
+          {"id": "s13", "kind": "etch", "title": "Open contacts in BHF", "material": "sio2", "method": "wet-isotropic", "overetchPercent": 10},
+          {"id": "s14", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s15", "kind": "deposit", "title": "Sputter 1 µm aluminium", "material": "al", "thicknessNm": 1000, "mode": "directional", "note": "The steps in the oxide below are up to 0.65 µm high. The film must be thicker than the highest step, or the lead breaks there."},
+          {"id": "s16", "kind": "spin", "title": "Spin resist", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s17", "kind": "expose", "title": "Expose metal mask", "mask": "metal"},
+          {"id": "s18", "kind": "develop", "title": "Develop"},
+          {"id": "s19", "kind": "etch", "title": "Wet etch aluminium", "material": "al", "method": "wet-isotropic", "overetchPercent": 10},
+          {"id": "s20", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s20a", "kind": "spin", "title": "Spin resist on the front (protects the aluminium)", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s21", "kind": "spin", "title": "Spin resist on the back", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface", "side": "back"},
+          {"id": "s22", "kind": "expose", "title": "Expose membrane window (back)", "mask": "membrane-window", "side": "back"},
+          {"id": "s23", "kind": "develop", "title": "Develop (back)", "side": "back"},
+          {"id": "s23a", "kind": "etch", "title": "Dry etch the nitride window (back)", "material": "si3n4", "method": "dry-anisotropic", "side": "back"},
+          {"id": "s24", "kind": "etch", "title": "Open backside oxide in BHF", "material": "sio2", "method": "wet-isotropic", "side": "back"},
+          {"id": "s25", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s26", "kind": "etch", "title": "KOH 505 µm deep (back), 20 µm membrane", "material": "si", "method": "koh-anisotropic", "depthNm": 505000, "side": "back", "note": "KOH (potassium hydroxide) also dissolves aluminium: seal the front in an etch holder. The 20 µm are what is left, so measure the etch rate and the wafer thickness first."},
+          {"id": "s27", "kind": "dice", "title": "Dice"},
+          {"id": "s28", "kind": "bond", "title": "Mount and wire-bond"}
+        ]
+      }
+    },
+    {
+      "id": "accelerometer", "number": 5, "title": "Capacitive accelerometer",
+      "teaches": "Deep etching, comb drives, damping", "milestone": 5,
+      "summary": "A comb-drive proof mass etched by deep reactive-ion etching in a thick silicon layer on oxide (an SOI wafer is drawn as oxide plus a thick silicon layer) and released in HF vapour.",
+      "calculators": ["mems-accelerometer", "mems-comb-drive", "mems-squeeze-film", "mems-capacitive-readout", "mems-pull-in"],
+      "maskDevices": ["comb-drive", "contact-pad", "alignment-cross"],
+      "evaluations": ["measure-peak-fit", "measure-uncertainty-budget"],
+      "process": {
+        "schemaVersion": 1, "id": "accelerometer", "name": "SOI comb-drive accelerometer", "revision": "0.1.0",
+        "substrate": {"material": "si", "thicknessUm": 400, "orientation": "100"},
+        "cut": {"lengthUm": 300, "columns": 1200},
+        "masks": [
+          {"id": "pads", "name": "Bond pads", "intervalsAre": "opaque", "intervals": [[10, 60], [240, 290]]},
+          {"id": "comb", "name": "Comb and proof mass", "intervalsAre": "opaque", "intervals": [[0, 70], [90, 94], [102, 106], [114, 118], [126, 130], [138, 142], [150, 154], [162, 166], [174, 178], [186, 190], [198, 202], [230, 300]]}
+        ],
+        "steps": [
+          {"id": "s1", "kind": "deposit", "title": "Buried oxide 2 µm (SOI wafer)", "material": "sio2", "thicknessNm": 2000, "mode": "directional", "note": "The SOI wafer is drawn as oxide plus a silicon device layer."},
+          {"id": "s2", "kind": "deposit", "title": "Device layer 25 µm silicon (SOI wafer)", "material": "polysi", "thicknessNm": 25000, "mode": "directional", "note": "Single-crystal device layer of the SOI wafer (drawn with the polysilicon colour)."},
+          {"id": "s3", "kind": "deposit", "title": "Sputter 500 nm aluminium", "material": "al", "thicknessNm": 500, "mode": "directional"},
+          {"id": "s4", "kind": "spin", "title": "Spin resist", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s5", "kind": "expose", "title": "Expose pad mask", "mask": "pads"},
+          {"id": "s6", "kind": "develop", "title": "Develop"},
+          {"id": "s7", "kind": "etch", "title": "Wet etch aluminium", "material": "al", "method": "wet-isotropic"},
+          {"id": "s8", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s9", "kind": "spin", "title": "Spin thick resist", "thicknessNm": 5000, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s10", "kind": "expose", "title": "Expose comb mask", "mask": "comb"},
+          {"id": "s11", "kind": "develop", "title": "Develop"},
+          {"id": "s12", "kind": "etch", "title": "Deep reactive-ion etch (Bosch) to the oxide", "material": "polysi", "method": "dry-anisotropic"},
+          {"id": "s13", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s14", "kind": "release", "title": "HF vapour release (3 µm reach)", "material": "sio2", "depthNm": 3000}
+        ]
+      }
+    },
+    {
+      "id": "mos-capacitor", "number": 6, "title": "MOS capacitor",
+      "teaches": "Oxide, interfaces, capacitance curves", "milestone": 7,
+      "summary": "Thermal gate oxide with aluminium dots and a back contact; compare the measured capacitance-voltage curve with the formula.",
+      "calculators": ["oxidation-deal-grove", "device-mos-capacitor"],
+      "maskDevices": ["mos-dot", "alignment-cross"],
+      "evaluations": ["measure-uncertainty-budget"],
+      "process": {
+        "schemaVersion": 1, "id": "mos-capacitor", "name": "Al/SiO2/Si MOS capacitor", "revision": "0.1.0",
+        "substrate": {"material": "si", "thicknessUm": 525, "orientation": "100"},
+        "cut": {"lengthUm": 600, "columns": 600},
+        "masks": [{"id": "gate", "name": "Gate dots", "intervalsAre": "opaque", "intervals": [[100, 250], [350, 500]]}],
+        "steps": [
+          {"id": "s1", "kind": "clean", "title": "RCA clean (with HF dip)", "note": "RCA clean: two hot peroxide baths that remove organic dirt and traces of metal. The short dip in dilute hydrofluoric acid takes off the thin natural oxide."},
+          {"id": "s2", "kind": "oxidize", "title": "Dry gate oxidation 1000 °C, 90 min", "side": "both", "ambient": "dry", "temperatureC": 1000, "timeMin": 90},
+          {"id": "s3", "kind": "spin", "title": "Spin resist (protect the front)", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s4", "kind": "etch", "title": "Remove backside oxide in BHF", "material": "sio2", "method": "wet-isotropic", "side": "back"},
+          {"id": "s5", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s6", "kind": "deposit", "title": "Evaporate 300 nm aluminium (front)", "material": "al", "thicknessNm": 300, "mode": "directional"},
+          {"id": "s7", "kind": "spin", "title": "Spin resist", "thicknessNm": 1500, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s8", "kind": "expose", "title": "Expose gate mask", "mask": "gate"},
+          {"id": "s9", "kind": "develop", "title": "Develop"},
+          {"id": "s10", "kind": "etch", "title": "Wet etch aluminium", "material": "al", "method": "wet-isotropic"},
+          {"id": "s11", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s12", "kind": "deposit", "title": "Evaporate 300 nm aluminium (back contact)", "material": "al", "thicknessNm": 300, "mode": "directional", "side": "back"},
+          {"id": "s13", "kind": "anneal", "title": "Forming-gas anneal", "note": "Heating in nitrogen with a little hydrogen, which heals defects between oxide and silicon."}
+        ]
+      }
+    },
+    {
+      "id": "nanowire-sensor", "number": 7, "title": "Nanowire sensor",
+      "teaches": "E-beam, size effects, contacts", "milestone": 7,
+      "summary": "A 100 nm wide silicon nanowire written by electron-beam lithography with a chromium hard mask, contacted with gold pads.",
+      "calculators": ["ebeam-proximity", "ebeam-write-time", "ebeam-dose-test", "device-nanowire-depletion", "film-sheet-resistance"],
+      "maskDevices": ["nanowire-contacts", "alignment-cross"],
+      "evaluations": ["measure-line-width", "measure-mosfet"],
+      "process": {
+        "schemaVersion": 1, "id": "nanowire-sensor", "name": "E-beam silicon nanowire with gold contacts", "revision": "0.1.0",
+        "substrate": {"material": "si", "thicknessUm": 525, "orientation": "100"},
+        "cut": {"lengthUm": 10, "columns": 1000},
+        "masks": [
+          {"id": "nanowire", "name": "Nanowire (e-beam)", "intervalsAre": "clear", "intervals": [[2.5, 7.5]]},
+          {"id": "contacts", "name": "Gold contacts (lift-off)", "intervalsAre": "clear", "intervals": [[0.5, 3.0], [7.0, 9.5]]}
+        ],
+        "steps": [
+          {"id": "s1", "kind": "oxidize", "title": "Wet oxidation 1000 °C, 60 min", "side": "both", "ambient": "wet", "temperatureC": 1000, "timeMin": 60},
+          {"id": "s2", "kind": "deposit", "title": "LPCVD silicon 50 nm", "material": "polysi", "thicknessNm": 50, "mode": "conformal", "side": "front", "note": "Doped while it grows, so that the wire conducts."},
+          {"id": "s3", "kind": "spin", "title": "Spin PMMA 200 nm", "thicknessNm": 200, "tone": "positive", "coverage": "follows-surface", "resist": "PMMA"},
+          {"id": "s4", "kind": "expose", "title": "E-beam write the nanowire", "mask": "nanowire", "tool": "e-beam", "note": "The cut runs along the wire. Its width of 100 nm is seen only from above, in the mask designer."},
+          {"id": "s5", "kind": "develop", "title": "Develop (MIBK:IPA)"},
+          {"id": "s6", "kind": "deposit", "title": "Evaporate 20 nm Cr hard mask", "material": "cr", "thicknessNm": 20, "mode": "directional"},
+          {"id": "s7", "kind": "strip", "title": "Lift-off", "material": "resist", "liftoff": true},
+          {"id": "s8", "kind": "etch", "title": "Dry etch the silicon", "material": "polysi", "method": "dry-anisotropic"},
+          {"id": "s9", "kind": "etch", "title": "Remove the Cr hard mask", "material": "cr", "method": "wet-isotropic"},
+          {"id": "s10", "kind": "spin", "title": "Spin lift-off resist", "thicknessNm": 1400, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s11", "kind": "expose", "title": "Expose contacts (optical)", "mask": "contacts"},
+          {"id": "s12", "kind": "develop", "title": "Develop"},
+          {"id": "s13", "kind": "deposit", "title": "Evaporate 10 nm Ti", "material": "ti", "thicknessNm": 10, "mode": "directional", "note": "Take off the thin natural oxide with a short dip in dilute hydrofluoric acid just before, or the contacts do not conduct. Titanium makes the gold stick."},
+          {"id": "s14", "kind": "deposit", "title": "Evaporate 100 nm Au", "material": "au", "thicknessNm": 100, "mode": "directional"},
+          {"id": "s15", "kind": "strip", "title": "Lift-off", "material": "resist", "liftoff": true}
+        ]
+      }
+    },
+    {
+      "id": "ring-resonator", "number": 8, "title": "Ring resonator",
+      "teaches": "Waveguides, photonics run", "milestone": 8,
+      "summary": "A silicon nitride ring and bus waveguide on oxide with an oxide cladding.",
+      "calculators": ["optics-slab-waveguide", "optics-ring-resonator", "optics-directional-coupler", "optics-grating-coupler"],
+      "maskDevices": ["waveguide", "alignment-cross"],
+      "evaluations": ["measure-peak-fit"],
+      "process": {
+        "schemaVersion": 1, "id": "ring-resonator", "name": "Silicon nitride ring resonator", "revision": "0.1.0",
+        "substrate": {"material": "si", "thicknessUm": 525, "orientation": "100"},
+        "cut": {"lengthUm": 10, "columns": 1000},
+        "masks": [{"id": "waveguides", "name": "Bus and ring waveguides", "intervalsAre": "opaque", "intervals": [[3.2, 4.2], [4.5, 5.5]]}],
+        "steps": [
+          {"id": "s1", "kind": "deposit", "title": "Lower cladding oxide 3 µm", "material": "sio2", "thicknessNm": 3000, "mode": "conformal", "side": "front"},
+          {"id": "s2", "kind": "deposit", "title": "LPCVD silicon nitride 400 nm", "material": "si3n4", "thicknessNm": 400, "mode": "conformal", "side": "front"},
+          {"id": "s3", "kind": "spin", "title": "Spin resist", "thicknessNm": 600, "tone": "positive", "coverage": "follows-surface"},
+          {"id": "s4", "kind": "expose", "title": "Expose waveguides (e-beam or stepper)", "mask": "waveguides"},
+          {"id": "s5", "kind": "develop", "title": "Develop"},
+          {"id": "s6", "kind": "etch", "title": "Dry etch the nitride", "material": "si3n4", "method": "dry-anisotropic"},
+          {"id": "s7", "kind": "strip", "title": "Strip resist", "material": "resist"},
+          {"id": "s8", "kind": "deposit", "title": "Upper cladding oxide 2 µm", "material": "sio2", "thicknessNm": 2000, "mode": "conformal", "side": "front"}
+        ]
+      }
+    },
+    {
+      "id": "optical-filter", "number": 9, "title": "Optical filter from thin films",
+      "teaches": "Deposition, ellipsometry", "milestone": 8,
+      "summary": "A quarter-wave mirror for 633 nm from five pairs of silicon nitride and silicon dioxide on fused silica.",
+      "calculators": ["optics-film-stack", "optics-quarter-wave", "film-deposition-time"],
+      "maskDevices": [],
+      "evaluations": ["measure-film-thickness", "measure-peak-fit"],
+      "process": {
+        "schemaVersion": 1, "id": "optical-filter", "name": "Quarter-wave mirror for 633 nm", "revision": "0.1.0",
+        "substrate": {"material": "sio2", "thicknessUm": 500},
+        "cut": {"lengthUm": 50, "columns": 100},
+        "masks": [],
+        "steps": [
+          {"id": "s1", "kind": "clean", "title": "Clean the glass"},
+          {"id": "s2", "kind": "deposit", "title": "SiN 79.1 nm (λ/4 at n = 2.0)", "material": "si3n4", "thicknessNm": 79.1, "mode": "directional"},
+          {"id": "s3", "kind": "deposit", "title": "SiO2 108.6 nm (λ/4 at n = 1.457)", "material": "sio2", "thicknessNm": 108.6, "mode": "directional"},
+          {"id": "s4", "kind": "deposit", "title": "SiN 79.1 nm", "material": "si3n4", "thicknessNm": 79.1, "mode": "directional"},
+          {"id": "s5", "kind": "deposit", "title": "SiO2 108.6 nm", "material": "sio2", "thicknessNm": 108.6, "mode": "directional"},
+          {"id": "s6", "kind": "deposit", "title": "SiN 79.1 nm", "material": "si3n4", "thicknessNm": 79.1, "mode": "directional"},
+          {"id": "s7", "kind": "deposit", "title": "SiO2 108.6 nm", "material": "sio2", "thicknessNm": 108.6, "mode": "directional"},
+          {"id": "s8", "kind": "deposit", "title": "SiN 79.1 nm", "material": "si3n4", "thicknessNm": 79.1, "mode": "directional"},
+          {"id": "s9", "kind": "deposit", "title": "SiO2 108.6 nm", "material": "sio2", "thicknessNm": 108.6, "mode": "directional"},
+          {"id": "s10", "kind": "deposit", "title": "SiN 79.1 nm", "material": "si3n4", "thicknessNm": 79.1, "mode": "directional"},
+          {"id": "s11", "kind": "deposit", "title": "SiO2 108.6 nm", "material": "sio2", "thicknessNm": 108.6, "mode": "directional"},
+          {"id": "s12", "kind": "inspect", "title": "Ellipsometry and spectrophotometry"}
+        ]
+      }
+    },
+    {
+      "id": "pressure-sensor-chip", "number": 10, "title": "Pressure sensor with its read-out",
+      "teaches": "Sensor, amplifier, resolution", "milestone": 9,
+      "summary": "The membrane pressure sensor of project 4 and the numbers for its read-out: a calculator finds the gain, the noise and the smallest change you can see. The amplifier is described by its data-sheet numbers; it is not drawn and not simulated together with the sensor.",
+      "calculators": ["mems-membrane-square", "mems-piezoresistive-bridge", "sensor-bridge-amplifier"],
+      "maskDevices": ["membrane", "piezoresistor-bridge", "contact-pad"],
+      "evaluations": ["measure-uncertainty-budget"],
+      "processFrom": "pressure-sensor"
+    }
+  ]
+}

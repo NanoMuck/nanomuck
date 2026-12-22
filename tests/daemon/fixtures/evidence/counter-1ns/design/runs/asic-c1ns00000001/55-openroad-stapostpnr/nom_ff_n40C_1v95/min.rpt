@@ -1,0 +1,50 @@
+
+===========================================================================
+report_checks -path_delay min (Hold)
+============================================================================
+======================= nom_ff_n40C_1v95 Corner ===================================
+
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: _36_ (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min
+
+Fanout         Cap        Slew       Delay        Time   Description
+---------------------------------------------------------------------------------------------
+                                  0.000000    0.000000   clock clk (rise edge)
+                                  0.000000    0.000000   clock network delay (propagated)
+                                  0.000000    0.000000 ^ input external delay
+     1    0.011292    0.000000    0.000000    0.000000 ^ rst_n (in)
+                                                         rst_n (net)
+                      0.000414    0.000207    0.000207 ^ input2/A (sky130_fd_sc_hd__buf_12)
+     8    0.044428    0.047549    0.073018    0.073224 ^ input2/X (sky130_fd_sc_hd__buf_12)
+                                                         net2 (net)
+                      0.047564    0.000694    0.073919 ^ _36_/RESET_B (sky130_fd_sc_hd__dfrtp_2)
+                                              0.073919   data arrival time
+
+                                  0.000000    0.000000   clock clk (rise edge)
+                                  0.000000    0.000000   clock source latency
+     1    0.014369    0.000000    0.000000    0.000000 ^ clk (in)
+                                                         clk (net)
+                      0.001146    0.000573    0.000573 ^ clkbuf_0_clk/A (sky130_fd_sc_hd__clkbuf_16)
+     2    0.017686    0.029593    0.074706    0.075279 ^ clkbuf_0_clk/X (sky130_fd_sc_hd__clkbuf_16)
+                                                         clknet_0_clk (net)
+                      0.029594    0.000253    0.075532 ^ clkbuf_1_1__f_clk/A (sky130_fd_sc_hd__clkbuf_16)
+     4    0.013587    0.026899    0.079711    0.155243 ^ clkbuf_1_1__f_clk/X (sky130_fd_sc_hd__clkbuf_16)
+                                                         clknet_1_1__leaf_clk (net)
+                      0.026899    0.000213    0.155456 ^ _36_/CLK (sky130_fd_sc_hd__dfrtp_2)
+                                  0.250000    0.405456   clock uncertainty
+                                  0.000000    0.405456   clock reconvergence pessimism
+                                  0.200874    0.606330   library removal time
+                                              0.606330   data required time
+---------------------------------------------------------------------------------------------
+                                              0.606330   data required time
+                                             -0.073919   data arrival time
+---------------------------------------------------------------------------------------------
+                                             -0.532411   slack (VIOLATED)
+
+
+Startpoint: rst_n (input port clocked by clk)
+Endpoint: _38_ (removal check against rising-edge clock clk)
+Path Group: asynchronous
+Path Type: min

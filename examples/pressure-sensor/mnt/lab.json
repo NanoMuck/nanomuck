@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "name": "Example lab (made up for this lesson)",
+  "document": {
+    "title": null,
+    "source": null,
+    "date": null
+  },
+  "machines": [
+    {
+      "id": "wet-bench",
+      "kind": "wet-bench",
+      "name": "Wet bench",
+      "limits": {}
+    },
+    {
+      "id": "anneal-furnace",
+      "kind": "furnace",
+      "name": "Anneal furnace for wafers with metal",
+      "limits": {}
+    },
+    {
+      "id": "furnace",
+      "kind": "furnace",
+      "name": "Furnace",
+      "limits": {
+        "maxTemperatureC": {
+          "value": 1150,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "lpcvd",
+      "kind": "lpcvd",
+      "name": "LPCVD furnace for nitride",
+      "limits": {
+        "maxThicknessNm": {
+          "value": 300,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "rie",
+      "kind": "rie",
+      "name": "Dry etcher (RIE)",
+      "limits": {}
+    },
+    {
+      "id": "spinner",
+      "kind": "spin-coater",
+      "name": "Spin coater",
+      "limits": {
+        "maxThicknessNm": {
+          "value": 3000,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "aligner",
+      "kind": "mask-aligner",
+      "name": "Mask aligner with back-side alignment",
+      "limits": {}
+    },
+    {
+      "id": "sputter",
+      "kind": "sputter",
+      "name": "Sputter machine",
+      "limits": {
+        "maxThicknessNm": {
+          "value": 1000,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "pecvd",
+      "kind": "pecvd",
+      "name": "PECVD machine",
+      "limits": {
+        "maxThicknessNm": {
+          "value": 2000,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "koh-bath",
+      "kind": "koh-bath",
+      "name": "KOH bath with etch holder",
+      "limits": {}
+    },
+    {
+      "id": "dicing-saw",
+      "kind": "dicing-saw",
+      "name": "Dicing saw",
+      "limits": {}
+    },
+    {
+      "id": "wire-bonder",
+      "kind": "wire-bonder",
+      "name": "Wire bonder",
+      "limits": {}
+    }
+  ],
+  "contact": null,
+  "notes": [
+    "All machines and limits in this file are made up for the lesson. Replace them with those of your lab."
+  ]
+}

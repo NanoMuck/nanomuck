@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "description": "Fixture list of provisioned tools and PDKs.",
+  "components": [
+    {
+      "id": "tool-gpl",
+      "name": "tool-gpl",
+      "kind": "tool",
+      "type": "application",
+      "manifestId": "tool-gpl",
+      "provisionedBy": "fixture script",
+      "licence": "GPL-2.0-or-later",
+      "licenceStatus": "stated",
+      "evidence": "fixture",
+      "urls": {"Repository": "https://example.invalid/tool-gpl"}
+    },
+    {
+      "id": "tool-mystery",
+      "name": "tool-mystery",
+      "kind": "tool",
+      "type": "application",
+      "licence": null,
+      "declared": "unclear",
+      "licenceStatus": "unknown",
+      "evidence": "fixture: nobody read its licence"
+    },
+    {
+      "id": "pdk-open",
+      "name": "pdk-open",
+      "kind": "pdk",
+      "type": "data",
+      "manifestId": "pdk-open",
+      "optional": true,
+      "pin": "pin-rev-1",
+      "pinSource": "fixture script",
+      "provisionedBy": "fixture script",
+      "licence": "Apache-2.0",
+      "licenceStatus": "verified-from-file",
+      "evidence": "fixture"
+    }
+  ]
+}

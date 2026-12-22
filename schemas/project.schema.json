@@ -1,0 +1,1680 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wafersmith:schema:project",
+  "title": "NanoMuck project",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "name"
+  ],
+  "anyOf": [
+    {
+      "required": [
+        "design"
+      ]
+    },
+    {
+      "required": [
+        "analog"
+      ]
+    },
+    {
+      "required": [
+        "layout"
+      ]
+    },
+    {
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "design"
+            ]
+          },
+          {
+            "required": [
+              "simulation"
+            ]
+          },
+          {
+            "required": [
+              "asic"
+            ]
+          },
+          {
+            "required": [
+              "analog"
+            ]
+          },
+          {
+            "required": [
+              "layout"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "properties": {
+    "microfabrication": {
+      "type": "object", "additionalProperties": false, "required": ["profile"],
+      "properties": {"profile": {"type": "string", "minLength": 1, "description": "Project-relative versioned process-profile JSON; not a CMOS PDK."}, "device": {"type": "string", "minLength": 1, "description": "Project-relative exploratory microfabrication device JSON."}, "coupon": {"type": "string", "minLength": 1, "description": "Project-relative resistor test-coupon JSON (exploratory review array)."}}
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1024
+    },
+    "digitalVerification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "uncertaintyNs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "setup": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "hold": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            },
+            "ioDelays": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "minNs",
+                  "maxNs"
+                ],
+                "properties": {
+                  "minNs": {
+                    "type": "number"
+                  },
+                  "maxNs": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "cdc": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "inputDomains": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              }
+            }
+          }
+        },
+        "formal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sources",
+            "top",
+            "depth"
+          ],
+          "properties": {
+            "sources": {
+              "$ref": "#/$defs/relativePaths"
+            },
+            "top": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "depth": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "mode": {
+              "enum": [
+                "bounded",
+                "induction"
+              ]
+            },
+            "multiclock": {
+              "type": "boolean"
+            }
+          }
+        },
+        "equivalence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "referenceSources",
+            "referenceTop"
+          ],
+          "properties": {
+            "referenceSources": {
+              "$ref": "#/$defs/relativePaths"
+            },
+            "referenceTop": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "candidateSources": {
+              "$ref": "#/$defs/relativePaths"
+            },
+            "candidateTop": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "cellModels": {
+              "$ref": "#/$defs/relativePaths"
+            }
+          }
+        }
+      }
+    },
+    "design": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "top",
+        "sources",
+        "testbenches"
+      ],
+      "properties": {
+        "top": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"
+        },
+        "sources": {
+          "$ref": "#/$defs/relativePaths"
+        },
+        "testbenches": {
+          "$ref": "#/$defs/relativePaths"
+        },
+        "includeDirs": {
+          "$ref": "#/$defs/relativePaths"
+        },
+        "dependencies": {
+          "$ref": "#/$defs/relativePaths"
+        },
+        "defines": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_'().+-]+$",
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "simulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "top",
+        "trace"
+      ],
+      "properties": {
+        "engine": {
+          "enum": [
+            "verilator"
+          ]
+        },
+        "top": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"
+        },
+        "trace": {
+          "type": "boolean"
+        },
+        "traceDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99,
+          "description": "Levels of hierarchy recorded in the waveform (Verilator --trace-depth): 1 is the top module only, 2 adds its instances. Without it every signal of the design is recorded, which on a large design or a long run makes very large files. Verilator ignores $dumpvars levels and scopes."
+        }
+      }
+    },
+    "asic": {
+      "type": "object",
+      "additionalProperties": false,
+      "$comment": "x-kits is no rule: it holds the process kits and cell libraries that Project settings suggests. Any other name is accepted.",
+      "x-kits": {
+        "sky130A": [
+          "sky130_fd_sc_hd",
+          "sky130_fd_sc_hvl"
+        ],
+        "gf180mcuD": [
+          "gf180mcu_fd_sc_mcu7t5v0",
+          "gf180mcu_fd_sc_mcu9t5v0",
+          "gf180mcu_as_sc_mcu7t3v3"
+        ],
+        "ihp-sg13g2": [
+          "sg13g2_stdcell"
+        ],
+        "ihp-sg13cmos5l": [
+          "sg13cmos5l_stdcell"
+        ],
+        "asap7": [
+          "asap7sc7p5t"
+        ]
+      },
+      "required": [
+        "flow",
+        "pdk",
+        "scl",
+        "clock"
+      ],
+      "properties": {
+        "flow": {
+          "enum": [
+            "librelane",
+            "orfs"
+          ],
+          "description": "librelane for the fabricable open PDKs; orfs (OpenROAD-flow-scripts) for the ASAP7 learning node."
+        },
+        "pdk": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The process kit: the files of one factory process, for example sky130A."
+        },
+        "scl": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The cell library: the ready-made gates of this process kit, for example sky130_fd_sc_hd."
+        },
+        "sdc": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "tuning": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Optional LibreLane overrides. Omit a field to retain the engine/PDK default; density values are percentages, not fractions.",
+          "properties": {
+            "FP_CORE_UTIL": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 100,
+              "description": "Core utilization (%). Used for automatic floorplan sizing; lower values leave more routing space."
+            },
+            "PL_TARGET_DENSITY_PCT": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "description": "Global placement target density (%). Dense placement can increase routing congestion."
+            },
+            "SYNTH_STRATEGY": {
+              "enum": [
+                "AREA 0",
+                "AREA 1",
+                "AREA 2",
+                "AREA 3",
+                "DELAY 0",
+                "DELAY 1",
+                "DELAY 2",
+                "DELAY 3",
+                "DELAY 4"
+              ],
+              "description": "ABC synthesis strategy: explore area versus delay; a different strategy is not a timing guarantee."
+            }
+          }
+        },
+        "dieArea": {
+          "type": "array",
+          "description": "Optional fixed die rectangle [xMin, yMin, xMax, yMax] in micrometres.",
+          "prefixItems": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          ],
+          "items": false,
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "clock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "port",
+            "periodNs"
+          ],
+          "properties": {
+            "port": {
+              "type": "string",
+              "minLength": 1
+            },
+            "periodNs": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "CPU resource limits for future ASIC runs. More workers require more runtime RAM; GPU execution is not enabled by these settings.",
+          "properties": {
+            "threads": { "type": "integer", "minimum": 1, "maximum": 256 },
+            "staWorkers": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "klayoutWorkers": { "type": "integer", "minimum": 1, "maximum": 32 }
+          }
+        },
+        "overrides": {
+          "type": "object",
+          "description": "Advanced LibreLane variables owned by the user. Names, types and units are validated against the installed LibreLane catalogue before a build. Paths are project-relative. Fields NanoMuck generates (design, PDK, clock, die, tuning, SDC, pads) are set in their own sections.",
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "maxProperties": 200,
+          "additionalProperties": true
+        },
+        "macros": {
+          "type": "object",
+          "description": "Instances of hardened blocks in the top design, by instance name as written in the top RTL. Locations are the macro origin in micrometres; NanoMuck snaps them to the routing-track grid.",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_$.\\[\\]]*$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "block",
+              "location"
+            ],
+            "properties": {
+              "block": {
+                "type": "string",
+                "minLength": 1
+              },
+              "location": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                ],
+                "items": false,
+                "minItems": 2
+              },
+              "orientation": {
+                "enum": [
+                  "N",
+                  "S",
+                  "FN",
+                  "FS"
+                ],
+                "default": "N"
+              }
+            }
+          }
+        }
+      }
+    },
+    "analog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "analysis"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "netlist"
+          ]
+        },
+        {
+          "required": [
+            "schematic"
+          ]
+        }
+      ],
+      "properties": {
+        "engine": {
+          "const": "ngspice"
+        },
+        "schematic": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "netlist": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "checks": {
+          "$ref": "#/$defs/waveformChecks"
+        },
+        "pdk": {
+          "enum": [
+            "sky130A",
+            "gf180mcuD",
+            "ihp-sg13g2",
+            "ihp-sg13cmos5l"
+          ],
+          "description": "Process node whose transistor models the simulation loads (see docs/PDKS.md)."
+        },
+        "corner": {
+          "enum": [
+            "tt",
+            "ss",
+            "ff",
+            "sf",
+            "fs"
+          ],
+          "description": "Generic process corner, mapped to the node's own model section."
+        },
+        "analysis": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "stop",
+            "signals"
+          ],
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "transient"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "stop": {
+                    "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+                  }
+                },
+                "required": [
+                  "step"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "dc"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "source",
+                  "start",
+                  "step"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "ac"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "stop": {
+                    "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+                  }
+                },
+                "required": [
+                  "source",
+                  "start",
+                  "points"
+                ]
+              }
+            }
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "transient",
+                "dc",
+                "ac"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "pattern": "^[vViI][A-Za-z0-9_]+$"
+            },
+            "start": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+            },
+            "points": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "step": {
+              "type": "string",
+              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+            },
+            "stop": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+            },
+            "signals": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[vViI]\\([A-Za-z0-9_.:+-]+\\)$",
+                "maxLength": 128
+              },
+              "minItems": 1,
+              "maxItems": 32,
+              "uniqueItems": true
+            }
+          }
+        }
+      }
+    },
+    "characterization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "datasheet"
+      ],
+      "properties": {
+        "datasheet": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "source": {
+          "enum": [
+            "schematic",
+            "layout",
+            "pex",
+            "rcx"
+          ]
+        },
+        "parameter": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_*-]+$",
+          "maxLength": 80
+        }
+      }
+    },
+    "monteCarlo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "samples",
+        "seed",
+        "measurements"
+      ],
+      "properties": {
+        "samples": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 500
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483646
+        },
+        "variation": {
+          "enum": [
+            "tolerance",
+            "mismatch",
+            "process",
+            "combined"
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "distribution",
+                  "mean",
+                  "sigma"
+                ],
+                "properties": {
+                  "distribution": {
+                    "const": "normal"
+                  },
+                  "mean": {
+                    "type": "number"
+                  },
+                  "sigma": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "distribution",
+                  "minimum",
+                  "maximum"
+                ],
+                "properties": {
+                  "distribution": {
+                    "const": "uniform"
+                  },
+                  "minimum": {
+                    "type": "number"
+                  },
+                  "maximum": {
+                    "type": "number"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "measurements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "signal"
+            ],
+            "dependentRequired": {
+              "from": [
+                "to"
+              ],
+              "to": [
+                "from"
+              ]
+            },
+            "not": {
+              "required": [
+                "at"
+              ],
+              "anyOf": [
+                {
+                  "required": [
+                    "from"
+                  ]
+                },
+                {
+                  "required": [
+                    "statistic"
+                  ]
+                }
+              ]
+            },
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "signal": {
+                "type": "string",
+                "pattern": "^[vViI]\\([A-Za-z0-9_.:+-]+\\)$"
+              },
+              "at": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$",
+                "description": "One point of the run. Without at, from and to the whole run counts."
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+              },
+              "statistic": {
+                "enum": [
+                  "final",
+                  "minimum",
+                  "maximum",
+                  "mean"
+                ]
+              },
+              "minimum": {
+                "type": "number"
+              },
+              "maximum": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Maintained submission target. Tiny Tapeout profiles build a digital tile with Tiny Tapeout's own configuration and pinned templates and export a repository in the official layout. The wafer.space profile builds a whole GF180MCU chip (pad ring, seal ring, ID cells) from the pinned official project template and runs the official precheck.",
+      "required": [
+        "profile"
+      ],
+      "properties": {
+        "profile": {
+          "enum": [
+            "tinytapeout-sky130-ttsky26d",
+            "tinytapeout-gf180-ttgf26c",
+            "tinytapeout-ihp-ttihp27a",
+            "wafer-space-gf180-run3"
+          ]
+        },
+        "tiles": {
+          "enum": [
+            "1x1",
+            "1x2",
+            "2x2",
+            "3x2",
+            "3x4",
+            "4x2",
+            "4x4",
+            "5x4",
+            "6x2",
+            "6x4",
+            "8x2",
+            "8x4"
+          ],
+          "default": "1x1",
+          "description": "Tile size; each shuttle accepts its own set (SKY130: up to 8x2; GF180: up to 4x4; IHP: up to 8x4)."
+        },
+        "slot": {
+          "enum": [
+            "1x1",
+            "0p5x1",
+            "1x0p5",
+            "0p5x0p5"
+          ],
+          "default": "0p5x0p5",
+          "description": "wafer.space slot size (die including seal ring): 1x1 3.93 x 5.12 mm, 0p5x1 1.94 x 5.12 mm, 1x0p5 3.93 x 2.53 mm, 0p5x0p5 1.94 x 2.53 mm."
+        },
+        "sram": {
+          "type": "boolean",
+          "default": false,
+          "description": "wafer.space: the core instantiates the template's two gf180mcu_fd_ip_sram macros as sram_0 and sram_1 (the template's example). Without SRAMs the template's power grid is used minus its SRAM block."
+        },
+        "srams": {
+          "type": "array",
+          "maxItems": 64,
+          "description": "wafer.space: the project's own SRAM macros (the domain's sram512x8m8wm1), placed and powered by the build. instance is the macro's instance path inside chip_core; location is its lower-left corner in chip coordinates (µm). Not combined with sram: true.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "instance",
+              "location"
+            ],
+            "properties": {
+              "instance": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_.\\[\\]]*$"
+              },
+              "location": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "orientation": {
+                "enum": [
+                  "N",
+                  "S",
+                  "E",
+                  "W"
+                ],
+                "default": "N"
+              }
+            }
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "maxItems": 16,
+          "description": "wafer.space: the project's own hard blocks (a layout made in the project, an analog block for example), placed inside chip_core and powered by the build. instance is the block's instance path inside chip_core and cell its module name; gds, lef and verilog (a black box) are project files, spice optionally its netlist; location is its lower-left corner in chip coordinates (µm); power names its power and ground pins, vertical Metal4 straps (default VDD, VSS).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instance", "cell", "gds", "lef", "verilog", "location"],
+            "properties": {
+              "instance": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.\\[\\]]*$"},
+              "cell": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+              "gds": {"type": "string", "minLength": 1},
+              "lef": {"type": "string", "minLength": 1},
+              "verilog": {"type": "string", "minLength": 1},
+              "spice": {"type": "string", "minLength": 1},
+              "location": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2},
+              "orientation": {"enum": ["N", "S", "E", "W", "FN", "FS", "FE", "FW"], "default": "N"},
+              "power": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}, "minItems": 2, "maxItems": 2}
+            }
+          }
+        },
+        "domain": {
+          "enum": [
+            "5v",
+            "3v3"
+          ],
+          "default": "5v",
+          "description": "wafer.space: the template's library set. 5v: gf180mcu_fd_sc_mcu7t5v0 cells, gf180mcu_fd_io pads, gf180mcu_fd_ip_sram. 3v3: gf180mcu_as_sc_mcu7t3v3 cells, gf180mcu_ocd_io pads, gf180mcu_ocd_ip_sram (community libraries, experimental upstream). asic.scl must match."
+        },
+        "asyncInputs": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "description": "wafer.space: input pads that are asynchronous to the clock (a reset, a button, a UART line) and pass through a synchroniser in the core. The template's chip_top.sdc times every input pad against the clock with a minimum input delay of 0; for these ports the build drops only that hold (removal) check. Setup stays constrained.",
+          "items": {
+            "type": "string",
+            "pattern": "^(rst_n_PAD|input_PAD\\[[0-9]+\\]|bidir_PAD\\[[0-9]+\\])$"
+          }
+        },
+        "cob": {
+          "type": "boolean",
+          "default": false,
+          "description": "wafer.space: chip-on-board packaging. The official precheck then also checks the ID cells and that the pad openings match the slot's pad mask (--cob)."
+        },
+        "test": {
+          "type": "string",
+          "description": "Project-relative cocotb test.py exported as test/test.py (a smoke test is generated otherwise)."
+        },
+        "info": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "author": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "discord": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "language": {
+              "type": "string",
+              "maxLength": 50
+            },
+            "externalHardware": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "What the chip needs beside the demo board, for example a memory module. The exported documentation prints it."
+            },
+            "clockHz": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pinout": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^(ui|uo|uio)\\[[0-7]\\]$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 100
+              }
+            }
+          }
+        }
+      }
+    },
+    "signoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ruleReference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "inputs": {
+          "$ref": "#/$defs/relativePaths"
+        },
+        "requiredChecks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "command",
+              "passPattern"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "command": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              },
+              "passPattern": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "report": {
+                "$ref": "#/$defs/relativePath"
+              },
+              "artifacts": {
+                "$ref": "#/$defs/relativePaths"
+              }
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engine",
+        "source",
+        "cell",
+        "pdk",
+        "reference"
+      ],
+      "properties": {
+        "engine": {
+          "const": "magic"
+        },
+        "source": {
+          "$ref": "#/$defs/relativePath"
+        },
+        "cell": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"
+        },
+        "pdk": {
+          "enum": [
+            "sky130A",
+            "gf180mcuD",
+            "ihp-sg13g2",
+            "ihp-sg13cmos5l"
+          ],
+          "description": "Process node whose layout rules and devices the checks use (see docs/PDKS.md)."
+        },
+        "postLayout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bench",
+            "corner",
+            "analysis"
+          ],
+          "properties": {
+            "bench": {
+              "$ref": "#/$defs/relativePath"
+            },
+            "checks": {
+              "$ref": "#/$defs/waveformChecks"
+            },
+            "corner": {
+              "enum": [
+                "tt",
+                "ss",
+                "ff",
+                "sf",
+                "fs"
+              ]
+            },
+            "rcThresholdMilliohms": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            },
+            "analysis": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "step",
+                "stop",
+                "signals"
+              ],
+              "properties": {
+                "step": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+                },
+                "stop": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+                },
+                "signals": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[vViI]\\([A-Za-z0-9_.:+-]+\\)$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "uniqueItems": true
+                }
+              }
+            }
+          }
+        },
+        "reference": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cell"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "library"
+              ]
+            },
+            {
+              "required": [
+                "spice"
+              ]
+            }
+          ],
+          "properties": {
+            "library": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "maxLength": 64,
+              "description": "A standard-cell library of the node, for example sky130_fd_sc_hd."
+            },
+            "spice": {
+              "$ref": "#/$defs/relativePath"
+            },
+            "cell": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"
+            }
+          }
+        }
+      }
+    },
+    "chip": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Chip-level assembly with the SKY130 sky130_ef_io pad library and the LibreLane Chip flow: pad ring, ESD-protected I/O cells, supply pads and a core power ring. Requires a digital design; analog pins pass through analog pads.",
+      "required": [
+        "dieArea",
+        "pins",
+        "supplies"
+      ],
+      "properties": {
+        "top": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Name of the generated pad-ring top module."
+        },
+        "dieArea": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          ],
+          "items": false,
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Die rectangle [xMin, yMin, xMax, yMax] in micrometres, including the pad ring."
+        },
+        "coreArea": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          ],
+          "items": false,
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Optional core rectangle in micrometres; must lie inside the pad ring."
+        },
+        "resetPin": {
+          "type": "string",
+          "description": "Name of the chip input pin that resets the core. Used by the power-up check: core outputs are treated as undefined until this pin has been held active."
+        },
+        "resetActiveLow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether resetPin is active low."
+        },
+        "sealRing": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add the PDK's advSeal_6um seal ring in the outermost 6 µm of the die (the pad ring is inset accordingly)."
+        },
+        "metalFill": {
+          "type": "boolean",
+          "default": true,
+          "description": "Insert metal fill with the PDK's generator, thinned to the PDK density limit, and verify it with the foundry KLayout deck (fill merged into the drawing layers) and the PDK density deck."
+        },
+        "edgeSpacing": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500,
+          "description": "Extra pad ring to die edge distance (µm), added inside the seal ring band."
+        },
+        "coreMargin": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500,
+          "description": "Gap between the pad ring and an automatically sized core (µm)."
+        },
+        "clockPin": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Input pin whose pad drives the core clock."
+        },
+        "pins": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "kind",
+              "side"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "kind": {
+                "enum": [
+                  "input",
+                  "output",
+                  "inout",
+                  "analog"
+                ]
+              },
+              "side": {
+                "enum": [
+                  "south",
+                  "east",
+                  "north",
+                  "west"
+                ]
+              },
+              "signal": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])?$"
+              },
+              "in": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])?$"
+              },
+              "out": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])?$"
+              },
+              "oe": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])?$"
+              },
+              "driveMode": {
+                "enum": [
+                  "push_pull",
+                  "open_drain",
+                  "open_source",
+                  "pull_up_strong_low",
+                  "strong_high_pull_down"
+                ],
+                "description": "gpiov2 output drive mode (DM[2:0]); push_pull is the CMOS totem-pole output."
+              },
+              "esd": {
+                "enum": [
+                  "esd",
+                  "noesd"
+                ]
+              },
+              "acknowledgeNoEsd": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "supplies": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "kind",
+              "side"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              },
+              "kind": {
+                "enum": [
+                  "vccd",
+                  "vssd",
+                  "vddio",
+                  "vssio",
+                  "vdda",
+                  "vssa"
+                ]
+              },
+              "side": {
+                "enum": [
+                  "south",
+                  "east",
+                  "north",
+                  "west"
+                ]
+              }
+            }
+          }
+        },
+        "tieInputs": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\[[0-9]+\\])?$"
+          },
+          "additionalProperties": {
+            "enum": [
+              0,
+              1
+            ]
+          }
+        },
+        "coreParameters": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": [
+              "integer",
+              "number",
+              "string"
+            ]
+          }
+        },
+        "ioTiming": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Chip-level I/O timing assumptions used by the default SDC: off-chip driver model, board load per output and I/O delay budget.",
+          "properties": {
+            "outputLoadPf": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "description": "Load on each output pad (pF). Default 5."
+            },
+            "ioDelayPercent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 90,
+              "description": "Input/output delay budget as a percentage of the clock period. Default 20."
+            },
+            "inputDriverCell": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_]+/[A-Za-z0-9_]+$",
+              "description": "Liberty cell/pin modelling the off-chip driver. Default sky130_fd_sc_hd__buf_16/X."
+            }
+          }
+        }
+      }
+    },
+    "blocks": {
+      "type": "object",
+      "description": "Digital blocks hardened on their own (search for Build block) and placed as macros by asic.macros. The key is the block's Verilog module name.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sources",
+          "clock",
+          "dieArea"
+        ],
+        "properties": {
+          "sources": {
+            "$ref": "#/$defs/relativePaths",
+            "description": "RTL of the block only; keep it out of design.sources."
+          },
+          "clock": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "port",
+              "periodNs"
+            ],
+            "properties": {
+              "port": {
+                "type": "string",
+                "minLength": 1
+              },
+              "periodNs": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          },
+          "dieArea": {
+            "type": "array",
+            "description": "Optional fixed die rectangle [xMin, yMin, xMax, yMax] in micrometres.",
+            "prefixItems": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            ],
+            "items": false,
+            "minItems": 4,
+            "maxItems": 4
+          }
+        }
+      }
+    },
+    "waivers": {
+      "type": "array",
+      "maxItems": 500,
+      "description": "Review findings someone accepted, for one build: which check, why, who and when. A waiver applies to that build only; a new build shows the finding again. Blocking checks cannot be waived.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check",
+          "job",
+          "reason",
+          "author",
+          "date"
+        ],
+        "properties": {
+          "check": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,64}$"
+          },
+          "job": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,64}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 2000
+          },
+          "author": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "date": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "waveformChecks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "description": "Limits on the curves of a circuit simulation. A value outside its limits, or a point outside the run, fails the run.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "signal"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "minimum"
+            ]
+          },
+          {
+            "required": [
+              "maximum"
+            ]
+          }
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "at"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "from"
+                  ]
+                },
+                {
+                  "required": [
+                    "to"
+                  ]
+                },
+                {
+                  "required": [
+                    "statistic"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "required": [
+              "from",
+              "to",
+              "statistic"
+            ],
+            "not": {
+              "required": [
+                "at"
+              ]
+            }
+          }
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "signal": {
+            "type": "string",
+            "pattern": "^[vViI]\\([A-Za-z0-9_.:+-]+\\)$",
+            "maxLength": 128
+          },
+          "analysis": {
+            "enum": [
+              "transient",
+              "dc",
+              "ac"
+            ],
+            "default": "transient",
+            "description": "The analysis this limit belongs to; it is skipped, with a line that says so, when another one runs."
+          },
+          "at": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(?:\\.[0-9]+)?(?:[fpnumkgt]|meg)?$"
+          },
+          "statistic": {
+            "enum": [
+              "mean",
+              "minimum",
+              "maximum",
+              "peakToPeak"
+            ],
+            "description": "The mean is weighted with time: the simulator's points are not evenly spaced."
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "pattern": "^(?:[A-Za-z]:[\\\\/]|/|.*(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$))"
+      }
+    },
+    "relativePaths": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/relativePath"
+      },
+      "uniqueItems": true
+    }
+  }
+}

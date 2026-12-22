@@ -1,0 +1,87 @@
+name: sky130_ota
+description: Gain, speed, stability and supply current of the amplifier over process, temperature and supply
+PDK: sky130A
+cace_format: 5.2
+authorship:
+  designer: NanoMuck contributors
+  creation_date: December 19, 2026
+  license: Apache 2.0
+paths:
+  root: ..
+  schematic: cace/design
+  netlist: .wafersmith/cace-netlist
+  documentation: .wafersmith/cace-doc
+  templates: cace/templates
+pins:
+  VINP:
+    description: Input that moves the output the same way
+    type: signal
+    direction: input
+  VINM:
+    description: Input that moves the output the other way
+    type: signal
+    direction: input
+  VOUT:
+    description: Output
+    type: signal
+    direction: output
+  VDD:
+    description: Supply
+    type: power
+    direction: inout
+  VSS:
+    description: Ground
+    type: ground
+    direction: inout
+  IREF:
+    description: Takes 10 uA of bias current from outside
+    type: signal
+    direction: inout
+default_conditions:
+  corner:
+    typical: tt
+  temperature:
+    typical: 27
+  vdd:
+    typical: 1.8
+  vcm:
+    typical: 0.9
+parameters:
+  open_loop:
+    description: Small-signal behaviour with the input at 0.9 V and a 100 fF load
+    spec:
+      gain:
+        display: Open-loop gain
+        unit: dB
+        minimum:
+          value: 26
+      gbw:
+        display: Unity-gain frequency
+        unit: MHz
+        minimum:
+          value: 20
+      margin:
+        display: Phase margin
+        unit: deg
+        minimum:
+          value: 60
+      supply:
+        display: Supply current
+        unit: uA
+        minimum:
+          value: 14
+        maximum:
+          value: 28
+    tool:
+      ngspice:
+        template: open_loop.sch
+        format: ascii
+        suffix: .data
+        variables: [gain, gbw, margin, supply]
+    conditions:
+      corner:
+        enumerate: [tt, ss, ff, sf, fs]
+      temperature:
+        enumerate: [-40, 27, 125]
+      vdd:
+        enumerate: [1.62, 1.8, 1.98]

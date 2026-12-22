@@ -1,0 +1,138 @@
+name: windows-installer (unsigned test build, not a release)
+
+# Builds the Windows installer on a clean GitHub runner, installs it on that fresh
+# machine, starts the installed daemon and checks its API and that it holds no web page, generates
+# SBOMs, and keeps the result for two weeks as an artifact of the workflow run.
+#
+# The result is an unsigned test build, not a release. It comes without the source
+# archives and the licence archive, and nobody looked for personal data in it. Do not
+# hand it out. A release is made with scripts/make-release-assets.ps1, which adds and
+# checks all of that, and its folder is published as a whole, never the installer alone.
+#
+# So this workflow starts only by hand, never for a tag, makes no release and may only
+# read the repository.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing here writes to the repository
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --upgrade pip
+          .venv\Scripts\python -m pip install -e ".[dev,package]"
+          npm ci
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw "Tag/version mismatch" }
+          pwsh -NoProfile -File scripts\build-windows.ps1 -Release
+          if ($LASTEXITCODE -ne 0) { throw "Release build failed" }
+          git status --porcelain
+
+      - name: Fresh-machine install test
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+          $installer = Get-Item -LiteralPath "src-tauri\target\release\bundle\nsis\NanoMuck_${version}_x64-setup.exe"  # exact name, never the first match
+          $target = Join-Path $env:RUNNER_TEMP "NanoMuck"
+          $p = Start-Process -FilePath $installer.FullName -ArgumentList "/S", "/D=$target" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with $($p.ExitCode)" }
+          foreach ($file in "nanomuck.exe", "nanomuckd.exe", "uninstall.exe") {
+            if (-not (Test-Path (Join-Path $target $file))) { throw "Missing after install: $file" }
+          }
+          # A project file opens with the program; what .sbproj opens with is not ours to say.
+          $classes = "HKCU:\Software\Classes"
+          $open = (Get-ItemProperty "$classes\NanoMuck.Project\shell\open\command").'(default)'
+          if ($open -ne ('"{0}" "%1"' -f (Join-Path $target "nanomuck.exe"))) { throw "A project file opens with: $open" }
+          if ((Get-ItemProperty "$classes\.nanomuck").'(default)' -ne "NanoMuck.Project") { throw "Windows does not know .nanomuck" }
+          if ((Get-ItemProperty "$classes\.sbproj").'(default)') { throw "The installer took .sbproj" }
+          $daemon = Start-Process -FilePath (Join-Path $target "nanomuckd.exe") -ArgumentList "--port", "8799" -WindowStyle Hidden -PassThru
+          $health = $null
+          for ($i = 0; $i -lt 90; $i++) {
+            try { $health = Invoke-RestMethod "http://127.0.0.1:8799/api/v1/health" -TimeoutSec 2; break } catch { Start-Sleep 1 }
+          }
+          if (-not $health -or $health.status -ne "ok") { throw "Installed daemon did not become healthy" }
+          "runtime on a fresh machine: $($health.runtime.type) / $($health.runtime.status)"
+          # Git ignores dist\, so the audit below still sees a source tree without changes.
+          New-Item -ItemType Directory -Force -Path dist\unsigned-test-build | Out-Null
+          # Every template, pinned targets, process nodes, microfabrication device and coupon
+          # exports through the installed daemon; the log is kept with the installer.
+          & .\scripts\smoke-installed.ps1 -Daemon "http://127.0.0.1:8799" `
+            -ProjectsDir (Join-Path $env:RUNNER_TEMP "projects") -InstallDir $target `
+            -ExpectRevision $env:GITHUB_SHA.Substring(0, 7) -ExpectVersion $version -Report dist\unsigned-test-build\smoke-installed.txt
+          Stop-Process -Id $daemon.Id -Force
+          Start-Sleep 2
+          $u = Start-Process -FilePath (Join-Path $target "uninstall.exe") -ArgumentList "/S" -Wait -PassThru
+          "uninstaller exit $($u.ExitCode)"
+          if ($u.ExitCode -ne 0) { throw "Uninstaller failed" }
+          for ($i = 0; $i -lt 30 -and (Test-Path (Join-Path $target "nanomuckd.exe")); $i++) { Start-Sleep 1 }
+          if (Test-Path (Join-Path $target "nanomuckd.exe")) { throw "Uninstaller left the daemon behind" }
+          $ours = "$classes\.nanomuck", "$classes\NanoMuck.Project"  # taken back last
+          for ($i = 0; $i -lt 30 -and (Test-Path $ours) -contains $true; $i++) { Start-Sleep 1 }
+          if ((Test-Path $ours) -contains $true) { throw "Uninstaller left the file ending behind" }
+          if (-not (Test-Path (Join-Path $env:RUNNER_TEMP "projects\it-counter\it-counter.nanomuck"))) { throw "Uninstall removed project folders" }
+          "ok   uninstall removed the app and kept the project folders" | Tee-Object -FilePath dist\unsigned-test-build\smoke-installed.txt -Append
+
+      - name: SBOMs and checksums
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri\tauri.conf.json -Raw | ConvertFrom-Json).version
+          $installer = Get-Item -LiteralPath "src-tauri\target\release\bundle\nsis\NanoMuck_${version}_x64-setup.exe"  # exact name, never the first match
+          Copy-Item $installer.FullName dist\unsigned-test-build\
+          Copy-Item "$($installer.FullName).manifest.json" dist\unsigned-test-build\
+          @"
+          UNSIGNED TEST BUILD, NOT A RELEASE
+
+          The NanoMuck workflow windows-installer built this installer from commit $env:GITHUB_SHA
+          to see that it builds, installs, starts and can be removed. It has no digital signature. The files
+          that a release carries are not here: the source archives, the licence archive and the list of what
+          each file is. Nobody looked for personal data in it. Do not hand it out and do not publish it.
+
+          The source is this commit. The source of KLayout, which is inside the program, is named with its
+          address and SHA-256 in THIRD_PARTY/licenses/SOURCES.json. The installer brings the licence texts.
+          "@ | Set-Content dist\unsigned-test-build\NOT-A-RELEASE.txt
+          .venv\Scripts\python -m pip install cyclonedx-bom
+          if ($LASTEXITCODE -ne 0) { throw "SBOM dependency installation failed" }
+          .venv\Scripts\python -m cyclonedx_py environment .venv --output-format JSON --output-file dist\unsigned-test-build\sbom-daemon.cdx.json
+          if ($LASTEXITCODE -ne 0) { throw "Daemon SBOM failed" }
+          npx --yes @cyclonedx/cyclonedx-npm --omit dev --output-file dist\unsigned-test-build\sbom-app.cdx.json
+          if ($LASTEXITCODE -ne 0) { throw "Frontend SBOM failed" }
+          Get-ChildItem dist\unsigned-test-build -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content dist\unsigned-test-build\SHA256SUMS.txt
+          Get-Content dist\unsigned-test-build\SHA256SUMS.txt
+          git status --porcelain
+          .venv\Scripts\python scripts\alpha-readiness.py --installer $installer.FullName --checksums dist\unsigned-test-build\SHA256SUMS.txt | Tee-Object -FilePath dist\unsigned-test-build\readiness.json
+          if ($LASTEXITCODE -ne 0) { throw "Source and file audit failed" }
+
+      # Only after every step above has passed. The log of the run says what failed otherwise.
+      - name: Keep the unsigned test build (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-test-build-not-a-release
+          path: dist/unsigned-test-build/
+          if-no-files-found: error
+          retention-days: 14

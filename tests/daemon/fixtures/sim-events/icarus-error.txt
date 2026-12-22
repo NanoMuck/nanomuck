@@ -1,0 +1,6 @@
+$ vvp simulation.vvp
+VCD info: dumpfile wave.vcd opened for output.
+ERROR: tb/counter_tb.sv:27: disabled counter changed
+       Time: 85000 Scope: counter_tb
+checking the reset again
+tb/counter_tb.sv:33: $finish called at 125000 (1ps)

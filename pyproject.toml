@@ -1,0 +1,95 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nanomuckd"
+version = "0.5.0rc6"
+description = "Local API daemon for the NanoMuck hardware workbench"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.34,<1",
+  "pydantic>=2.10,<3",
+  "jsonschema>=4.23,<5",
+  "klayout>=0.30,<0.31",
+]
+
+[project.optional-dependencies]
+package = [
+  "pyinstaller>=6.10,<7",
+]
+dev = [
+  "httpx>=0.28,<1",
+  "pytest>=8.3,<10",
+  "pytest-asyncio>=0.25,<2",
+  "ruff>=0.9,<1",
+  "PyYAML>=6,<7",
+]
+
+[project.scripts]
+nanomuckd = "nanomuckd.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["daemon/nanomuckd"]
+
+# The samples of New project (RELEASE in daemon/nanomuckd/projects/templates.py), each folder whole.
+[tool.hatch.build.targets.wheel.force-include]
+"examples/empty" = "nanomuckd/resources/empty"
+"examples/counter" = "nanomuckd/resources/counter"
+"examples/digital-learning/digital-fifo" = "nanomuckd/resources/digital-learning/digital-fifo"
+"examples/rc-transient" = "nanomuckd/resources/rc-transient"
+"examples/sky130-ota" = "nanomuckd/resources/sky130-ota"
+"examples/pwm-analog-lab" = "nanomuckd/resources/pwm-analog-lab"
+"examples/sine-dac" = "nanomuckd/resources/sine-dac"
+"examples/microfabrication-process" = "nanomuckd/resources/microfabrication-process"
+"examples/optical-filter" = "nanomuckd/resources/optical-filter"
+"examples/pressure-sensor" = "nanomuckd/resources/pressure-sensor"
+"examples/nanowire-sensor" = "nanomuckd/resources/nanowire-sensor"
+"examples/ttihp-mcu" = "nanomuckd/resources/ttihp-mcu"
+"examples/tiny8-processor" = "nanomuckd/resources/tiny8-processor"
+"examples/inference-mac" = "nanomuckd/resources/inference-mac"
+"examples/build-experiment" = "nanomuckd/resources/build-experiment"
+"examples/gf180-node" = "nanomuckd/resources/gf180-node"
+"examples/ihp-node" = "nanomuckd/resources/ihp-node"
+"examples/ttihp-counter" = "nanomuckd/resources/ttihp-counter"
+"examples/ttihp-uart" = "nanomuckd/resources/ttihp-uart"
+"examples/ws-chip" = "nanomuckd/resources/ws-chip"
+"examples/mcu-chip" = "nanomuckd/resources/mcu-chip"
+"runtime/linux/orfs-run.sh" = "nanomuckd/resources/runtime/orfs-run.sh"
+"runtime/linux/ws-run.sh" = "nanomuckd/resources/runtime/ws-run.sh"
+"runtime/linux/ll-run.sh" = "nanomuckd/resources/runtime/ll-run.sh"
+"targets" = "nanomuckd/resources/targets"
+"schemas/project.schema.json" = "nanomuckd/resources/project.schema.json"
+"schemas/process-profile.schema.json" = "nanomuckd/resources/process-profile.schema.json"
+"schemas/microfabrication-device.schema.json" = "nanomuckd/resources/microfabrication-device.schema.json"
+"schemas/flow.schema.json" = "nanomuckd/resources/flow.schema.json"
+"schemas/inference-lab.schema.json" = "nanomuckd/resources/inference-lab.schema.json"
+"schemas/measurement-dataset.schema.json" = "nanomuckd/resources/measurement-dataset.schema.json"
+"schemas/project-lock.schema.json" = "nanomuckd/resources/project-lock.schema.json"
+"schemas/toolchain-manifest.schema.json" = "nanomuckd/resources/toolchain-manifest.schema.json"
+"runtime/toolchains" = "nanomuckd/resources/toolchains"
+"schemas/evidence-ledger.schema.json" = "nanomuckd/resources/evidence-ledger.schema.json"
+"runtime/windows/setup-wsl.ps1" = "nanomuckd/resources/runtime/setup-wsl.ps1"
+"runtime/windows/provision-eda.sh" = "nanomuckd/resources/runtime/provision-eda.sh"
+"runtime/linux/embedded-tool-session.sh" = "nanomuckd/resources/runtime/embedded-tool-session.sh"
+"runtime/linux/librelane-catalogue.py" = "nanomuckd/resources/runtime/librelane-catalogue.py"
+"runtime/linux/pty-bridge.py" = "nanomuckd/resources/runtime/pty-bridge.py"
+"runtime/linux/sb-tools.py" = "nanomuckd/resources/runtime/sb-tools.py"
+"runtime/linux/tt-precheck.sh" = "nanomuckd/resources/runtime/tt-precheck.sh"
+"runtime/linux/install-pdk-nodes.sh" = "nanomuckd/resources/runtime/install-pdk-nodes.sh"
+"runtime/linux/tt-repo-checks.sh" = "nanomuckd/resources/runtime/tt-repo-checks.sh"
+
+[tool.pytest.ini_options]
+testpaths = ["tests/daemon"]
+pythonpath = ["daemon"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

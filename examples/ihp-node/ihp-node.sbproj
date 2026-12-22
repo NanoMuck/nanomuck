@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "name": "IHP SG13G2 Node Lab",
+  "description": "A counter as a chip layout and an inverter from circuit to layout, on IHP SG13G2 (130 nm, 1.2 V transistors).",
+  "design": {
+    "top": "counter",
+    "sources": [
+      "src/counter.sv"
+    ],
+    "testbenches": [
+      "tb/counter_tb.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "counter_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "ihp-sg13g2",
+    "scl": "sg13g2_stdcell",
+    "sdc": "constraints/counter.sdc",
+    "dieArea": [
+      0,
+      0,
+      100,
+      100
+    ],
+    "clock": {
+      "port": "clk",
+      "periodNs": 20
+    }
+  },
+  "analog": {
+    "engine": "ngspice",
+    "pdk": "ihp-sg13g2",
+    "corner": "tt",
+    "netlist": "analog/inverter.cir",
+    "analysis": {
+      "type": "transient",
+      "step": "10p",
+      "stop": "20n",
+      "signals": [
+        "v(in)",
+        "v(out)"
+      ]
+    },
+    "checks": [
+      {
+        "name": "Output is low while the input is high",
+        "signal": "v(out)",
+        "at": "4n",
+        "minimum": -0.06,
+        "maximum": 0.06
+      },
+      {
+        "name": "Output is high while the input is low",
+        "signal": "v(out)",
+        "at": "9n",
+        "minimum": 1.14,
+        "maximum": 1.26
+      }
+    ]
+  },
+  "layout": {
+    "engine": "magic",
+    "pdk": "ihp-sg13g2",
+    "source": "layout/inverter.mag",
+    "cell": "inverter",
+    "reference": {
+      "spice": "reference/inverter.spice",
+      "cell": "inverter"
+    },
+    "postLayout": {
+      "bench": "tb/inverter.cir",
+      "corner": "tt",
+      "rcThresholdMilliohms": 0,
+      "analysis": {
+        "step": "10p",
+        "stop": "20n",
+        "signals": [
+          "v(A)",
+          "v(Y)"
+        ]
+      },
+      "checks": [
+        {
+          "name": "Output is low while the input is high",
+          "signal": "v(Y)",
+          "at": "4n",
+          "minimum": -0.06,
+          "maximum": 0.06
+        },
+        {
+          "name": "Output is high while the input is low",
+          "signal": "v(Y)",
+          "at": "9n",
+          "minimum": 1.14,
+          "maximum": 1.26
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "name": "GF180MCU Node Lab",
+  "description": "A counter as a chip layout and an inverter from circuit to layout, on GlobalFoundries GF180MCU (variant D, 5 metals, 3.3 V transistors).",
+  "design": {
+    "top": "counter",
+    "sources": [
+      "src/counter.sv"
+    ],
+    "testbenches": [
+      "tb/counter_tb.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "counter_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "gf180mcuD",
+    "scl": "gf180mcu_fd_sc_mcu7t5v0",
+    "sdc": "constraints/counter.sdc",
+    "dieArea": [
+      0,
+      0,
+      150,
+      150
+    ],
+    "clock": {
+      "port": "clk",
+      "periodNs": 25
+    }
+  },
+  "analog": {
+    "engine": "ngspice",
+    "pdk": "gf180mcuD",
+    "corner": "tt",
+    "netlist": "analog/inverter.cir",
+    "analysis": {
+      "type": "transient",
+      "step": "10p",
+      "stop": "20n",
+      "signals": [
+        "v(in)",
+        "v(out)"
+      ]
+    },
+    "checks": [
+      {
+        "name": "Output is low while the input is high",
+        "signal": "v(out)",
+        "at": "4n",
+        "minimum": -0.165,
+        "maximum": 0.165
+      },
+      {
+        "name": "Output is high while the input is low",
+        "signal": "v(out)",
+        "at": "9n",
+        "minimum": 3.135,
+        "maximum": 3.465
+      }
+    ]
+  },
+  "layout": {
+    "engine": "magic",
+    "pdk": "gf180mcuD",
+    "source": "layout/inverter.mag",
+    "cell": "inverter",
+    "reference": {
+      "spice": "reference/inverter.spice",
+      "cell": "inverter"
+    },
+    "postLayout": {
+      "bench": "tb/inverter.cir",
+      "corner": "tt",
+      "rcThresholdMilliohms": 0,
+      "analysis": {
+        "step": "10p",
+        "stop": "20n",
+        "signals": [
+          "v(A)",
+          "v(Y)"
+        ]
+      },
+      "checks": [
+        {
+          "name": "Output is low while the input is high",
+          "signal": "v(Y)",
+          "at": "4n",
+          "minimum": -0.165,
+          "maximum": 0.165
+        },
+        {
+          "name": "Output is high while the input is low",
+          "signal": "v(Y)",
+          "at": "9n",
+          "minimum": 3.135,
+          "maximum": 3.465
+        }
+      ]
+    }
+  }
+}

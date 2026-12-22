@@ -1,0 +1,18 @@
+.design-health { padding: var(--sp-4); overflow: auto; height: 100%; box-sizing: border-box; color: var(--text); background: var(--bg); }
+.design-health header { display: flex; gap: var(--sp-3); justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.design-health h2 { margin: var(--sp-2) 0; }
+.design-health small { color: var(--muted); overflow-wrap: anywhere; }
+.design-health :is(button,input) { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border-control); border-radius: var(--r-box); padding: var(--sp-2) var(--sp-3); }
+.design-health input { box-sizing: border-box; width: 100%; min-width: 0; margin: var(--sp-3) 0; }
+.design-health button { cursor: pointer; }
+.design-health button:focus-visible, .design-health input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.design-health button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.health-summary, .design-health nav, .repair-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.health-summary span { background: var(--panel-2); border: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-box); }
+.repair-card { margin: var(--sp-3) 0; padding: var(--sp-4); border: 1px solid var(--border); border-left: 3px solid var(--info-line); border-radius: var(--r-box); overflow-wrap: anywhere; }
+.repair-card.severity-error { border-left-color: var(--danger-line); }
+.repair-card.severity-warning { border-left-color: var(--warn-line); }
+.repair-stale { padding: var(--sp-2); border-left: 3px solid var(--warn-line); background: var(--warn-bg); color: var(--warn); }
+.repair-card details p { max-height: 220px; overflow: auto; }
+.connection-identity { padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); }
+.connection-identity dd { margin: var(--sp-1) 0 var(--sp-3); overflow-wrap: anywhere; font-family: var(--font-mono); }

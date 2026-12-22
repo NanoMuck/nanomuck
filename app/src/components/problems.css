@@ -1,0 +1,45 @@
+/* Problems (specification section 3, "Row"): the state first, the finding, then its actions. The primary action (Open
+   evidence) is always there; the others show on hover and when the keyboard is in the row. Semantic tokens only. */
+.problems-dock .dock-tabs { gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); }
+.severity-filters { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); }
+.severity-filters > button { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-ctl); padding: 0 var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-pill); background: var(--panel-3); color: var(--text); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
+.severity-filters > button[aria-pressed="false"] { border-style: dashed; background: transparent; color: var(--muted); }
+.severity-filters > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.problems-dock .dock-tabs :is(.dock-search, select) { border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--bg); color: var(--text); font: inherit; font-size: var(--fs-caption); }
+.problems-dock .dock-search::placeholder { color: var(--muted); opacity: 1; }
+.problems-dock .dock-tabs :is(.dock-search, select):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.problems-dock .dock-search { min-width: 8em; flex: 0 1 18em; }
+.problems-dock .dock-body { container-type: inline-size; }
+.problems-dock .dock-shown { margin: 0; padding: var(--sp-1) var(--sp-3); color: var(--muted); }
+.problems-dock .problem { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) auto; align-items: center; column-gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); border-left: 3px solid transparent; border-bottom: 1px solid var(--border); }
+.problems-dock .problem.sev-error { border-left-color: var(--danger-line); }
+.problems-dock .problem.sev-warning { border-left-color: var(--warn-line); }
+.problems-dock .problem:hover { background: var(--panel-2); }
+.problem-note { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--info); font-size: var(--fs-caption); }
+.problem-text { min-width: 0; }
+.problems-dock .problem-main { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-2); width: 100%; padding: var(--sp-1) 0; }
+.problems-dock .problem-main:hover { background: transparent; }
+/* The message keeps a readable width: beside a long run name it takes the whole line, and the name goes under it. */
+.problems-dock .problem-message { flex: 1 1 28em; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.problems-dock .problem-source { text-align: left; }
+.problems-dock :is(.problem-hint, .problem-waived) { display: block; margin: 0 0 var(--sp-1); overflow-wrap: anywhere; }
+.problem-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1); }
+.problems-dock .problem-actions .problem-waive { margin: 0; min-height: 24px; }
+.problems-dock .problem-secondary { opacity: 0; }
+.problems-dock .problem:hover .problem-secondary, .problems-dock .problem:focus-within .problem-secondary { opacity: 1; }
+@media (hover: none) { .problems-dock .problem-secondary { opacity: 1; } }
+/* Where a decision is asked for, its button must be in sight: the hint of the row names it. */
+.problems-dock .problem .problem-waive { opacity: 1; }
+.problems-dock .problem > .waiver-form { grid-column: 1 / -1; }
+/* A row with buttons that act on the finding has up to four of them: in a narrow list they go under the text. */
+@container (max-width: 1099px) {
+  .problems-dock .problem { align-items: start; }
+  .problems-dock .problem:has(.problem-fix, .problem-waive) { grid-template-columns: 8.5em minmax(0, 1fr); }
+  .problems-dock .problem:has(.problem-fix, .problem-waive) > .problem-actions { grid-column: 2; justify-content: flex-start; padding-bottom: var(--sp-1); }
+}
+@container (max-width: 519px) {
+  .problems-dock .problem { grid-template-columns: minmax(0, 1fr) auto; }
+  .problems-dock .problem-status { grid-column: 1 / -1; }
+  .problems-dock .problem:has(.problem-fix, .problem-waive) { grid-template-columns: minmax(0, 1fr); }
+  .problems-dock .problem:has(.problem-fix, .problem-waive) > .problem-actions { grid-column: 1; }
+}

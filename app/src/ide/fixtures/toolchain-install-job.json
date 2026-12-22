@@ -1,0 +1,59 @@
+{
+  "id": "toolchain-69bdf72c8cfd",
+  "runName": "Toolchain install \u00b7 lts-b",
+  "kind": "toolchain_install",
+  "projectRoot": "",
+  "projectName": "NanoMuck toolchains",
+  "status": "queued",
+  "stage": "queued",
+  "progress": 0.0,
+  "createdAt": "2026-11-24T03:30:47.560845Z",
+  "startedAt": null,
+  "completedAt": null,
+  "commands": [],
+  "toolVersions": {
+    "bundle": "lts-b"
+  },
+  "inputFingerprint": {},
+  "settingsDigest": null,
+  "benchId": null,
+  "logs": [],
+  "artifacts": [],
+  "stages": [
+    {
+      "id": "fetching",
+      "label": "Downloading",
+      "status": "queued",
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "id": "verifying",
+      "label": "Verifying signature and digests",
+      "status": "queued",
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "id": "health",
+      "label": "Checking compatibility and health",
+      "status": "queued",
+      "startedAt": null,
+      "completedAt": null
+    },
+    {
+      "id": "activating",
+      "label": "Activating",
+      "status": "queued",
+      "startedAt": null,
+      "completedAt": null
+    }
+  ],
+  "metrics": null,
+  "generatedConfig": null,
+  "error": null,
+  "errorDetails": null,
+  "experiment": null,
+  "runOptions": null,
+  "buildEvidence": null
+}

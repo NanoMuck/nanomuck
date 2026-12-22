@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "name": "RC low-pass",
+  "description": "One resistor and one capacitor: time constant, frequency response, limits, conditions and random parts.",
+  "characterization": { "datasheet": "cace/rc_network.yaml", "source": "schematic" },
+  "monteCarlo": {
+    "samples": 20, "seed": 20260930, "variation": "tolerance",
+    "parameters": {
+      "rval": { "distribution": "normal", "mean": 1000, "sigma": 50 },
+      "cval": { "distribution": "uniform", "minimum": 0.0000009, "maximum": 0.0000011 }
+    },
+    "measurements": [ { "name": "peak_output", "signal": "v(out)", "statistic": "maximum", "minimum": 0.98, "maximum": 1.01 } ]
+  },
+  "analog": {
+    "engine": "ngspice",
+    "schematic": "schematic/rc_lowpass.sch",
+    "netlist": "analog/rc_lowpass.cir",
+    "analysis": {
+      "type": "transient",
+      "step": "50u",
+      "stop": "30m",
+      "signals": ["v(in)", "v(out)"]
+    },
+    "checks": [
+      { "name": "Output after one time constant", "signal": "v(out)", "at": "1m", "minimum": 0.625, "maximum": 0.639 },
+      { "name": "Output at the end of the pulse", "signal": "v(out)", "at": "5m", "minimum": 0.990, "maximum": 0.9965 },
+      { "name": "Output before the next pulse", "signal": "v(out)", "at": "9.99m", "minimum": 0.0, "maximum": 0.010 }
+    ]
+  }
+}

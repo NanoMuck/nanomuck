@@ -1,0 +1,26 @@
+$comment first header comment $end
+$date
+  Tue Nov #24 2026
+$end
+$comment
+b1010 !
+#999
+1!
+$end
+$timescale 1ns $end
+$scope module top $end
+$var wire 1 ! a $end
+$upscope $end
+$enddefinitions $end
+#0
+0!
+$comment
+b1010 !
+#999
+1!
+$end
+#10
+1!
+$comment inline note $end
+#20
+0!

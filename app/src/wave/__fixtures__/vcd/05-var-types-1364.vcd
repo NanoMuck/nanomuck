@@ -1,0 +1,60 @@
+$timescale 1ns $end
+$scope module top $end
+$var event 1 ! v_event $end
+$var integer 32 " v_integer $end
+$var parameter 8 # v_parameter $end
+$var real 64 $ v_real $end
+$var realtime 64 % v_realtime $end
+$var reg 1 & v_reg $end
+$var supply0 1 ' v_supply0 $end
+$var supply1 1 ( v_supply1 $end
+$var time 64 ) v_time $end
+$var tri 1 * v_tri $end
+$var triand 1 + v_triand $end
+$var trior 1 , v_trior $end
+$var trireg 1 - v_trireg $end
+$var tri0 1 . v_tri0 $end
+$var tri1 1 / v_tri1 $end
+$var wand 1 0 v_wand $end
+$var wire 1 1 v_wire $end
+$var wor 1 2 v_wor $end
+$upscope $end
+$enddefinitions $end
+#0
+1!
+b11 "
+b11 #
+r1.5 $
+r1.5 %
+0&
+0'
+0(
+b11 )
+0*
+0+
+0,
+0-
+0.
+0/
+00
+01
+02
+#9
+1!
+b101 "
+b101 #
+r-2 $
+r-2 %
+1&
+1'
+1(
+b101 )
+1*
+1+
+1,
+1-
+1.
+1/
+10
+11
+12

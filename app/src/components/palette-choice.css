@@ -1,0 +1,9 @@
+/* The colour families in the settings: a sample and a name each. A sample takes the colours of its family from the theme in force
+   (--sample-*, styles.css); no raw colours here. The dialog restyles every label and input inside it, so the rules start from the group. */
+.palette-choice { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
+.palette-choice .palette-option { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: var(--h-ctl); margin: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); cursor: pointer; }
+.palette-choice .palette-option[data-selected="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.palette-choice .palette-option:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.palette-choice .palette-option:has(input:disabled) { color: var(--text-disabled); cursor: not-allowed; }
+.palette-choice .palette-option input[type=radio] { flex: none; width: auto; margin: 0; padding: 0; border: 0; background: transparent; }
+.palette-sample { flex: none; width: 32px; height: 16px; border: 1px solid var(--border-control); border-radius: var(--r-box); background: linear-gradient(90deg, var(--sample-bg) 34%, var(--sample-panel) 34% 67%, var(--sample-accent) 67%); forced-color-adjust: none; }

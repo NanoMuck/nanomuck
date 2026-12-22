@@ -1,0 +1,2 @@
+# Fixtures are byte-exact test data (CRLF, a byte order mark, SHA-256 pins): git must never convert them.
+* -text

@@ -1,0 +1,48 @@
+{
+  "root": "<project root>",
+  "descriptorPath": "<project root>/lab.sbproj",
+  "descriptor": {
+    "schemaVersion": 1,
+    "name": "Lab Fixture",
+    "design": {
+      "top": "mv_accel",
+      "sources": [
+        "src/inference_mac.sv",
+        "src/qmac.sv",
+        "src/mv_accel.sv"
+      ],
+      "testbenches": [
+        "tb/inference_mac_tb.sv",
+        "tb/qmac_tb.sv",
+        "tb/mv_accel_tb.sv"
+      ],
+      "includeDirs": [
+        "src",
+        "generated"
+      ],
+      "defines": {
+        "OTHER_FLAG": "1",
+        "SB_DATA_BITS": "8",
+        "SB_ACC_BITS": "20",
+        "SB_LANES": "6",
+        "SB_COLS": "36",
+        "SB_SHIFT": "6",
+        "SB_SAT": "1"
+      }
+    },
+    "simulation": {
+      "engine": "verilator",
+      "top": "mv_accel_tb",
+      "trace": true
+    },
+    "asic": {
+      "flow": "librelane",
+      "pdk": "sky130A",
+      "scl": "sky130_fd_sc_hd",
+      "clock": {
+        "port": "clk",
+        "periodNs": 25
+      }
+    }
+  }
+}

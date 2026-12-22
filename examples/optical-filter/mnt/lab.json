@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "name": "Example lab (made up for this lesson)",
+  "document": {
+    "title": null,
+    "source": null,
+    "date": null
+  },
+  "machines": [
+    {
+      "id": "wet-bench",
+      "kind": "wet-bench",
+      "name": "Wet bench",
+      "limits": {}
+    },
+    {
+      "id": "pecvd",
+      "kind": "pecvd",
+      "name": "Film deposition machine (PECVD)",
+      "limits": {
+        "maxTemperatureC": {
+          "value": 350,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        },
+        "maxThicknessNm": {
+          "value": 1000,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "ellipsometer",
+      "kind": "ellipsometer",
+      "name": "Ellipsometer",
+      "limits": {}
+    },
+    {
+      "id": "spectrophotometer",
+      "kind": "other",
+      "name": "Spectrophotometer",
+      "limits": {}
+    }
+  ],
+  "contact": null,
+  "notes": [
+    "All machines and limits in this file are made up for the lesson. Replace them with those of your lab."
+  ]
+}

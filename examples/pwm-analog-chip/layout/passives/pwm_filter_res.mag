@@ -1,0 +1,61 @@
+magic
+tech sky130A
+magscale 1 2
+timestamp 1790762754
+<< checkpaint >>
+rect -1461 -12742 1461 12742
+<< pwell >>
+rect -201 -11482 201 11482
+<< psubdiff >>
+rect -165 11412 -69 11446
+rect 69 11412 165 11446
+rect -165 11350 -131 11412
+rect 131 11350 165 11412
+rect -165 -11412 -131 -11350
+rect 131 -11412 165 -11350
+rect -165 -11446 -69 -11412
+rect 69 -11446 165 -11412
+<< psubdiffcont >>
+rect -69 11412 69 11446
+rect -165 -11350 -131 11350
+rect 131 -11350 165 11350
+rect -69 -11446 69 -11412
+<< xpolycontact >>
+rect -35 10884 35 11316
+rect -35 -11316 35 -10884
+<< ppolyres >>
+rect -35 -10884 35 10884
+<< locali >>
+rect -165 11412 -69 11446
+rect 69 11412 165 11446
+rect -165 11350 -131 11412
+rect 131 11350 165 11412
+rect -165 -11412 -131 -11350
+rect 131 -11412 165 -11350
+rect -165 -11446 -69 -11412
+rect 69 -11446 165 -11412
+<< viali >>
+rect -19 10901 19 11298
+rect -19 -11298 19 -10901
+<< metal1 >>
+rect -25 11298 25 11310
+rect -25 10901 -19 11298
+rect 19 10901 25 11298
+rect -25 10889 25 10901
+rect -25 -10901 25 -10889
+rect -25 -11298 -19 -10901
+rect 19 -11298 25 -10901
+rect -25 -11310 25 -11298
+<< labels >>
+rlabel psubdiffcont 0 -11429 0 -11429 0 B
+port 1 nsew
+rlabel xpolycontact 0 11281 0 11281 0 R1
+port 2 nsew
+rlabel xpolycontact 0 -11281 0 -11281 0 R2
+port 3 nsew
+<< properties >>
+string FIXED_BBOX -148 -11429 148 11429
+string gencell sky130_fd_pr__res_high_po_0p35
+string library sky130
+string parameters w 0.35 l 109 m 1 nx 1 wmin 0.350 lmin 0.50 class resistor rho 319.8 val 456.857 dummy 0 dw 0.0 term 194.82 sterm 0.0 caplen 0 guard 1 glc 1 grc 1 gtc 1 gbc 1 compatible {sky130_fd_pr__res_high_po_0p35  sky130_fd_pr__res_high_po_0p69 sky130_fd_pr__res_high_po_1p41  sky130_fd_pr__res_high_po_2p85 sky130_fd_pr__res_high_po_5p73} snake 0 full_metal 1 wmax 0.350 vias 1 n_guard 0 hv_guard 0 viagb 0 viagt 0 viagl 0 viagr 0 doports 1
+<< end >>

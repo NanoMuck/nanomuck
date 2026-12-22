@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "name": "Pressure Sensor Lab",
+  "description": "A piezoresistive pressure sensor: process, membrane, masks, run card and evaluation."
+}

@@ -1,0 +1,321 @@
+{
+  "state": "pinned-matches",
+  "lockFile": "nanomuck.lock.json",
+  "lock": {
+    "schemaVersion": 1,
+    "bundle": {
+      "id": "lts-test",
+      "channel": "lts",
+      "manifestSha256": "cc247e071d4bc8c4c3eeb3277dd9539364e773619b27c4061ea04c717a4dda23"
+    },
+    "tools": {
+      "klayout": {
+        "version": "0.30.7",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": null
+      },
+      "librelane": {
+        "version": "3.0.14",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23"
+      },
+      "magic": {
+        "version": "8.3.623",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": null
+      },
+      "netgen": {
+        "version": "1.5.316",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": null
+      },
+      "openroad": {
+        "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+      },
+      "verilator": {
+        "version": "5.020",
+        "revision": "bb74ca8c32c73eb903ee91da64c8b58cfbe095c229967a95782108afb67bb3ca",
+        "reportedRevision": null
+      },
+      "yosys": {
+        "version": "0.62",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": "7326bb7d6641500ecb285c291a54a662cb1e76cf"
+      }
+    },
+    "pdk": {
+      "name": "sky130A",
+      "version": "open_pdks 8afc8346a57f",
+      "revision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71"
+    },
+    "runtime": {
+      "base": "Ubuntu-24.04",
+      "generation": 1
+    },
+    "descriptorSha256": "b8473ab96fe0c16e3a57fdaecfe2e6bb0b6813ddb77f6a73b940834882949dca",
+    "createdBy": {
+      "app": null,
+      "daemon": "0.0-test"
+    },
+    "pinnedAt": "2026-11-23T12:00:00Z"
+  },
+  "lockSha256": "54d3a889c410fd0503a1f70d40e846951e439e4cf7e2186c6883e745bc4f7dae",
+  "bundle": {
+    "id": "lts-test",
+    "channel": "lts",
+    "title": "Test bundle",
+    "status": "candidate",
+    "known": true,
+    "manifestSha256": "cc247e071d4bc8c4c3eeb3277dd9539364e773619b27c4061ea04c717a4dda23",
+    "lockedManifestSha256": "cc247e071d4bc8c4c3eeb3277dd9539364e773619b27c4061ea04c717a4dda23",
+    "manifestChanged": false,
+    "hasEvidence": true
+  },
+  "default": {
+    "id": "lts-test",
+    "channel": "lts",
+    "title": "Test bundle",
+    "status": "candidate",
+    "known": true,
+    "manifestSha256": "cc247e071d4bc8c4c3eeb3277dd9539364e773619b27c4061ea04c717a4dda23",
+    "lockedManifestSha256": null,
+    "manifestChanged": false,
+    "hasEvidence": true
+  },
+  "comparison": [
+    {
+      "kind": "tool",
+      "id": "librelane",
+      "checked": "version+revision",
+      "installed": {
+        "version": "3.0.14",
+        "reportedRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "raw": "LibreLane v3.0.14",
+        "via": "checkout",
+        "dirty": false,
+        "external": false
+      },
+      "result": "match",
+      "pinned": {
+        "version": "3.0.14",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23"
+      },
+      "message": "LibreLane 3.0.14 (version and revision checked)"
+    },
+    {
+      "kind": "tool",
+      "id": "yosys",
+      "checked": "version+revision",
+      "installed": {
+        "version": "0.62",
+        "reportedRevision": "7326bb7d6641500ecb285c291a54a662cb1e76cf",
+        "raw": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "result": "match",
+      "pinned": {
+        "version": "0.62",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": "7326bb7d6641500ecb285c291a54a662cb1e76cf"
+      },
+      "message": "Yosys 0.62 (version and revision checked)"
+    },
+    {
+      "kind": "tool",
+      "id": "openroad",
+      "checked": "version+revision",
+      "installed": {
+        "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "reportedRevision": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "raw": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "result": "match",
+      "pinned": {
+        "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0"
+      },
+      "message": "OpenROAD dcf36133a369 (version and revision checked)"
+    },
+    {
+      "kind": "tool",
+      "id": "klayout",
+      "checked": "version",
+      "installed": {
+        "version": "0.30.7",
+        "reportedRevision": null,
+        "raw": "KLayout 0.30.7",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "result": "match",
+      "pinned": {
+        "version": "0.30.7",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": null
+      },
+      "message": "KLayout 0.30.7 (version only: the tool reports no revision to check)"
+    },
+    {
+      "kind": "tool",
+      "id": "magic",
+      "checked": "version",
+      "installed": {
+        "version": "8.3.623",
+        "reportedRevision": null,
+        "raw": "8.3.623",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "result": "match",
+      "pinned": {
+        "version": "8.3.623",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": null
+      },
+      "message": "Magic 8.3.623 (version only: the tool reports no revision to check)"
+    },
+    {
+      "kind": "tool",
+      "id": "netgen",
+      "checked": "version",
+      "installed": {
+        "version": "1.5.316",
+        "reportedRevision": null,
+        "raw": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "result": "match",
+      "pinned": {
+        "version": "1.5.316",
+        "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "reportedRevision": null
+      },
+      "message": "Netgen 1.5.316 (version only: the tool reports no revision to check)"
+    },
+    {
+      "kind": "pdk",
+      "id": "sky130A",
+      "checked": "revision",
+      "installed": {
+        "commits": [
+          "8afc8346a57fe1ab7934ba5a6056ea8b43078e71"
+        ]
+      },
+      "result": "match",
+      "pinned": {
+        "name": "sky130A",
+        "version": "open_pdks 8afc8346a57f",
+        "revision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71"
+      },
+      "message": "PDK sky130A open_pdks 8afc8346a57f (revision checked)"
+    },
+    {
+      "kind": "runtime",
+      "id": "base",
+      "checked": "value",
+      "pinned": {
+        "value": "Ubuntu-24.04"
+      },
+      "installed": {
+        "value": "Ubuntu-24.04"
+      },
+      "result": "match",
+      "message": "base system Ubuntu-24.04"
+    },
+    {
+      "kind": "runtime",
+      "id": "generation",
+      "checked": "value",
+      "pinned": {
+        "value": 1
+      },
+      "installed": {
+        "value": 1
+      },
+      "result": "match",
+      "message": "runtime layout generation 1"
+    }
+  ],
+  "problems": [
+    {
+      "code": "bundle-candidate",
+      "severity": "info",
+      "message": "Bundle lts-test is a candidate that no maintainer has promoted yet.",
+      "subject": "lts-test"
+    }
+  ],
+  "scope": {
+    "tools": [
+      "librelane",
+      "yosys",
+      "openroad",
+      "klayout",
+      "magic",
+      "netgen"
+    ],
+    "pdk": "sky130A",
+    "runKind": "asic_flow",
+    "flow": "librelane"
+  },
+  "descriptorChanged": false,
+  "options": [
+    {
+      "id": "migrate",
+      "label": "Move this project to the installed bundle lts-test",
+      "available": true,
+      "reason": null,
+      "action": "pin",
+      "bundleId": "lts-test",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/projects/lock",
+        "body": {
+          "descriptorPath": "C:/chips/counter/counter.sbproj",
+          "bundleId": "lts-test"
+        }
+      },
+      "effect": "Rewrites nanomuck.lock.json only. Earlier runs keep the environment they recorded."
+    },
+    {
+      "id": "run-custom",
+      "label": "Run once as a custom combination",
+      "available": true,
+      "reason": null,
+      "action": "custom-run",
+      "bundleId": null,
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/projects/lock/custom-run",
+        "body": {
+          "descriptorPath": "C:/chips/counter/counter.sbproj"
+        }
+      },
+      "effect": "The run starts with the installed toolchain and is recorded as custom and unverified. The lock is not changed."
+    }
+  ],
+  "summary": "Pinned to lts-test; the installed toolchain matches.",
+  "descriptorPath": "C:/chips/counter/counter.sbproj",
+  "installed": {
+    "available": true,
+    "reason": null,
+    "platform": "wsl2",
+    "base": "Ubuntu-24.04",
+    "generation": 1,
+    "cached": false,
+    "detectedAt": "2026-11-23T22:04:58Z",
+    "bundleId": "lts-test"
+  }
+}

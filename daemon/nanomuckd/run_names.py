@@ -1,0 +1,37 @@
+"""Readable metadata only: run IDs and artifact directories never change."""
+
+from datetime import UTC, datetime
+from typing import Any
+
+KIND_LABELS = {
+    "simulation": "RTL simulation", "rtl_lint": "RTL lint",
+    "digital_verification": "Digital verification", "asic_flow": "ASIC build",
+    "analog_simulation": "SPICE simulation",
+    "layout_verification": "Layout check (DRC, LVS)",
+    "post_layout_simulation": "Simulation with wire capacitance",
+    "rc_transient": "Simulation with wire resistance and capacitance",
+    "characterization": "CACE characterization", "monte_carlo": "Monte Carlo",
+    "tapeout_signoff": "Target checks", "microfabrication": "Exploratory mask review export",
+}
+
+
+def run_name(record: dict[str, Any]) -> str:
+    if record.get("runName"):
+        return str(record["runName"])
+    project = str(record.get("projectName") or "Project")[:80]
+    kind = str(record.get("kind") or "run")
+    label = KIND_LABELS.get(kind, kind.replace("_", " ").title())
+    block = (record.get("runOptions") or {}).get("block")
+    if block:
+        label += f" / {str(block)[:40]}"
+    date = record.get("createdAt")
+    try:
+        if isinstance(date, str):
+            date = datetime.fromisoformat(date.replace("Z", "+00:00"))
+        if not isinstance(date, datetime):
+            raise ValueError("No recorded date")
+        stamp = date.replace(tzinfo=UTC) if date.tzinfo is None else date.astimezone(UTC)
+        suffix = stamp.strftime("%d %b %Y, %H:%M:%S UTC")
+    except (ValueError, TypeError, OverflowError):  # overflow: no UTC form (year 0 or 10000)
+        suffix = "Undated run"
+    return f"{project} · {label} · {suffix}"

@@ -1,0 +1,47 @@
+{
+  "simulator": "ngspice-42 : Circuit level simulation program",
+  "pdkRevision": "0536d02d875c8f67dd7cca3902ac457e62f20005",
+  "sourceSha256": "41aab78931ac3d987cbda877c2b36eb8cb213cf29ffda7f7b13d3008d8357b10",
+  "scope": "Run the flattened extracted transistor circuit with its actual PWM logic.",
+  "corner": "tt",
+  "temperatureC": 27,
+  "stopS": 6.4e-06,
+  "padResistanceOhm": 500,
+  "padCapacitanceF": 5e-12,
+  "samples": 3103,
+  "pwmMinV": 0.00576761581,
+  "pwmMaxV": 1.80416316,
+  "pwmRisingTimesS": [
+    1.70172331e-06,
+    3.30172346e-06,
+    4.90172325e-06
+  ],
+  "waveform": "layout/combined/characterization/fullchip-rc.csv",
+  "readyForTapeout": false,
+  "functionalSmokeChecks": {
+    "logicLow": true,
+    "logicHigh": true,
+    "repeatedPwmCycles": true,
+    "pwmPeriodWithinOnePercent": true
+  },
+  "functionalSmokePassed": true,
+  "lastPeriodMeasurements": {
+    "durationS": 1.6e-06,
+    "outputMeanV": 0.9692246980343335,
+    "outputRippleV": 0.26272655199999995,
+    "supplyMeanA": 2.1945275713432033e-05,
+    "supplyPeakA": 0.000721185286,
+    "pwmPeriodsS": [
+      1.60000015e-06,
+      1.5999997900000002e-06
+    ]
+  },
+  "limitations": [
+    "Short tt/27C/1.8V smoke test, not settled analog performance over PVT",
+    "One duty setting; not an exhaustive digital regression or full-chip static timing analysis",
+    "Supply current is not EM/IR, ESD, latch-up or reliability qualification",
+    "Simulator compatibility warnings are documented, not a foundry waiver",
+    "No shuttle reservation or submission acceptance"
+  ],
+  "waveformSha256": "f3bb400006d42edd4f6a90f1496f9fb0efbde3633632a7485f462ff1aa6577a1"
+}

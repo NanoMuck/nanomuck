@@ -1,0 +1,86 @@
+{
+  "verdict": "custom-combination",
+  "verified": false,
+  "label": "Custom combination (unverified)",
+  "base": "lts-b",
+  "overrides": {
+    "openroad": "1111111111111111111111111111111111111111"
+  },
+  "matchedBundle": null,
+  "tools": [
+    {
+      "id": "klayout",
+      "version": "0.31.0",
+      "source": "bundle",
+      "bundleVersion": "0.31.0",
+      "adapters": [
+        "own-executable",
+        "apt-version"
+      ]
+    },
+    {
+      "id": "librelane",
+      "version": "3.0.14",
+      "source": "bundle",
+      "bundleVersion": "3.0.14",
+      "adapters": [
+        "own-executable"
+      ]
+    },
+    {
+      "id": "magic",
+      "version": "8.3.623",
+      "source": "bundle",
+      "bundleVersion": "8.3.623",
+      "adapters": [
+        "own-executable",
+        "apt-version"
+      ]
+    },
+    {
+      "id": "netgen",
+      "version": "1.5.316",
+      "source": "bundle",
+      "bundleVersion": "1.5.316",
+      "adapters": [
+        "own-executable"
+      ]
+    },
+    {
+      "id": "openroad",
+      "version": "1111111111111111111111111111111111111111",
+      "source": "override",
+      "bundleVersion": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "adapters": [
+        "own-executable"
+      ]
+    },
+    {
+      "id": "verilator",
+      "version": "5.020",
+      "source": "bundle",
+      "bundleVersion": "5.020",
+      "adapters": [
+        "own-executable",
+        "apt-version"
+      ]
+    },
+    {
+      "id": "yosys",
+      "version": "0.62",
+      "source": "bundle",
+      "bundleVersion": "0.62",
+      "adapters": [
+        "own-executable",
+        "apt-version"
+      ]
+    }
+  ],
+  "reasons": [
+    "openroad 1111111111111111111111111111111111111111 replaces dcf36133a369abc8f3c5e5738cd4d82e4903c0e0 of bundle lts-b; no tested bundle lists this combination.",
+    "An OpenROAD override inside a managed LibreLane bundle is always a custom combination until a manifest says it is verified: LibreLane drives OpenROAD through its own flow, and no verification run covers this pair.",
+    "A tool bound to your own executable is never verified."
+  ],
+  "refusals": [],
+  "evidence": []
+}

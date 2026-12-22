@@ -1,0 +1,314 @@
+{
+  "status": "running",
+  "sourceSha256": "41aab78931ac3d987cbda877c2b36eb8cb213cf29ffda7f7b13d3008d8357b10",
+  "pdkRevision": "0536d02d875c8f67dd7cca3902ac457e62f20005",
+  "startedAt": "2026-10-05T23:11:29.836579+00:00",
+  "scope": "Resumable 27-condition native transistor/RC sweep; never synthesize passing evidence.",
+  "load": "500 ohm / 5 pF on both analog pads; half duty; 10 MHz clock",
+  "readyForTapeout": false,
+  "cases": {
+    "ss-125C-1.6V": {
+      "id": "ss-125C-1.6V",
+      "corner": "ss",
+      "temperature": 125,
+      "voltage": 1.6,
+      "status": "failed",
+      "error": "WindowsPath('C:/redacted/examples/pwm-analog-chip/layout/combined/pvt/ss-125C-1.6V.csv') and WindowsPath('C:/redacted/examples/pwm-analog-chip/layout/combined/pvt/ss-125C-1.6V.csv') are the same file"
+    },
+    "ss-125C-1.95V": {
+      "id": "ss-125C-1.95V",
+      "corner": "ss",
+      "temperature": 125,
+      "voltage": 1.95,
+      "status": "failed",
+      "error": "WindowsPath('C:/redacted/examples/pwm-analog-chip/layout/combined/pvt/ss-125C-1.95V.csv') and WindowsPath('C:/redacted/examples/pwm-analog-chip/layout/combined/pvt/ss-125C-1.95V.csv') are the same file"
+    },
+    "ss-125C-1.8V": {
+      "id": "ss-125C-1.8V",
+      "corner": "ss",
+      "temperature": 125,
+      "voltage": 1.8,
+      "status": "passed",
+      "report": "layout/combined/fullchip-pvt-ss-125C-1.8V.json",
+      "reportSha256": "16771c2af578864fd975862222464e9ba9534236512b61027e4d79531dc116a4",
+      "stopS": 5.9999999999999995e-05,
+      "settling": {
+        "criterion": "Three consecutive PWM periods differ by <= 1 mV in mean/min/max",
+        "periods": [
+          {
+            "outputMeanV": 0.896188906181084,
+            "outputMinV": 0.771336175,
+            "outputMaxV": 1.02521635,
+            "supplyMeanA": 2.164776875084859e-05,
+            "supplyPeakA": 0.000462838215
+          },
+          {
+            "outputMeanV": 0.8961889058463586,
+            "outputMinV": 0.771336175,
+            "outputMaxV": 1.02521635,
+            "supplyMeanA": 2.1647768751691402e-05,
+            "supplyPeakA": 0.000462838215
+          },
+          {
+            "outputMeanV": 0.8961889056866549,
+            "outputMinV": 0.771336174,
+            "outputMaxV": 1.02521635,
+            "supplyMeanA": 2.1647768751807073e-05,
+            "supplyPeakA": 0.000462838215
+          }
+        ],
+        "maximumChangeV": 9.999999717180685e-10,
+        "passed": true,
+        "scope": "Only this simulated PVT condition; not reliability or shuttle acceptance"
+      }
+    },
+    "ss--40C-1.6V": {
+      "id": "ss--40C-1.6V",
+      "corner": "ss",
+      "temperature": -40,
+      "voltage": 1.6,
+      "status": "passed",
+      "report": "layout/combined/fullchip-pvt-ss--40C-1.6V.json",
+      "reportSha256": "4f3e1d4034c7b6a9a7c723540563a790473b0968ad63f3c0ad8d88b3654dd069",
+      "stopS": 5.9999999999999995e-05,
+      "settling": {
+        "criterion": "Three consecutive PWM periods differ by <= 1 mV in mean/min/max",
+        "periods": [
+          {
+            "outputMeanV": 0.7902097248845144,
+            "outputMinV": 0.698738532,
+            "outputMaxV": 0.907702655,
+            "supplyMeanA": 1.6527124410376413e-05,
+            "supplyPeakA": 0.000370105411
+          },
+          {
+            "outputMeanV": 0.7902097256577368,
+            "outputMinV": 0.698738532,
+            "outputMaxV": 0.907702655,
+            "supplyMeanA": 1.6527124370081033e-05,
+            "supplyPeakA": 0.000370105411
+          },
+          {
+            "outputMeanV": 0.7902097246992885,
+            "outputMinV": 0.698738532,
+            "outputMaxV": 0.907702655,
+            "supplyMeanA": 1.6527122458291675e-05,
+            "supplyPeakA": 0.000370105411
+          }
+        ],
+        "maximumChangeV": 9.584483207092376e-10,
+        "passed": true,
+        "scope": "Only this simulated PVT condition; not reliability or shuttle acceptance"
+      }
+    },
+    "ss--40C-1.95V": {
+      "id": "ss--40C-1.95V",
+      "corner": "ss",
+      "temperature": -40,
+      "voltage": 1.95,
+      "status": "passed",
+      "report": "layout/combined/fullchip-pvt-ss--40C-1.95V.json",
+      "reportSha256": "e2a52ef1e6517b0b45f047dc60b9ad74816725bd05070d19cb76113bae8f3282",
+      "stopS": 5.9999999999999995e-05,
+      "settling": {
+        "criterion": "Three consecutive PWM periods differ by <= 1 mV in mean/min/max",
+        "periods": [
+          {
+            "outputMeanV": 0.9628093031990492,
+            "outputMinV": 0.803331126,
+            "outputMaxV": 1.12921419,
+            "supplyMeanA": 2.41376269754037e-05,
+            "supplyPeakA": 0.000674357834
+          },
+          {
+            "outputMeanV": 0.9628093029021406,
+            "outputMinV": 0.803331125,
+            "outputMaxV": 1.12921419,
+            "supplyMeanA": 2.413762697349286e-05,
+            "supplyPeakA": 0.000674357834
+          },
+          {
+            "outputMeanV": 0.9628093028737922,
+            "outputMinV": 0.803331125,
+            "outputMaxV": 1.12921419,
+            "supplyMeanA": 2.4137626975374653e-05,
+            "supplyPeakA": 0.000674357834
+          }
+        ],
+        "maximumChangeV": 9.999999717180685e-10,
+        "passed": true,
+        "scope": "Only this simulated PVT condition; not reliability or shuttle acceptance"
+      }
+    },
+    "ss--40C-1.8V": {
+      "id": "ss--40C-1.8V",
+      "corner": "ss",
+      "temperature": -40,
+      "voltage": 1.8,
+      "status": "passed",
+      "report": "layout/combined/fullchip-pvt-ss--40C-1.8V.json",
+      "reportSha256": "7dfa5aecb3d011d90af2536b75cbfe3ee71e8a984c86e7c83a9b4f0cc07a9d21",
+      "stopS": 5.9999999999999995e-05,
+      "settling": {
+        "criterion": "Three consecutive PWM periods differ by <= 1 mV in mean/min/max",
+        "periods": [
+          {
+            "outputMeanV": 0.8877553449942518,
+            "outputMinV": 0.753072558,
+            "outputMaxV": 1.03619339,
+            "supplyMeanA": 2.0873933770096552e-05,
+            "supplyPeakA": 0.000467291156
+          },
+          {
+            "outputMeanV": 0.8877553449922619,
+            "outputMinV": 0.753072558,
+            "outputMaxV": 1.03619339,
+            "supplyMeanA": 2.0873933783602235e-05,
+            "supplyPeakA": 0.000467291156
+          },
+          {
+            "outputMeanV": 0.8877553458351485,
+            "outputMinV": 0.753072558,
+            "outputMaxV": 1.03619339,
+            "supplyMeanA": 2.087393380836437e-05,
+            "supplyPeakA": 0.000467291156
+          }
+        ],
+        "maximumChangeV": 8.428865383436346e-10,
+        "passed": true,
+        "scope": "Only this simulated PVT condition; not reliability or shuttle acceptance"
+      }
+    },
+    "ss-27C-1.6V": {
+      "id": "ss-27C-1.6V",
+      "corner": "ss",
+      "temperature": 27,
+      "voltage": 1.6,
+      "status": "passed",
+      "report": "layout/combined/fullchip-pvt-ss-27C-1.6V.json",
+      "reportSha256": "54f49fbbc8b3c99714f98be27980c2bcfe819560990fb271535c7a52f24b528f",
+      "stopS": 5.9999999999999995e-05,
+      "settling": {
+        "criterion": "Three consecutive PWM periods differ by <= 1 mV in mean/min/max",
+        "periods": [
+          {
+            "outputMeanV": 0.791058791576724,
+            "outputMinV": 0.69102153,
+            "outputMaxV": 0.90693613,
+            "supplyMeanA": 1.7290220635727816e-05,
+            "supplyPeakA": 0.000376946981
+          },
+          {
+            "outputMeanV": 0.7910587916895367,
+            "outputMinV": 0.69102153,
+            "outputMaxV": 0.90693613,
+            "supplyMeanA": 1.7290220693887402e-05,
+            "supplyPeakA": 0.000376946981
+          },
+          {
+            "outputMeanV": 0.7910587915603796,
+            "outputMinV": 0.69102153,
+            "outputMaxV": 0.906936131,
+            "supplyMeanA": 1.7290220706622885e-05,
+            "supplyPeakA": 0.000376946981
+          }
+        ],
+        "maximumChangeV": 1.000000082740371e-09,
+        "passed": true,
+        "scope": "Only this simulated PVT condition; not reliability or shuttle acceptance"
+      }
+    },
+    "ss-27C-1.95V": {
+      "id": "ss-27C-1.95V",
+      "corner": "ss",
+      "temperature": 27,
+      "voltage": 1.95,
+      "status": "passed",
+      "report": "layout/combined/fullchip-pvt-ss-27C-1.95V.json",
+      "reportSha256": "4df250c04088d8e9d86e424c6e4427d1b224fc0ea67cb5aaa5baaaa29fb188b2",
+      "stopS": 5.9999999999999995e-05,
+      "settling": {
+        "criterion": "Three consecutive PWM periods differ by <= 1 mV in mean/min/max",
+        "periods": [
+          {
+            "outputMeanV": 0.9665128131089953,
+            "outputMinV": 0.812157466,
+            "outputMaxV": 1.12500605,
+            "supplyMeanA": 2.4492353188455094e-05,
+            "supplyPeakA": 0.000543022521
+          },
+          {
+            "outputMeanV": 0.9665128129411528,
+            "outputMinV": 0.812157466,
+            "outputMaxV": 1.12500605,
+            "supplyMeanA": 2.4492353195927887e-05,
+            "supplyPeakA": 0.000543022522
+          },
+          {
+            "outputMeanV": 0.9665128128362529,
+            "outputMinV": 0.812157466,
+            "outputMaxV": 1.12500605,
+            "supplyMeanA": 2.4492353199388155e-05,
+            "supplyPeakA": 0.000543022523
+          }
+        ],
+        "maximumChangeV": 1.67842517662109e-10,
+        "passed": true,
+        "scope": "Only this simulated PVT condition; not reliability or shuttle acceptance"
+      }
+    },
+    "ss-27C-1.8V": {
+      "id": "ss-27C-1.8V",
+      "corner": "ss",
+      "temperature": 27,
+      "voltage": 1.8,
+      "status": "passed",
+      "report": "layout/combined/fullchip-pvt-ss-27C-1.8V.json",
+      "reportSha256": "280b1e2a9deb3ae770b76a952382671b47190afdc3c7c7db160723641300f394",
+      "stopS": 5.9999999999999995e-05,
+      "settling": {
+        "criterion": "Three consecutive PWM periods differ by <= 1 mV in mean/min/max",
+        "periods": [
+          {
+            "outputMeanV": 0.8908299502399261,
+            "outputMinV": 0.756880461,
+            "outputMaxV": 1.03267113,
+            "supplyMeanA": 2.1323000773067038e-05,
+            "supplyPeakA": 0.000471640539
+          },
+          {
+            "outputMeanV": 0.8908299501366747,
+            "outputMinV": 0.756880464,
+            "outputMaxV": 1.03267113,
+            "supplyMeanA": 2.1322966559926298e-05,
+            "supplyPeakA": 0.000471640539
+          },
+          {
+            "outputMeanV": 0.8908299506884676,
+            "outputMinV": 0.756880468,
+            "outputMaxV": 1.03267113,
+            "supplyMeanA": 2.1322954846817736e-05,
+            "supplyPeakA": 0.000471640539
+          }
+        ],
+        "maximumChangeV": 3.999999997894577e-09,
+        "passed": true,
+        "scope": "Only this simulated PVT condition; not reliability or shuttle acceptance"
+      }
+    },
+    "ff-125C-1.6V": {
+      "id": "ff-125C-1.6V",
+      "corner": "ff",
+      "temperature": 125,
+      "voltage": 1.6,
+      "status": "running"
+    },
+    "ff-125C-1.95V": {
+      "id": "ff-125C-1.95V",
+      "corner": "ff",
+      "temperature": 125,
+      "voltage": 1.95,
+      "status": "running"
+    }
+  }
+}

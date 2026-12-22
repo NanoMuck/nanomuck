@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "name": "Tiny Tapeout IHP UART Lab",
+  "description": "A UART tile for Tiny Tapeout's IHP shuttle ttihp27a: it receives bytes on a serial line and sends each one back, plus one.",
+  "design": {
+    "top": "tt_um_wafersmith_uart",
+    "sources": [
+      "src/tt_um_wafersmith_uart.v",
+      "src/uart_rx.v",
+      "src/uart_tx.v"
+    ],
+    "testbenches": [
+      "tb/tt_uart_tb.sv"
+    ],
+    "includeDirs": [
+      "src"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "tt_uart_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "ihp-sg13cmos5l",
+    "scl": "sg13cmos5l_stdcell",
+    "sdc": "constraints/tt_um_wafersmith_uart.sdc",
+    "clock": {
+      "port": "clk",
+      "periodNs": 20
+    }
+  },
+  "target": {
+    "profile": "tinytapeout-ihp-ttihp27a",
+    "tiles": "1x1",
+    "test": "test/test.py",
+    "info": {
+      "title": "NanoMuck UART echo",
+      "author": "",
+      "description": "Receives bytes on a serial line and sends each one back, plus one",
+      "language": "Verilog",
+      "externalHardware": "A USB to serial adapter for 3.3 V signals, or another device with a serial line",
+      "clockHz": 1843200,
+      "pinout": {
+        "ui[3]": "rx",
+        "uo[0]": "busy",
+        "uo[1]": "error",
+        "uo[4]": "tx"
+      }
+    }
+  }
+}

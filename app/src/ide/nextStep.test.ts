@@ -1,0 +1,183 @@
+import { describe, expect, it } from "vitest";
+import type { Problem, ProjectResult, ResultState } from "../types";
+import holdJson from "./fixtures/runEvidenceHold.json";
+import { evidenceKey, loadEvidence, nextStep, noteEvidence, type NextProject, type NextSetup, type NextState } from "./nextStep";
+
+const result = (kind: string, state: ResultState, extra: Partial<ProjectResult> = {}): ProjectResult =>
+  ({ kind, label: kind, state, detail: "recorded", ...(state === "not_run" ? {} : { job: `${kind}-1`, status: state === "running" ? "running" : "succeeded" }), ...extra });
+const sim = (state: ResultState, extra: Partial<ProjectResult> = {}) => result("simulation", state, extra);
+const build = (state: ResultState, extra: Partial<ProjectResult> = {}) => result("asic_flow", state, extra);
+const problem = (extra: Partial<Problem>): Problem => ({ id: "p", source: "build", severity: "warning", message: "finding", job: "asic_flow-1", scope: "current", ...extra });
+const project = (extra: Partial<NextProject> = {}): NextProject =>
+  ({ domain: "digital", hasBench: true, hasAsic: true, target: "none", results: [sim("passed"), build("passed")], problems: [], evidence: {}, ...extra });
+/** What the service says about the hold fault of a real run. */
+const hold = JSON.parse(JSON.stringify(holdJson)) as { check: string };
+const READY: NextSetup = { connected: true, simulator: true, builder: true };
+
+const timing = { relevant: true, check: "setup", constraint: { kind: "clock" as const, source: "sdc" as const, file: ".wafersmith/runs/asic_flow-1/design/constraints/counter.sdc", line: 2, text: "create_clock -period 1.0", periodNs: 1 } };
+const waiver = { check: "max_slew", job: "asic_flow-1", reason: "pads", author: "A", date: "2026-11-29" };
+
+interface Row { name: string; project: NextProject; setup?: NextSetup; runs?: { id: string; kind: string; status: "running" | "queued" | "succeeded"; experiment?: { experimentId: string; candidateId: string } }[]; state: NextState; label: string; command: string; args?: Record<string, unknown>; starts: boolean; row: string | null }
+
+/** One row per state of docs/UI_DESIGN_V2.md section 2, in the order of the flow. */
+const TABLE: Row[] = [
+  { name: "not simulated", project: project({ results: [sim("not_run"), build("not_run")] }), state: "not-simulated", label: "Run simulation", command: "run.primary", starts: true, row: "simulation" },
+  { name: "cancelled simulation counts as not run", project: project({ results: [sim("failed", { status: "cancelled" }), build("not_run")] }), state: "not-simulated", label: "Run simulation", command: "run.primary", starts: true, row: "simulation" },
+  { name: "simulation out of date, no build", project: project({ results: [sim("stale", { underlying: "passed" }), build("not_run")] }), state: "not-simulated", label: "Run simulation", command: "run.primary", starts: true, row: "simulation" },
+  { name: "a passed build never replaces a missing simulation", project: project({ results: [sim("not_run"), build("passed")] }), state: "not-simulated", label: "Run simulation", command: "run.primary", starts: true, row: "simulation" },
+  { name: "simulation failed: the failing line", project: project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "simulation-1", file: "rtl/c.sv", line: 7 })] }),
+    state: "simulation-failed", label: "Open failing check", command: "run.failure", args: { job: "simulation-1", file: "rtl/c.sv", line: 7 }, starts: false, row: "simulation" },
+  { name: "simulation failed: the waveform", project: project({ results: [sim("failed"), build("passed")] }), state: "simulation-failed", label: "Open failing check", command: "run.failure", args: { job: "simulation-1" }, starts: false, row: "simulation" },
+  { name: "simulated, no build", project: project({ results: [sim("passed"), build("not_run")] }), state: "simulated-no-build", label: "Build chip", command: "run.asic", starts: true, row: "asic_flow" },
+  { name: "build failed: open evidence", project: project({ results: [sim("passed"), build("failed")], problems: [problem({ severity: "error", check: "setup" })] }),
+    state: "build-failed", label: "Open evidence", command: "run.evidence", args: { job: "asic_flow-1", check: "setup" }, starts: false, row: "asic_flow" },
+  { name: "build failed without a simulation", project: project({ results: [sim("not_run"), build("failed")] }), state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
+  { name: "timing evidence opened: edit the project's own constraint, not the run's copy", project: project({ sdc: "constraints/counter.sdc", results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": timing } }),
+    state: "edit-constraint", label: "Edit clock constraint", command: "open.file", args: { file: "constraints/counter.sdc", line: 2 }, starts: false, row: "asic_flow" },
+  { name: "another constraint file now: open it at the top", project: project({ sdc: "constraints/new.sdc", results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": timing } }),
+    state: "edit-constraint", label: "Edit clock constraint", command: "open.file", args: { file: "constraints/new.sdc", line: 1 }, starts: false, row: "asic_flow" },
+  { name: "no constraint file: the ASIC settings hold the clock", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": timing } }),
+    state: "edit-constraint", label: "Edit clock constraint", command: "panel.go.flow", starts: false, row: "asic_flow" },
+  { name: "timing evidence, clock in the settings", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": { relevant: true, check: "constraints", constraint: null } } }),
+    state: "edit-constraint", label: "Edit clock constraint", command: "panel.go.flow", starts: false, row: "asic_flow" },
+  { name: "evidence that is not about timing stays on the evidence", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": { relevant: false, constraint: null } } }),
+    state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
+  { name: "a hold fault never offers the clock", project: project({ sdc: "constraints/counter.sdc", results: [sim("passed"), build("failed", { failedCheck: "Hold timing" })], problems: [problem({ severity: "error", check: "hold" })], evidence: { "asic_flow-1": { ...timing, check: hold.check } } }),
+    state: "build-failed", label: "Show the early pins", command: "run.evidence", args: { job: "asic_flow-1", check: "hold" }, starts: false, row: "asic_flow" },
+  { name: "slow edges do not offer the clock", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": { ...timing, check: "max_slew" } } }), state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
+  { name: "an old note without a check opens the evidence", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": { relevant: true, constraint: null } } }), state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
+  { name: "the note of another run does not count", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic-older": timing } }), state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
+  { name: "inputs changed since a passed build", project: project({ results: [sim("stale"), build("stale", { underlying: "passed" })] }), state: "inputs-changed", label: "Re-run build", command: "run.asic", starts: true, row: "asic_flow" },
+  { name: "inputs changed since a failed build", project: project({ results: [sim("passed"), build("stale", { underlying: "failed" })], evidence: { "asic_flow-1": timing } }), state: "inputs-changed", label: "Re-run build", command: "run.asic", starts: true, row: "asic_flow" },
+  { name: "passed with one finding", project: project({ results: [sim("passed"), build("review")], problems: [problem({ check: "max_slew" })] }),
+    state: "review-findings", label: "Review 1 finding", command: "view.problems", args: { open: true, job: "asic_flow-1" }, starts: false, row: "asic_flow" },
+  { name: "passed with two findings", project: project({ results: [sim("passed"), build("review")], problems: [problem({}), problem({ id: "q" })] }),
+    state: "review-findings", label: "Review 2 findings", command: "view.problems", starts: false, row: "asic_flow" },
+  { name: "review without a listed finding", project: project({ results: [sim("passed"), build("review")] }), state: "review-findings", label: "Review findings", command: "view.problems", starts: false, row: "asic_flow" },
+  { name: "passed build beside a target error", project: project({ problems: [problem({ source: "target", severity: "error", job: undefined })] }),
+    state: "review-findings", label: "Review 1 finding", command: "view.problems", args: { open: true, job: "asic_flow-1" }, starts: false, row: "simulation" },
+  { name: "passed and reviewed", project: project({ problems: [problem({ severity: "info", waiver }), problem({ id: "old", severity: "error", scope: "historical", job: "asic-0" }), problem({ id: "r", source: "runtime", severity: "error", job: undefined })] }),
+    state: "choose-target", label: "Choose a fabrication target", command: "tools.tinytapeout", starts: false, row: "target" },
+  { name: "a proof that failed before the last change and was not run again", project: project({ results: [sim("passed"), build("passed"), result("digital_verification", "stale", { underlying: "failed", label: "Formal check" })] }),
+    state: "review-findings", label: "Repeat failed check", command: "tools.characterization", starts: false, row: "digital_verification" },
+  { name: "the same behind another check of the row", project: project({ results: [sim("passed"), build("passed"), result("digital_verification", "stale", { underlying: "passed", parts: [
+    { mode: "cdc", label: "Clock and reset review", state: "stale", underlying: "passed", detail: "" }, { mode: "formal", label: "Formal check", state: "stale", underlying: "failed", detail: "" }] })] }),
+    state: "review-findings", label: "Repeat failed check", command: "tools.characterization", starts: false, row: "digital_verification" },
+  { name: "a proof that passed before the last change stops nobody", project: project({ results: [sim("passed"), build("passed"), result("digital_verification", "stale", { underlying: "passed" })] }),
+    state: "choose-target", label: "Choose a fabrication target", command: "tools.tinytapeout", starts: false, row: "target" },
+  { name: "passed, target chosen", project: project({ target: "waferspace" }), state: "prepare-target", label: "Open wafer.space", command: "tools.waferspace", starts: false, row: "target" },
+  { name: "no ASIC flow: simulation passed", project: project({ hasAsic: false, results: [sim("passed")] }), state: "up-to-date", label: "Run simulation", command: "run.primary", starts: true, row: "simulation" },
+  { name: "analog project", project: project({ domain: "analog", hasAsic: false, results: [result("analog_simulation", "not_run")] }), state: "not-simulated", label: "Run SPICE", command: "run.primary", starts: true, row: "analog_simulation" },
+  { name: "mixed project, circuit passed, RTL never simulated", project: project({ domain: "analog", results: [sim("not_run"), result("analog_simulation", "passed"), build("not_run")] }), state: "not-simulated", label: "Simulate RTL", command: "run.simulate", starts: true, row: "simulation" },
+  { name: "mixed project, circuit passed, RTL out of date", project: project({ domain: "analog", results: [sim("stale"), result("analog_simulation", "passed"), build("not_run")] }), state: "not-simulated", label: "Simulate RTL", command: "run.simulate", starts: true, row: "simulation" },
+  { name: "mixed project, both passed", project: project({ domain: "analog", results: [sim("passed"), result("analog_simulation", "passed"), build("not_run")] }), state: "simulated-no-build", label: "Build chip", command: "run.asic", starts: true, row: "asic_flow" },
+  { name: "an empty drawing is drawn first", project: project({ domain: "layout", hasAsic: false, results: [result("layout_verification", "not_run", { empty: "layout/cell.mag" })] }), state: "not-simulated", label: "Draw in Magic", command: "tools.magic", args: { file: "layout/cell.mag" }, starts: false, row: "layout_verification" },
+  { name: "layout project", project: project({ domain: "layout", hasAsic: false, results: [result("layout_verification", "not_run")] }), state: "not-simulated", label: "Verify layout", command: "run.primary", starts: true, row: "layout_verification" },
+  { name: "overview not read yet", project: project({ results: null }), state: "reading", label: "Reading the project", command: "run.primary", starts: false, row: null },
+  { name: "overview could not be read", project: project({ results: null, unread: "Not found" }), state: "unread", label: "Read again", command: "view.design-health", starts: false, row: null },
+  { name: "connection dropped, retrying", project: project(), runs: [{ id: "b", kind: "asic_flow", status: "running" }], setup: { ...READY, connected: false }, state: "reconnecting", label: "Reconnecting", command: "service.retry", starts: false, row: null },
+  { name: "connection given up", project: project(), setup: { ...READY, connected: false, offline: true }, state: "offline", label: "Retry connection", command: "service.retry", starts: false, row: null },
+  { name: "simulator missing", project: project({ results: [sim("not_run")] }), setup: { ...READY, simulator: false }, state: "set-up-tools", label: "Set up tools", command: "tools.runtime", starts: false, row: "simulation" },
+  { name: "build tools missing", project: project({ results: [sim("passed"), build("not_run")] }), setup: { ...READY, builder: false }, state: "set-up-tools", label: "Set up tools", command: "tools.runtime", starts: false, row: "asic_flow" },
+  { name: "missing tools do not hide the evidence", project: project({ results: [sim("passed"), build("failed")] }), setup: { connected: true, simulator: false, builder: false }, state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
+  { name: "tools not known yet", project: project({ results: [sim("not_run")] }), setup: { connected: true, simulator: null, builder: null }, state: "not-simulated", label: "Run simulation", command: "run.primary", starts: true, row: "simulation" },
+  { name: "build running", project: project(), runs: [{ id: "b", kind: "asic_flow", status: "running" }, { id: "s", kind: "simulation", status: "running" }], state: "watching", label: "Watch build", command: "panel.go.pipeline", starts: false, row: "asic_flow" },
+  { name: "simulation queued", project: project(), runs: [{ id: "s", kind: "simulation", status: "queued" }], state: "watching", label: "Watch simulation", command: "panel.go.simulation", starts: false, row: "simulation" },
+  { name: "a run the Run output panel does not show", project: project(), runs: [{ id: "v", kind: "digital_verification", status: "running" }], state: "watching", label: "Watch run", command: "view.runs", starts: false, row: "digital_verification" },
+  { name: "another run", project: project(), runs: [{ id: "c", kind: "characterization", status: "running" }], state: "watching", label: "Watch run", command: "view.runs", starts: false, row: "characterization" },
+  { name: "an experiment's candidate simulation, which Run output does not show", project: project(), runs: [{ id: "e", kind: "simulation", status: "running", experiment: { experimentId: "x", candidateId: "c1" } }], state: "watching", label: "Watch run", command: "view.runs", starts: false, row: "simulation" },
+  { name: "an experiment's candidate build, which the pipeline does not show", project: project(), runs: [{ id: "e", kind: "asic_flow", status: "running", experiment: { experimentId: "x", candidateId: "c1" } }], state: "watching", label: "Watch run", command: "view.runs", starts: false, row: "asic_flow" },
+  { name: "the user's own simulation next to an experiment's build", project: project(), runs: [{ id: "e", kind: "asic_flow", status: "running", experiment: { experimentId: "x", candidateId: "c1" } }, { id: "s", kind: "simulation", status: "queued" }], state: "watching", label: "Watch simulation", command: "panel.go.simulation", starts: false, row: "simulation" },
+  { name: "a simulation that has ended while its result still reads running: nothing has passed", project: project({ results: [sim("running"), build("not_run")] }), runs: [{ id: "simulation-1", kind: "simulation", status: "succeeded" }], state: "watching", label: "Watch simulation", command: "panel.go.simulation", starts: false, row: "simulation" },
+  { name: "the same for a build", project: project({ results: [sim("passed"), build("running")] }), state: "watching", label: "Watch build", command: "panel.go.pipeline", starts: false, row: "asic_flow" },
+  { name: "finished runs are not watched", project: project(), runs: [{ id: "b", kind: "asic_flow", status: "succeeded" }], state: "choose-target", label: "Choose a fabrication target", command: "tools.tinytapeout", starts: false, row: "target" },
+];
+
+describe("nextStep", () => {
+  it.each(TABLE)("$name", row => {
+    const answer = nextStep(row.project, row.runs ?? [], row.setup ?? READY);
+    expect({ state: answer.state, label: answer.label, command: answer.command, starts: answer.starts, row: answer.row })
+      .toEqual({ state: row.state, label: row.label, command: row.command, starts: row.starts, row: row.row });
+    if (row.args) expect(answer.args).toMatchObject(row.args);
+    expect(answer.detail.split(/\s+/).length).toBeLessThanOrEqual(12);
+    if (/passed/.test(answer.detail)) for (const kind of ["simulation", "build"]) {
+      if (answer.detail.toLowerCase().includes(`the ${kind} passed`)) expect(row.project.results!.find(item => item.kind === (kind === "build" ? "asic_flow" : "simulation"))!.state).toBe("passed");
+    }
+  });
+
+  it("says that the last build was cancelled, and does not call a run without limits passed", () => {
+    expect(nextStep(project({ results: [sim("passed"), build("not_run", { status: "cancelled" })] }), [], READY)).toMatchObject({ label: "Build chip", detail: "The last build was cancelled." });
+    const free = nextStep(project({ domain: "analog", hasAsic: false, results: [result("analog_simulation", "passed", { checked: false })] }), [], READY);
+    expect(free).toMatchObject({ label: "Run SPICE", detail: "The last run finished. The project has no limits, so nothing was checked." });
+    expect(nextStep(project({ hasAsic: false, results: [sim("review", { detail: "Two crossings to look at." })] }), [], READY)).toMatchObject({ label: "Review findings", detail: "Two crossings to look at." });
+  });
+  it("leads another version to the project's tools, not to the installation", () => {
+    const ask = (state: string, detail: string) => nextStep(project({ results: [sim("not_run")] }), [], { ...READY, simulator: false, simulatorIssue: { state, detail } });
+    const other = "Verilator 5.020 is installed. This project asks for 5.038.";
+    expect(ask("other_version", other)).toMatchObject({ state: "set-up-tools", label: "Choose the tools", detail: other, command: "tools.suite", starts: false, row: "simulation" });
+    expect(ask("off", "Verilator is switched off in this project's tools.")).toMatchObject({ label: "Choose the tools", command: "tools.suite" });
+    expect(ask("no_answer", "Verilator gave no answer. Linux may be busy.")).toMatchObject({ label: "Ask again", command: "tools.recheck", starts: false });
+    expect(ask("missing", "Verilator was not found.")).toMatchObject({ label: "Set up tools", command: "tools.runtime" });
+  });
+
+  it("offers a fabrication target only when nothing failed, is out of date or waits for review", () => {
+    const states: ResultState[] = ["passed", "review", "failed", "stale", "not_run"];
+    for (const simulated of states) for (const built of states) {
+      const answer = nextStep(project({ results: [sim(simulated), build(built)] }), [], READY);
+      expect(answer.row === "target", `${simulated} / ${built}`).toBe(simulated === "passed" && built === "passed");
+    }
+  });
+
+  it("only the three run commands are marked as starting a run", () => {
+    for (const row of TABLE) if (row.state !== "reading") expect(row.starts, row.name).toBe(["run.primary", "run.asic", "run.simulate"].includes(row.command));
+  });
+
+  it("says that the last build was cancelled after one that failed", () => {
+    const run = (id: string, status: "cancelled" | "failed", extra = {}) => ({ id, kind: "asic_flow", status, ...extra });
+    const failed = (runs: NextProject["runs"]) => nextStep(project({ results: [sim("passed"), build("failed", { failedCheck: "Hold timing" })], runs }), [], READY);
+    expect(failed([run("asic-2", "cancelled"), run("asic_flow-1", "failed")])).toMatchObject({ state: "build-failed", detail: "The last build was cancelled. The one before failed: hold timing." });
+    expect(nextStep(project({ results: [sim("passed"), build("failed", { failedCheck: "LVS" })], runs: [run("asic-2", "cancelled")] }), [], READY).detail).toBe("The last build was cancelled. The one before failed: LVS.");
+    for (const runs of [undefined, [run("asic_flow-1", "failed"), run("asic-0", "cancelled")], [run("asic-2", "cancelled", { block: "alu" }), run("asic_flow-1", "failed")]])
+      expect(failed(runs).detail).toBe("Hold timing failed in the last build.");
+  });
+
+  it("without a project it asks for one", () => {
+    expect(nextStep(null, [], READY)).toMatchObject({ state: "no-project", command: "run.primary", detail: "Open a project first." });
+  });
+
+  it("keeps what Open evidence showed per project and run", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } };
+    expect(loadEvidence("p", storage)).toEqual({});
+    let seen = noteEvidence("p", {}, "a", timing, storage);
+    expect(loadEvidence("p", storage)).toEqual({ a: timing });
+    for (let index = 0; index < 25; index += 1) seen = noteEvidence("p", seen, `run-${index}`, timing, storage);
+    expect(Object.keys(loadEvidence("p", storage))).toHaveLength(20);
+    store.set(evidenceKey("q"), "not json");
+    expect(loadEvidence("q", storage)).toEqual({});
+  });
+});
+
+describe("a project with nothing to run (ux-2)", () => {
+  const empty = (extra: Partial<NextProject> = {}) => project({ hasBench: false, hasAsic: false, results: [], ...extra });
+  it("never says a run passed: it says nothing is set up and opens the project settings", () => {
+    for (const given of [empty(), empty({ results: [result("rtl_lint", "not_run")] })]) {
+      const next = nextStep(given, [], READY);
+      expect(next).toMatchObject({ state: "nothing-to-run", label: "Open project settings", command: "project.settings", starts: false, row: null });
+      expect(next.detail).toBe("No simulation or chip build is set up yet.");
+    }
+  });
+  it("needs no tool for that answer, and keeps the other last answers", () => {
+    expect(nextStep(empty(), [], { connected: true, simulator: false, builder: false }).state).toBe("nothing-to-run");
+    expect(nextStep(empty({ target: "microfabrication" }), [], READY).command).toBe("tools.microfabrication");
+    expect(nextStep(project({ hasAsic: false, results: [sim("passed")] }), [], READY).detail).toBe("The last run passed on the current inputs.");
+  });
+});
+
+describe("a failed build names what stopped it", () => {
+  it("in the reason beside the Journey's Next button, as Problems does", () => {
+    const next = nextStep(project({ results: [sim("passed"), build("failed", { failedCheck: "Setup timing" })] }), [], READY);
+    expect(next).toMatchObject({ state: "build-failed", detail: "Setup timing failed in the last build." });
+    expect(nextStep(project({ results: [sim("passed"), build("failed")] }), [], READY).detail).toBe("The last build failed.");
+  });
+});

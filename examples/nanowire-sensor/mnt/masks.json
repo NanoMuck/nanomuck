@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "id": "nanowire-sensor-masks",
+  "name": "Nanowire sensor, two masks",
+  "revision": "1.0.0",
+  "field": {
+    "widthUm": 2000,
+    "heightUm": 2000
+  },
+  "alignmentToleranceUm": {
+    "value": 1,
+    "status": "assumed",
+    "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+  },
+  "layers": [
+    {
+      "id": "nanowire",
+      "name": "Nanowire (electron beam)",
+      "gdsLayer": 1,
+      "datatype": 0,
+      "polarity": "as-drawn",
+      "biasUm": 0.0,
+      "scale": 1.0
+    },
+    {
+      "id": "contacts",
+      "name": "Gold contacts",
+      "gdsLayer": 2,
+      "datatype": 0,
+      "polarity": "as-drawn",
+      "biasUm": 0.0,
+      "scale": 1.0
+    }
+  ],
+  "devices": [
+    {
+      "id": "wire",
+      "type": "nanowire-contacts",
+      "x": 1000,
+      "y": 1000,
+      "params": {
+        "wireWidthUm": 0.1,
+        "wireLengthUm": 10,
+        "padUm": 100,
+        "overlapUm": 2.5
+      },
+      "layers": {
+        "wire": "nanowire",
+        "metal": "contacts"
+      }
+    },
+    {
+      "id": "align-left",
+      "type": "alignment-cross",
+      "x": 700,
+      "y": 1000,
+      "params": {
+        "sizeUm": 60,
+        "barUm": 4,
+        "gapUm": 2
+      },
+      "layers": {
+        "mark-a": "nanowire",
+        "mark-b": "contacts"
+      }
+    },
+    {
+      "id": "align-right",
+      "type": "alignment-cross",
+      "x": 1500,
+      "y": 1000,
+      "params": {
+        "sizeUm": 60,
+        "barUm": 4,
+        "gapUm": 2
+      },
+      "layers": {
+        "mark-a": "nanowire",
+        "mark-b": "contacts"
+      }
+    }
+  ],
+  "drawn": [
+    {
+      "layer": "nanowire",
+      "polygons": [
+        [
+          [
+            1300.0,
+            990
+          ],
+          [
+            1300.1,
+            990
+          ],
+          [
+            1300.1,
+            1010
+          ],
+          [
+            1300.0,
+            1010
+          ]
+        ],
+        [
+          [
+            1300.5,
+            990
+          ],
+          [
+            1300.6,
+            990
+          ],
+          [
+            1300.6,
+            1010
+          ],
+          [
+            1300.5,
+            1010
+          ]
+        ],
+        [
+          [
+            1301.0,
+            990
+          ],
+          [
+            1301.1,
+            990
+          ],
+          [
+            1301.1,
+            1010
+          ],
+          [
+            1301.0,
+            1010
+          ]
+        ],
+        [
+          [
+            1301.5,
+            990
+          ],
+          [
+            1301.6,
+            990
+          ],
+          [
+            1301.6,
+            1010
+          ],
+          [
+            1301.5,
+            1010
+          ]
+        ],
+        [
+          [
+            1302.0,
+            990
+          ],
+          [
+            1302.1,
+            990
+          ],
+          [
+            1302.1,
+            1010
+          ],
+          [
+            1302.0,
+            1010
+          ]
+        ],
+        [
+          [
+            1350,
+            990
+          ],
+          [
+            1350.1,
+            990
+          ],
+          [
+            1350.1,
+            1010
+          ],
+          [
+            1350,
+            1010
+          ]
+        ]
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "wire-width",
+      "kind": "width",
+      "layer": "nanowire",
+      "value": {
+        "value": 0.05,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    },
+    {
+      "id": "wire-gap",
+      "kind": "space",
+      "layer": "nanowire",
+      "value": {
+        "value": 0.1,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    },
+    {
+      "id": "contact-width",
+      "kind": "width",
+      "layer": "contacts",
+      "value": {
+        "value": 2,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    },
+    {
+      "id": "contact-gap",
+      "kind": "space",
+      "layer": "contacts",
+      "value": {
+        "value": 2,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    }
+  ],
+  "wafer": {
+    "diameterMm": 100,
+    "edgeExclusionMm": 5,
+    "dieWidthUm": 2000,
+    "dieHeightUm": 2000,
+    "streetUm": 100,
+    "flatLengthMm": 32.5
+  },
+  "writer": {
+    "tool": null,
+    "note": "Ask the lab which format its electron-beam writer reads, and the mask shop which polarity it wants."
+  }
+}

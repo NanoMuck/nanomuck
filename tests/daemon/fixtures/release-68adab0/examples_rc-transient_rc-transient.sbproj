@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "name": "RC Transient Lab",
+  "description": "A canonical RC low-pass transient simulation for ngspice.",
+  "characterization": { "datasheet": "cace/rc_network.yaml", "source": "schematic" },
+  "monteCarlo": {
+    "samples": 20, "seed": 20260930, "variation": "tolerance",
+    "parameters": {
+      "rval": { "distribution": "normal", "mean": 1000, "sigma": 50 },
+      "cval": { "distribution": "uniform", "minimum": 0.0000009, "maximum": 0.0000011 }
+    },
+    "measurements": [ { "name": "peak_output", "signal": "v(out)", "statistic": "maximum", "minimum": 0.98, "maximum": 1.01 } ]
+  },
+  "analog": {
+    "engine": "ngspice",
+    "schematic": "schematic/rc_lowpass.sch",
+    "netlist": "analog/rc_lowpass.cir",
+    "analysis": {
+      "type": "transient",
+      "step": "50u",
+      "stop": "30m",
+      "signals": ["v(in)", "v(out)"]
+    }
+  }
+}

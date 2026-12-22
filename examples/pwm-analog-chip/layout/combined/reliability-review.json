@@ -1,0 +1,921 @@
+{
+  "status": "reviewed",
+  "reviewedAt": "2026-09-30T23:40:44.679973+00:00",
+  "readyForTapeout": false,
+  "qualificationResourceAudit": {
+    "sha256": "e4cd53d4d12ab76cd1a1924421e54bafe75de7910fa64e2e784e5cc94f791c72",
+    "report": {
+      "pdkResolvedPath": "/home/siliconbench/.local/share/siliconbench/ttsky26d-pdk/ciel/sky130/versions/0536d02d875c8f67dd7cca3902ac457e62f20005/sky130A",
+      "fileCount": 8323,
+      "searchScope": "Recursive filename inventory; not approval of any model or deck",
+      "esdCellResources": [
+        {
+          "path": "libs.ref/sky130_fd_io/mag/pEsdFet_CDNS_524688791851555.mag",
+          "sha256": "56ef8924d7bedd6e1c95709cf7fd4e469d24c44e5e1794d870573f016e7cc6fa"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_gnd2gnd_120x2_lv_isosub.mag",
+          "sha256": "0ceda817b6a3df0689c030c937fbf4398fe263bc8c478058ae959a7937b8945b"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_gnd2gnd_diff.mag",
+          "sha256": "0fce806eded12d0bceba2880b55d3259897997fe77f65a7807fb9114a1569cb0"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_gnd2gnd_strap.mag",
+          "sha256": "e78914f776fdfb909b142f0eb2cc9197120a46d743efc42224b26c83454c9d7d"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_gnd2gnd_sub_dnwl.mag",
+          "sha256": "5e49c82c901d145e080fb7a0a7744d2e0d345b5d874ffd81a308d1bca77cc4c4"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_gnd2gnd_tap.mag",
+          "sha256": "0a8a8d208577fd66d8be0c2582f61196e1dbd91d5010a6ef89244d655da2cf91"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_res250_sub_small.mag",
+          "sha256": "51ed0a30ef778e4a34ed1c7649e0a5955cb34fa061b317f887efe900391bfdfe"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_res250only_small.mag",
+          "sha256": "b20ea041d8f024b8d43e4d4301f43720b683fe5c0bf8464272b1b549febfd7b5"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_res75only_noshorts_nometal.mag",
+          "sha256": "b47ae7bedbbe5650b0a8db98ebfc8497ecc1431dec5d83f2499c3a6c663ed975"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_res75only_small.mag",
+          "sha256": "b912edb7572595b31def6b4ed81c38c8b19e62ff3fa66d5b0efdd0178660e672"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/s8_esd_signal_5_sym_hv_local_5term.mag",
+          "sha256": "33e739a5f900c30c48197e3196a464a8f7dcbec4908f923346acd5b1aa93c466"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__analog_esd_pad.mag",
+          "sha256": "bbeb5c15e1489f136d3b24cc77a7eb4dcc6b416b28df45032ba2b370be997fb4"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__analog_minesd_pad.mag",
+          "sha256": "9eac85032c5fbb4114054cd0fda0c71ce02385a0ee04995e8867c6721c960f81"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__analog_minesd_pad_short.mag",
+          "sha256": "e02a879ca599374ee836830e96f067ee713c4e66201d7d6972cb064b46dde458"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__analog_noesd_pad.mag",
+          "sha256": "3b7a5f53707ab13c3c604ceabf53cf1b4eebadef70bd444ff95295456211144e"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__com_pg_esd.mag",
+          "sha256": "c11b6b4f5853d0231c82c23da59e218602c3dc460e8b5395bf7d73692eeaa962"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_lvndiode_array.mag",
+          "sha256": "954121c7d1dbcf97492c3607e471733a5f221bbe1f53b946fd842ff494b42aa9"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_lvpdiode_array.mag",
+          "sha256": "36b04125490b1b1cf4255c715bbdfce50378e75fad17841d4ac37045d91404d6"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_mvndiode_array.mag",
+          "sha256": "fe83db3ebdca72f9af59a4506a3275ec4cf203c0dd3b616df4c6c97a67918c5e"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_mvpdiode_array.mag",
+          "sha256": "56af336aa85d52d7a6cfd46ad05a047c439d456341924e4976fba49423b49acf"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_ndiode_11v0_array.mag",
+          "sha256": "efb196a3590355e211e3e639d9e2bf173d51d65c9936e00acd73006a7839e7cd"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_ndiode_11v0_single.mag",
+          "sha256": "5b92d90389a90f1c332841ad7468b5d463739fd5371e6ae6233a92cb80a9a185"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_pad_and_busses.mag",
+          "sha256": "866041dbcbe7962847b1a87550623cdbf015f2ea50897a4be358d9d4b4342ee2"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_pdiode_11v0_array.mag",
+          "sha256": "b9585a8f830d33fccb009aac7c0ab54c527f0fc0a7d949a0b4271629f54d0cf6"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__esd_pdiode_11v0_single.mag",
+          "sha256": "980677e16ed8012008f2750d6c814898e27a57b97ea52a7d2c5f997164c02696"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__minesd_pad_and_busses.mag",
+          "sha256": "f16a33b6c2383c9b3d9e044da920e7abdff6e8485f8469057aaed14474d39907"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_ef_io__minesd_pad_and_pg.mag",
+          "sha256": "d691d30aff5627599c0f8cc2dcda92b0720d3e5433daf3d80bef89f6629fc0cb"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__com_busses_esd.mag",
+          "sha256": "dcc76003609f37108d5ab9036b1ecb0ec47c0ab3f98247ead6fa864e6f55ddaa"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__esd_rcclamp_nfetcap.mag",
+          "sha256": "ff11bb25456fa03993a4131de54f9439856642464499f4528305d6f33c8cfac2"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__esd_signal_50_sym_hv_2k_dnwl_aup1_b.mag",
+          "sha256": "04125aedcf5a1d2774641d4dca76dbfd94bb914499c296fb23396dc0e65cb93c"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__gpio_buf_localesdv2.mag",
+          "sha256": "bb21bc99d19047a4385192b55488af6f273291c52091370ee9e6c5922d9f48a3"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__gpio_ovtv2_buf_localesd.mag",
+          "sha256": "35d63a79e8ec2566319d8fc1a808d174c9086cc8eb8d940b62a54b474212af15"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__gpio_ovtv2_esd_signal_40_sym_hv_2k_dnwl_aup1_b.mag",
+          "sha256": "86ce1a550b948830de520a733f69c45488f577e33bdab72280b13c56579218f5"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__gpiov2_buf_localesd.mag",
+          "sha256": "c90def62ffd906ba55b67ebd99af5dab9110d4c3103996049141f47cb0065a18"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__pad_esd.mag",
+          "sha256": "90333b4835c29c23fb6659c5cd232c35fb37222b44a979c570b74f802c6c6f09"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__sio_buf_localesd.mag",
+          "sha256": "a83130821ffb71c9aabb9813348ef3f95a0ee030934e034e5f72fcf2ce2fe178"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__sio_in_diff_localesd.mag",
+          "sha256": "5e05772a8192a55ea7f2dfacf771320f2fc92ea8e2423234e2a5436c60d7b22f"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/mag/sky130_fd_io__tk_tie_r_out_esd.mag",
+          "sha256": "57718e90c9861a11bfb188333d53d1edd3a43cba9ed4d9f0ee430c5c28bab97b"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/maglef/sky130_ef_io__analog_esd_pad.mag",
+          "sha256": "a4af4ed61668f76d2df4564e863362498b2c642c0cf55b334555ec8f86a38625"
+        },
+        {
+          "path": "libs.ref/sky130_fd_io/maglef/sky130_ef_io__analog_noesd_pad.mag",
+          "sha256": "a61fa334daddcde30e08925fe0cd97b5b331bc4bfa6b04a110bb82cab6ac6175"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/mag/sky130_fd_pr__esd_rf_nfet_20v0_hbm_21vW60p00.mag",
+          "sha256": "9b9d8546c29c68454b34041fccae262c7c0b7d497576f2f2e094c593ee78dd65"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/mag/sky130_fd_pr__esd_rf_nfet_20v0_hbm_32vW60p00.mag",
+          "sha256": "ef8b67e481884b99ce3d67aec4c58b3664ad5dc74e11ba90a149359320a9d8da"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/mag/sky130_fd_pr__esd_rf_nfet_20v0_iec_21vW60p00.mag",
+          "sha256": "3f65655262e7010f42a554bda84691a4e2cb7e987a14289585e1b13328c239a1"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/mag/sky130_fd_pr__esd_rf_nfet_20v0_iec_32vW60p00.mag",
+          "sha256": "3a7fbc236f88423233bdcd9a91e7b0232bbcd3a318334091efcea469f252cda8"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/maglef/sky130_fd_pr__esd_rf_nfet_20v0_hbm_21vW60p00.mag",
+          "sha256": "909bccd1180e722db48c3c3f5a2f51c9611d71f9b18540a83b5db7cf4630d7ce"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/maglef/sky130_fd_pr__esd_rf_nfet_20v0_hbm_32vW60p00.mag",
+          "sha256": "317c183bc5405f0943550a5e68613ba97ff1eabd2051c88dc505a4a4098d4182"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/maglef/sky130_fd_pr__esd_rf_nfet_20v0_iec_21vW60p00.mag",
+          "sha256": "385251207ab5cf0f81d0f32d90c265310248380e99068dc5961df2a203d75e31"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/maglef/sky130_fd_pr__esd_rf_nfet_20v0_iec_32vW60p00.mag",
+          "sha256": "b46429b4ea6f94f42c9a0326c61875b986845b8e58e3d85cc99733dd73a21331"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8.pm3.spice",
+          "sha256": "b00978da581468871971827a5d635440c7df9b7648ee52ba3dd8b8f26da64d80"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8__ff.corner.spice",
+          "sha256": "0206cc43047aaa9fbdf2162f70efc716b33e4149362009f1cb8b76ed6e66ff35"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8__fs.corner.spice",
+          "sha256": "b2da31294d07c4ce093c3daef05915467b3fcbc1acc30b56f957258194b3303a"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8__leak.corner.spice",
+          "sha256": "0e8fd11c8482424fbf126b6f5965c7ab0770a0b0a3df2e0ed2f87cdbdf9e17ac"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8__sf.corner.spice",
+          "sha256": "95fa572dc223518cd236d0905e40390a6a6a30e3994881afdc9b16ab4cbe1065"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8__ss.corner.spice",
+          "sha256": "e68650b0bd8e376525fda37bc03e88452d4eaa2790b7823729c8540c6d24fcc0"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8__tt.corner.spice",
+          "sha256": "2fe2461e85a325fc5856da7b47cfd98333af4c7a8c1efa036c7af414e568d77d"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8__tt_leak.corner.spice",
+          "sha256": "25654936e4c67849f611ca1fbd22bd9ac994eff32ba51e4f69a6ed6623e0423e"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_01v8__wafer.corner.spice",
+          "sha256": "1885507cbdefe439cab13edc980da414d8fb976ec17b2eaab80b7252d4ff90e5"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_05v0_nvt.pm3.spice",
+          "sha256": "e2d6f3d08fa664eb5e6f875ea0c02e207b31fbbc29e65c1a522a29eb32412b25"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5.pm3.spice",
+          "sha256": "167d3a824f9402a1c75ce96b2e393d7e044578a488fcd5e5155b59ddeabace04"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5__ff.corner.spice",
+          "sha256": "b5cc17d0ccaced826597dfeb00dd78227b1f54f085788570a77cb56557dea4a1"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5__fs.corner.spice",
+          "sha256": "979da8a91772e6d2421f9e9e2ccbdd79505fbd2ad8c4755589ae5cf1ce2fd538"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5__leak.corner.spice",
+          "sha256": "751ca48fa8f5ef04df6b8c5172753f4be89f6b1fe132ee3515ee7ee3550884e2"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5__sf.corner.spice",
+          "sha256": "e2c0ccda525494a8ff28eac403a15e285e7ef0216fe6ad3c2d6c61b3420e527c"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5__ss.corner.spice",
+          "sha256": "92ca30e89fb3873a7994a632bafd97820e6cc9ad1505628402f55a6bed04d0a3"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5__tt.corner.spice",
+          "sha256": "61500e742b5dd0eb4eda5721dba5f1567f36c940b950484e50ce7078d73fa315"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5__tt_leak.corner.spice",
+          "sha256": "b1135aeda809554fc41ac56a7c3709b9eb8505ab233184f26ac7ce1ac731983f"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_nfet_g5v0d10v5__wafer.corner.spice",
+          "sha256": "990b474eea9b9745d883881837116755cfaed5ab1bd98604a5bb4cf38f171cbe"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5.pm3.spice",
+          "sha256": "a1dfbac415cd5b8f0a69f0de4a9bf53b8920e264d3a07783b8d9dd2bf511072f"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5__ff.corner.spice",
+          "sha256": "5a21d27681490ef97667eb3210d1258853f4d8246ef0564c50064a05f916feb2"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5__fs.corner.spice",
+          "sha256": "386d64641dcc97da2968ddd5cd19b532858807ed9fbc301fdc22890d76c6f43b"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5__leak.corner.spice",
+          "sha256": "051359a57eccef4b08301f1e401e6aab1eb9e9c913c704499ede5784bbf2f22e"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5__sf.corner.spice",
+          "sha256": "4fd874922e81055ea5a2508e97fe35ccfa90d5eefa1820368a6189916486141e"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5__ss.corner.spice",
+          "sha256": "5913c622d254d677a437ec13d8c850445a1cc842b614eb4d65e38a0d3ade96d7"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5__tt.corner.spice",
+          "sha256": "ceed8cc24d9ec0291dbdd74adad28178b2e5c1730021ae6757354b71d1f70683"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5__tt_leak.corner.spice",
+          "sha256": "3ba72f44bce49b53760ebb1749f415910e4fb75a4e1688e19613349a40043bac"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_pfet_g5v0d10v5__wafer.corner.spice",
+          "sha256": "bed91f59232c465911c31500a43c4bfad05c25a4fbf7a44b00e4d81a92defd8f"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pd2nw_11v0_100.model.spice",
+          "sha256": "81949e8a3832577373fe5889135ef412655d8c9b66e7778f4b57e5db6ae83ffb"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pd2nw_11v0_200.model.spice",
+          "sha256": "ac2d2c6c781eb31bae49ec1bc26816c6181f59e861e0f83c087eec2a0ba37894"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pd2nw_11v0_300.model.spice",
+          "sha256": "16674f438a0df89c527c34b97ee83be575edf283e200bb14f2b4769f75a78cb6"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pw2nd_11v0_100.model.spice",
+          "sha256": "5f622b163456209f0257634ae856e54187692096c06bed8713e09ef36d6e24c2"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pw2nd_11v0_100__parasitic__diode_pw2dn.model.spice",
+          "sha256": "9e4115c3bb67aa99a12007f4de0405d2f6bb399e451fcbace6ab150754631a97"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pw2nd_11v0_200.model.spice",
+          "sha256": "5e06256cf70877d885f077161b646c54de8bfe4ed63b1bec1f7f7b79ae95ab07"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pw2nd_11v0_200__parasitic__diode_pw2dn.model.spice",
+          "sha256": "95e2e08f759264d321eedfd96b21fbf6fc98410b3173e58253583a989affe6da"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pw2nd_11v0_300.model.spice",
+          "sha256": "a69c18728274760f35d64e0553bff48de8008c3b8935289bdd86a254582c2160"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_diode_pw2nd_11v0_300__parasitic__diode_pw2dn.model.spice",
+          "sha256": "162ee26460125e2f1b09a10ebe2af6a8d93d702f9a1acbfdb54d4a6c25b1392b"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_nfet_20v0_hbm_21vW60p00.spice",
+          "sha256": "953ee066a98415b7ca9f71353c47251a7220ee1e88bba49d4c95028476dae99e"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_nfet_20v0_hbm_32vW60p00.spice",
+          "sha256": "4fa8f4f1272c98d468ad9ce46906fd14d56d2aeb772c9ecc99857a7cc8ede617"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_nfet_20v0_iec_21vW60p00.spice",
+          "sha256": "60d3d9da1b0cede5b9c845b3696d414c451a43ff4bc0bc27cdc0760a6f8ef1b2"
+        },
+        {
+          "path": "libs.ref/sky130_fd_pr/spice/sky130_fd_pr__esd_rf_nfet_20v0_iec_32vW60p00.spice",
+          "sha256": "75afc4f28abd06a517fd0ee39d1ea1ceafa34d79b70db5e2ddaf7c1aa91f803f"
+        }
+      ],
+      "qualificationCandidates": [],
+      "nativeEmRules": {
+        "source": {
+          "path": "libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+          "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519"
+        },
+        "layers": {
+          "mcon": {
+            "type": "CUT",
+            "minimumWidthUm": 0.17,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 0.36,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met1": {
+            "type": "ROUTING",
+            "minimumWidthUm": 0.14,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 2.8,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 6.1,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          },
+          "via": {
+            "type": "CUT",
+            "minimumWidthUm": 0.15,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 0.29,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met2": {
+            "type": "ROUTING",
+            "minimumWidthUm": 0.14,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 2.8,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 6.1,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          },
+          "via2": {
+            "type": "CUT",
+            "minimumWidthUm": 0.2,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 0.48,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met3": {
+            "type": "ROUTING",
+            "minimumWidthUm": 0.3,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 6.8,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 14.9,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          },
+          "via3": {
+            "type": "CUT",
+            "minimumWidthUm": 0.2,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 0.48,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met4": {
+            "type": "ROUTING",
+            "minimumWidthUm": 0.3,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 6.8,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 14.9,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          },
+          "via4": {
+            "type": "CUT",
+            "minimumWidthUm": 0.8,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 2.49,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met5": {
+            "type": "ROUTING",
+            "minimumWidthUm": 1.6,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 10.17,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 22.34,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          }
+        },
+        "scope": "Native technology LEF current limits; not a lifetime qualification deck"
+      },
+      "qualified": false,
+      "readyForTapeout": false,
+      "findings": [
+        {
+          "check": "EM",
+          "status": "requires_qualified_inputs",
+          "required": [
+            "Temperature/lifetime derating beyond the native LEF limits",
+            "Per-segment dynamic current evidence and geometry mapping",
+            "Approved pass/fail report for the exact layout"
+          ]
+        },
+        {
+          "check": "Aging",
+          "status": "requires_qualified_inputs",
+          "required": [
+            "Approved BTI/HCI/TDDB models and simulator",
+            "Mission lifetime, temperature and operating duty profile",
+            "Aged performance report bound to the exact layout"
+          ]
+        },
+        {
+          "check": "ESD/latch-up",
+          "status": "requires_qualified_inputs",
+          "required": [
+            "Selected shuttle's complete pad/switch/supply protection network",
+            "Approved HBM/CDM/latch-up requirements and qualification evidence",
+            "Whole-assembly connectivity and acceptance review"
+          ]
+        }
+      ],
+      "sources": [
+        "https://github.com/google/skywater-pdk/blob/main/docs/verification.rst",
+        "https://github.com/TinyTapeout/tt-multiplexer/blob/main/ol2/tt_top/openframe_project_wrapper.v"
+      ]
+    },
+    "qualified": false
+  },
+  "evidenceSha256": {
+    "layout/digital/evidence/metrics.json": "a5f681fbfb2a133104c1c31bba71116dbc0ecf1402c33b229a3e249f439d9510",
+    "layout/combined/fullchip-rc.spice": "41aab78931ac3d987cbda877c2b36eb8cb213cf29ffda7f7b13d3008d8357b10",
+    "layout/combined/routed.gds": "654fc687476a7d89ce3341e75f4c4a2a8cc314b6d6ab39625643dd20195e97dd",
+    "layout/combined/fullchip-rc-performance.json": "53597a29c77d9db1663fd788e4bf5fafb1f539da8a3bc4a7e290582cc26de5c1"
+  },
+  "digitalTiming": {
+    "scope": "Digital physical macro only; not a top-level STA certificate",
+    "passed": true,
+    "corners": [
+      {
+        "corner": "max_ff_n40C_1v95",
+        "setupSlackNs": 58.85375198216449,
+        "holdSlackNs": 0.14362800244559934,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      },
+      {
+        "corner": "max_ss_100C_1v60",
+        "setupSlackNs": 57.12933576797848,
+        "holdSlackNs": 1.0442472737640192,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      },
+      {
+        "corner": "max_tt_025C_1v80",
+        "setupSlackNs": 58.34268699958778,
+        "holdSlackNs": 0.3819644153526529,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      },
+      {
+        "corner": "min_ff_n40C_1v95",
+        "setupSlackNs": 58.86452381034326,
+        "holdSlackNs": 0.13828788505727474,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      },
+      {
+        "corner": "min_ss_100C_1v60",
+        "setupSlackNs": 57.15479096220701,
+        "holdSlackNs": 1.0297022415070434,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      },
+      {
+        "corner": "min_tt_025C_1v80",
+        "setupSlackNs": 58.358240780513455,
+        "holdSlackNs": 0.37382042963633866,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      },
+      {
+        "corner": "nom_ff_n40C_1v95",
+        "setupSlackNs": 58.85928711023261,
+        "holdSlackNs": 0.14075485619891379,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      },
+      {
+        "corner": "nom_ss_100C_1v60",
+        "setupSlackNs": 57.142448834537795,
+        "holdSlackNs": 1.036536663617624,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      },
+      {
+        "corner": "nom_tt_025C_1v80",
+        "setupSlackNs": 58.350595340460444,
+        "holdSlackNs": 0.3776298269861696,
+        "violations": {
+          "design__max_slew_violation__count": 0,
+          "design__max_cap_violation__count": 0,
+          "design__max_fanout_violation__count": 0,
+          "timing__setup_vio__count": 0,
+          "timing__hold_vio__count": 0
+        },
+        "passed": true
+      }
+    ]
+  },
+  "nativeCoreEmScreen": {
+    "sha256": "75641e3d33617c673d9e0390750ba6f00089e9165a29b32a8baeda7ef10b8441",
+    "report": {
+      "scope": "Conservative DC-current screen against native PDK rules, not whole-chip EM qualification.",
+      "readyForTapeout": false,
+      "corner": "nom_tt_025C_1v80",
+      "temperatureC": 25,
+      "ruleTemperature": "90 C per native technology LEF comments; no lifetime derating",
+      "nativeRules": {
+        "source": {
+          "path": "libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+          "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519"
+        },
+        "layers": {
+          "mcon": {
+            "type": "CUT",
+            "minimumWidthUm": 0.17,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 0.36,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met1": {
+            "type": "ROUTING",
+            "minimumWidthUm": 0.14,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 2.8,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 6.1,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          },
+          "via": {
+            "type": "CUT",
+            "minimumWidthUm": 0.15,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 0.29,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met2": {
+            "type": "ROUTING",
+            "minimumWidthUm": 0.14,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 2.8,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 6.1,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          },
+          "via2": {
+            "type": "CUT",
+            "minimumWidthUm": 0.2,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 0.48,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met3": {
+            "type": "ROUTING",
+            "minimumWidthUm": 0.3,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 6.8,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 14.9,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          },
+          "via3": {
+            "type": "CUT",
+            "minimumWidthUm": 0.2,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 0.48,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met4": {
+            "type": "ROUTING",
+            "minimumWidthUm": 0.3,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 6.8,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 14.9,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          },
+          "via4": {
+            "type": "CUT",
+            "minimumWidthUm": 0.8,
+            "units": "mA/cut",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 2.49,
+                "comment": "# mA per via Iavg_max at Tj = 90oC"
+              }
+            }
+          },
+          "met5": {
+            "type": "ROUTING",
+            "minimumWidthUm": 1.6,
+            "units": "mA/um",
+            "limits": {
+              "DC_AVERAGE": {
+                "value": 10.17,
+                "comment": "# mA/um Iavg_max at Tj = 90oC"
+              },
+              "AC_RMS": {
+                "value": 22.34,
+                "comment": "# mA/um Irms_max at Tj = 90oC"
+              }
+            }
+          }
+        },
+        "scope": "Native technology LEF current limits; not a lifetime qualification deck"
+      },
+      "nets": {
+        "VPWR": {
+          "segments": 719,
+          "maximumCurrentA": 1.089e-06,
+          "screenPassed": true,
+          "failures": [],
+          "nativeReport": "layout/combined/core-VPWR-em.csv",
+          "sha256": "29229105fc8d68bdeb24e4217ccc0cdb599c10b0c2c2c375b4859f0b6593a832"
+        },
+        "VGND": {
+          "segments": 766,
+          "maximumCurrentA": 9.217e-07,
+          "screenPassed": true,
+          "failures": [],
+          "nativeReport": "layout/combined/core-VGND-em.csv",
+          "sha256": "8afcc8de87fa0689dbed60a94ccd726ee6c707718ce145a49b19a0a5e4854401"
+        }
+      },
+      "limitations": [
+        "Digital core only, not combined chip or shuttle assembly",
+        "Library-estimated static power, not measured dynamic activity",
+        "No RMS/peak-current or electrothermal qualification",
+        "Declared-width/one-cut assumption screen, not geometry-mapped signoff"
+      ],
+      "screenPassed": true,
+      "inputs": {
+        "database": {
+          "path": "work/pwm-core-physical-runs/integrated-core-v4/53-odb-cellfrequencytables/pwm4.odb",
+          "sha256": "4bbeb9d7d3b2c1845076b6f31c2291a66154301126d0cb3690154b99bb4c4d9b"
+        },
+        "parasitics": {
+          "path": "work/pwm-core-physical-runs/integrated-core-v4/54-openroad-rcx/nom/pwm4.nom.spef",
+          "sha256": "c0c2e10ce2ae39e2e5c3cd5cd4224561cdce862e40cf606146ff47e59af119fd"
+        },
+        "constraints": {
+          "path": "work/pwm-core-physical-runs/integrated-core-v4/52-openroad-fillinsertion/pwm4.sdc",
+          "sha256": "4455dab702908866b61ac7b401985e564d70a46295cbba48ee5ee31cdf129e66"
+        },
+        "nativeScript": {
+          "path": "scripts/native-core-em.tcl",
+          "sha256": "4310a68d6a2e1e7670ec88f028beca016498fcdbf4a10259de1b5cb1cdcf27c2"
+        }
+      },
+      "nativeLogSha256": "e7af9616bef2b9d86c24562e6dbf0f29fc862159367170ac155907a706ac9e24"
+    },
+    "qualified": false
+  },
+  "fullchipPvt": {
+    "passed": false,
+    "status": "running",
+    "requiredCases": 27,
+    "cases": [
+      {
+        "id": "ss-125C-1.6V",
+        "passed": false,
+        "status": "running"
+      },
+      {
+        "id": "ss-125C-1.95V",
+        "passed": false,
+        "status": "running"
+      },
+      {
+        "id": "ss-125C-1.8V",
+        "passed": false,
+        "status": "running"
+      }
+    ]
+  },
+  "nominalStartupPower": {
+    "scope": "Measured last cycle of 6.4 us tt/27C/1.8V startup, not worst-case signoff",
+    "durationS": 1.6e-06,
+    "outputMeanV": 0.9692246980343335,
+    "outputRippleV": 0.26272655199999995,
+    "supplyMeanA": 2.1945275713432033e-05,
+    "supplyPeakA": 0.000721185286,
+    "pwmPeriodsS": [
+      1.60000015e-06,
+      1.5999997900000002e-06
+    ],
+    "meanPowerW": 3.950149628417766e-05
+  },
+  "digitalBlockIrDrop": {
+    "scope": "Core-only OpenROAD estimate with original supply assumptions",
+    "worstDropV": 2.06e-06
+  },
+  "qualificationGaps": [
+    "EM: core DC screen available; full-chip dynamic/via mapping and lifetime derating missing",
+    "Whole-chip/shuttle PDN: no extracted supply switch, package or temperature model",
+    "ESD/latch-up: antenna diodes and DRC are not an ESD/latch-up qualification",
+    "Aging: no approved BTI/HCI/TDDB model, mission profile or lifetime criteria",
+    "Digital internal stress: only the six analog MOS terminals are monitored",
+    "Simulator warnings: diode compatibility established, but no foundry model waiver"
+  ],
+  "sources": [
+    "https://tinytapeout.com/specs/analog/",
+    "https://skywater-pdk.readthedocs.io/en/main/rules.html"
+  ]
+}

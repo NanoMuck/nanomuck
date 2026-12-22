@@ -1,0 +1,845 @@
+export type ConnectionState = "connecting" | "connected" | "reconnecting" | "offline";
+export type { ProjectTemplate } from "./templates";
+
+export interface AnalogAnalysis {
+  type: "transient" | "dc" | "ac";
+  step?: string;
+  start?: string;
+  stop: string;
+  source?: string;
+  points?: number;
+  signals: string[];
+}
+
+export interface RuntimeStatus {
+  type: "linux" | "wsl" | "unsupported";
+  /** unknown: Windows has not answered yet. It never means "not installed". */
+  status: "available" | "not_configured" | "unsupported" | "unknown";
+  detail: string;
+}
+
+export type RuntimeSetupPhase =
+  | "not_started" | "starting" | "installing_wsl" | "reboot_required"
+  | "installing_distribution" | "installing_toolchain" | "verifying" | "ready" | "failed";
+
+export interface RuntimeSetupState {
+  platform: string;
+  supported: boolean;
+  wslInstalled: boolean;
+  distributionInstalled: boolean;
+  distributionName: string;
+  installLocation: string | null;
+  status: RuntimeSetupPhase;
+  progress: number;
+  detail: string;
+  commands: string[][];
+  logs: string[];
+  error: string | null;
+  updatedAt: string;
+  /** Windows has started again since setup asked for a restart (also in a later record, until WSL works). */
+  windowsRestarted?: boolean;
+  /** What the log says about a step that failed with nothing but an exit code. */
+  cause?: string | null;
+  startedAt?: string | null;
+}
+
+export interface RuntimeSetupRequest {
+  installLocation: string;
+  distribution: string;
+  distributionName: string;
+  installToolchain: boolean;
+  installSky130: boolean;
+}
+
+export type ToolState = "ready" | "off" | "missing" | "other_version" | "no_answer";
+
+export interface ToolProbe {
+  id: string;
+  name: string;
+  domain: "digital" | "mixed_signal" | "analog" | "verification";
+  available: boolean;
+  version: string | null;
+  detail: string;
+  state?: ToolState | null;
+}
+
+export interface RuntimeCheck { id: string; label: string; ok: boolean; detail: string }
+export interface ToolchainStatus {
+  ready: boolean;
+  runtime: RuntimeStatus;
+  tools: ToolProbe[];
+  checks?: RuntimeCheck[];
+}
+
+export interface ToolLaunch {
+  id: string;
+  tool: string;
+  status: "starting" | "running" | "exited" | "failed" | "cancelled";
+  command: string[];
+  projectRoot: string;
+  path: string | null;
+  pdk?: string | null;
+  logs: string[];
+  error: string | null;
+  viewerUrl?: string | null;
+  selectedNets?: string[];
+}
+
+export interface Health {
+  status: "ok" | "degraded";
+  daemon: string;
+  version: string;
+  revision?: string;
+  apiVersion: number;
+  uptimeSeconds: number;
+  runtime: RuntimeStatus;
+}
+
+export interface ProjectInfo {
+  root: string;
+  descriptorPath: string;
+  descriptor: {
+    schemaVersion: number;
+    name: string;
+    description?: string;
+    microfabrication?: { profile: string; device?: string; coupon?: string };
+    design?: { top: string; sources: string[]; testbenches: string[]; includeDirs?: string[]; dependencies?: string[]; defines?: Record<string, string> };
+    simulation?: { engine: string; top: string; trace: boolean };
+    digitalVerification?: {
+      formal?: { sources: string[]; top: string; depth: number; mode?: "bounded" | "induction"; multiclock?: boolean };
+      equivalence?: { referenceSources: string[]; referenceTop: string; candidateSources?: string[]; candidateTop?: string; cellModels?: string[] };
+      cdc?: { inputDomains?: Record<string, string> };
+      constraints?: { uncertaintyNs?: { setup?: number; hold?: number }; ioDelays?: Record<string, { minNs: number; maxNs: number }> };
+    };
+    asic?: {
+      flow: string;
+      pdk: string;
+      scl: string;
+      dieArea?: [number, number, number, number];
+      clock: { port: string; periodNs: number };
+      sdc?: string;
+      resources?: { threads?: number; staWorkers?: number; klayoutWorkers?: number };
+      tuning?: { FP_CORE_UTIL?: number; PL_TARGET_DENSITY_PCT?: number; SYNTH_STRATEGY?: string };
+      macros?: Record<string, { block: string; location: [number, number]; orientation?: "N" | "S" | "FN" | "FS" }>;
+    };
+    blocks?: Record<string, { sources: string[]; clock: { port: string; periodNs: number }; dieArea: [number, number, number, number] }>;
+    target?: { profile: string; [key: string]: unknown };
+    waivers?: Waiver[];
+    analog?: {
+        engine: "ngspice";
+        schematic?: string;
+        netlist?: string;
+        pdk?: PdkNode;
+        corner?: AnalogCorner;
+        checks?: WaveformCheck[];
+      analysis: AnalogAnalysis;
+    };
+    characterization?: { datasheet: string; source?: "schematic" | "layout" | "pex" | "rcx"; parameter?: string };
+    monteCarlo?: { samples: number; seed: number; variation?: "tolerance" | "mismatch" | "process" | "combined"; measurements: { name: string; signal: string; statistic?: string; minimum?: number; maximum?: number }[] };
+    signoff?: { target?: string };
+    layout?: {
+      engine: "magic";
+      source: string;
+      cell: string;
+      pdk: PdkNode;
+      reference: { library?: string; spice?: string; cell: string };
+      postLayout?: {
+        bench: string;
+        corner: AnalogCorner;
+        checks?: WaveformCheck[];
+        rcThresholdMilliohms?: number;
+        analysis: { step: string; stop: string; signals: string[] };
+      };
+    };
+  };
+}
+
+export interface ToolStatus {
+  name: string;
+  available: boolean;
+  version: string | null;
+  detail: string;
+  state?: ToolState | null;
+  asked?: string | null;
+}
+
+export interface FlowAdapterStatus {
+  id: string;
+  name: string;
+  available: boolean;
+  toolAvailable: boolean;
+  pdkAvailable: boolean;
+  version: string | null;
+  detail: string;
+  pdk: string;
+  scl: string;
+  pdkRoot: string;
+}
+
+export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export interface JobArtifact {
+  name: string;
+  path: string;
+  mediaType: string;
+}
+
+export type StageStatus = "idle" | "queued" | "running" | "success" | "warning" | "failed";
+
+export interface FlowStage {
+  id: string;
+  label: string;
+  status: StageStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface FlowMetrics {
+  wns: number | null;
+  tns: number | null;
+  areaUm2: number | null;
+  cellCount: number | null;
+  utilizationPercent: number | null;
+  wirelengthUm: number | null;
+  drcCount: number | null;
+}
+
+export interface FlowError {
+  stage: string;
+  tool: string;
+  errorCode: string | null;
+  message: string;
+  category: string;
+  confirmed: boolean;
+  rawLogReference: string | null;
+  file?: string | null;
+  line?: number | null;
+  hint?: string | null;
+  /** A command of the window, or "settings.<section>". */
+  action?: string | null;
+}
+
+export interface BuildCheck {
+  id: string;
+  label: string;
+  status: "passed" | "failed" | "missing" | "review" | "not_performed";
+  required: boolean;
+  value: number | null;
+  detail: string;
+  step: string | null;
+}
+
+export interface BuildEvidence {
+  accepted: boolean;
+  policy: string;
+  checks: BuildCheck[];
+  scope?: "fabrication" | "learning";
+}
+
+export interface Job {
+  id: string;
+  runName?: string | null;
+  kind: "simulation" | "analog_simulation" | "layout_verification" | "post_layout_simulation" | "rc_transient" | "asic_flow" | "characterization" | "monte_carlo" | "tapeout_signoff" | "rtl_lint" | "digital_verification" | "microfabrication";
+  projectRoot: string;
+  projectName: string;
+  status: JobStatus;
+  stage: string;
+  progress: number;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  commands: string[][];
+  toolVersions: Record<string, string>;
+  logs: string[];
+  artifacts: JobArtifact[];
+  stages: FlowStage[];
+  metrics: FlowMetrics | null;
+  generatedConfig: string | null;
+  error: string | null;
+  errorDetails: FlowError | null;
+  experiment?: { experimentId: string; candidateId: string } | null;
+  runOptions?: { toStep?: string; skipSteps?: string[] } | null;
+  buildEvidence?: BuildEvidence | null;
+  /** Hash of the project settings this kind of run read (daemon freshness.py). Missing: recorded before it existed. */
+  settingsDigest?: string | null;
+  /** The testbench a simulation ran (the digital top module, or the analog netlist). Missing: recorded before it existed. */
+  benchId?: string | null;
+  /** Only on the viewers' stand-in for an earlier run (api `earlierRunJob`), whose `id` is a view id and names no job:
+   * the saved run's id, and the folder its record names. */
+  runId?: string;
+  recordedIn?: string;
+}
+
+/** A saved run that came with a copied or moved project folder (daemon earlier_runs.py): its files can be opened, it counts
+ * nowhere, and what it says about its outcome is only what the record says. Not a `Job`. */
+export interface EarlierRun {
+  id: string; runId: string; projectRoot: string; recordedIn: string;
+  /** The record names this folder with another spelling (letter case or slashes). */
+  sameFolder: boolean;
+  kind: Job["kind"]; runName: string; projectName: string;
+  createdAt: string | null; startedAt: string | null; completedAt: string | null;
+  recordedStatus: "succeeded" | "failed" | "cancelled" | "unknown"; recordedAccepted: boolean;
+  error: string | null; benchId: string | null; artifacts: JobArtifact[]; filesNotShown: number;
+}
+/** The newest earlier runs of a project, and how many more it has. */
+export interface EarlierRunList { runs: EarlierRun[]; notShown: number }
+
+export interface LibreLaneVariable {
+  name: string;
+  type: string;
+  description: string;
+  default: unknown;
+  units: string | null;
+  pdk: boolean;
+  steps: string[];
+  editable: boolean;
+  ownedBy: string | null;
+}
+
+export interface CellChoices {
+  pdk: string | null;
+  library: string | null;
+  cells: { name: string; short: string; area: number | null; function: string; about: string; inRow: number; weak: boolean }[];
+  error: string | null;
+  build: { run: string; step: string; corners: string[]; slowest: { name: string; short: string; delayNs: number; count: number }[]; counts: Record<string, number> } | null;
+}
+
+export interface LibreLaneCatalogue {
+  version: string;
+  reportedVersion?: string;
+  flows: Record<string, { steps: { id: string; name: string }[]; variables: LibreLaneVariable[] }>;
+}
+
+export interface StepFile { name: string; path: string; mediaType: string; bytes: number }
+
+export interface FlowStep {
+  index: number;
+  directory: string;
+  slug: string;
+  id: string | null;
+  name: string;
+  status: "completed" | "running" | "failed" | "cancelled" | "incomplete";
+  runtime: string | null;
+  commands: string | null;
+  files: StepFile[];
+  truncatedFiles: number;
+  debug: { cd: string; eject: string; rerun: string };
+}
+
+export interface JobSteps {
+  jobId: string;
+  status: JobStatus;
+  runDirectory: string | null;
+  /** True while the build runs: steps are read from its scratch directory. */
+  live?: boolean;
+  scratchAlias: string;
+  command: string[] | null;
+  steps: FlowStep[];
+  flowFiles: StepFile[];
+  debugAliasSupported: boolean;
+}
+
+export interface DaemonEvent {
+  type: string;
+  timestamp: string;
+  payload: Record<string, unknown>;
+}
+
+/** A place of the project settings that names a file (GET /api/v1/projects/file-uses). `required`: it cannot be empty. */
+export interface FileUse { place: string; why: string; path: string; required: boolean }
+/** One item of the project trash (GET /api/v1/projects/trash). `when` is null for something that a person put there by hand. */
+export interface TrashedItem { trashed: string; original: string; when: string | null; kind: "file" | "directory"; files: number }
+export interface TrashedItems { items: TrashedItem[]; more: number }
+
+export interface ProjectFile {
+  path: string;
+  kind: "file" | "directory";
+}
+
+export type ExperimentWorkflow = "asic" | "analog";
+export type ExperimentScalar = number | string;
+export type CandidateStatus = "pending" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
+export type ExperimentStatus = "queued" | "running" | "completed" | "completed_with_failures" | "cancelled" | "interrupted";
+
+export interface ExperimentParameterInfo {
+  id: string;
+  label: string;
+  unit: string;
+  kind: "number" | "enum" | "spice";
+  description: string;
+  consumedBy: string;
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
+  pattern?: string;
+  options?: string[];
+  applicable: boolean;
+  note: string | null;
+  caution: string | null;
+  baseline: ExperimentScalar | null;
+}
+
+export interface ExperimentWorkflowInfo {
+  id: ExperimentWorkflow | "mixed";
+  label: string;
+  supported: boolean;
+  reason: string;
+  parameters: ExperimentParameterInfo[];
+  measurementSignals: string[];
+  analysisType: "transient" | "dc" | "ac" | null;
+}
+
+export interface ExperimentCatalogue {
+  workflows: ExperimentWorkflowInfo[];
+  hardMaxRuns: number;
+  defaultMaxRuns: number;
+  execution: "sequential";
+}
+
+export interface AnalogMeasurementSpec { name: string; signal: string; statistic: "final" | "minimum" | "maximum" | "mean" }
+
+export interface ExperimentRequest {
+  descriptorPath: string;
+  name: string;
+  workflow: ExperimentWorkflow;
+  parameters: { id: string; values: ExperimentScalar[] }[];
+  includeBaseline: boolean;
+  maxRuns: number;
+  measurements: AnalogMeasurementSpec[];
+}
+
+export interface ExperimentPlanCandidate {
+  id: string;
+  label: string;
+  isBaseline: boolean;
+  settings: Record<string, ExperimentScalar | null>;
+  descriptorSha256: string;
+  changes: { parameter: string; label: string; unit: string; baseline: ExperimentScalar | null; value: ExperimentScalar }[];
+}
+
+export interface ExperimentPlan {
+  candidates: ExperimentPlanCandidate[];
+  runCount: number;
+  maxRuns: number;
+  errors: string[];
+  warnings: string[];
+  inputs: string[];
+}
+
+export interface ExperimentMeasurement { id: string; label: string; unit: string; value: number | null; origin: string; note: string | null }
+
+export interface ExperimentEvidence {
+  processCompleted: "yes" | "no" | "unknown";
+  processDetail: string;
+  artifactsGenerated: string[];
+  timing: "met" | "violated" | "unavailable" | "not_applicable";
+  timingDetail: string;
+  verification: "clean_reported" | "violations_reported" | "unavailable" | "not_applicable";
+  verificationDetail: string;
+}
+
+export interface ExperimentCandidate {
+  id: string;
+  label: string;
+  isBaseline: boolean;
+  settings: Record<string, ExperimentScalar | null>;
+  descriptorSha256: string;
+  status: CandidateStatus;
+  jobId: string | null;
+  attempts: { jobId: string; status: string; createdAt: string; completedAt: string | null; error: string | null }[];
+  startedAt: string | null;
+  completedAt: string | null;
+  error: string | null;
+  generatedConfig: string | null;
+  configSha256: string | null;
+  toolVersions: Record<string, string>;
+  inputFingerprint: Record<string, string>;
+  measurements: ExperimentMeasurement[];
+  evidence: ExperimentEvidence | null;
+  artifacts: JobArtifact[];
+}
+
+export interface Experiment {
+  schemaVersion: 1;
+  kind: "wafersmith.experiment";
+  id: string;
+  name: string;
+  workflow: ExperimentWorkflow;
+  workflowLabel: string;
+  projectRoot: string;
+  descriptorPath: string;
+  projectName: string;
+  createdAt: string;
+  updatedAt: string;
+  status: ExperimentStatus;
+  cancelRequested: boolean;
+  maxRuns: number;
+  executionPolicy: { mode: string; maxConcurrent: number };
+  parameters: { id: string; label: string; unit: string; consumedBy: string; values: ExperimentScalar[]; baseline: ExperimentScalar | null }[];
+  baseline: { descriptorSha256: string; settings: Record<string, ExperimentScalar | null>; descriptor: ProjectInfo["descriptor"] };
+  inputs: { mode: "snapshot" | "verified-in-place"; directory: string | null; files: Record<string, string>; combinedSha256: string; referenced: { kind: string; name: string; location: string; note: string }[] };
+  environment: { toolVersions?: Record<string, string>; pdk?: string; scl?: string; pdkRoot?: string; pdkNodeInfo?: Record<string, unknown> | null; runtime?: RuntimeStatus };
+  measurementsConfig: AnalogMeasurementSpec[];
+  candidates: ExperimentCandidate[];
+  notes: { at: string; message: string }[];
+  limitations: string[];
+  ownedElsewhere: boolean;
+}
+
+export interface PromotionPreview {
+  experimentId: string;
+  candidateId: string;
+  candidateLabel: string;
+  currentDescriptor: ProjectInfo["descriptor"];
+  proposedDescriptor: ProjectInfo["descriptor"];
+  changes: { parameter: string; label: string; unit: string; current: ExperimentScalar | null; proposed: ExperimentScalar | null }[];
+  baselineDrift: { parameter: string; label: string; unit: string; baseline: ExperimentScalar | null; current: ExperimentScalar | null }[];
+  changedSections: string[];
+  inputDrift: string[];
+  blockers: string[];
+  warnings: string[];
+}
+
+export type ChipSide = "south" | "east" | "north" | "west";
+export type ChipPinKind = "input" | "output" | "inout" | "analog";
+export type ChipDriveMode = "push_pull" | "open_drain" | "open_source" | "pull_up_strong_low" | "strong_high_pull_down";
+export type ChipSupplyKind = "vccd" | "vssd" | "vddio" | "vssio" | "vdda" | "vssa";
+
+export interface ChipPin {
+  name: string;
+  kind: ChipPinKind;
+  side: ChipSide;
+  signal?: string;
+  in?: string;
+  out?: string;
+  oe?: string;
+  driveMode?: ChipDriveMode;
+  esd?: "esd" | "noesd";
+  acknowledgeNoEsd?: boolean;
+}
+
+export interface ChipSection {
+  top?: string;
+  dieArea: [number, number, number, number];
+  coreArea?: [number, number, number, number];
+  edgeSpacing?: number;
+  sealRing?: boolean;
+  metalFill?: boolean;
+  resetPin?: string;
+  resetActiveLow?: boolean;
+  coreMargin?: number;
+  clockPin?: string;
+  pins: ChipPin[];
+  supplies: { name: string; kind: ChipSupplyKind; side: ChipSide }[];
+  tieInputs?: Record<string, 0 | 1>;
+  coreParameters?: Record<string, number | string>;
+  ioTiming?: { outputLoadPf?: number; ioDelayPercent?: number; inputDriverCell?: string };
+}
+
+export interface ChipPort { direction: "input" | "output" | "inout"; width: number }
+
+export interface ChipReference {
+  driveModes: Record<ChipDriveMode, { dm: string; description: string }>;
+  supplies: Record<ChipSupplyKind, { master: string; description: string }>;
+}
+
+export interface PlannedPad {
+  instance: string;
+  master: string;
+  side: ChipSide;
+  kind: string;
+  port: string | null;
+  esd: string;
+  detail: string;
+  width: number;
+  core: Record<string, string>;
+  dm: string | null;
+}
+
+export interface ChipPlanResult extends ChipReference {
+  valid: boolean;
+  error: string | null;
+  corePorts?: Record<string, ChipPort>;
+  plan?: { top: string; die: number[]; coreArea: number[]; ringDepth: number; sideUsage: Record<ChipSide, { available: number; used: number }>; warnings: string[]; clockPort: string | null; ties: Record<string, number>; pads: PlannedPad[] };
+  config?: Record<string, unknown>;
+}
+
+export interface TinyTapeoutInfo {
+  title?: string; author?: string; discord?: string; description?: string; language?: string;
+  clockHz?: number; pinout?: Record<string, string>;
+}
+
+export interface TinyTapeoutTarget {
+  profile: string; tiles?: string; test?: string; info?: TinyTapeoutInfo;
+}
+
+export interface TinyTapeoutStatus {
+  profile: string;
+  shuttle: string;
+  process?: string;
+  deadline?: string | null;
+  fab?: string;
+  /** The LibreLane version this shuttle builds with. */
+  librelane?: string;
+  tiles?: string[];
+  target: TinyTapeoutTarget | null;
+  ready: boolean;
+  reason?: string;
+  assets?: Record<string, { repository: string; commit: string; license: string }>;
+  assetsError?: string;
+  infoErrors?: string[];
+  flowConfig?: Record<string, unknown>;
+  build?: { job?: string; accepted: boolean; fresh?: boolean; reason?: string };
+  /** Every round, with what a project needs to become one of its tiles. */
+  profiles?: { profile: string; shuttle: string; process: string; deadline: string | null; pdk: string; scl: string; tiles: string[] }[];
+}
+
+export interface HierarchyNode {
+  instance: string;
+  module: string;
+  path: string;
+  kind: "module" | "macro" | "cell" | "missing" | "recursive";
+  connections: Record<string, string>;
+  params: Record<string, string>;
+  generated: boolean;
+  instantiatedAt: number | null;
+  children: HierarchyNode[];
+  file?: string;
+  line?: number;
+  ports?: { name: string; direction: string; range: string }[];
+  placement?: { location: [number, number]; orientation?: string };
+  truncated?: boolean;
+}
+export interface DesignHierarchy {
+  top: string;
+  view: "synthesis" | "simulation";
+  tree: HierarchyNode | null;
+  modules: number;
+  instances: number;
+  unused: string[];
+  issues: string[];
+  warnings: string[];
+  definitions?: Record<string, { file: string; line: number; ports: { name: string; direction: string; range: string }[] }>;
+}
+
+export type WaferSpaceOrientation ="N" | "S" | "E" | "W";
+export interface WaferSpaceSram { instance: string; location: [number, number]; orientation?: WaferSpaceOrientation }
+/** A hard block of the project's own layout (an analog block, say), placed like an SRAM macro. */
+export interface WaferSpaceBlock {
+  instance: string; cell: string; gds: string; lef: string; verilog: string; spice?: string;
+  location: [number, number]; orientation?: WaferSpaceBlockOrientation; power?: [string, string];
+}
+export type WaferSpaceBlockOrientation = "N" | "S" | "E" | "W" | "FN" | "FS" | "FE" | "FW";
+export interface WaferSpaceTarget {
+  profile: string;
+  slot?: string;
+  domain?: string;
+  cob?: boolean;
+  sram?: boolean;
+  srams?: WaferSpaceSram[];
+  blocks?: WaferSpaceBlock[];
+  asyncInputs?: string[];
+  [key: string]: unknown;
+}
+export interface WaferSpaceCheck { id: string; label: string; status: string; detail: string }
+export interface WaferSpaceBuild {
+  state: "none" | "running" | "failed" | "stale" | "accepted" | "ready";
+  detail?: string;
+  job?: string;
+  status?: string;
+  error?: string | null;
+  accepted?: boolean;
+  stale?: string | null;
+  createdAt?: string;
+  precheck?: WaferSpaceCheck | null;
+  checks?: WaferSpaceCheck[];
+  timing?: { setup: Record<string, number>; hold: Record<string, number> };
+  gds?: string;
+}
+export interface WaferSpaceStatus {
+  profile: string;
+  title: string;
+  deadline: string;
+  fab: string;
+  librelaneVersion: string;
+  buildPdk: string;
+  precheckPdk: string;
+  target: WaferSpaceTarget | null;
+  slots: { name: string; dieArea: number[]; coreArea: number[]; pads: { input: number; bidir: number; analog: number } }[];
+  domains: { name: string; scl: string; pad: string; sram: string; supply: string }[];
+  sram: { macro: string; size: [number, number]; orientations: WaferSpaceOrientation[] };
+  /** Width and height (µm) of each own block, from its LEF; null when the LEF gives none. */
+  blockSizes?: Record<string, [number, number] | null>;
+  assets?: Record<string, { repository: string; tag?: string; commit: string; license: string }>;
+  assetsError?: string;
+  pads?: string[];
+  padRing?: Record<"south" | "east" | "north" | "west", { cell: string; port: string; role: string }[]>;
+  config?: Record<string, unknown>;
+  errors: string[];
+  build?: WaferSpaceBuild;
+}
+
+export interface TinyTapeoutExport {
+  path: string; zip: string; build: string; files: Record<string, string>; next: string[];
+}
+
+export interface ChipGuideStage {
+  number: number;
+  title: string;
+  status: "done" | "todo" | "blocked" | "not_applicable" | "ready";
+  detail: string;
+  action: string | null;
+  evidence: string | null;
+}
+
+export interface ChipGuide {
+  stages: ChipGuideStage[];
+  next: number | null;
+  readyToSubmit: boolean;
+  githubVerified?: boolean;
+}
+
+export interface ProcessNodeDomain { status: "verified" | "experimental" | "unsupported"; detail: string }
+
+export interface ProcessNode {
+  id: string; family: string; title: string; process: string;
+  status: "verified" | "experimental" | "learning"; fabricable: boolean; routes: string[];
+  license: string; librelanePin: string | null; defaultScl: string | null; scls: string[];
+  supplies: string; analogCorners: string[]; notes: string[];
+  domains: Record<"digital" | "analog" | "layout" | "mixedSignal" | "chip", ProcessNodeDomain>;
+  installation: {
+    installed: boolean; pdkRoot: string; sourceCommits: string[]; pinMatches: boolean | null;
+    scls: Record<string, boolean>; analogReady: boolean; missing: string[];
+    klayoutDrcDeck?: string | null; detail: string;
+  };
+}
+
+export type AnalogCorner = "tt" | "ss" | "ff" | "sf" | "fs";
+/** The processes a factory makes and NanoMuck supports (docs/PDKS.md). */
+export type PdkNode = "sky130A" | "gf180mcuD" | "ihp-sg13g2" | "ihp-sg13cmos5l";
+/** One limit on a curve: a value at a point, or a statistic between two points. */
+export interface WaveformCheck {
+  name: string; signal: string; analysis?: "transient" | "dc" | "ac";
+  at?: string; from?: string; to?: string; statistic?: "mean" | "minimum" | "maximum" | "peakToPeak";
+  minimum?: number; maximum?: number;
+}
+
+export interface TinyTapeoutRepoChecks {
+  ranAt: string; build: string; export: string; tools: string | null; exitCode: number; log: string; note: string;
+  checks: Record<"test" | "gl_test" | "docs", { status: "passed" | "failed" | "missing" }>;
+}
+
+export interface DrcFinding {
+  tool: "KLayout" | "Magic"; rule: string; cell: string; box: [number, number, number, number]; markers: string | null;
+  // Chip builds only: what the check of the pad ring found out about this finding.
+  layer?: string | null; pads?: string[]; shapes?: string[];
+  verdict?: "failed" | "review" | "explained" | null; reason?: string | null;
+}
+
+export interface TinyTapeoutGitHub {
+  repository: string; commit: string; branch: string; checkedAt: string; compared: number; mismatched: string[];
+  workflows: Record<string, { status: string; conclusion: string | null; url: string }>;
+}
+
+export type ResultState = "running" | "passed" | "review" | "failed" | "stale" | "not_run";
+export interface ProjectResult {
+  kind: string; label: string; state: ResultState; detail: string;
+  job?: string; status?: string; createdAt?: string; completedAt?: string | null;
+  staleReason?: string; underlying?: ResultState;
+  /** What stopped a failed build, in a few words ("Setup timing"), when the service can name it. */
+  failedCheck?: string;
+  /** "owner_unavailable" when the run was left over from a service that stopped; else absent. */
+  stage?: string;
+  /** The final GDS this chip build recorded, if it made one. */
+  layout?: string | null;
+  /** The drawing of a layout project, when nothing is drawn in it yet. */
+  empty?: string;
+  /** The trace this simulation recorded, if it got so far. */
+  waveform?: string | null;
+  /** False when the run ended well but nothing was compared with anything: finished, not passed. */
+  checked?: boolean;
+  counts?: Record<string, number>;
+  /** The digital checks that this row stands for, each with its own answer. */
+  parts?: { mode: string; label: string; state: ResultState; underlying?: ResultState; checked?: boolean; detail: string; job?: string; status?: string }[];
+}
+export interface Waiver { check: string; job: string; reason: string; author: string; date: string; label?: string }
+export interface Problem {
+  id: string;
+  source: "design" | "target" | "simulation" | "build" | "results" | "runtime";
+  severity: "error" | "warning" | "info";
+  message: string;
+  file?: string | null; line?: number | null; instance?: string | null;
+  job?: string; runName?: string; check?: string; step?: string | null;
+  action?: string;
+  waivable?: boolean; waiver?: Waiver | null;
+  /** What to try next. */
+  hint?: string | null;
+  /** Earlier-run evidence stays visible but is not a current-design blocker. */
+  scope?: "current" | "historical";
+}
+/** Which finding of a saved build to open evidence for: a check id, a failed step's directory, or neither (the first finding). */
+export interface EvidenceSelector { check?: string; step?: string }
+/** A finding of a finished build that evidence can be opened for (daemon/nanomuckd/run_evidence.py). */
+export interface RunFinding { kind: "check" | "step" | "job"; id: string; label: string; stage: string | null; stageLabel: string | null; status: string }
+/** Where one finding of a saved build is: the report, the line of it when the tool's output names one, the clock the run used. */
+export interface RunEvidence {
+  schemaVersion: number; readOnly: true; runId: string; jobStatus: JobStatus;
+  /** The run's readable name (the id is the unambiguous one). */
+  runName: string | null;
+  finding: { kind: RunFinding["kind"]; id: string; label: string; status: string };
+  stage: string | null; stageLabel: string | null;
+  /** The build check that the finding is about ("setup", "hold"), if it is one. */
+  check?: string | null;
+  step: { directory: string; id: string | null; name: string; state: string } | null;
+  /** Who said `message`: "LibreLane" (its own words), "NanoMuck build check" or "NanoMuck build record". */
+  tool: string; message: string; messageNote: string | null; hint: string | null;
+  /** `inRun` is the report's place in the run: step folder, corner folder, file. */
+  report: { path: string; name: string; inRun: string; step: string | null; bytes: number | null; exists: boolean; mediaType: string; tool: string | null; note: string | null } | null;
+  line: { number: number | null; text: string | null; confidence: "exact" | "none"; how: string | null; reason: string | null };
+  /** The file of the project that the tool names in its error. */
+  source?: { file: string; line: number | null } | null;
+  constraint: { kind: "clock"; source: "sdc" | "config"; file: string; line: number | null; text: string; periodNs: number | null } | null;
+  /** True for a timing finding: the clock constraint (or that it was not recorded) belongs in the header. */
+  constraintRelevant: boolean;
+  alsoFailed: { kind: RunFinding["kind"]; id: string; label: string }[];
+}
+export interface RunFindings {
+  /** Absent from a service that predates Open evidence. */
+  findings?: RunFinding[];
+  jobId: string; status: JobStatus; checks: BuildCheck[];
+  /** `alike`: the lines differ in numbers or names; `message` is the first one. */
+  events: { severity: "error" | "warning"; message: string; step: string; path: string | null; line: number; occurrences: number; alike?: boolean }[];
+  /** Fixed lines of the tools, known by their exact text and tool version; always shown, with what they mean. */
+  knownMessages?: { id: string; message: string; explanation: string; step: string; path: string | null; line: number; occurrences: number; alike?: boolean }[];
+  snapshots: { step: string; path: string; metrics: Record<string, unknown> }[];
+  reports: { name: string; path: string; step: string; bytes: number; markerCount?: number }[];
+  markers: { rule: string; cell: string; geometry: string; step: string; path: string }[];
+  coverage: { logsScanned: number; limitedFiles: string[]; note: string };
+}
+export interface ProjectRun {
+  runName?: string;
+  id: string; kind: string; label: string; status: JobStatus; stage?: string | null; progress?: number;
+  error?: string | null; createdAt?: string; startedAt?: string | null; completedAt?: string | null;
+  partial?: boolean; block?: string | null; accepted?: boolean | null;
+  /** Set on a candidate run of a build experiment. */
+  experiment?: Job["experiment"];
+  /** A tool install or an inference lab run: it shares the verification kind and checks nothing about the design. */
+  support?: boolean;
+  /** What the report of a finished run says; absent for builds and old services. */
+  state?: ResultState; checked?: boolean; short?: string;
+}
+export interface ProjectOverview {
+  name: string; root: string;
+  target: { kind: string; title: string; detail?: string; deadline?: string; action?: string };
+  technology: { pdk?: string; scl?: string; clockNs?: number; top?: string };
+  results: ProjectResult[];
+  problems: Problem[];
+  counts: { error: number; warning: number; info: number };
+  guide: ChipGuideStage[];
+  next: ChipGuideStage | null;
+  waivers: Waiver[];
+  runs: ProjectRun[];
+  /** Runs that came with a copied or moved folder: counted nowhere above. Absent from an older service. */
+  earlierRuns?: number;
+}

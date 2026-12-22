@@ -1,0 +1,3 @@
+$ /tmp/nanomuck-sim-1-obj/sim-counter_tb
+%Error: tb/counter_tb.sv:44: Verilog $stop
+Aborting...

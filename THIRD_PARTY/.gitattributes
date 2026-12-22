@@ -1,0 +1,4 @@
+# The licence texts are copies of files that other projects ship. They are checked by
+# SHA-256 against licenses/SOURCES.json (tests/daemon/test_sbom.py), so git must store them
+# byte for byte on every platform: no line-ending conversion, no diff mangling.
+licenses/** -text

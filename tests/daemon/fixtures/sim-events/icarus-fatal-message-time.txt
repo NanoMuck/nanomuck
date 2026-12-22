@@ -1,0 +1,3 @@
+$ vvp simulation.vvp
+FATAL: tb/counter_tb.sv:22: count mismatch at 55 ns: got 2
+       Time: 55000 Scope: counter_tb

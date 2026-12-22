@@ -1,0 +1,5 @@
+$ verilator --binary --timing --assert --top-module counter_tb tb/counter_tb.sv
+%Error: tb/counter_tb.sv:12:5: syntax error, unexpected IDENTIFIER
+%Error-MODMISSING: tb/counter_tb.sv:18:3: Cannot find file containing module: 'countr'
+%Error: Exiting due to 2 error(s)
+[nanomuck] Verilator compilation failed with exit code 1

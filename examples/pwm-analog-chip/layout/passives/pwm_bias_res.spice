@@ -1,0 +1,6 @@
+* NGSPICE file created from layout/passives/pwm_bias_res.ext - technology: sky130A
+
+.subckt layout/passives/pwm_bias_res B R1 R2
+X0 R1 R2 B sky130_fd_pr__res_high_po_0p35 l=132
+.ends
+

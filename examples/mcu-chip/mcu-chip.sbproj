@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "name": "RISC-V Microcontroller Chip",
+  "description": "A whole chip: a small RISC-V microcontroller with its own ring of pads, spark protection (ESD) and seal ring on GF180MCU, in wafer.space's project template for a quarter slot, checked with their official precheck. Learning-sized.",
+  "design": {
+    "top": "chip_core",
+    "sources": [
+      "src/chip_core.sv",
+      "src/mcu_reset.sv",
+      "src/mcu_sync.sv",
+      "src/mcu_core.sv",
+      "src/mcu_decode.sv",
+      "src/mcu_regfile.sv",
+      "src/mcu_alu.sv",
+      "src/mcu_csr.sv",
+      "src/mcu_bus.sv",
+      "src/mcu_spi.sv",
+      "src/mcu_uart.sv",
+      "src/mcu_timer.sv",
+      "src/mcu_gpio.sv"
+    ],
+    "testbenches": [
+      "tb/mcu_chip_tb.sv",
+      "tb/spi_eeprom_model.sv",
+      "tb/spi_ram_model.sv",
+      "tb/uart_probe.sv",
+      "tb/trace_check.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "mcu_chip_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "gf180mcuD",
+    "scl": "gf180mcu_fd_sc_mcu7t5v0",
+    "clock": {
+      "port": "clk",
+      "periodNs": 80
+    },
+    "overrides": {
+      "EXTRA_EXCLUDED_CELLS": [
+        "gf180mcu_fd_sc_mcu7t5v0__dly*",
+        "gf180mcu_fd_sc_mcu7t5v0__nor4_1",
+        "gf180mcu_fd_sc_mcu7t5v0__nor3_1",
+        "gf180mcu_fd_sc_mcu7t5v0__oai31_1",
+        "gf180mcu_fd_sc_mcu7t5v0__oai32_1",
+        "gf180mcu_fd_sc_mcu7t5v0__oai33_1",
+        "gf180mcu_fd_sc_mcu7t5v0__oai221_1",
+        "gf180mcu_fd_sc_mcu7t5v0__oai222_1",
+        "gf180mcu_fd_sc_mcu7t5v0__oai211_1",
+        "gf180mcu_fd_sc_mcu7t5v0__aoi221_1",
+        "gf180mcu_fd_sc_mcu7t5v0__aoi222_1",
+        "gf180mcu_fd_sc_mcu7t5v0__aoi211_1"
+      ],
+      "CTS_CLK_MAX_WIRE_LENGTH": 300,
+      "DESIGN_REPAIR_MAX_SLEW_PCT": 30,
+      "DESIGN_REPAIR_MAX_CAP_PCT": 30,
+      "RUN_POST_GRT_DESIGN_REPAIR": true,
+      "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 28,
+      "GRT_DESIGN_REPAIR_MAX_CAP_PCT": 20
+    }
+  },
+  "target": {
+    "profile": "wafer-space-gf180-run3",
+    "slot": "0p5x0p5",
+    "sram": false,
+    "domain": "5v",
+    "cob": true,
+    "asyncInputs": [
+      "rst_n_PAD",
+      "input_PAD[0]",
+      "bidir_PAD[13]",
+      "bidir_PAD[14]",
+      "bidir_PAD[15]",
+      "bidir_PAD[17]",
+      "bidir_PAD[18]",
+      "bidir_PAD[19]",
+      "bidir_PAD[20]"
+    ]
+  }
+}

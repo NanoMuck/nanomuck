@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "name": "Chip Blocks Lab",
+  "description": "A pad-ring chip whose core places two separately hardened blocks (count4) as macros: SKY130 sky130_ef_io pads, seal ring, metal fill and the power-up check, built with the LibreLane Chip flow. Build the block first (Build block count4), then the chip.",
+  "design": {
+    "top": "chip_core",
+    "sources": ["src/chip_core.v"],
+    "testbenches": ["tb/chip_core_tb.sv"]
+  },
+  "simulation": { "engine": "verilator", "top": "chip_core_tb", "trace": true },
+  "blocks": {
+    "count4": {
+      "sources": ["blocks/count4.v"],
+      "clock": { "port": "clk", "periodNs": 20 },
+      "dieArea": [0, 0, 60, 60]
+    }
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "clock": { "port": "clk", "periodNs": 20 },
+    "macros": {
+      "u_a": { "block": "count4", "location": [380, 520] },
+      "u_b": { "block": "count4", "location": [620, 520] }
+    }
+  },
+  "chip": {
+    "top": "chip_top",
+    "dieArea": [0, 0, 1100, 1100],
+    "coreArea": [250, 250, 850, 850],
+    "clockPin": "clk",
+    "resetPin": "rst_n",
+    "pins": [
+      { "name": "clk", "kind": "input", "signal": "clk", "side": "south" },
+      { "name": "rst_n", "kind": "input", "signal": "rst_n", "side": "south" },
+      { "name": "en0", "kind": "input", "signal": "enable[0]", "side": "south" },
+      { "name": "en1", "kind": "input", "signal": "enable[1]", "side": "south" },
+      { "name": "a0", "kind": "output", "signal": "a[0]", "side": "north", "driveMode": "push_pull" },
+      { "name": "a1", "kind": "output", "signal": "a[1]", "side": "north", "driveMode": "push_pull" },
+      { "name": "a2", "kind": "output", "signal": "a[2]", "side": "north", "driveMode": "push_pull" },
+      { "name": "a3", "kind": "output", "signal": "a[3]", "side": "north", "driveMode": "push_pull" },
+      { "name": "b0", "kind": "output", "signal": "b[0]", "side": "east", "driveMode": "push_pull" },
+      { "name": "b1", "kind": "output", "signal": "b[1]", "side": "east", "driveMode": "push_pull" },
+      { "name": "b2", "kind": "output", "signal": "b[2]", "side": "west", "driveMode": "push_pull" },
+      { "name": "b3", "kind": "output", "signal": "b[3]", "side": "west", "driveMode": "push_pull" }
+    ],
+    "supplies": [
+      { "name": "vddio", "kind": "vddio", "side": "south" },
+      { "name": "vssio", "kind": "vssio", "side": "south" },
+      { "name": "vccd", "kind": "vccd", "side": "east" },
+      { "name": "vssd", "kind": "vssd", "side": "east" },
+      { "name": "vdda", "kind": "vdda", "side": "west" },
+      { "name": "vssa", "kind": "vssa", "side": "west" }
+    ]
+  }
+}

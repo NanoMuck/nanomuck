@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "state": "unpinned",
+  "source": "default",
+  "summary": "unpinned: default bundle lts-test",
+  "runnable": true,
+  "pinned": false,
+  "verified": true,
+  "bundle": {
+    "id": "lts-test",
+    "channel": "lts",
+    "title": "Test bundle",
+    "status": "candidate",
+    "known": true,
+    "manifestSha256": "cc247e071d4bc8c4c3eeb3277dd9539364e773619b27c4061ea04c717a4dda23",
+    "lockedManifestSha256": null,
+    "manifestChanged": false,
+    "hasEvidence": true
+  },
+  "tools": {
+    "librelane": {
+      "installed": {
+        "version": "3.0.14",
+        "reportedRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "raw": "LibreLane v3.0.14",
+        "via": "checkout",
+        "dirty": false,
+        "external": false
+      },
+      "pinned": null,
+      "result": "unpinned",
+      "checked": null
+    },
+    "yosys": {
+      "installed": {
+        "version": "0.62",
+        "reportedRevision": "7326bb7d6641500ecb285c291a54a662cb1e76cf",
+        "raw": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "pinned": null,
+      "result": "unpinned",
+      "checked": null
+    },
+    "openroad": {
+      "installed": {
+        "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "reportedRevision": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "raw": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "pinned": null,
+      "result": "unpinned",
+      "checked": null
+    },
+    "klayout": {
+      "installed": {
+        "version": "0.30.7",
+        "reportedRevision": null,
+        "raw": "KLayout 0.30.7",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "pinned": null,
+      "result": "unpinned",
+      "checked": null
+    },
+    "magic": {
+      "installed": {
+        "version": "8.3.623",
+        "reportedRevision": null,
+        "raw": "8.3.623",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "pinned": null,
+      "result": "unpinned",
+      "checked": null
+    },
+    "netgen": {
+      "installed": {
+        "version": "1.5.316",
+        "reportedRevision": null,
+        "raw": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "pinned": null,
+      "result": "unpinned",
+      "checked": null
+    }
+  },
+  "pdk": {
+    "name": "sky130A",
+    "installed": {
+      "commits": [
+        "8afc8346a57fe1ab7934ba5a6056ea8b43078e71"
+      ]
+    },
+    "pinned": null,
+    "result": "unpinned",
+    "checked": null
+  },
+  "runtime": {
+    "platform": "wsl2",
+    "base": "Ubuntu-24.04",
+    "generation": 1
+  },
+  "lock": null,
+  "problems": [],
+  "comparison": [],
+  "scope": {
+    "tools": [
+      "librelane",
+      "yosys",
+      "openroad",
+      "klayout",
+      "magic",
+      "netgen"
+    ],
+    "pdk": "sky130A",
+    "runKind": "asic_flow",
+    "flow": "librelane"
+  },
+  "custom": null,
+  "resolvedAt": "2026-11-23T12:00:00Z",
+  "detectedAt": "2026-11-23T22:04:58Z",
+  "createdBy": {
+    "daemon": "0.0-test"
+  }
+}

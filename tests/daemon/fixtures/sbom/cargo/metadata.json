@@ -1,0 +1,115 @@
+{
+  "packages": [
+    {
+      "name": "shell",
+      "version": "0.1.0",
+      "id": "path+file:///fixture/shell#0.1.0",
+      "license": "Apache-2.0",
+      "license_file": null,
+      "source": null,
+      "manifest_path": "/fixture/shell/Cargo.toml",
+      "homepage": null,
+      "repository": null
+    },
+    {
+      "name": "perm",
+      "version": "1.0.0",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#perm@1.0.0",
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "manifest_path": "/fixture/registry/perm-1.0.0/Cargo.toml",
+      "homepage": null,
+      "repository": "https://example.invalid/perm"
+    },
+    {
+      "name": "weak",
+      "version": "0.2.1",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#weak@0.2.1",
+      "license": "MPL-2.0",
+      "license_file": null,
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "manifest_path": "/fixture/registry/weak-0.2.1/Cargo.toml",
+      "homepage": null,
+      "repository": null
+    },
+    {
+      "name": "trans",
+      "version": "2.0.0",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#trans@2.0.0",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "license_file": null,
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "manifest_path": "/fixture/registry/trans-2.0.0/Cargo.toml",
+      "homepage": null,
+      "repository": null
+    },
+    {
+      "name": "buildtool",
+      "version": "0.1.0",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#buildtool@0.1.0",
+      "license": "GPL-3.0-only",
+      "license_file": null,
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "manifest_path": "/fixture/registry/buildtool-0.1.0/Cargo.toml",
+      "homepage": null,
+      "repository": null
+    },
+    {
+      "name": "testonly",
+      "version": "0.1.0",
+      "id": "registry+https://github.com/rust-lang/crates.io-index#testonly@0.1.0",
+      "license": "AGPL-3.0-only",
+      "license_file": null,
+      "source": "registry+https://github.com/rust-lang/crates.io-index",
+      "manifest_path": "/fixture/registry/testonly-0.1.0/Cargo.toml",
+      "homepage": null,
+      "repository": null
+    }
+  ],
+  "workspace_members": ["path+file:///fixture/shell#0.1.0"],
+  "resolve": {
+    "root": "path+file:///fixture/shell#0.1.0",
+    "nodes": [
+      {
+        "id": "path+file:///fixture/shell#0.1.0",
+        "deps": [
+          {
+            "name": "perm",
+            "pkg": "registry+https://github.com/rust-lang/crates.io-index#perm@1.0.0",
+            "dep_kinds": [{"kind": null, "target": null}]
+          },
+          {
+            "name": "weak",
+            "pkg": "registry+https://github.com/rust-lang/crates.io-index#weak@0.2.1",
+            "dep_kinds": [{"kind": null, "target": null}]
+          },
+          {
+            "name": "buildtool",
+            "pkg": "registry+https://github.com/rust-lang/crates.io-index#buildtool@0.1.0",
+            "dep_kinds": [{"kind": "build", "target": null}]
+          },
+          {
+            "name": "testonly",
+            "pkg": "registry+https://github.com/rust-lang/crates.io-index#testonly@0.1.0",
+            "dep_kinds": [{"kind": "dev", "target": null}]
+          }
+        ]
+      },
+      {
+        "id": "registry+https://github.com/rust-lang/crates.io-index#perm@1.0.0",
+        "deps": [
+          {
+            "name": "trans",
+            "pkg": "registry+https://github.com/rust-lang/crates.io-index#trans@2.0.0",
+            "dep_kinds": [{"kind": null, "target": null}]
+          }
+        ]
+      },
+      {"id": "registry+https://github.com/rust-lang/crates.io-index#weak@0.2.1", "deps": []},
+      {"id": "registry+https://github.com/rust-lang/crates.io-index#trans@2.0.0", "deps": []},
+      {"id": "registry+https://github.com/rust-lang/crates.io-index#buildtool@0.1.0", "deps": []},
+      {"id": "registry+https://github.com/rust-lang/crates.io-index#testonly@0.1.0", "deps": []}
+    ]
+  }
+}

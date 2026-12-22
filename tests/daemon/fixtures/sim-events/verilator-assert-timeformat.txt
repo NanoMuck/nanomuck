@@ -1,0 +1,4 @@
+$ /tmp/nanomuck-sim-1-obj/sim-counter_tb
+[10.000 ns] %Error: digital_alu_tb.sv:11: Assertion failed in TOP.digital_alu_tb: 'assert' failed.
+%Error: tb/digital_alu_tb.sv:11: Verilog $stop
+Aborting...

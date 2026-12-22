@@ -1,0 +1,6 @@
+* NGSPICE file created from layout/passives/pwm_antenna_diode.ext - technology: sky130A
+
+.subckt layout/passives/pwm_antenna_diode D2 D1
+X0 D2 D1 sky130_fd_pr__diode_pw2nd_05v5 perim=1.8e+06 area=2.025e+11
+.ends
+

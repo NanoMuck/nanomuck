@@ -1,0 +1,1333 @@
+{
+  "schemaVersion": 1,
+  "id": "asic-68e85053125e",
+  "source": "build",
+  "link": "none",
+  "projectName": "m1",
+  "top": "counter",
+  "flow": "librelane",
+  "pdk": "sky130A",
+  "scl": "sky130_fd_sc_hd",
+  "createdAt": "2026-11-23T02:22:28.347290Z",
+  "completedAt": "2026-11-23T02:23:32.540549Z",
+  "status": "failed",
+  "stale": null,
+  "jobs": {
+    "simulation": null,
+    "build": "asic-68e85053125e"
+  },
+  "manifest": null,
+  "stages": [
+    {
+      "id": "inputs",
+      "label": "Sources & constraints",
+      "meaning": "The RTL, testbench, clock and timing constraints this run was built from.",
+      "jobId": "asic-68e85053125e",
+      "steps": [],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "clock",
+          "label": "Clock clk",
+          "value": 1.0,
+          "unit": "ns"
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "src/counter.sv",
+          "step": null,
+          "path": "src/counter.sv",
+          "bytes": null,
+          "mediaType": "",
+          "role": "source",
+          "jobId": "asic-68e85053125e",
+          "sha256": "84d51a6d4c658719127fb6f0055ff1bb1f3ac8d9103326f6e4c7fcfc42e76fe5"
+        },
+        {
+          "name": "tb/counter_tb.sv",
+          "step": null,
+          "path": "tb/counter_tb.sv",
+          "bytes": null,
+          "mediaType": "",
+          "role": "source",
+          "jobId": "asic-68e85053125e",
+          "sha256": "18bf7b4d2973ddcf5d5d7df10d056385a8eb039223a8e0e3d891a305af2f653c"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": null,
+      "startedAt": null,
+      "completedAt": null,
+      "state": "review",
+      "detail": "No project constraints file: the flow applies its generic clock and I/O assumptions."
+    },
+    {
+      "id": "simulation",
+      "label": "RTL simulation",
+      "meaning": "The project's own testbench, run before anything is built.",
+      "jobId": null,
+      "steps": [],
+      "checks": [],
+      "metrics": [],
+      "artifacts": [],
+      "artifactsTruncated": 0,
+      "seconds": null,
+      "startedAt": null,
+      "completedAt": null,
+      "state": "not_run",
+      "detail": "No simulation of these files has been recorded."
+    },
+    {
+      "id": "rtl_checks",
+      "label": "Lint & clock-domain checks",
+      "meaning": "Static checks of the RTL: lint, inferred latches, clock-domain crossings.",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 1,
+          "id": null,
+          "name": "verilator lint",
+          "slug": "verilator-lint",
+          "stage": "rtl_checks",
+          "flowStage": "lint",
+          "state": "completed",
+          "seconds": 1.674,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/01-verilator-lint",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 2,
+          "id": null,
+          "name": "checker linttimingconstructs",
+          "slug": "checker-linttimingconstructs",
+          "stage": "rtl_checks",
+          "flowStage": "lint",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/02-checker-linttimingconstructs",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 3,
+          "id": null,
+          "name": "checker linterrors",
+          "slug": "checker-linterrors",
+          "stage": "rtl_checks",
+          "flowStage": "lint",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/03-checker-linterrors",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 4,
+          "id": null,
+          "name": "checker lintwarnings",
+          "slug": "checker-lintwarnings",
+          "stage": "rtl_checks",
+          "flowStage": "lint",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/04-checker-lintwarnings",
+          "message": "",
+          "hint": null
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "design__lint_error__count",
+          "label": "Lint errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__lint_warning__count",
+          "label": "Lint warnings",
+          "value": 446,
+          "unit": ""
+        },
+        {
+          "key": "design__inferred_latch__count",
+          "label": "Inferred latches",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "COMMANDS",
+          "step": "verilator-lint",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/01-verilator-lint/COMMANDS",
+          "bytes": 599,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "verilator-lint",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/01-verilator-lint/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "verilator-lint.log",
+          "step": "verilator-lint",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/01-verilator-lint/verilator-lint.log",
+          "bytes": 229527,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "verilator-lint.process_stats.json",
+          "step": "verilator-lint",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/01-verilator-lint/verilator-lint.process_stats.json",
+          "bytes": 500,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "checker-linttimingconstructs",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/02-checker-linttimingconstructs/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 1.676,
+      "startedAt": "2026-11-23T02:22:32.442555Z",
+      "completedAt": "2026-11-23T02:22:34.149289Z",
+      "state": "passed",
+      "detail": "4 step(s) completed.",
+      "hint": null
+    },
+    {
+      "id": "synthesis",
+      "label": "Synthesis",
+      "meaning": "RTL mapped to the technology's standard cells (Yosys).",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 5,
+          "id": null,
+          "name": "yosys jsonheader",
+          "slug": "yosys-jsonheader",
+          "stage": "synthesis",
+          "flowStage": "synthesis",
+          "state": "completed",
+          "seconds": 0.464,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/05-yosys-jsonheader",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 6,
+          "id": null,
+          "name": "yosys synthesis",
+          "slug": "yosys-synthesis",
+          "stage": "synthesis",
+          "flowStage": "synthesis",
+          "state": "completed",
+          "seconds": 0.611,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/06-yosys-synthesis",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 7,
+          "id": null,
+          "name": "checker yosysunmappedcells",
+          "slug": "checker-yosysunmappedcells",
+          "stage": "synthesis",
+          "flowStage": "synthesis",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/07-checker-yosysunmappedcells",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 8,
+          "id": null,
+          "name": "checker yosyssynthchecks",
+          "slug": "checker-yosyssynthchecks",
+          "stage": "synthesis",
+          "flowStage": "synthesis",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/08-checker-yosyssynthchecks",
+          "message": "",
+          "hint": null
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "design__instance__count",
+          "label": "Cells",
+          "value": 26,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__area",
+          "label": "Cell area",
+          "value": 380.3648,
+          "unit": "µm²"
+        },
+        {
+          "key": "design__instance_unmapped__count",
+          "label": "Unmapped cells",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "COMMANDS",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/05-yosys-jsonheader/COMMANDS",
+          "bytes": 466,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "counter.h.json",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/05-yosys-jsonheader/counter.h.json",
+          "bytes": 4820,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "extra.json",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/05-yosys-jsonheader/extra.json",
+          "bytes": 254,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/05-yosys-jsonheader/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "yosys-jsonheader.log",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/05-yosys-jsonheader/yosys-jsonheader.log",
+          "bytes": 36522,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-68e85053125e"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 1.075,
+      "startedAt": "2026-11-23T02:22:34.149289Z",
+      "completedAt": "2026-11-23T02:22:35.232055Z",
+      "state": "passed",
+      "detail": "5 step(s) completed.",
+      "hint": null
+    },
+    {
+      "id": "floorplan",
+      "label": "Floorplan & power grid",
+      "meaning": "Die and core, tap cells, I/O pins and the power network (OpenROAD).",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 10,
+          "id": null,
+          "name": "openroad checksdcfiles",
+          "slug": "openroad-checksdcfiles",
+          "stage": "floorplan",
+          "flowStage": "floorplan",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/10-openroad-checksdcfiles",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 11,
+          "id": null,
+          "name": "openroad checkmacroinstances",
+          "slug": "openroad-checkmacroinstances",
+          "stage": "floorplan",
+          "flowStage": "floorplan",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/11-openroad-checkmacroinstances",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 12,
+          "id": null,
+          "name": "openroad staprepnr",
+          "slug": "openroad-staprepnr",
+          "stage": "floorplan",
+          "flowStage": "floorplan",
+          "state": "completed",
+          "seconds": 0.339,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/12-openroad-staprepnr",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 13,
+          "id": null,
+          "name": "openroad floorplan",
+          "slug": "openroad-floorplan",
+          "stage": "floorplan",
+          "flowStage": "floorplan",
+          "state": "completed",
+          "seconds": 0.609,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/13-openroad-floorplan",
+          "message": "",
+          "hint": null
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "design__die__area",
+          "label": "Die area",
+          "value": 10000,
+          "unit": "µm²"
+        },
+        {
+          "key": "design__core__area",
+          "label": "Core area",
+          "value": 6761.48,
+          "unit": "µm²"
+        },
+        {
+          "key": "design__instance__utilization",
+          "label": "Utilisation",
+          "value": 0.072909,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "runtime.txt",
+          "step": "openroad-checksdcfiles",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/10-openroad-checksdcfiles/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "openroad-checkmacroinstances",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/11-openroad-checkmacroinstances/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "openroad-staprepnr",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/12-openroad-staprepnr/COMMANDS",
+          "bytes": 465,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "openroad-staprepnr",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/12-openroad-staprepnr/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "summary.rpt",
+          "step": "openroad-staprepnr",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/12-openroad-staprepnr/summary.rpt",
+          "bytes": 2770,
+          "mediaType": "text/plain",
+          "role": "report",
+          "jobId": "asic-68e85053125e"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 3.496,
+      "startedAt": "2026-11-23T02:22:35.232055Z",
+      "completedAt": "2026-11-23T02:22:36.803326Z",
+      "state": "passed",
+      "detail": "12 step(s) completed.",
+      "hint": null
+    },
+    {
+      "id": "placement",
+      "label": "Placement",
+      "meaning": "Global and detailed placement of every cell, with timing repair.",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 17,
+          "id": null,
+          "name": "odb manualmacroplacement",
+          "slug": "odb-manualmacroplacement",
+          "stage": "placement",
+          "flowStage": "placement",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/17-odb-manualmacroplacement",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 18,
+          "id": null,
+          "name": "openroad cutrows",
+          "slug": "openroad-cutrows",
+          "stage": "placement",
+          "flowStage": "placement",
+          "state": "completed",
+          "seconds": 0.608,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/18-openroad-cutrows",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 24,
+          "id": null,
+          "name": "openroad globalplacementskipio",
+          "slug": "openroad-globalplacementskipio",
+          "stage": "placement",
+          "flowStage": "placement",
+          "state": "completed",
+          "seconds": 0.718,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/24-openroad-globalplacementskipio",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 25,
+          "id": null,
+          "name": "openroad ioplacement",
+          "slug": "openroad-ioplacement",
+          "stage": "placement",
+          "flowStage": "placement",
+          "state": "completed",
+          "seconds": 0.612,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/25-openroad-ioplacement",
+          "message": "",
+          "hint": null
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "design__instance__count",
+          "label": "Cells",
+          "value": 127,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__utilization",
+          "label": "Utilisation",
+          "value": 0.0875278,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__displacement__max",
+          "label": "Max displacement",
+          "value": 0,
+          "unit": "µm"
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "runtime.txt",
+          "step": "odb-manualmacroplacement",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/17-odb-manualmacroplacement/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "_env.tcl",
+          "step": "openroad-cutrows",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/18-openroad-cutrows/_env.tcl",
+          "bytes": 5318,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "openroad-cutrows",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/18-openroad-cutrows/COMMANDS",
+          "bytes": 271,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "openroad-cutrows.log",
+          "step": "openroad-cutrows",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/18-openroad-cutrows/openroad-cutrows.log",
+          "bytes": 1544,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "openroad-cutrows.process_stats.json",
+          "step": "openroad-cutrows",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/18-openroad-cutrows/openroad-cutrows.process_stats.json",
+          "bytes": 502,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 7.723,
+      "startedAt": "2026-11-23T02:22:36.803326Z",
+      "completedAt": "2026-11-23T02:22:36.803326Z",
+      "state": "passed",
+      "detail": "11 step(s) completed.",
+      "hint": null
+    },
+    {
+      "id": "cts",
+      "label": "Clock tree",
+      "meaning": "Clock tree synthesis and the timing repair that follows it.",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 35,
+          "id": null,
+          "name": "openroad cts",
+          "slug": "openroad-cts",
+          "stage": "cts",
+          "flowStage": "cts",
+          "state": "completed",
+          "seconds": 5.475,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/35-openroad-cts",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 36,
+          "id": null,
+          "name": "openroad stamidpnr",
+          "slug": "openroad-stamidpnr-1",
+          "stage": "cts",
+          "flowStage": "cts",
+          "state": "completed",
+          "seconds": 0.715,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/36-openroad-stamidpnr-1",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 37,
+          "id": null,
+          "name": "openroad resizertimingpostcts",
+          "slug": "openroad-resizertimingpostcts",
+          "stage": "cts",
+          "flowStage": "cts",
+          "state": "completed",
+          "seconds": 4.843,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/37-openroad-resizertimingpostcts",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 38,
+          "id": null,
+          "name": "openroad stamidpnr",
+          "slug": "openroad-stamidpnr-2",
+          "stage": "cts",
+          "flowStage": "cts",
+          "state": "completed",
+          "seconds": 0.622,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/38-openroad-stamidpnr-2",
+          "message": "",
+          "hint": null
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "clock__skew__worst_setup",
+          "label": "Clock skew (setup)",
+          "value": 0.261843,
+          "unit": "ns"
+        },
+        {
+          "key": "design__instance__count__class:clock_buffer",
+          "label": "Clock buffers",
+          "value": 3,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "_env.tcl",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/35-openroad-cts/_env.tcl",
+          "bytes": 6086,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/35-openroad-cts/COMMANDS",
+          "bytes": 262,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "counter.nl.v",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/35-openroad-cts/counter.nl.v",
+          "bytes": 12162,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "counter.pnl.v",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/35-openroad-cts/counter.pnl.v",
+          "bytes": 20728,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "counter.sdc",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/35-openroad-cts/counter.sdc",
+          "bytes": 2743,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 11.655,
+      "startedAt": "2026-11-23T02:22:36.803326Z",
+      "completedAt": "2026-11-23T02:22:36.803326Z",
+      "state": "passed",
+      "detail": "4 step(s) completed.",
+      "hint": null
+    },
+    {
+      "id": "routing",
+      "label": "Routing",
+      "meaning": "Global and detailed routing, antenna repair and filler cells.",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 15,
+          "id": null,
+          "name": "odb checkmacroantennaproperties",
+          "slug": "odb-checkmacroantennaproperties",
+          "stage": "routing",
+          "flowStage": "routing",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/15-odb-checkmacroantennaproperties",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 16,
+          "id": null,
+          "name": "odb setpowerconnections",
+          "slug": "odb-setpowerconnections",
+          "stage": "routing",
+          "flowStage": "routing",
+          "state": "completed",
+          "seconds": 0.607,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/16-odb-setpowerconnections",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 39,
+          "id": null,
+          "name": "openroad globalrouting",
+          "slug": "openroad-globalrouting",
+          "stage": "routing",
+          "flowStage": "routing",
+          "state": "completed",
+          "seconds": 0.834,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/39-openroad-globalrouting",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 40,
+          "id": null,
+          "name": "openroad checkantennas",
+          "slug": "openroad-checkantennas",
+          "stage": "routing",
+          "flowStage": "routing",
+          "state": "completed",
+          "seconds": 0.728,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/40-openroad-checkantennas",
+          "message": "",
+          "hint": null
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "route__wirelength",
+          "label": "Wirelength",
+          "value": 1030,
+          "unit": "µm"
+        },
+        {
+          "key": "global_route__wirelength",
+          "label": "Global-route wirelength",
+          "value": 1780,
+          "unit": "µm"
+        },
+        {
+          "key": "route__drc_errors",
+          "label": "Routing DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "route__antenna_violation__count",
+          "label": "Antenna violations",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "runtime.txt",
+          "step": "odb-checkmacroantennaproperties",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/15-odb-checkmacroantennaproperties/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "odb-setpowerconnections",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/16-odb-setpowerconnections/COMMANDS",
+          "bytes": 1035,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "odb-setpowerconnections.log",
+          "step": "odb-setpowerconnections",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/16-odb-setpowerconnections/odb-setpowerconnections.log",
+          "bytes": 50,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "odb-setpowerconnections.process_stats.json",
+          "step": "odb-setpowerconnections",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/16-odb-setpowerconnections/odb-setpowerconnections.process_stats.json",
+          "bytes": 503,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "or_metrics_out.json",
+          "step": "odb-setpowerconnections",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/16-odb-setpowerconnections/or_metrics_out.json",
+          "bytes": 130,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 12.093,
+      "startedAt": "2026-11-23T02:22:36.803326Z",
+      "completedAt": "2026-11-23T02:23:09.074943Z",
+      "state": "passed",
+      "detail": "18 step(s) completed.",
+      "hint": null
+    },
+    {
+      "id": "timing",
+      "label": "Timing & power analysis",
+      "meaning": "Post-route static timing at every corner, parasitic extraction, IR drop.",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 54,
+          "id": null,
+          "name": "openroad rcx",
+          "slug": "openroad-rcx",
+          "stage": "timing",
+          "flowStage": "sta",
+          "state": "completed",
+          "seconds": 0.452,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/54-openroad-rcx",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 55,
+          "id": null,
+          "name": "openroad stapostpnr",
+          "slug": "openroad-stapostpnr",
+          "stage": "timing",
+          "flowStage": "sta",
+          "state": "completed",
+          "seconds": 1.251,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/55-openroad-stapostpnr",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 56,
+          "id": null,
+          "name": "openroad irdropreport",
+          "slug": "openroad-irdropreport",
+          "stage": "timing",
+          "flowStage": "sta",
+          "state": "completed",
+          "seconds": 0.84,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/56-openroad-irdropreport",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 72,
+          "id": null,
+          "name": "checker setupviolations",
+          "slug": "checker-setupviolations",
+          "stage": "timing",
+          "flowStage": "sta",
+          "state": "failed",
+          "seconds": null,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/72-checker-setupviolations",
+          "message": "Setup violations found in the following corners:; * max_ff_n40C_1v95; * max_ss_100C_1v60; * min_ff_n40C_1v95; * min_ss_100C_1v60; * nom_ff_n40C_1v95; * nom_ss_100C_1v60",
+          "hint": "Lengthen the clock period, enable post-route repair (Key parameters: RUN_POST_GRT_RESIZER_TIMING), or shorten the critical path shown in the step's max.rpt."
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "timing__setup__ws",
+          "label": "Worst setup slack",
+          "value": -1.776665531648629,
+          "unit": "ns"
+        },
+        {
+          "key": "timing__hold__ws",
+          "label": "Worst hold slack",
+          "value": -1.0140899518263113,
+          "unit": "ns"
+        },
+        {
+          "key": "power__total",
+          "label": "Total power",
+          "value": 0.003364481497555971,
+          "unit": "W"
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "_env_ThreadPoolExecutor-3_0.tcl",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/54-openroad-rcx/_env_ThreadPoolExecutor-3_0.tcl",
+          "bytes": 5684,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "_env_ThreadPoolExecutor-3_1.tcl",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/54-openroad-rcx/_env_ThreadPoolExecutor-3_1.tcl",
+          "bytes": 5684,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "_env_ThreadPoolExecutor-3_2.tcl",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/54-openroad-rcx/_env_ThreadPoolExecutor-3_2.tcl",
+          "bytes": 5684,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/54-openroad-rcx/COMMANDS",
+          "bytes": 786,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "or_metrics_out.json",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/54-openroad-rcx/or_metrics_out.json",
+          "bytes": 1182,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 2.545,
+      "startedAt": "2026-11-23T02:23:09.074943Z",
+      "completedAt": "2026-11-23T02:23:11.616040Z",
+      "state": "failed",
+      "detail": "Step checker setupviolations did not finish. LibreLane says: Setup violations found in the following corners:; * max_ff_n40C_1v95; * max_ss_100C_1v60; * min_ff_n40C_1v95; * min_ss_100C_1v60; * nom_ff_n40C_1v95; * nom_ss_100C_1v60",
+      "hint": "Lengthen the clock period, enable post-route repair (Key parameters: RUN_POST_GRT_RESIZER_TIMING), or shorten the critical path shown in the step's max.rpt."
+    },
+    {
+      "id": "physical",
+      "label": "Physical verification",
+      "meaning": "Stream-out, XOR of the two GDS writers, DRC, LVS and overlap checks.",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 57,
+          "id": null,
+          "name": "magic streamout",
+          "slug": "magic-streamout",
+          "stage": "physical",
+          "flowStage": "drc_lvs",
+          "state": "completed",
+          "seconds": 0.815,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/57-magic-streamout",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 58,
+          "id": null,
+          "name": "klayout streamout",
+          "slug": "klayout-streamout",
+          "stage": "physical",
+          "flowStage": "drc_lvs",
+          "state": "completed",
+          "seconds": 1.716,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/58-klayout-streamout",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 59,
+          "id": null,
+          "name": "klayout render",
+          "slug": "klayout-render",
+          "stage": "physical",
+          "flowStage": "drc_lvs",
+          "state": "completed",
+          "seconds": 1.209,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/59-klayout-render",
+          "message": "",
+          "hint": null
+        },
+        {
+          "index": 60,
+          "id": null,
+          "name": "magic writelef",
+          "slug": "magic-writelef",
+          "stage": "physical",
+          "flowStage": "drc_lvs",
+          "state": "completed",
+          "seconds": 0.812,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/60-magic-writelef",
+          "message": "",
+          "hint": null
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "magic__drc_error__count",
+          "label": "Magic DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "klayout__drc_error__count",
+          "label": "KLayout DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__lvs_error__count",
+          "label": "LVS errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__xor_difference__count",
+          "label": "XOR differences",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "_env.tcl",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/57-magic-streamout/_env.tcl",
+          "bytes": 87813,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/57-magic-streamout/COMMANDS",
+          "bytes": 223,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "magic-streamout.log",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/57-magic-streamout/magic-streamout.log",
+          "bytes": 24338,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "magic-streamout.process_stats.json",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/57-magic-streamout/magic-streamout.process_stats.json",
+          "bytes": 500,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/57-magic-streamout/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-68e85053125e"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 14.321,
+      "startedAt": "2026-11-23T02:23:11.616040Z",
+      "completedAt": "2026-11-23T02:23:26.620335Z",
+      "state": "passed",
+      "detail": "14 step(s) completed.",
+      "hint": null
+    },
+    {
+      "id": "gds",
+      "label": "GDSII & report",
+      "meaning": "The final layout files and the manufacturability report.",
+      "jobId": "asic-68e85053125e",
+      "steps": [
+        {
+          "index": 76,
+          "id": null,
+          "name": "misc reportmanufacturability",
+          "slug": "misc-reportmanufacturability",
+          "stage": "gds",
+          "flowStage": "gds",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/76-misc-reportmanufacturability",
+          "message": "",
+          "hint": null
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "design__instance__count__stdcell",
+          "label": "Standard cells",
+          "value": 144,
+          "unit": ""
+        },
+        {
+          "key": "design__die__area",
+          "label": "Die area",
+          "value": 10000,
+          "unit": "µm²"
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "counter.gds",
+          "step": null,
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/final/gds/counter.gds",
+          "bytes": 365502,
+          "mediaType": "application/octet-stream",
+          "role": "gds",
+          "jobId": "asic-68e85053125e",
+          "sha256": "d7c39f752c8e0136e5b8fa22291a902cf7f993b751a2438938a9fe4523f439d1"
+        },
+        {
+          "name": "counter.klayout.gds",
+          "step": null,
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/final/klayout_gds/counter.klayout.gds",
+          "bytes": 270060,
+          "mediaType": "application/octet-stream",
+          "role": "gds",
+          "jobId": "asic-68e85053125e",
+          "sha256": "1755ce24b231679c74f6715e3f1b017d040f6326b32df7cbdcc2941834a09184"
+        },
+        {
+          "name": "counter.lef",
+          "step": null,
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/final/lef/counter.lef",
+          "bytes": 3526,
+          "mediaType": "text/plain",
+          "role": "lef",
+          "jobId": "asic-68e85053125e",
+          "sha256": "1d2ce08b4c5998fa99f0449192fc986bda9988595a5473d4f5249622c76b0483"
+        },
+        {
+          "name": "counter.nl.v",
+          "step": null,
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/final/nl/counter.nl.v",
+          "bytes": 81799,
+          "mediaType": "text/plain",
+          "role": "netlist",
+          "jobId": "asic-68e85053125e",
+          "sha256": "b6fdd0f69088c9f48e0919556cc8ecc7d43d05ee60d87b6e6fab4bd6ce7a39bf"
+        },
+        {
+          "name": "counter.pnl.v",
+          "step": null,
+          "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/final/pnl/counter.pnl.v",
+          "bytes": 186989,
+          "mediaType": "text/plain",
+          "role": "netlist",
+          "jobId": "asic-68e85053125e",
+          "sha256": "f0cd11d386d4ebcb2f142b4d08450da0e7a357266c597340f3a61883977ce23c"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": null,
+      "startedAt": "2026-11-23T02:23:26.620335Z",
+      "completedAt": "2026-11-23T02:23:32.540463Z",
+      "state": "passed",
+      "detail": "1 step(s) completed.",
+      "hint": null
+    }
+  ],
+  "outcomes": [
+    {
+      "id": "build",
+      "label": "Build checks",
+      "meaning": "NanoMuck's fail-closed acceptance of this run's own tool results.",
+      "state": "failed",
+      "detail": "LibreLane exited with code 2 The step that did not finish: checker setupviolations (stage timing). LibreLane says: Setup violations found in the following corners:; * max_ff_n40C_1v95; * max_ss_100C_1v60; * min_ff_n40C_1v95; * min_ss_100C_1v60; * nom_ff_n40C_1v95; * nom_ss_100C_1v60",
+      "hint": "Lengthen the clock period, enable post-route repair (Key parameters: RUN_POST_GRT_RESIZER_TIMING), or shorten the critical path shown in the step's max.rpt."
+    },
+    {
+      "id": "target",
+      "label": "Target precheck",
+      "meaning": "The shuttle's own official precheck, run on its pinned PDK revision.",
+      "state": "not_applicable",
+      "target": null,
+      "detail": "The project declares no shuttle target, so no target precheck applies. The build checks are the only automated gate."
+    },
+    {
+      "id": "external",
+      "label": "External fabrication acceptance",
+      "meaning": "A foundry or shuttle operator accepting this exact design. Only they can say it; no local tool can.",
+      "state": "not_established",
+      "record": null,
+      "detail": "Not established. A passing build and precheck are not an acceptance. Record the operator's decision here once you have it."
+    }
+  ],
+  "tools": {
+    "librelane": "LibreLane v3.0.14",
+    "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+    "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+    "klayout": "KLayout 0.30.7",
+    "magic": "8.3.623",
+    "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+    "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+  },
+  "technology": {
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "flow": "librelane",
+    "recordedPdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)",
+    "known": true,
+    "title": "SkyWater SKY130",
+    "process": "130 nm CMOS",
+    "status": "verified",
+    "fabricable": true,
+    "pinnedRevision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+    "digital": {
+      "status": "verified",
+      "detail": "LibreLane Classic, fail-closed build acceptance"
+    },
+    "notes": [],
+    "checksRecorded": [],
+    "foundryDeck": null
+  },
+  "gds": {
+    "jobId": "asic-68e85053125e",
+    "path": ".wafersmith/runs/asic-68e85053125e/design/runs/asic-68e85053125e/final/gds/counter.gds",
+    "name": "counter.gds",
+    "bytes": 365502,
+    "sha256": "d7c39f752c8e0136e5b8fa22291a902cf7f993b751a2438938a9fe4523f439d1",
+    "top": "counter"
+  },
+  "command": [
+    "librelane",
+    "--flow",
+    "Classic",
+    "--manual-pdk",
+    "--pdk-root",
+    "/opt/siliconbench/pdks"
+  ]
+}

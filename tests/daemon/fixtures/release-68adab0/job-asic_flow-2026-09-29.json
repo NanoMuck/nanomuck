@@ -1,0 +1,168 @@
+{
+ "id": "asic-e3121c43fcda",
+ "kind": "asic_flow",
+ "projectRoot": "C:/old/project",
+ "projectName": "installed-tiny8-processor-20260929",
+ "status": "succeeded",
+ "stage": "gds",
+ "progress": 1.0,
+ "createdAt": "2026-09-29T18:34:47.351403Z",
+ "startedAt": "2026-09-29T18:34:47.363773Z",
+ "completedAt": "2026-09-29T18:37:06.679070Z",
+ "commands": [
+  [
+   "librelane",
+   "--flow",
+   "Classic",
+   "--manual-pdk",
+   "--pdk-root",
+   "/opt/siliconbench/pdks",
+   "--pdk",
+   "sky130A",
+   "--scl",
+   "sky130_fd_sc_hd",
+   "--run-tag",
+   "asic-e3121c43fcda",
+   "config.json"
+  ]
+ ],
+ "toolVersions": {
+  "librelane": "LibreLane v3.0.14"
+ },
+ "logs": [
+  "_n40C_1v95.lib'\u2026",
+  "Reading timing models for corner nom_ff_n40C_1v95\u2026",
+  "[stage:sta] Reading timing models for corner nom_ff_n40C_1v95\u2026"
+ ],
+ "artifacts": [
+  {
+   "name": "config.json",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/config.json",
+   "mediaType": "application/json"
+  },
+  {
+   "name": "synthesis-tiny8_cpu.nl.v",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/runs/asic-e3121c43fcda/06-yosys-synthesis/tiny8_cpu.nl.v",
+   "mediaType": "text/plain"
+  },
+  {
+   "name": "metrics.json",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/runs/asic-e3121c43fcda/final/metrics.json",
+   "mediaType": "application/json"
+  },
+  {
+   "name": "resolved.json",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/runs/asic-e3121c43fcda/resolved.json",
+   "mediaType": "application/json"
+  },
+  {
+   "name": "tiny8_cpu.gds",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/runs/asic-e3121c43fcda/final/gds/tiny8_cpu.gds",
+   "mediaType": "application/octet-stream"
+  },
+  {
+   "name": "layout-preview.png",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/runs/asic-e3121c43fcda/final/layout-preview.png",
+   "mediaType": "image/png"
+  },
+  {
+   "name": "tiny8_cpu.lef",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/runs/asic-e3121c43fcda/final/lef/tiny8_cpu.lef",
+   "mediaType": "text/plain"
+  },
+  {
+   "name": "tiny8_cpu.nl.v",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/runs/asic-e3121c43fcda/final/nl/tiny8_cpu.nl.v",
+   "mediaType": "text/plain"
+  },
+  {
+   "name": "tiny8_cpu.odb",
+   "path": ".wafersmith/runs/asic-e3121c43fcda/design/runs/asic-e3121c43fcda/final/odb/tiny8_cpu.odb",
+   "mediaType": "application/octet-stream"
+  }
+ ],
+ "stages": [
+  {
+   "id": "lint",
+   "label": "RTL & lint",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:51.373878Z",
+   "completedAt": "2026-09-29T18:34:51.373878Z"
+  },
+  {
+   "id": "synthesis",
+   "label": "Synthesis",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:51.373878Z",
+   "completedAt": "2026-09-29T18:34:51.373878Z"
+  },
+  {
+   "id": "floorplan",
+   "label": "Floorplan",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:51.373878Z",
+   "completedAt": "2026-09-29T18:34:51.373878Z"
+  },
+  {
+   "id": "pdn",
+   "label": "Power network",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:51.373878Z",
+   "completedAt": "2026-09-29T18:34:51.373878Z"
+  },
+  {
+   "id": "placement",
+   "label": "Placement",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:51.373878Z",
+   "completedAt": "2026-09-29T18:34:51.373878Z"
+  },
+  {
+   "id": "cts",
+   "label": "Clock tree",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:51.373878Z",
+   "completedAt": "2026-09-29T18:34:51.373878Z"
+  },
+  {
+   "id": "routing",
+   "label": "Routing",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:51.373878Z",
+   "completedAt": "2026-09-29T18:34:51.373878Z"
+  },
+  {
+   "id": "sta",
+   "label": "Timing analysis",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:51.373878Z",
+   "completedAt": "2026-09-29T18:34:57.211788Z"
+  },
+  {
+   "id": "drc_lvs",
+   "label": "DRC & LVS",
+   "status": "success",
+   "startedAt": "2026-09-29T18:34:57.211788Z",
+   "completedAt": "2026-09-29T18:37:02.089667Z"
+  },
+  {
+   "id": "gds",
+   "label": "GDSII",
+   "status": "success",
+   "startedAt": "2026-09-29T18:37:02.089667Z",
+   "completedAt": "2026-09-29T18:37:06.679050Z"
+  }
+ ],
+ "metrics": {
+  "wns": 13.057979955810902,
+  "tns": 0.0,
+  "areaUm2": 2212.12,
+  "cellCount": 319,
+  "utilizationPercent": 0.774321,
+  "wirelengthUm": 2321.0,
+  "drcCount": 0
+ },
+ "generatedConfig": ".wafersmith/runs/asic-e3121c43fcda/design/config.json",
+ "error": null,
+ "errorDetails": null
+}

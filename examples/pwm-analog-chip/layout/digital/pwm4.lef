@@ -1,0 +1,129 @@
+VERSION 5.7 ;
+  NOWIREEXTENSIONATPIN ON ;
+  DIVIDERCHAR "/" ;
+  BUSBITCHARS "[]" ;
+MACRO pwm4
+  CLASS BLOCK ;
+  FOREIGN pwm4 ;
+  ORIGIN 0.000 0.000 ;
+  SIZE 100.000 BY 100.000 ;
+  PIN VGND
+    DIRECTION INOUT ;
+    USE GROUND ;
+    PORT
+      LAYER met4 ;
+        RECT 20.070 10.640 23.170 87.280 ;
+    END
+    PORT
+      LAYER met4 ;
+        RECT 50.070 10.640 53.170 87.280 ;
+    END
+    PORT
+      LAYER met4 ;
+        RECT 80.070 10.640 83.170 87.280 ;
+    END
+  END VGND
+  PIN VPWR
+    DIRECTION INOUT ;
+    USE POWER ;
+    PORT
+      LAYER met4 ;
+        RECT 8.970 10.640 12.070 87.280 ;
+    END
+    PORT
+      LAYER met4 ;
+        RECT 38.970 10.640 42.070 87.280 ;
+    END
+    PORT
+      LAYER met4 ;
+        RECT 68.970 10.640 72.070 87.280 ;
+    END
+  END VPWR
+  PIN clk
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.852000 ;
+    PORT
+      LAYER met2 ;
+        RECT 33.210 0.000 33.490 0.280 ;
+    END
+  END clk
+  PIN duty[0]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.213000 ;
+    PORT
+      LAYER met3 ;
+        RECT 0.000 54.440 0.600 55.040 ;
+    END
+  END duty[0]
+  PIN duty[1]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.213000 ;
+    PORT
+      LAYER met3 ;
+        RECT 0.000 57.160 0.600 57.760 ;
+    END
+  END duty[1]
+  PIN duty[2]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.213000 ;
+    PORT
+      LAYER met2 ;
+        RECT 58.970 99.720 59.250 100.000 ;
+    END
+  END duty[2]
+  PIN duty[3]
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.213000 ;
+    PORT
+      LAYER met3 ;
+        RECT 99.400 57.160 100.000 57.760 ;
+    END
+  END duty[3]
+  PIN pwm_out
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
+    ANTENNADIFFAREA 0.702900 ;
+    PORT
+      LAYER met2 ;
+        RECT 55.290 99.720 55.570 100.000 ;
+    END
+  END pwm_out
+  PIN rst_n
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    ANTENNAGATEAREA 0.213000 ;
+    PORT
+      LAYER met2 ;
+        RECT 38.730 0.000 39.010 0.280 ;
+    END
+  END rst_n
+  OBS
+      LAYER nwell ;
+        RECT 5.330 10.795 94.490 87.125 ;
+      LAYER li1 ;
+        RECT 5.520 10.795 94.300 87.125 ;
+      LAYER met1 ;
+        RECT 2.830 10.640 94.300 87.280 ;
+      LAYER met2 ;
+        RECT 2.850 99.440 55.010 99.720 ;
+        RECT 55.850 99.440 58.690 99.720 ;
+        RECT 59.530 99.440 92.830 99.720 ;
+        RECT 2.850 0.560 92.830 99.440 ;
+        RECT 2.850 0.280 32.930 0.560 ;
+        RECT 33.770 0.280 38.450 0.560 ;
+        RECT 39.290 0.280 92.830 0.560 ;
+      LAYER met3 ;
+        RECT 0.600 58.160 99.400 87.205 ;
+        RECT 1.000 56.760 99.000 58.160 ;
+        RECT 0.600 55.440 99.400 56.760 ;
+        RECT 1.000 54.040 99.400 55.440 ;
+        RECT 0.600 10.715 99.400 54.040 ;
+  END
+END pwm4
+END LIBRARY
+

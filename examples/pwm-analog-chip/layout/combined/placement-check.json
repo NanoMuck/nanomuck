@@ -1,0 +1,28 @@
+{
+  "boundary_um": "(0,0;161,225.76)",
+  "instances": [
+    {
+      "cell": "pwm4",
+      "bounds_um": "(10,110;110,210)"
+    },
+    {
+      "cell": "pwm_bias_res",
+      "bounds_um": "(144.05,71.145;145.95,208.855)"
+    },
+    {
+      "cell": "pwm_filter_res",
+      "bounds_um": "(124.05,82.645;125.95,197.355)"
+    },
+    {
+      "cell": "pwm_filter_cap",
+      "bounds_um": "(8.43,18;111.57,82)"
+    },
+    {
+      "cell": "sky130_ota",
+      "bounds_um": "(114.8,7.8;152.7,55.2)"
+    }
+  ],
+  "placement_inside_boundary": true,
+  "routed": false,
+  "readyForTapeout": false
+}

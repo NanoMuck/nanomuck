@@ -1,0 +1,36 @@
+# Normalise ordinary text; keep shell scripts LF so they run inside WSL/Linux.
+* text=auto
+*.sh text eol=lf
+
+# Tauri rewrites these during configuration/build. Keep checkout bytes LF too,
+# so Windows builds do not create line-ending-only dirty-source flags.
+src-tauri/Cargo.toml text eol=lf
+src-tauri/gen/schemas/*.json text eol=lf
+
+# The PWM teaching project's native-tool evidence is SHA-256 pinned by
+# integrated-verification records. Store it byte-for-byte on every platform.
+examples/pwm-analog-chip/** -text
+
+# The inference lab's generated vectors and trained model are SHA-256 pinned in
+# generated/reference-report.json: store them byte-for-byte on every platform.
+examples/inference-mac/generated/** -text
+examples/inference-mac/model/** -text
+
+# Pinned upstream target assets are SHA-256 verified (MANIFEST.json): byte-for-byte too.
+targets/** -text
+
+# The Open evidence fixture is a trimmed copy of a real failed build. Its tests number and rewrite its lines
+# byte for byte, so a Windows checkout must not turn its LF into CRLF.
+tests/daemon/fixtures/evidence/** -text
+examples/ttihp-mcu/sw/images/** -text
+examples/mcu-chip/sw/images/** -text
+# Runtime scripts run inside Linux/WSL.
+runtime/linux/** text eol=lf
+
+# Layout and binary artifacts
+*.gds binary
+*.oas binary
+*.odb binary
+*.png binary
+*.ico binary
+*.icns binary

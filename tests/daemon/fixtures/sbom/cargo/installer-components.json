@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "Fixture parts of an NSIS installer that are not crates.",
+  "components": [
+    {
+      "id": "nsis-stub",
+      "name": "nsis",
+      "version": "3.11",
+      "type": "library",
+      "licence": "Zlib",
+      "licenceStatus": "verified-from-file",
+      "evidence": "fixture",
+      "notes": ["fixture note"]
+    },
+    {
+      "id": "nsis-lzma-module",
+      "name": "nsis-lzma-module",
+      "version": "3.11",
+      "type": "library",
+      "licence": "CPL-1.0",
+      "licenceStatus": "verified-from-file",
+      "evidence": "fixture"
+    }
+  ]
+}

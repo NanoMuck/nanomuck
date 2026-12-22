@@ -1,0 +1,4 @@
+$ iverilog -g2012 -s counter_tb -o simulation.vvp rtl/counter.sv tb/counter_tb.sv
+tb/counter_tb.sv:12: syntax error
+tb/counter_tb.sv:12: error: Invalid module item.
+[nanomuck] Icarus compilation failed with exit code 2

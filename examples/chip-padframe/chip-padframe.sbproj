@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "name": "Counter Chip Lab",
+  "description": "An 8-bit counter wrapped in a SKY130 sky130_ef_io pad ring: ESD-protected I/O pads, push-pull outputs, clamped supply pads and a core power ring, built with the LibreLane Chip flow.",
+  "design": {
+    "top": "counter",
+    "sources": ["src/counter.sv"],
+    "testbenches": ["tb/counter_tb.sv"]
+  },
+  "simulation": { "engine": "verilator", "top": "counter_tb", "trace": true },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "clock": { "port": "clk", "periodNs": 20 }
+  },
+  "chip": {
+    "top": "chip_top",
+    "dieArea": [0, 0, 1100, 1100],
+    "coreArea": [250, 250, 850, 850],
+    "clockPin": "clk",
+    "resetPin": "rst_n",
+    "coreParameters": { "WIDTH": 8 },
+    "pins": [
+      { "name": "clk", "kind": "input", "signal": "clk", "side": "south" },
+      { "name": "rst_n", "kind": "input", "signal": "rst_n", "side": "south" },
+      { "name": "enable", "kind": "input", "signal": "enable", "side": "south" },
+      { "name": "count0", "kind": "output", "signal": "count[0]", "side": "north", "driveMode": "push_pull" },
+      { "name": "count1", "kind": "output", "signal": "count[1]", "side": "north", "driveMode": "push_pull" },
+      { "name": "count2", "kind": "output", "signal": "count[2]", "side": "north", "driveMode": "push_pull" },
+      { "name": "count3", "kind": "output", "signal": "count[3]", "side": "north", "driveMode": "push_pull" }
+    ],
+    "supplies": [
+      { "name": "vddio", "kind": "vddio", "side": "south" },
+      { "name": "vssio", "kind": "vssio", "side": "south" },
+      { "name": "vccd", "kind": "vccd", "side": "east" },
+      { "name": "vssd", "kind": "vssd", "side": "east" },
+      { "name": "vdda", "kind": "vdda", "side": "west" },
+      { "name": "vssa", "kind": "vssa", "side": "west" }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "verdict": "refused",
+  "verified": false,
+  "label": "Refused",
+  "base": "lts-b",
+  "overrides": {
+    "frobnicate": "1"
+  },
+  "matchedBundle": null,
+  "tools": [],
+  "reasons": [],
+  "refusals": [
+    "Bundle lts-b has no tool frobnicate to replace."
+  ],
+  "evidence": []
+}

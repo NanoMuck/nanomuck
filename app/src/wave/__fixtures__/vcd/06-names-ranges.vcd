@@ -1,0 +1,27 @@
+$timescale 1ns $end
+$scope module top $end
+$var wire 8 ! bus [7:0] $end
+$var wire 8 " rbus [0:7] $end
+$var wire 1 # mem[3] $end
+$var wire 1 $ q [5] $end
+$var reg 4 % \esc!id[1] $end
+$var wire 1 & a.b $end
+$var wire 16 ' w16 [15:0] $end
+$upscope $end
+$enddefinitions $end
+#0
+b10000001 !
+b00000001 "
+1#
+0$
+b1010 %
+1&
+b1111111100000000 '
+#5
+b1 !
+b1 "
+0#
+1$
+b0101 %
+0&
+b1 '

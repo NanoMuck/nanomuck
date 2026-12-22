@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "name": "PWM Analog Chip Lab",
+  "description": "A digital PWM block, analog RC and SKY130 OTA buffer, and native OTA layout with explicit verification handoffs.",
+  "design": {
+    "top": "pwm4",
+    "sources": ["src/pwm4.sv"],
+    "testbenches": ["tb/pwm4_tb.sv"]
+  },
+  "simulation": { "engine": "verilator", "top": "pwm4_tb", "trace": true },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "dieArea": [0, 0, 100, 100],
+    "clock": { "port": "clk", "periodNs": 10 }
+  },
+  "analog": {
+    "engine": "ngspice",
+    "pdk": "sky130A",
+    "corner": "tt",
+    "netlist": "analog/pwm_rc_ota.cir",
+    "analysis": {
+      "type": "transient",
+      "step": "1n",
+      "stop": "2.56u",
+      "signals": ["v(PWM)", "v(FILTER)", "v(VOUT)"]
+    }
+  },
+  "layout": {
+    "engine": "magic",
+    "source": "layout/sky130_ota.mag",
+    "cell": "sky130_ota",
+    "pdk": "sky130A",
+    "postLayout": {
+      "bench": "tb/postlayout_pwm.cir",
+      "corner": "tt",
+      "analysis": {
+        "step": "1n",
+        "stop": "2.56u",
+        "signals": ["v(PWM)", "v(FILTER)", "v(VOUT)"]
+      }
+    },
+    "reference": {
+      "spice": "reference/sky130_ota.spice",
+      "cell": "sky130_ota"
+    }
+  }
+}

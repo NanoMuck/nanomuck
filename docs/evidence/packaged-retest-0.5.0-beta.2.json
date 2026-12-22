@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "ledger": {
+    "testCase": "packaged-retest-0.5.0-beta.2",
+    "title": "0.5.0-beta.2: the installer unpacked and retested without installing it (no managed runtime or its tools, no desktop window, not a clean machine, not signed)",
+    "appBuild": {
+      "version": "0.5.0-beta.2",
+      "revision": "144b1e6",
+      "dirty": false
+    },
+    "platform": {
+      "os": "Windows 11",
+      "build": "26300",
+      "edition": "Home Single Language",
+      "wsl": false
+    }
+  },
+  "title": "0.5.0-beta.2 on the development PC: the build, the unpacked installer and the release folder",
+  "recordedOn": "2026-11-30",
+  "date": "2026-11-30",
+  "release": "0.5.0-beta.2",
+  "result": "failed",
+  "resultNote": "13 of 14 checks passed. N-14, a scan made after the retest, found the developer's personal data in what would be handed out (see blockers). The result covers only these checks: what was not run is listed under notVerified.",
+  "corrections": [
+    "2026-11-30, after a second automated pass over the retest (another agent on the same PC, not an independent tester): N-09 no longer claims the window destroy and zoom commands, which the packaged-contents check did not look for and for which no record was kept; N-13 records a byte search for them made afterwards; N-14, blockers and two notVerified entries were added. The installer is unchanged."
+  ],
+  "blockers": [
+    "Personal data of the developer (Windows account name and local project path) in examples/pwm-analog-chip/layout/combined/core-em-native.log, density.log and fullchip-pvt.json: packed into siliconbenchd.exe, so in the installer and in every project made from the PWM analog chip template, and in the source archive of the release folder.",
+    "The source archive also holds docs/CLAUDE_HANDOFF.md, with the account path and an e-mail address.",
+    "Neither the installer, the release folder nor the source archive goes to anyone but the owner until the owner has decided how to remove this data, or to accept it. The same four files are in 0.5.0-beta.1's installer and source archive."
+  ],
+  "buildCommit": "144b1e6bdd65deaaeb6c291b4e7b55c5dcf67020",
+  "installer": {
+    "name": "SiliconBench_0.5.0-beta.2_x64-setup.exe",
+    "bytes": 53310921,
+    "sha256": "628bf68d5e9f5a89293a531e8e62224e036ec3b571a3adf2561d01892f8049a3",
+    "authenticode": "NotSigned"
+  },
+  "environment": "Development PC. WSL distribution name set to one that does not exist, private profiles, spare ports. No installer or uninstaller was run, the desktop app was not started, no Nix, simulator or build tool ran (only the KLayout package inside the service, for the smoke test's microfabrication exports).",
+  "evidenceClasses": {
+    "S": "From source: the worktree at the build commit (gates, build, the window's interface served by the service from source)",
+    "P": "The packaged programs inspected as files after unpacking the installer with 7-Zip; nothing run",
+    "B": "The installer unpacked with 7-Zip, never installed: its service on a spare port with a private profile, the packaged interface in headless Chromium; no managed runtime and none of its tools",
+    "R": "The release tool"
+  },
+  "checks": [
+    {"id": "N-01", "class": "S", "passed": true, "check": "Gates on 144b1e6: ruff daemon tests scripts clean; pytest 2764 passed, 101 skipped, 0 failed; TypeScript clean; themes check; vitest 235 files, 3642 passed; vite build, revision not dirty"},
+    {"id": "N-02", "class": "S", "passed": true, "check": "Playwright whole suite, serial, with the stand-in service where a ready runtime is needed: 163 passed, 7 skipped by the specs, 0 failed"},
+    {"id": "N-03", "class": "S", "passed": true, "check": "cargo check and cargo test --release, offline and locked: 41 passed, 1 ignored"},
+    {"id": "N-04", "class": "S", "passed": true, "check": "Release build from the clean commit, offline: manifest revision 144b1e6, release mode, NotSigned, no updater artifacts, tree clean afterwards"},
+    {"id": "N-05", "class": "P", "passed": true, "check": "Installer unpacked (31 files): the service byte for byte the build output; the shell differs only in Tauri's 3-byte package-type marker; installer, programs and uninstaller NotSigned"},
+    {"id": "N-06", "class": "B", "passed": true, "check": "Packaged-service smoke 20 of 20, including scripts/smoke-installed.ps1 (64 ok lines: version and revision, 22 templates, targets, nodes, microfabrication exports, readiness blocked without a runtime, trust boundary, 21 installed legal files equal their sources)"},
+    {"id": "N-07", "class": "B", "passed": true, "check": "First screen of the packaged interface in headless Chromium: 15 pass, 2 notes, no console error, no failed request, revision 144b1e6 shown and reported"},
+    {"id": "N-08", "class": "P", "passed": true, "check": "Packaged contents: project modules and data from the release worktree only, data files equal tracked sources, templates and targets complete, nothing test-only, runtime scripts without carriage returns, 95 packaged evidence files of the PWM example match"},
+    {"id": "N-09", "class": "P", "passed": true, "check": "Both interface builds equal fresh rebuilds of the commit; the shell holds the new content security policy and the asset names of the window's interface build"},
+    {"id": "N-10", "class": "S", "passed": true, "check": "First screen of the window's interface build, served by the service from source, in headless Chromium: 15 pass, 2 notes"},
+    {"id": "N-11", "class": "S", "passed": true, "check": "The npm packages used equal package-lock.json (156 compared, no mismatch); SBOM component lists identical to 0.5.0-beta.1's"},
+    {"id": "N-12", "class": "R", "passed": true, "check": "Release folder complete: 16 files, licence gate passed with 0 findings and 29 warnings, readiness audit passed, 15 of 15 SHA-256 values verified"},
+    {"id": "N-13", "class": "P", "passed": true, "check": "Byte search made after the retest: the shell (build output and unpacked) holds plugin:window|destroy and plugin:webview|set_webview_zoom once each; 0.5.0-beta.1's unpacked shell holds neither"},
+    {"id": "N-14", "class": "P", "passed": false, "check": "No developer personal data in what is handed out (scan made after the retest): found in 3 PWM example files in the service and the source archive, and in docs/CLAUDE_HANDOFF.md in the source archive"}
+  ],
+  "summary": {"PASS": 13, "FAIL": 1},
+  "notVerified": [
+    "Installing this installer, upgrading over 0.5.0-beta.1, uninstalling, the silent /S install",
+    "Anything in the desktop (WebView2) window, including closing it, zoom and the content security policy fix",
+    "Any simulator or build tool, or the managed WSL runtime: tool detection, LibreLane variables, chip planner, Xschem preview, the offline Nix reads in either setting, the setup step that keeps tool environments, a simulation, an RTL to GDSII build",
+    "On Linux, what the security fix changed in the terminal (bridge started with python3 -I -B, project tools folder last in PATH, sb-help, sb-ps and sb-where with -I) and in the Step Inspector's eject and re-run commands (PYTHONSAFEPATH=1): the source test starts the bridge on Windows, where it stops for lack of fcntl",
+    "Waveform viewer timings on this build: the recorded measurement (wave-perf-2026-11-30) is of commit 92c5735, and the viewer changed afterwards",
+    "A clean machine, a second user, runtime setup from zero, SmartScreen and Defender",
+    "Code signing, hosted CI, independent testers, npm audit (needs the network)"
+  ],
+  "evidenceFiles": [
+    {"file": "<beta2>/logs/gates-144b1e6/summary.txt", "sha256": "0bae419a920504573e2b26dba3088fe56935c6aae7c8e57dc28304c7f07a1bd1"},
+    {"file": "<beta2>/logs/build-144b1e6/summary.txt", "sha256": "164226fa72fe95bff0ba630d07b860543c19f12b945c5dd05be4a7d39a426e8f"},
+    {"file": "<beta2>/evidence/144b1e6/r1-extraction.json", "sha256": "1673369f664dd264ff67cbdc6ef43de7adbbbe43fafc7da1378e45bb4ad8d4c5"},
+    {"file": "<beta2>/evidence/144b1e6/smoke/packaged-smoke-summary-20261130-062141.json", "sha256": "0223927b495584cf9ee9f0f0222ce0a8a0b487750d6bfdfcdad303d34c7f3dff"},
+    {"file": "<beta2>/evidence/144b1e6/smoke/packaged-smoke-installed-ps1-20261130-062141.txt", "sha256": "2ef946b4575f0b79637a3a544b16fd7655000bec5a92cc279fc651cb18b90e23"},
+    {"file": "<beta2>/evidence/144b1e6/first-screen/smoke-gui-first-screen.json", "sha256": "ac8c951e83b0d9fb85a10ab4643e6f259fbcbc68c9742084198a23237a40da30"},
+    {"file": "<beta2>/evidence/144b1e6/window-interface-first-screen/smoke-gui-first-screen.json", "sha256": "723f20acf9f2133243c72891ee2dce8d898168de74d947dd0ad513dc824806e4"},
+    {"file": "<beta2>/evidence/144b1e6/package-check.json", "sha256": "e8c7547f165c98a81eca36943dd0f1cc00dbaa529c37209ebcdbf336edd2bd92"},
+    {"file": "<beta2>/evidence/144b1e6/check-packaged-evidence.txt", "sha256": "a458ee1e9566587dce6e2d709f2b0f8324e6249a1ec5ee5840d3fb699efa4cc0"},
+    {"file": "<beta2>/evidence/144b1e6/deps-npm.json", "sha256": "6c46947aa2aba7510776bbb6d4f609ef1955d907f6414bb171f2e3074f4fdd36"},
+    {"file": "<release folder>/SHA256SUMS.txt", "sha256": "c10610be40ba41a0ca1a14a203c8d85fc8fc5d27519b6ca4cd76c762d3d83e92"},
+    {"file": "<beta2>/evidence/144b1e6/shell-commands.json", "sha256": "006ea92afbb7347da7bb531ab41627f5b9db220d85162c4b1995bb5cd50bbb48"},
+    {"file": "<beta2>/evidence/144b1e6/personal-data-scan.json", "sha256": "e9f3f8acd936ac94d718530d4ca073a9bcb5dbfef0597cc12a5742891a80b6b6"},
+    {"file": "<beta2>/evidence/144b1e6/personal-data-scan-beta1.json", "sha256": "4012f3bd530e13cceb4aa07dc955c1bc72cc57fe67f7dd4bb285c718ec2ba339"}
+  ],
+  "evidenceFilesNote": "The evidence files are in the build workspace, not in the repository; <beta2> is that workspace's beta.2 folder. The last three were made after the retest (N-13, N-14)."
+}

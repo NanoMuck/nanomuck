@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "serpentine-resistor",
+  "revision": "0.1.0",
+  "maskId": "sensor-pattern",
+  "widthUm": 10,
+  "gapUm": 10,
+  "lengthUm": 300,
+  "legs": 6,
+  "padUm": 100,
+  "leadUm": 80,
+  "sheetResistanceOhm": null,
+  "sheetSource": ""
+}

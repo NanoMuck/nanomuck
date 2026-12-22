@@ -1,0 +1,407 @@
+{
+  "channels": [
+    {
+      "id": "lts",
+      "label": "LTS",
+      "meaning": "A tested set of tools that the maintainers signed. Only critical fixes change it.",
+      "recommended": "lts-other",
+      "bundles": [
+        {
+          "id": "lts-other",
+          "title": "Test bundle",
+          "channel": "lts",
+          "declaredChannel": "lts",
+          "status": "candidate",
+          "createdAt": "2026-11-23T12:00:00Z",
+          "manifestSha256": "9d4f275e7358213c0b4d365f864711d05f4d5e37a28103ae896b4814aaa54b0a",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.31.0",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "valid",
+            "code": "ok",
+            "message": "Signed by key 'release-test'.",
+            "keyId": "release-test"
+          },
+          "tested": true,
+          "trust": "tested",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": false,
+          "active": false,
+          "retained": false,
+          "previous": false,
+          "lastKnownGood": false,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "compatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              }
+            ],
+            "notes": [
+              "Source evidence only."
+            ],
+            "requires": []
+          },
+          "install": {
+            "allowed": false,
+            "reason": "Adding another bundle to the managed runtime needs clean-machine verification, which has not been done yet.",
+            "needsOptIn": false,
+            "optInChannel": null,
+            "optIn": null,
+            "request": null
+          },
+          "activate": {
+            "allowed": false,
+            "reason": "Not installed yet.",
+            "request": null
+          }
+        },
+        {
+          "id": "lts-test",
+          "title": "Test bundle",
+          "channel": "lts",
+          "declaredChannel": "lts",
+          "status": "candidate",
+          "createdAt": "2026-11-23T12:00:00Z",
+          "manifestSha256": "ced505cf1b17c6cb7655741ee1928cb54c414d06206cfc84292ef124f6ccbbe7",
+          "supersedes": null,
+          "platforms": [
+            "windows-x64"
+          ],
+          "runtime": {
+            "platform": "wsl2",
+            "base": "Ubuntu-24.04",
+            "generation": 1
+          },
+          "tools": [
+            {
+              "id": "verilator",
+              "version": "5.020",
+              "external": false
+            },
+            {
+              "id": "librelane",
+              "version": "3.0.14",
+              "external": false
+            },
+            {
+              "id": "yosys",
+              "version": "0.62",
+              "external": false
+            },
+            {
+              "id": "openroad",
+              "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+              "external": false
+            },
+            {
+              "id": "klayout",
+              "version": "0.30.7",
+              "external": false
+            },
+            {
+              "id": "magic",
+              "version": "8.3.623",
+              "external": false
+            },
+            {
+              "id": "netgen",
+              "version": "1.5.316",
+              "external": false
+            }
+          ],
+          "pdks": [
+            {
+              "name": "sky130A",
+              "version": "open_pdks 8afc8346a57f"
+            }
+          ],
+          "signature": {
+            "state": "valid",
+            "code": "ok",
+            "message": "Signed by key 'release-test'.",
+            "keyId": "release-test"
+          },
+          "tested": true,
+          "trust": "tested",
+          "evidenceClasses": [
+            "S"
+          ],
+          "installed": true,
+          "active": true,
+          "retained": false,
+          "previous": false,
+          "lastKnownGood": false,
+          "staged": false,
+          "interrupted": false,
+          "conflict": false,
+          "unverified": false,
+          "compatibility": {
+            "state": "compatible",
+            "checks": [
+              {
+                "id": "host-platform",
+                "state": "ok",
+                "message": "Verified on windows-x64; this machine is windows-x64."
+              },
+              {
+                "id": "runtime-platform",
+                "state": "ok",
+                "message": "Runtime platform wsl2."
+              },
+              {
+                "id": "base",
+                "state": "ok",
+                "message": "Base system Ubuntu-24.04."
+              },
+              {
+                "id": "generation",
+                "state": "ok",
+                "message": "Runtime layout generation 1."
+              }
+            ],
+            "notes": [
+              "Source evidence only."
+            ],
+            "requires": []
+          },
+          "install": {
+            "allowed": false,
+            "reason": "Already installed.",
+            "needsOptIn": false,
+            "optInChannel": null,
+            "optIn": null,
+            "request": null
+          },
+          "activate": {
+            "allowed": false,
+            "reason": "Already the active bundle.",
+            "request": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "preview",
+      "label": "Preview",
+      "meaning": "Newer tools that are still being tested. They may change before they are promoted.",
+      "recommended": null,
+      "bundles": []
+    },
+    {
+      "id": "custom",
+      "label": "Custom",
+      "meaning": "Your own combination of tools. It is recorded, and always labelled unverified.",
+      "recommended": null,
+      "bundles": []
+    }
+  ],
+  "active": "lts-test",
+  "previous": null,
+  "lastKnownGood": null,
+  "newProjectDefault": "lts-test",
+  "restore": {
+    "allowed": false,
+    "reason": "Adding another bundle to the managed runtime needs clean-machine verification, which has not been done yet.",
+    "target": null,
+    "request": null
+  },
+  "installed": [
+    {
+      "bundleId": "lts-test",
+      "active": true,
+      "retained": false,
+      "installedAt": null,
+      "manifestSha256": "ced505cf1b17c6cb7655741ee1928cb54c414d06206cfc84292ef124f6ccbbe7",
+      "source": "detected",
+      "previous": false,
+      "lastKnownGood": false,
+      "unverified": false,
+      "channel": null
+    }
+  ],
+  "install": null,
+  "invalid": [],
+  "busy": {
+    "blocked": false,
+    "reasons": []
+  },
+  "switching": false,
+  "backend": {
+    "id": "wsl2-readonly",
+    "multiBundle": false,
+    "canInstall": false,
+    "reason": "Adding another bundle to the managed runtime needs clean-machine verification, which has not been done yet."
+  },
+  "runtime": {
+    "available": true,
+    "reason": null,
+    "platform": "wsl2",
+    "base": "Ubuntu-24.04",
+    "generation": 1
+  },
+  "host": {
+    "platform": "windows-x64",
+    "daemon": "0.4.0-alpha.5",
+    "app": "0.4.0-alpha.5"
+  },
+  "detected": {
+    "matchesBundle": "lts-test",
+    "summary": "The installed toolchain is bundle lts-test."
+  },
+  "trust": {
+    "source": "test-keys.json",
+    "note": "test keys",
+    "problems": [],
+    "keys": [
+      {
+        "id": "release-test",
+        "channels": [
+          "custom",
+          "lts",
+          "preview"
+        ],
+        "status": "active",
+        "notBefore": null,
+        "notAfter": null,
+        "fingerprint": "7810546882e912d6",
+        "note": "throwaway test key"
+      }
+    ]
+  },
+  "customAdapters": {
+    "cace": [
+      "own-executable"
+    ],
+    "gtkwave": [
+      "own-executable",
+      "apt-version"
+    ],
+    "iverilog": [
+      "own-executable",
+      "apt-version"
+    ],
+    "klayout": [
+      "own-executable",
+      "apt-version"
+    ],
+    "librelane": [
+      "own-executable"
+    ],
+    "magic": [
+      "own-executable",
+      "apt-version"
+    ],
+    "netgen": [
+      "own-executable"
+    ],
+    "ngspice": [
+      "own-executable",
+      "apt-version"
+    ],
+    "openlane": [
+      "own-executable"
+    ],
+    "openroad": [
+      "own-executable"
+    ],
+    "python3": [
+      "own-executable"
+    ],
+    "riscv64-unknown-elf-gcc": [
+      "own-executable"
+    ],
+    "sta": [
+      "own-executable",
+      "apt-version"
+    ],
+    "verilator": [
+      "own-executable",
+      "apt-version"
+    ],
+    "vvp": [
+      "own-executable"
+    ],
+    "xschem": [
+      "own-executable"
+    ],
+    "yosys": [
+      "own-executable",
+      "apt-version"
+    ]
+  },
+  "notes": []
+}

@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "name": "Glyph classifier: 4 classes, 6x6 pixels, linear, no bias",
+  "description": "Original model for the quantised inference lab, trained by ref/train.py on generated images; not a general character recogniser.",
+  "classes": [
+    "bar",
+    "cross",
+    "ring",
+    "slash"
+  ],
+  "inputs": 36,
+  "grid": [6, 6],
+  "layout": "weights[class][pixel] with pixel = 6 * row + column",
+  "bias": "none: the class scores are pure dot products",
+  "dataBits": 8,
+  "weights": [
+    [3, -35, -54, -40, -54, -66, 55, 82, -54, -7, 38, 72, 124, 3, -25, 30, 28, 33, 61, 6, 58, 15, 16, 60, 9, -22, -39, -54, 49, 70, -49, -22, -76, -113, 34, 25],
+    [-6, -4, 103, 40, 3, -36, 2, -31, -25, 0, -96, -76, -4, -33, 89, 51, -18, 0, -90, -50, -15, 10, 11, -43, -76, -59, 38, 109, -34, 3, -31, -25, 118, 123, -10, -49],
+    [40, 46, -26, -29, -6, 27, 8, 23, 75, 24, 43, -2, -14, 2, -55, -72, 14, -12, -51, 14, -28, -11, 68, -4, -60, 36, 25, 38, 34, -14, 10, -5, 26, 18, 11, 77],
+    [-38, -8, -23, 29, 57, 75, -64, -75, 4, -18, 15, 6, -107, 28, -9, -9, -25, -22, 80, 30, -16, -13, -96, -13, 127, 44, -24, -93, -48, -58, 69, 52, -69, -28, -35, -53]
+  ],
+  "weightsSha256": "033be680fe7fe19fa5f05fb589d3e1c84860a9260e6e526aa257755f2353d240",
+  "weightsSha256Of": "the compact JSON of the weights array (separators , and :)",
+  "fullPrecision": {
+    "weights": [
+      [25177, -269142, -418071, -307312, -418006, -510160, 422758, 637921, -416435, -53327, 292680, 557161, 960563, 24807, -195115, 235291, 218871, 258314, 472490, 49794, 447574, 112530, 124881, 461030, 67792, -166880, -303798, -416442, 379301, 538938, -376616, -173065, -586316, -877439, 266787, 192920],
+      [-42798, -28249, 796492, 310688, 20058, -274935, 12405, -236576, -196959, 2983, -745683, -588947, -27610, -254158, 689215, 393004, -135989, 2047, -693306, -386487, -112720, 76948, 88830, -332448, -589303, -453569, 295082, 843833, -265657, 21197, -237034, -196203, 913908, 952727, -76728, -380100],
+      [309775, 356524, -202126, -226860, -45032, 207194, 59134, 178640, 580904, 186320, 336421, -13039, -105627, 15656, -426165, -557143, 108772, -90037, -398818, 106466, -213686, -85847, 528088, -27980, -462025, 277703, 191485, 294362, 261947, -110152, 78103, -34973, 204921, 141572, 82747, 595941],
+      [-292154, -59133, -176295, 223484, 442980, 577901, -494297, -579985, 32490, -135976, 116582, 44825, -827326, 213695, -67935, -71152, -191654, -170324, 619634, 230227, -121168, -103631, -741799, -100602, 983536, 342746, -182769, -721753, -375591, -449983, 535547, 404241, -532513, -216860, -272806, -408761]
+    ],
+    "scale": 983536,
+    "note": "the integer perceptron sums before scaling; the float baseline uses weights / scale"
+  },
+  "training": {
+    "algorithm": "averaged multi-class perceptron, integer arithmetic only",
+    "command": "python3 -I -B ref/train.py --write",
+    "seed": 7,
+    "epochs": 12,
+    "trainImages": 160,
+    "trainDatasetSeed": 1370734594,
+    "shuffle": "Fisher-Yates with Mulberry32(seed), one shuffle per epoch",
+    "scaling": "round half up of W * 127 / max|W|, integers only"
+  },
+  "evaluation": {
+    "dataset": "on this 24-image synthetic set: generated 6x6 glyph images, 4 classes x 6, never used for training; no claim is made for any other data",
+    "images": 24,
+    "evalDatasetSeed": 1370734593,
+    "float": {
+      "correct": 23,
+      "total": 24
+    },
+    "int8Exact": {
+      "correct": 23,
+      "total": 24
+    },
+    "defaultHardware": {
+      "correct": 23,
+      "total": 24
+    },
+    "defaultHardwareParameters": {
+      "SB_DATA_BITS": 8,
+      "SB_ACC_BITS": 20,
+      "SB_LANES": 4,
+      "SB_ROWS": 4,
+      "SB_COLS": 36,
+      "SB_SHIFT": 9,
+      "SB_ROUND": 1,
+      "SB_SAT": 1,
+      "SB_OUT_BITS": 8,
+      "SB_WEIGHT_MEM": 0
+    }
+  }
+}

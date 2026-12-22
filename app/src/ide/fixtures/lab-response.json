@@ -1,0 +1,250 @@
+{
+  "present": true,
+  "labPath": "ai/inference-lab.json",
+  "sha256": "8dc825ca2838b39c2b77fae4459cda4994235ef761c27bf89ac9a489ce3cffcd",
+  "descriptor": {
+    "schemaVersion": 1,
+    "title": "Fixture lab",
+    "parameters": [
+      {
+        "id": "SB_DATA_BITS",
+        "label": "Data width",
+        "type": "int",
+        "min": 4,
+        "max": 12,
+        "default": 8,
+        "unit": "bits"
+      },
+      {
+        "id": "SB_ACC_BITS",
+        "type": "int",
+        "min": 12,
+        "max": 32,
+        "default": 24
+      },
+      {
+        "id": "SB_LANES",
+        "type": "int",
+        "min": 1,
+        "max": 12,
+        "default": 4,
+        "choices": [
+          1,
+          2,
+          4,
+          6,
+          12
+        ]
+      },
+      {
+        "id": "SB_COLS",
+        "type": "int",
+        "min": 36,
+        "max": 36,
+        "default": 36
+      },
+      {
+        "id": "SB_SHIFT",
+        "type": "int",
+        "min": 0,
+        "max": 16,
+        "default": 6
+      },
+      {
+        "id": "SB_SAT",
+        "type": "int",
+        "min": 0,
+        "max": 1,
+        "default": 1
+      }
+    ],
+    "rules": [
+      {
+        "id": "lanes-divide-cols",
+        "expr": "SB_COLS % SB_LANES == 0",
+        "message": "SB_LANES must divide SB_COLS"
+      },
+      {
+        "id": "product-fits",
+        "expr": "SB_ACC_BITS >= 2 * SB_DATA_BITS",
+        "message": "The accumulator must hold a full product"
+      }
+    ],
+    "stages": [
+      {
+        "id": "mac",
+        "label": "Stage 1: the MAC",
+        "top": "inference_mac",
+        "testbench": "inference_mac_tb",
+        "files": [
+          "src/inference_mac.sv",
+          "tb/inference_mac_tb.sv"
+        ],
+        "parameters": []
+      },
+      {
+        "id": "qmac",
+        "label": "Stage 2: the quantised MAC",
+        "top": "qmac",
+        "testbench": "qmac_tb",
+        "files": [
+          "src/qmac.sv",
+          "tb/qmac_tb.sv"
+        ],
+        "parameters": [
+          "SB_DATA_BITS",
+          "SB_ACC_BITS",
+          "SB_SHIFT",
+          "SB_SAT"
+        ]
+      },
+      {
+        "id": "mv_accel",
+        "label": "Stage 3: the accelerator",
+        "top": "mv_accel",
+        "testbench": "mv_accel_tb",
+        "files": [
+          "src/mv_accel.sv",
+          "tb/mv_accel_tb.sv"
+        ],
+        "defaults": {
+          "SB_ACC_BITS": 20
+        }
+      }
+    ],
+    "presets": [
+      {
+        "id": "wide",
+        "label": "Wide lanes",
+        "stage": "mv_accel",
+        "values": {
+          "SB_LANES": 12,
+          "SB_DATA_BITS": 8
+        }
+      },
+      {
+        "id": "narrow",
+        "label": "Narrow",
+        "stage": "mv_accel",
+        "values": {
+          "SB_DATA_BITS": 4,
+          "SB_ACC_BITS": 12
+        }
+      }
+    ],
+    "scripts": [
+      {
+        "id": "vectors",
+        "label": "Generate vectors",
+        "path": "ref/gen_vectors.py",
+        "args": [
+          "--check"
+        ],
+        "stages": [
+          "mv_accel"
+        ],
+        "timeoutSeconds": 60,
+        "outputs": [
+          "generated/vectors.svh",
+          "generated/weights.svh",
+          "generated/reference-report.json"
+        ]
+      },
+      {
+        "id": "train",
+        "label": "Retrain",
+        "path": "ref/train.py",
+        "outputs": [
+          "model/weights.json"
+        ]
+      }
+    ],
+    "reference": {
+      "report": "generated/reference-report.json"
+    }
+  },
+  "errors": [],
+  "warnings": [],
+  "stage": "mv_accel",
+  "values": [
+    {
+      "id": "SB_DATA_BITS",
+      "value": 8,
+      "source": "project",
+      "raw": "8",
+      "valid": true,
+      "message": null
+    },
+    {
+      "id": "SB_ACC_BITS",
+      "value": 20,
+      "source": "project",
+      "raw": "20",
+      "valid": true,
+      "message": null
+    },
+    {
+      "id": "SB_LANES",
+      "value": 4,
+      "source": "project",
+      "raw": "4",
+      "valid": true,
+      "message": null
+    },
+    {
+      "id": "SB_COLS",
+      "value": 36,
+      "source": "project",
+      "raw": "36",
+      "valid": true,
+      "message": null
+    },
+    {
+      "id": "SB_SHIFT",
+      "value": 6,
+      "source": "project",
+      "raw": "6",
+      "valid": true,
+      "message": null
+    },
+    {
+      "id": "SB_SAT",
+      "value": 1,
+      "source": "project",
+      "raw": "1",
+      "valid": true,
+      "message": null
+    }
+  ],
+  "ruleViolations": [],
+  "generated": [
+    {
+      "path": "generated/vectors.svh",
+      "script": "vectors",
+      "exists": true,
+      "bytes": 11,
+      "sha256": "6ca87ca9819563ee28efd7f1279086c1d334fa9c443a2f8b8ceeba68e43c0b56"
+    },
+    {
+      "path": "generated/weights.svh",
+      "script": "vectors",
+      "exists": true,
+      "bytes": 11,
+      "sha256": "0de6113ab2bd311ccc7343348b4eb2dd648846027df8c7df00b3db52ec98f506"
+    },
+    {
+      "path": "generated/reference-report.json",
+      "script": "vectors",
+      "exists": false,
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "path": "model/weights.json",
+      "script": "train",
+      "exists": false,
+      "bytes": null,
+      "sha256": null
+    }
+  ]
+}

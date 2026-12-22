@@ -1,0 +1,1738 @@
+/* Waveform viewer v2: styles of a wave document (docs/WAVEFORM_V2.md 4.3, 5.8).
+ *
+ * Colours come only from the theme tokens. The --wave-* variables are authored in scripts/generate-themes.py and emitted
+ * into the three theme blocks of styles.css (dark :root, light, contrast); nothing here names a colour. The canvas code
+ * reads them with getComputedStyle at draw time (render/palette.ts) and redraws when data-theme, forced-colors or
+ * prefers-contrast change. This file adds what a theme cannot express: the root's base look, the focus ring, the
+ * forced-colors mapping to system colours and the reduced-motion guard. Later milestones add their own rules below;
+ * scripts and tests/daemon/test_wave_rules.py reject colour literals and unknown --wave-* names in this file too. */
+
+.wave-root {
+  background: var(--wave-bg);
+  color: var(--wave-text);
+  font: var(--fs-body) / 1.4 var(--font-ui);
+  min-width: 0;
+}
+
+/* Native fields and lists follow the theme: the platform's light list does not belong on a dark plot. `:where` keeps the
+   specificity at one class, so the rule of a single component still wins. */
+.wave-root :where(select, input:not([type]), input[type="text"], input[type="search"], input[type="number"]) {
+  min-height: 24px;
+  border: 1px solid var(--wave-lane-sep);
+  border-radius: 4px;
+  background: var(--wave-ruler);
+  color: var(--wave-text);
+  font: inherit;
+}
+
+.wave-root :where(select option, select optgroup) {
+  background: var(--wave-ruler);
+  color: var(--wave-text);
+}
+
+.wave-root canvas {
+  display: block;
+}
+
+/* Values and bus labels use the mono face at the same size. */
+.wave-root .wave-mono {
+  font-family: var(--font-mono);
+}
+
+/* The focus ring is 2 px and visible on every stop (ACC-02). */
+.wave-root :focus-visible {
+  outline: 2px solid var(--wave-focus);
+  outline-offset: 1px;
+}
+
+/* Under forced colours the palette resolves to system colours (PRF-02); the non-colour channel (hatch for x, dashes for
+   z, line styles, markers, value text) keeps the meaning. */
+@media (forced-colors: active) {
+  .wave-root,
+  .wave-strip-host {
+    --wave-bg: Canvas;
+    --wave-row-alt: Canvas;
+    --wave-grid: GrayText;
+    --wave-ruler: Canvas;
+    --wave-text: CanvasText;
+    --wave-text-muted: GrayText;
+    --wave-lane-sep: CanvasText;
+    --wave-select: Highlight;
+    --wave-focus: Highlight;
+    --wave-cursor: CanvasText;
+    --wave-cursor-b: GrayText;
+    --wave-marker: LinkText;
+    --wave-flag: Highlight;
+    --wave-x: Highlight;
+    --wave-z: GrayText;
+    --wave-density: LinkText;
+    --wave-trace-1: LinkText;
+    --wave-trace-2: VisitedText;
+    --wave-trace-3: ActiveText;
+    --wave-trace-4: Highlight;
+    --wave-trace-5: CanvasText;
+    --wave-trace-6: GrayText;
+    --wave-trace-7: SelectedItem;
+    --wave-trace-8: AccentColor;
+  }
+}
+
+/* No animation in v2.0; this guards later work (NAV-13 must read prefers-reduced-motion itself). */
+@media (prefers-reduced-motion: reduce) {
+  .wave-root,
+  .wave-root *,
+  .wave-strip-host * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+   The wave document (W3b-1, docs/WAVEFORM_V2.md 4.1, 4.3): toolbar, name and value columns, the wave pane, the status line and
+   the states. Layout follows the container; there is one scroller (the rows), time never scrolls. Tokens only. */
+
+.wave-doc {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 240px;
+}
+
+.wave-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--h-ctl);
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--wave-lane-sep);
+  background: var(--wave-ruler);
+}
+
+.wave-tool,
+.wave-button {
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--wave-bg);
+  color: var(--wave-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wave-tool[aria-disabled="true"],
+.wave-button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.wave-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.wave-names,
+.wave-values {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: var(--wave-bg);
+}
+
+.wave-names-head,
+.wave-values-head {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--wave-lane-sep);
+  background: var(--wave-ruler);
+  box-sizing: border-box;
+}
+
+.wave-scope-badge {
+  overflow: hidden;
+  color: var(--wave-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wave-rows-body,
+.wave-values-body {
+  position: relative;
+  overflow: hidden;
+}
+
+.wave-row,
+.wave-value {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--wave-lane-sep);
+  white-space: nowrap;
+}
+
+.wave-row {
+  gap: 6px;
+  color: var(--wave-text);
+}
+
+.wave-row.is-nested {
+  padding-left: 20px;
+}
+
+.wave-row.is-selected,
+.wave-value.is-selected {
+  background: var(--wave-select);
+}
+
+/* Selection is a band and a 2 px bar, never colour alone. */
+.wave-row.is-selected {
+  box-shadow: inset 2px 0 0 var(--wave-focus);
+}
+
+.wave-row.is-missing .wave-row-name {
+  color: var(--wave-text-muted);
+  text-decoration: line-through;
+}
+
+.wave-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wave-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.wave-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A value wider than the column is elided in the middle: the head gives way, the last characters stay. */
+.wave-value-head {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.wave-value-tail {
+  flex: none;
+  white-space: pre;
+}
+
+.wave-value-full {
+  position: fixed;
+  z-index: 2000;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  padding: 4px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--r-box);
+  background: var(--panel-2);
+  box-shadow: var(--elev-1);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.wave-values-title {
+  overflow: hidden;
+  color: var(--wave-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wave-value.is-unknown {
+  color: var(--wave-x);
+  font-weight: 600;
+}
+
+/* A 5 px grab area that shows as one thin line. */
+.wave-splitter {
+  flex: none;
+  box-sizing: border-box;
+  width: 5px;
+  border-left: 1px solid var(--wave-lane-sep);
+  background: transparent;
+  cursor: col-resize;
+}
+
+.wave-splitter:hover,
+.wave-splitter:focus-visible {
+  background: var(--wave-focus);
+}
+
+.wave-pane {
+  position: relative;
+  flex: 1;
+  min-width: 192px;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.wave-pane[data-region-mode] {
+  cursor: crosshair;
+}
+
+.wave-pane canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.wave-overlay {
+  pointer-events: none;
+}
+
+/* The time cursor as a slider (ACC-03): the one focusable stop of the pane; it sits over the ruler and takes no pointer. */
+.wave-slider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 28px;
+  pointer-events: none;
+}
+
+.wave-tooltip {
+  position: absolute;
+  z-index: 3;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--wave-ruler);
+  color: var(--wave-text);
+  font-family: var(--font-mono);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.wave-statusbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 24px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-top: 1px solid var(--wave-lane-sep);
+  background: var(--wave-ruler);
+}
+
+/* One line: the time and at most four name = value pairs, then +N more. What does not fit wraps out of view as a whole
+   item, by priority: the signal count goes first, then the message shortens, then the values, last the cursor line. */
+.wave-cursor-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 14px;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.wave-cursor-bar > * {
+  flex: none;
+}
+
+/* The line breaks of the status line count the readout as 48 characters (enough for cursor A, "+N more" and the clock),
+   not as all its values on one line: a short message then stays on the same line and the values give way to it. */
+.wave-cursor-fitted {
+  flex: 1 1 48ch;
+  align-items: center;
+}
+
+.wave-fit,
+.wave-status-fit {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  row-gap: 20px;
+  min-width: 0;
+  height: 20px;
+  overflow: hidden;
+  line-height: 20px;
+}
+
+.wave-cursor-bar > .wave-fit {
+  flex: 0 1 auto;
+}
+
+/* A first item of no width: an item wider than the whole line wraps away as well instead of being cut. */
+.wave-fit::before,
+.wave-status-fit::before {
+  content: "";
+  width: 0;
+  height: 20px;
+}
+
+.wave-fit > .wave-cursor-text {
+  display: contents;
+}
+
+.wave-fit .wave-cursor-part,
+.wave-fit > .wave-pair,
+.wave-status-fit > * {
+  flex: none;
+  white-space: pre;
+}
+
+.wave-fit > .wave-pair {
+  margin-left: 14px;
+}
+
+.wave-statusbar > .wave-status-fit {
+  flex: 0 1000 auto;
+}
+
+/* A message is never cut: it keeps its whole width, goes to a line of its own when there is no room beside the rest, and
+   wraps when it is longer than the status line. */
+.wave-statusbar > .wave-message {
+  flex: 0 0 auto;
+  max-width: 100%;
+  line-height: 20px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.wave-statusbar > .wave-status-fit ~ .wave-chips,
+.wave-statusbar > .wave-status-fit ~ .wave-chip {
+  flex: none;
+}
+
+.wave-status,
+.wave-message {
+  color: var(--wave-text-muted);
+  white-space: nowrap;
+}
+
+.wave-chips {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.wave-chip {
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--wave-text);
+  white-space: nowrap;
+}
+
+/* The context menus of a row and of the signal tree: the kit's surface (.ui-menu-pop), placed and kept inside the window
+   by ContextMenu. */
+.wave-context-menu {
+  width: max-content;
+  max-height: calc(100vh - 16px);
+  overscroll-behavior: contain;
+}
+
+.wave-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* States: one column, centred, with the actions underneath. */
+.wave-state {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  text-align: center;
+}
+
+.wave-state-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.wave-state-line {
+  margin: 0;
+  color: var(--wave-text-muted);
+}
+
+.wave-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.wave-progress {
+  width: min(320px, 80%);
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+
+.wave-progress-fill {
+  height: 100%;
+  background: var(--wave-focus);
+}
+
+.wave-progress-fill[data-indeterminate] {
+  width: 30%;
+}
+
+.wave-skeleton {
+  width: min(320px, 80%);
+}
+
+.wave-skeleton-row {
+  height: 12px;
+  margin: 6px 0;
+  border-radius: 3px;
+  background: var(--wave-row-alt);
+}
+
+.wave-row-note {
+  flex: none;
+  color: var(--wave-text-muted);
+  font-size: 0.85em;
+}
+
+/* The colour of a row is an index into the eight trace tokens (SIG-12); a theme change recolours it. */
+/* The colours of the row menu are one row of swatches; each keeps its name for a screen reader and as its tooltip. */
+.wave-row-menu .ui-menu-list {
+  display: flex;
+  flex-flow: row wrap;
+  align-content: flex-start;
+}
+
+.wave-row-menu .ui-menu-list > * {
+  flex: 0 0 100%;
+}
+
+.wave-row-menu .ui-menu-list > [data-swatch] {
+  position: relative;
+  flex: 0 0 26px;
+  justify-content: center;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+}
+
+.wave-row-menu [data-swatch] > .ui-menu-mark {
+  display: none;
+}
+
+.wave-row-menu [data-swatch] > .ui-menu-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wave-row-menu [data-swatch]::after {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--wave-text);
+  border-radius: 3px;
+  content: "";
+}
+
+.wave-row-menu [data-swatch][aria-checked="true"] {
+  box-shadow: inset 0 0 0 2px var(--wave-focus);
+}
+
+.wave-row-menu [data-swatch="0"]::after {
+  border-style: dashed;
+}
+
+.wave-row-menu [data-swatch="1"]::after { background: var(--wave-trace-1); }
+.wave-row-menu [data-swatch="2"]::after { background: var(--wave-trace-2); }
+.wave-row-menu [data-swatch="3"]::after { background: var(--wave-trace-3); }
+.wave-row-menu [data-swatch="4"]::after { background: var(--wave-trace-4); }
+.wave-row-menu [data-swatch="5"]::after { background: var(--wave-trace-5); }
+.wave-row-menu [data-swatch="6"]::after { background: var(--wave-trace-6); }
+.wave-row-menu [data-swatch="7"]::after { background: var(--wave-trace-7); }
+.wave-row-menu [data-swatch="8"]::after { background: var(--wave-trace-8); }
+
+@media (forced-colors: active) {
+  .wave-row-menu [data-swatch]::after { forced-color-adjust: none; }
+  .wave-row-menu [data-swatch][aria-checked="true"] { outline: 2px solid Highlight; }
+}
+
+.wave-swatch[data-color="1"] {
+  background: var(--wave-trace-1);
+}
+
+.wave-swatch[data-color="2"] {
+  background: var(--wave-trace-2);
+}
+
+.wave-swatch[data-color="3"] {
+  background: var(--wave-trace-3);
+}
+
+.wave-swatch[data-color="4"] {
+  background: var(--wave-trace-4);
+}
+
+.wave-swatch[data-color="5"] {
+  background: var(--wave-trace-5);
+}
+
+.wave-swatch[data-color="6"] {
+  background: var(--wave-trace-6);
+}
+
+.wave-swatch[data-color="7"] {
+  background: var(--wave-trace-7);
+}
+
+.wave-swatch[data-color="8"] {
+  background: var(--wave-trace-8);
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+   W3b-2 (docs/WAVEFORM_V2.md 4.1): the signal browser, the tables, the shortcut sheet and the strip menu. Tokens only. The
+   browser is a left drawer from 720 px of container width, a bottom sheet from 480 px and an overlay below; it is not in
+   the DOM while closed. The dialogs render in the kit's Modal, outside the viewer root: their rules do not need `.wave-root`. */
+
+.wave-panel {
+  display: flex;
+  flex: none;
+  width: 260px;
+  min-width: 0;
+  border-right: 1px solid var(--wave-lane-sep);
+  background: var(--wave-bg);
+  color: var(--wave-text);
+}
+
+.wave-panel[data-layout="sheet"],
+.wave-panel[data-layout="overlay"] {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  height: 60%;
+  border-top: 1px solid var(--wave-lane-sep);
+  border-right: 0;
+}
+
+.wave-panel[data-layout="overlay"] {
+  top: 0;
+  height: auto;
+  border-top: 0;
+}
+
+.wave-tree {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wave-tree :focus-visible {
+  outline: 2px solid var(--wave-focus);
+  outline-offset: -2px;
+}
+
+.wave-tree-head,
+.wave-tree-opts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 2px;
+}
+
+.wave-tree-opts {
+  justify-content: space-between;
+  padding-bottom: 6px;
+}
+
+.wave-tree-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--wave-bg);
+  color: var(--wave-text);
+  font: inherit;
+}
+
+.wave-tree-field[aria-invalid="true"] {
+  border-color: var(--wave-flag);
+  border-width: 2px;
+}
+
+.wave-tree-error {
+  margin: 0;
+  padding: 0 8px 4px;
+  color: var(--wave-flag);
+  font-weight: 600;
+}
+
+.wave-tree-matches,
+.wave-tree-status {
+  color: var(--wave-text-muted);
+  white-space: nowrap;
+}
+
+.wave-tree-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wave-tree-list {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  border-top: 1px solid var(--wave-lane-sep);
+}
+
+.wave-tree-space {
+  position: relative;
+}
+
+.wave-tree-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  padding-right: 8px;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.wave-tree-row.is-active {
+  background: var(--wave-select);
+  box-shadow: inset 2px 0 0 var(--wave-focus);
+}
+
+.wave-tree-row.is-unloaded .wave-tree-name {
+  color: var(--wave-text-muted);
+}
+
+.wave-tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wave-tree-counts,
+.wave-tree-note {
+  flex: none;
+  color: var(--wave-text-muted);
+  font-size: 0.85em;
+}
+
+/* The matched text: a band, bold and underlined, so it never depends on colour. */
+.wave-match {
+  background: var(--wave-select);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.wave-tree-check {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--wave-text);
+  border-radius: 2px;
+}
+
+.wave-tree-check[data-state="true"] {
+  background: var(--wave-focus);
+}
+
+.wave-tree-check[data-state="mixed"] {
+  border-style: dashed;
+  background: var(--wave-density);
+}
+
+.wave-tree-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+}
+
+.wave-tree-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--wave-lane-sep);
+}
+
+.wave-choose-summary {
+  margin: 0 0 8px;
+}
+
+.wave-drop-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--wave-focus);
+  pointer-events: none;
+}
+
+/* The tables replace the canvas: a real table is the primary path for a screen reader. */
+.wave-table-pane {
+  position: relative;
+  flex: 1;
+  min-width: 192px;
+  padding-top: 28px;
+  overflow: auto;
+}
+
+.wave-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wave-table caption {
+  padding: 4px 8px;
+  text-align: left;
+  font-weight: 600;
+}
+
+.wave-table th,
+.wave-table td {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--wave-lane-sep);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.wave-table tr.is-selected {
+  background: var(--wave-select);
+}
+
+.wave-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wave-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.wave-strip-more {
+  position: relative;
+  display: inline-flex;
+}
+
+.wave-sheet-head {
+  margin: 12px 0 4px;
+  font-size: var(--fs-body);
+}
+
+.wave-sheet-list {
+  margin: 0;
+}
+
+.wave-sheet-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--wave-lane-sep);
+}
+
+.wave-sheet-row dt,
+.wave-sheet-row dd {
+  margin: 0;
+}
+
+.wave-sheet-row kbd {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+}
+
+/* ---- W4: the digital features: dock, find and go to, marker table, measure panel, chevrons, overview strip. Tokens only. ---- */
+.wave-dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 45%;
+  overflow: auto;
+  border-top: 1px solid var(--wave-lane-sep);
+  background: var(--wave-ruler);
+}
+
+.wave-dock:empty {
+  display: none;
+}
+
+.wave-dock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.wave-dock-panel {
+  padding: 4px 8px 8px;
+  border-top: 1px solid var(--wave-lane-sep);
+}
+
+.wave-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wave-dock-title {
+  flex: 1;
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.wave-dock-close {
+  margin-left: auto;
+  min-width: 24px;
+  padding: 0 6px;
+}
+
+.wave-dock-scroll {
+  max-height: 180px;
+  overflow: auto;
+}
+
+.wave-dock-empty,
+.wave-measure-note,
+.wave-measure-unknown,
+.wave-names-hint {
+  margin: 4px 0;
+  color: var(--wave-text-muted);
+}
+
+.wave-input {
+  min-height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--wave-bg);
+  color: var(--wave-text);
+  font: inherit;
+}
+
+.wave-input.wave-mono {
+  font-family: var(--font-mono);
+}
+
+.wave-find-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--wave-text-muted);
+}
+
+.wave-find-miss {
+  color: var(--wave-flag);
+}
+
+.wave-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wave-table th,
+.wave-table td {
+  padding: 2px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--wave-lane-sep);
+  white-space: nowrap;
+}
+
+.wave-table tr[data-selected] {
+  background: var(--wave-select);
+}
+
+.wave-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wave-text);
+  font: inherit;
+  font-family: var(--font-mono);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.wave-rename {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Each label stands next to its own value; the wider gap between pairs keeps them apart (MEA-01). */
+/* The digital panel lives in the dock, which already limits its height and scrolls: the analog panel's own limit
+   (.wave-measure below) would cut the definitions off. */
+.wave-dock > .wave-measure {
+  max-height: none;
+  overflow: visible;
+}
+
+.wave-measure-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin: 4px 0;
+}
+
+.wave-measure-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.wave-measure-row dt {
+  color: var(--wave-text-muted);
+}
+
+.wave-measure-row dd {
+  margin: 0;
+}
+
+.wave-names-text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  resize: vertical;
+}
+
+.wave-names-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.wave-file {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
+.wave-chevron {
+  flex: none;
+  width: 24px;   /* a target is never under 24 px (ACC-04) */
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wave-text);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wave-row-group .wave-row-name {
+  font-weight: 600;
+}
+
+.wave-row-divider {
+  color: var(--wave-text-muted);
+  font-style: italic;
+  background: var(--wave-ruler);
+}
+
+.wave-row[data-depth="2"] {
+  padding-left: 36px;
+}
+
+.wave-cursor-text {
+  white-space: pre;
+}
+
+.wave-clock {
+  min-height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--wave-bg);
+  color: var(--wave-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.wave-overview-row {
+  flex: none;
+  display: flex;
+  box-sizing: border-box;
+  border-top: 1px solid var(--wave-lane-sep);
+}
+
+.wave-overview {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.wave-overview-canvas {
+  display: block;
+  height: 28px;
+}
+
+/* The chevrons of groups and buses are drawn here, so the row's text stays its name. */
+.wave-chevron::before {
+  content: "";
+  display: block;
+  margin: auto;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 6px solid currentColor;
+}
+
+.wave-chevron[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+/* ------------------------------------------------------------------------------------------------------------------ */
+/* W5a: the analog plot (docs/WAVEFORM_V2.md 3.2, 4.1): the legend column, the plot, the readout grid and the popovers. */
+
+.wave-analog .wave-analog-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wave-analog .wave-plot {
+  min-width: 0;
+  min-height: 96px;
+}
+
+.wave-plot[data-mode="region"] {
+  cursor: crosshair;
+}
+
+.wave-legend {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 200px;
+  overflow: auto;
+  border-right: 1px solid var(--wave-lane-sep);
+  background: var(--wave-bg);
+}
+
+.wave-analog[data-layout="medium"] .wave-legend {
+  width: 160px;
+}
+
+.wave-analog .wave-legend-popover {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(280px, 100%);
+  padding: 4px;
+  border: 1px solid var(--border);
+}
+
+.wave-legend-filter {
+  min-height: 24px;
+  margin: 4px 8px 0;
+}
+
+.wave-legend-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wave-legend-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 2px 8px;
+}
+
+.wave-legend-row[data-selected] {
+  background: var(--wave-select);
+  box-shadow: inset 2px 0 0 var(--wave-focus);
+}
+
+.wave-legend-row[data-on="false"] .wave-legend-name {
+  color: var(--wave-text-muted);
+}
+
+.wave-legend-name {
+  overflow: hidden;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wave-text);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wave-legend-unit {
+  color: var(--wave-text-muted);
+}
+
+.wave-legend-menu {
+  position: relative;
+}
+
+.wave-legend-probe {
+  grid-column: 3 / span 3;
+  justify-self: start;
+}
+
+.wave-legend-values {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2 / span 4;
+  gap: 0 8px;
+  font-family: var(--font-mono);
+}
+
+.wave-legend-empty {
+  padding: 0 8px;
+  color: var(--wave-text-muted);
+}
+
+.wave-swatch line {
+  stroke: var(--wave-trace-1);
+  stroke-width: 2;
+}
+
+.wave-swatch-2 line { stroke: var(--wave-trace-2); }
+.wave-swatch-3 line { stroke: var(--wave-trace-3); }
+.wave-swatch-4 line { stroke: var(--wave-trace-4); }
+.wave-swatch-5 line { stroke: var(--wave-trace-5); }
+.wave-swatch-6 line { stroke: var(--wave-trace-6); }
+.wave-swatch-7 line { stroke: var(--wave-trace-7); }
+.wave-swatch-8 line { stroke: var(--wave-trace-8); }
+
+@media (forced-colors: active) {
+  .wave-root .wave-swatch line { stroke: CanvasText; }
+}
+
+.wave-readout {
+  flex: none;
+  border-top: 1px solid var(--wave-lane-sep);
+  background: var(--wave-bg);
+}
+
+.wave-readout-scroll {
+  max-height: 116px;
+  overflow: auto;
+}
+
+.wave-readout-grid {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+}
+
+.wave-readout-grid th,
+.wave-readout-grid td {
+  padding: 1px 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.wave-readout-grid tr[data-selected] {
+  background: var(--wave-select);
+}
+
+.wave-interpolated {
+  color: var(--wave-text-muted);
+}
+
+.wave-delta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 0;
+  padding: 2px 10px;
+  font-family: var(--font-mono);
+}
+
+.wave-axis-popover {
+  position: absolute;
+  z-index: 4;
+  top: 32px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 220px;
+  max-height: calc(100% - 40px);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--wave-ruler);
+  color: var(--wave-text);
+}
+
+.wave-axis-popover label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wave-axis-popover input,
+.wave-axis-popover select {
+  width: 120px;
+  min-height: 24px;
+}
+
+.wave-axis-popover [aria-pressed="true"],
+.wave-toolbar [aria-pressed="true"] {
+  background: var(--wave-select);
+}
+
+/* A tool whose panel is open reads as pressed by its border and an inner line too, not by the fill alone. */
+.wave-toolbar .wave-tool[aria-pressed="true"] {
+  border-color: var(--wave-focus);
+  box-shadow: inset 0 -2px 0 var(--wave-focus);
+}
+
+.wave-axis-error {
+  margin: 0;
+}
+
+.wave-axis-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* W5b: with a measure, expression or run panel open the plot keeps a usable height, the panels share what is left and
+   the column scrolls when even that does not fit. */
+.wave-analog .wave-analog-main[data-panels] {
+  overflow: auto;
+}
+
+.wave-analog .wave-analog-main[data-panels] > .wave-plot {
+  min-height: 220px;
+}
+
+.wave-analog .wave-analog-main[data-panels] > .wave-measure,
+.wave-analog .wave-analog-main[data-panels] > .wave-expr,
+.wave-analog .wave-analog-main[data-panels] > .wave-run-readout {
+  flex: 0 1 auto;
+  min-height: 72px;
+}
+
+/* The measure panel keeps its head and the first readings in view. */
+.wave-analog .wave-analog-main[data-panels] > .wave-measure {
+  min-height: 132px;
+}
+
+/* W5b: measure panel, expression field and computed traces. */
+.wave-measure,
+.wave-expr {
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  padding: 4px 8px;
+  border-top: 1px solid var(--wave-lane-sep);
+  background: var(--wave-bg);
+  color: var(--wave-text);
+}
+.wave-measure-head,
+.wave-expr-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+/* The controls wrap among themselves; the close button keeps the first row, and the whole head stays in view while the
+   readings scroll under it (a panel above an open console is short). */
+.wave-measure {
+  padding-top: 0;
+}
+.wave-measure-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0 2px;
+  background: var(--wave-bg);
+}
+.wave-measure-fields {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.wave-measure-about {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
+.wave-measure-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wave-measure-field input {
+  width: 8em;
+}
+.wave-measure-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+}
+.wave-measure p,
+.wave-expr p {
+  margin: 2px 0;
+}
+.wave-measure-definition,
+.wave-measure-note,
+.wave-measure-span,
+.wave-expr-hint,
+.wave-expr-unit,
+.wave-computed-mark {
+  color: var(--wave-text-muted);
+}
+.wave-measure-scroll {
+  overflow-x: auto;
+}
+.wave-measure table {
+  border-collapse: collapse;
+}
+.wave-measure th,
+.wave-measure td {
+  padding: 1px 8px 1px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.wave-measure-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wave-measure tr[aria-current="true"],
+.wave-measure tr[data-selected] {
+  background: var(--wave-select);
+}
+.wave-measure-crossings,
+.wave-expr-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0;
+  padding: 0;
+  list-style: none;
+}
+.wave-expr-list {
+  flex-direction: column;
+}
+.wave-expr-list li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.wave-expr-input {
+  flex: 1;
+  min-width: 12em;
+}
+.wave-expr-error pre {
+  margin: 0;
+  overflow-x: auto;
+}
+.wave-computed-mark {
+  font-style: italic;
+}
+
+/* W5b: run overlay, across-runs table and FFT lane. */
+.wave-runs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--wave-lane-sep);
+}
+.wave-run-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wave-run-chip[aria-pressed="false"] {
+  color: var(--wave-text-muted);
+  text-decoration: line-through;
+}
+.wave-run-picker {
+  position: absolute;
+  z-index: 5;
+  top: 4px;
+  left: 4px;
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 8px);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--wave-focus);
+  background: var(--wave-bg);
+  color: var(--wave-text);
+}
+.wave-run-picker ul {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+.wave-run-file {
+  margin-left: 8px;
+  color: var(--wave-text-muted);
+}
+.wave-run-actions {
+  display: flex;
+  gap: 8px;
+}
+.wave-run-readout {
+  flex: none;
+  max-height: 30%;
+  overflow: auto;
+  padding: 0 8px;
+  color: var(--wave-text);
+}
+.wave-run-readout table {
+  border-collapse: collapse;
+}
+.wave-run-readout th,
+.wave-run-readout td {
+  padding: 1px 8px 1px 0;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.wave-run-readout tr[data-run="spread"] {
+  border-top: 1px solid var(--wave-lane-sep);
+}
+.wave-across-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.wave-fft-readings,
+.wave-fft-axis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.wave-fft-plot {
+  display: flex;
+  gap: 4px;
+}
+.wave-fft-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--wave-text-muted);
+}
+.wave-fft-plot svg {
+  flex: 1;
+  min-width: 0;
+  height: 96px;
+  border: 1px solid var(--wave-lane-sep);
+}
+.wave-fft-plot polyline {
+  fill: none;
+  stroke: var(--wave-trace-1);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+/* W6: the banner of a focus request, the saved-view chips, the run header and the unsaved mark. */
+.wave-notices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  min-width: 0;
+}
+.wave-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 2px 8px;
+  border-left: 4px solid var(--wave-flag);
+  color: var(--wave-text);
+}
+.wave-banner-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.wave-header {
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+.wave-header dl {
+  margin: 4px 0;
+}
+.wave-header dl > div {
+  display: flex;
+  gap: 8px;
+}
+.wave-header dt {
+  flex: 0 0 96px;
+  color: var(--wave-text-muted);
+}
+.wave-header dd {
+  margin: 0;
+}
+.wave-unsaved {
+  color: var(--wave-flag);
+}
+
+/* W6: the analog document with its saved-view and export tools above it (PER-01, EXP-01). */
+.wave-analog-host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wave-analog-files {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 2px 4px;
+}
+
+.wave-analog-host > .wave-doc {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+/* "Open waveform at failure" under a finding of the Problems panel lines up with the finding's hints. */
+.problem .review-failure { margin: 0 10px 4px 40px; font-size: 11px; }
+.problem .review-failure button { min-height: 24px; padding: 0 8px; border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; }
+.problem .review-failure button:hover { background: var(--panel-3); }
+.problem .review-failure button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* INT-03: in the dock strip the tools are compact and never wrap. The wider sets are chosen to fit; should one ever be
+   wider than the strip leaves, it scrolls sideways. The tight set is never cut: the tabs give way instead. The menus use
+   the kit surface and are kept inside the window (ui/ContextMenu.tsx). */
+.wave-strip-slot,
+.wave-strip-host {
+  display: contents;
+}
+
+.wave-strip-host .wave-toolbar {
+  flex-wrap: nowrap;
+  min-height: 0;
+  gap: 2px;
+  padding: 0 2px;
+  overflow-x: auto;
+  border: 0;
+  border-radius: var(--r-box);
+  /* Its own surface, the token of the dock header: the tools stay readable whatever the dock paints behind them. */
+  background: var(--panel-2);
+  scrollbar-width: none;
+}
+
+.wave-strip-host .wave-toolbar:not([data-layout="tight"]) {
+  max-width: var(--strip-room, none);
+}
+
+.wave-strip-host .wave-toolbar > *,
+.wave-strip-zoom {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+.wave-strip-host .wave-toolbar .wave-tool {
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-color: var(--border-control);
+  color: var(--text);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+
+.wave-strip-host .wave-toolbar .wave-tool:not([aria-pressed="true"]) {
+  background: transparent;
+}
+
+.wave-strip-host :focus-visible {
+  outline: 2px solid var(--wave-focus);
+  outline-offset: -2px;
+}

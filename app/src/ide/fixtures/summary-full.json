@@ -1,0 +1,323 @@
+{
+  "stage": "mv_accel",
+  "params": {
+    "SB_DATA_BITS": 8,
+    "SB_ACC_BITS": 20,
+    "SB_LANES": 4,
+    "SB_COLS": 36,
+    "SB_SHIFT": 6,
+    "SB_SAT": 1
+  },
+  "reference": {
+    "report": {
+      "tool": "qref.py",
+      "script": "ref/gen_vectors.py",
+      "python": {
+        "version": "3.12.3",
+        "note": "script-manifest.json records the interpreter that ran this script"
+      },
+      "stage": "mv_accel",
+      "images": 24,
+      "params": {
+        "SB_DATA_BITS": 8,
+        "SB_ACC_BITS": 20,
+        "SB_LANES": 4,
+        "SB_COLS": 36,
+        "SB_SHIFT": 6,
+        "SB_SAT": 1
+      },
+      "stageParams": {
+        "qmac": {
+          "SB_ACC_BITS": 24
+        },
+        "mv_accel": {
+          "SB_ACC_BITS": 20
+        }
+      },
+      "vectors": 44,
+      "vectorCounts": {
+        "mv_accel": {
+          "total": 44,
+          "images": 24
+        }
+      },
+      "accuracy": {
+        "dataset": "float baseline and quantised reference on this 24-image synthetic set; no claim is made for any other data",
+        "float": {
+          "correct": 23,
+          "total": 24
+        },
+        "quantised": {
+          "correct": 22,
+          "total": 24
+        }
+      },
+      "confusion": {
+        "classes": [
+          "bar",
+          "cross",
+          "ring",
+          "slash"
+        ],
+        "quantised": [
+          [
+            6,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            6,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            5,
+            1
+          ],
+          [
+            0,
+            0,
+            1,
+            5
+          ]
+        ]
+      },
+      "predicted": {
+        "cyclesPerInference": 38,
+        "loadCycles": 0,
+        "totalCycles": 1672,
+        "formula": "ROWS * ceil(COLS / LANES) + 2"
+      },
+      "files": {
+        "generated/vectors.svh": "6ca87ca9819563ee28efd7f1279086c1d334fa9c443a2f8b8ceeba68e43c0b56",
+        "generated/weights.svh": "0de6113ab2bd311ccc7343348b4eb2dd648846027df8c7df00b3db52ec98f506"
+      }
+    },
+    "reportPath": "generated/reference-report.json",
+    "paramsMatch": true,
+    "files": [
+      {
+        "path": "generated/vectors.svh",
+        "script": "vectors",
+        "exists": true,
+        "bytes": 11,
+        "sha256": "6ca87ca9819563ee28efd7f1279086c1d334fa9c443a2f8b8ceeba68e43c0b56"
+      },
+      {
+        "path": "generated/weights.svh",
+        "script": "vectors",
+        "exists": true,
+        "bytes": 11,
+        "sha256": "0de6113ab2bd311ccc7343348b4eb2dd648846027df8c7df00b3db52ec98f506"
+      },
+      {
+        "path": "generated/reference-report.json",
+        "script": "vectors",
+        "exists": true,
+        "bytes": 1126,
+        "sha256": "b6bcab82b016898b15d21e7f6a141ad1daf8ac009f32ea27ebb08a863c09ca27"
+      },
+      {
+        "path": "model/weights.json",
+        "script": "train",
+        "exists": false,
+        "bytes": null,
+        "sha256": null
+      }
+    ]
+  },
+  "simulation": {
+    "jobId": "sim-aaa",
+    "status": "succeeded",
+    "stale": false,
+    "staleReason": null,
+    "paramsMatch": true,
+    "result": {
+      "bench": "mv_accel_tb",
+      "vectors": 44,
+      "mismatches": 0,
+      "cycles_per_inference": 38,
+      "params": {
+        "SB_DATA_BITS": 8,
+        "SB_ACC_BITS": 20,
+        "SB_LANES": 4,
+        "SB_COLS": 36,
+        "SB_SHIFT": 6,
+        "SB_SAT": 1
+      },
+      "ovf": 0,
+      "sat": 3,
+      "load_cycles": 0,
+      "total_cycles": 1672
+    },
+    "error": null,
+    "completedAt": null
+  },
+  "resources": [
+    {
+      "target": "generic",
+      "jobId": "synth-gen",
+      "status": "succeeded",
+      "stale": false,
+      "staleReason": null,
+      "top": "mv_accel",
+      "cells": 1500,
+      "byType": {
+        "$_AND_": 400,
+        "$_DFF_P_": 700,
+        "$_XOR_": 400
+      },
+      "summary": {
+        "logicCells": 800,
+        "flipFlops": 700,
+        "carryCells": 0,
+        "memoryCells": 0,
+        "dspCells": 0,
+        "otherCells": 0,
+        "logicKind": "gates"
+      },
+      "areaUm2": null,
+      "provenance": {
+        "tool": "Yosys",
+        "version": "Yosys 0.62",
+        "statCreator": "Yosys 0.62",
+        "command": "read_verilog -sv -DSB_LANES=4 \"src/mv_accel.sv\"\nhierarchy -check -top mv_accel\nsynth -flatten -top mv_accel\ntee -q -o \"stat.json\" stat -json\n",
+        "commandLine": [
+          "yosys",
+          "-Q",
+          "-T",
+          "-s",
+          ".wafersmith/runs/synth-gen/synth.ys"
+        ],
+        "synthesis": "synth -flatten -top mv_accel",
+        "mapping": "technology-independent gate cells ($_AND_, $_DFF_*, ...)",
+        "defines": {
+          "SB_LANES": "4",
+          "SB_SHIFT": "6"
+        },
+        "includeDirs": [
+          "src",
+          "generated"
+        ],
+        "sourceHashes": {
+          "src/mv_accel.sv": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "ranAt": "2026-11-23T10:02:00+00:00",
+        "scope": "estimate",
+        "notIncluded": "Yosys technology mapping only: no placement."
+      },
+      "error": null
+    },
+    {
+      "target": "ice40",
+      "jobId": "synth-ice",
+      "status": "succeeded",
+      "stale": false,
+      "staleReason": null,
+      "top": "mv_accel",
+      "cells": 300,
+      "byType": {
+        "SB_LUT4": 200,
+        "SB_DFF": 100
+      },
+      "summary": {
+        "logicKind": "LUTs"
+      },
+      "areaUm2": null,
+      "provenance": {
+        "tool": "Yosys",
+        "version": "Yosys 0.62",
+        "scope": "estimate"
+      },
+      "error": null
+    },
+    {
+      "target": "sky130A",
+      "jobId": "asic-aaa",
+      "status": "succeeded",
+      "stale": false,
+      "staleReason": null,
+      "top": "counter",
+      "cells": 26,
+      "byType": {
+        "sky130_fd_sc_hd__a21oi_2": 2,
+        "sky130_fd_sc_hd__a41o_2": 1,
+        "sky130_fd_sc_hd__and2_2": 3,
+        "sky130_fd_sc_hd__and2b_2": 1,
+        "sky130_fd_sc_hd__and3_2": 2,
+        "sky130_fd_sc_hd__and4_2": 1,
+        "sky130_fd_sc_hd__dfrtp_2": 8,
+        "sky130_fd_sc_hd__nor2_2": 4,
+        "sky130_fd_sc_hd__o2bb2a_2": 1,
+        "sky130_fd_sc_hd__xor2_2": 3
+      },
+      "summary": null,
+      "areaUm2": 380.3648,
+      "provenance": {
+        "tool": "Yosys",
+        "version": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+        "command": "stat -json -liberty /tmp/nanomuck-flow-asic-bcdfa72c3478/runs/asic-bcdfa72c3478/tmp/36b8917709ae4f8fba76ffbaa29c9b99.lib ",
+        "source": "LibreLane synthesis step report (06-yosys-synthesis/reports/stat.json)",
+        "runId": "asic-aaa",
+        "libreLaneVersion": "LibreLane v3.0.14",
+        "reportPath": ".wafersmith/runs/asic-aaa/design/runs/asic-aaa/06-yosys-synthesis/reports/stat.json",
+        "reportSha256": "6a9a520e96699cda7e031ae9c0d3d2231e339ad815299bab04050a08888a52ce",
+        "scope": "estimate",
+        "notIncluded": "Standard-cell area straight after Yosys synthesis in the LibreLane flow, before floorplan, placement, clock-tree synthesis, routing and filler/tap cells; it is not the final layout area and says nothing about timing."
+      },
+      "error": null
+    }
+  ],
+  "asic": {
+    "jobId": "asic-aaa",
+    "status": "succeeded",
+    "accepted": true,
+    "areaUm2": 6761.48,
+    "wns": 5.44,
+    "cellCount": 1803,
+    "stale": false,
+    "staleReason": null,
+    "error": null
+  },
+  "verified": [
+    {
+      "target": "simulation",
+      "status": "verified",
+      "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+    },
+    {
+      "target": "synthesis-generic",
+      "status": "estimate",
+      "detail": "1500 cells by Yosys technology mapping (gates); an estimate: no placement, routing or timing, no vendor tool."
+    },
+    {
+      "target": "synthesis-ice40",
+      "status": "estimate",
+      "detail": "300 cells by Yosys technology mapping (LUTs); an estimate: no placement, routing or timing, no vendor tool."
+    },
+    {
+      "target": "synthesis-xc7",
+      "status": "not_performed",
+      "detail": "No Yosys synthesis estimate has been run for this target."
+    },
+    {
+      "target": "asic",
+      "status": "verified",
+      "detail": "LibreLane finished and the build checks accepted it (area 6761.48 um^2, worst setup slack 5.44 ns): build checks only, not a tapeout or signoff certification."
+    },
+    {
+      "target": "fpga",
+      "status": "not_performed",
+      "detail": "FPGA place and route, timing closure and board bring-up are not performed: there is no Vivado, Quartus or nextpnr integration. FPGA figures above are Yosys estimates."
+    },
+    {
+      "target": "silicon",
+      "status": "not_performed",
+      "detail": "Not applicable: this lab produces no silicon and no shuttle submission."
+    }
+  ]
+}

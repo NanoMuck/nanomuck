@@ -1,0 +1,8 @@
+* CMOS inverter on GlobalFoundries GF180MCU, 3.3 V transistors.
+* NanoMuck adds the model files of the process and the corner.
+Vdd vdd 0 3.3
+Vin in 0 PULSE(0 3.3 1n 0.1n 0.1n 4n 10n)
+XMP out in vdd vdd pfet_03v3 L=0.28u W=1u
+XMN out in 0 0 nfet_03v3 L=0.28u W=0.5u
+Cl out 0 10f
+.end

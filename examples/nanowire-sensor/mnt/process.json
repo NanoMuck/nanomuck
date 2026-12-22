@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "id": "nanowire-sensor-lab",
+  "name": "Silicon nanowire with gold contacts",
+  "revision": "1.0.0",
+  "substrate": {
+    "material": "si",
+    "thicknessUm": 525,
+    "orientation": "100"
+  },
+  "cut": {
+    "lengthUm": 14,
+    "columns": 1400
+  },
+  "masks": [
+    {
+      "id": "nanowire",
+      "name": "Nanowire (electron beam)",
+      "gdsLayer": 1,
+      "intervalsAre": "clear",
+      "intervals": [
+        [
+          2,
+          12
+        ]
+      ]
+    },
+    {
+      "id": "contacts",
+      "name": "Gold contacts (lift-off)",
+      "gdsLayer": 2,
+      "intervalsAre": "clear",
+      "intervals": [
+        [
+          0,
+          4.5
+        ],
+        [
+          9.5,
+          14
+        ]
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "kind": "clean",
+      "title": "RCA clean",
+      "equipment": "wet-bench",
+      "note": "Two hot peroxide baths that remove organic dirt and traces of metal."
+    },
+    {
+      "id": "s2",
+      "kind": "oxidize",
+      "title": "Wet oxidation 1000 °C, 60 min",
+      "side": "both",
+      "ambient": "wet",
+      "temperatureC": 1000,
+      "timeMin": 60,
+      "equipment": "furnace",
+      "note": "Keeps the wire apart from the wafer. The wafer below it can serve as the gate."
+    },
+    {
+      "id": "s3",
+      "kind": "deposit",
+      "title": "LPCVD silicon 100 nm",
+      "material": "polysi",
+      "thicknessNm": 100,
+      "mode": "conformal",
+      "side": "front",
+      "equipment": "lpcvd",
+      "note": "Doped while it grows, so that the wire conducts. 1e18 per cm³ is a teaching value."
+    },
+    {
+      "id": "s4",
+      "kind": "spin",
+      "title": "Spin PMMA 200 nm",
+      "thicknessNm": 200,
+      "tone": "positive",
+      "coverage": "follows-surface",
+      "resist": "PMMA",
+      "equipment": "spinner",
+      "note": "PMMA is the usual resist for electron beams."
+    },
+    {
+      "id": "s5",
+      "kind": "expose",
+      "title": "Write the nanowire with the electron beam",
+      "mask": "nanowire",
+      "tool": "e-beam",
+      "equipment": "e-beam",
+      "note": "The cut runs along the wire. Its width of 100 nm is seen only from above, in Masks."
+    },
+    {
+      "id": "s6",
+      "kind": "develop",
+      "title": "Develop (MIBK and isopropanol)",
+      "developer": "MIBK:IPA",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s7",
+      "kind": "deposit",
+      "title": "Evaporate 20 nm chromium",
+      "material": "cr",
+      "thicknessNm": 20,
+      "mode": "directional",
+      "equipment": "evaporator",
+      "note": "Chromium will protect the wire during the dry etch."
+    },
+    {
+      "id": "s8",
+      "kind": "strip",
+      "title": "Lift-off",
+      "material": "resist",
+      "liftoff": true,
+      "equipment": "wet-bench",
+      "note": "A solvent dissolves the resist. The chromium on top of it floats away."
+    },
+    {
+      "id": "s9",
+      "kind": "etch",
+      "title": "Dry etch the silicon",
+      "material": "polysi",
+      "method": "dry-anisotropic",
+      "equipment": "rie"
+    },
+    {
+      "id": "s10",
+      "kind": "etch",
+      "title": "Remove the chromium",
+      "material": "cr",
+      "method": "wet-isotropic",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s11",
+      "kind": "inspect",
+      "title": "Measure the width of the wire",
+      "equipment": "afm"
+    },
+    {
+      "id": "s12",
+      "kind": "spin",
+      "title": "Spin lift-off resist",
+      "thicknessNm": 1400,
+      "tone": "positive",
+      "coverage": "follows-surface",
+      "equipment": "spinner"
+    },
+    {
+      "id": "s13",
+      "kind": "expose",
+      "title": "Expose the contacts with light",
+      "mask": "contacts",
+      "equipment": "aligner"
+    },
+    {
+      "id": "s14",
+      "kind": "develop",
+      "title": "Develop",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s15",
+      "kind": "deposit",
+      "title": "Evaporate 10 nm titanium",
+      "material": "ti",
+      "thicknessNm": 10,
+      "mode": "directional",
+      "equipment": "evaporator",
+      "note": "Dip in dilute hydrofluoric acid just before, or the natural oxide separates metal and silicon. Very dangerous: trained people only. Titanium makes the gold stick."
+    },
+    {
+      "id": "s16",
+      "kind": "deposit",
+      "title": "Evaporate 150 nm gold",
+      "material": "au",
+      "thicknessNm": 150,
+      "mode": "directional",
+      "equipment": "evaporator",
+      "note": "Thicker than the wire is high, so that the metal climbs over its end."
+    },
+    {
+      "id": "s17",
+      "kind": "strip",
+      "title": "Lift-off",
+      "material": "resist",
+      "liftoff": true,
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s18",
+      "kind": "inspect",
+      "title": "Measure the current through the wire",
+      "equipment": "probe-station",
+      "note": "The wafer is the gate. Remove the oxide from a spot on the back first, so that the contact touches the silicon."
+    }
+  ]
+}

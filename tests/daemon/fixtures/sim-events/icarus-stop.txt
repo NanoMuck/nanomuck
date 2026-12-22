@@ -1,0 +1,4 @@
+$ vvp simulation.vvp
+VCD info: dumpfile wave.vcd opened for output.
+tb/counter_tb.sv:44: $stop called at 1230 (1ps)
+** VVP_STOP(0) **

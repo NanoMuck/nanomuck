@@ -1,0 +1,119 @@
+import { hdlNameProblem, windowsNameProblem } from "./fileNames";
+import type { PdkNode, ProjectInfo } from "../types";
+
+export type StarterKind = "rtl" | "verilog" | "testbench" | "sdc" | "xdc" | "spice" | "schematic" | "layout" | "reference" | "header" | "vhdl" | "tcl" | "notes" | "python" | "c" | "cpp" | "cHeader" | "assembly" | "linker" | "cmake" | "platformGuide";
+export interface StarterFile { kind: StarterKind; path: string; enabled: boolean }
+/** The chip process of a new project, with the cell library its ASIC build uses. */
+export interface StarterNode { id: PdkNode; scl: string }
+export const DEFAULT_NODE: StarterNode = { id: "sky130A", scl: "sky130_fd_sc_hd" };
+/** The size of the starting chip in micrometres. Without one the build makes it as small as its cells, and then the power lines do not fit. */
+const STARTER_DIE: Partial<Record<PdkNode, [number, number, number, number]>> = { sky130A: [0, 0, 100, 100], "ihp-sg13g2": [0, 0, 100, 100], "ihp-sg13cmos5l": [0, 0, 100, 100] };
+export interface StarterOptions { top: string; clockNs: number; physical: boolean; files: StarterFile[]; node?: StarterNode; /** The process kit of `node` is on this computer. */ nodeInstalled?: boolean }
+export interface StarterPlan { files: { path: string; content: string }[]; settings: Partial<ProjectInfo["descriptor"]> }
+export const FILE_TYPES: { kind: StarterKind; label: string; path: string; extension: string }[] = [
+  { kind: "rtl", label: "SystemVerilog design", path: "src/top.sv", extension: ".sv" },
+  { kind: "verilog", label: "Verilog design", path: "src/top.v", extension: ".v" },
+  { kind: "testbench", label: "SystemVerilog testbench", path: "tb/top_tb.sv", extension: ".sv" },
+  { kind: "sdc", label: "ASIC timing constraints (SDC)", path: "constraints/top.sdc", extension: ".sdc" },
+  { kind: "xdc", label: "FPGA constraints (XDC; manual board configuration)", path: "constraints/board.xdc", extension: ".xdc" },
+  { kind: "spice", label: "SPICE simulation netlist", path: "analog/circuit.cir", extension: ".cir" },
+  { kind: "schematic", label: "Xschem schematic (blank drawing)", path: "schematic/circuit.sch", extension: ".sch" },
+  { kind: "layout", label: "Magic layout (blank cell)", path: "layout/cell.mag", extension: ".mag" },
+  { kind: "reference", label: "Circuit the drawing is compared with", path: "reference/cell.spice", extension: ".spice" },
+  { kind: "header", label: "Verilog include file", path: "include/definitions.svh", extension: ".svh" },
+  { kind: "vhdl", label: "VHDL source (manual external flow)", path: "src/component.vhd", extension: ".vhd" },
+  { kind: "tcl", label: "Tcl script (not executed automatically)", path: "scripts/setup.tcl", extension: ".tcl" },
+  { kind: "notes", label: "Design notes", path: "docs/design.md", extension: ".md" },
+  { kind: "python", label: "Python automation / host script", path: "scripts/analyze.py", extension: ".py" },
+  { kind: "c", label: "C software source", path: "sw/main.c", extension: ".c" },
+  { kind: "cpp", label: "C++ host software source", path: "host/main.cpp", extension: ".cpp" },
+  { kind: "cHeader", label: "C/C++ header", path: "sw/include/platform.h", extension: ".h" },
+  { kind: "assembly", label: "Assembly startup scaffold (target setup required)", path: "sw/startup.S", extension: ".s" },
+  { kind: "linker", label: "Firmware linker scaffold (memory map required)", path: "sw/link.ld", extension: ".ld" },
+  { kind: "cmake", label: "CMake host build (requires compiler and CMake)", path: "CMakeLists.txt", extension: "CMakeLists.txt" },
+  { kind: "platformGuide", label: "Software / platform usage guide", path: "docs/platform.md", extension: ".md" },
+];
+/** The module of the Verilog file that stands beside a SystemVerilog design. */
+const besideName = (top: string) => `${top}_verilog`;
+const bothDesigns = (files: StarterFile[]) => files.filter(file => file.enabled && (file.kind === "rtl" || file.kind === "verilog")).length === 2;
+/** Where a starting file goes: a circuit file has the name of its module, or lint reports every one of them. */
+const starterPath = (kind: StarterKind, top: string, both = false) =>
+  FILE_TYPES.find(type => type.kind === kind)!.path.replace(/\btop(?=(_tb)?\.)/, () => kind === "verilog" && both ? besideName(top) : top);
+/** The files after the module got another name, or after a kind of file was chosen or left out. A path that the person wrote stays. */
+export const renameStarter = (files: StarterFile[], from: string, to = from): StarterFile[] =>
+  files.map(file => [false, true].some(both => file.path === starterPath(file.kind, from, both)) ? { ...file, path: starterPath(file.kind, to, bothDesigns(files)) } : file);
+export function starterPreset(domain: string, top = "my_design"): StarterFile[] {
+  const kinds = domain === "digital" ? ["rtl", "testbench", "sdc", "notes"] : domain === "analog" ? ["spice", "schematic", "notes"] : domain === "mixed" ? ["rtl", "testbench", "sdc", "spice", "schematic", "notes"] : domain === "layout" ? ["layout", "reference", "notes"] : domain === "software" ? ["python", "c", "cpp", "cHeader", "cmake", "platformGuide"] : domain === "firmware" ? ["c", "cHeader", "assembly", "linker", "platformGuide"] : [];
+  return FILE_TYPES.map(type => ({ kind: type.kind, path: starterPath(type.kind, top), enabled: kinds.includes(type.kind) }));
+}
+export function buildStarter(options: StarterOptions): StarterPlan {
+  const selected = options.files.filter(file => file.enabled);
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(options.top) || hdlNameProblem(options.top)) throw new Error("Use a valid, non-keyword module name, such as my_design.");
+  const reserved = windowsNameProblem(options.top);
+  if (reserved) throw new Error(reserved);
+  if (!Number.isFinite(options.clockNs) || options.clockNs < 0.01 || options.clockNs > 1000000) throw new Error("Clock period must be between 0.01 and 1000000 ns.");
+  const used = new Set<string>();
+  const paths = new Map<StarterKind, string>();
+  for (const file of selected) {
+    const path = file.path.trim().replaceAll("\\", "/");
+    const type = FILE_TYPES.find(type => type.kind === file.kind);
+    if (!type || !path.toLowerCase().endsWith(type.extension.toLowerCase())) throw new Error(`Choose a ${type?.extension ?? "supported"} path for ${file.kind}.`);
+    if (file.kind === "cmake" && path !== "CMakeLists.txt") throw new Error("The host build file must be CMakeLists.txt in the project root.");
+    if (!path || path.startsWith("/") || path.split("/").some(part => !part || part === "." || part === ".." || windowsNameProblem(part))) throw new Error("File paths must be safe project-relative paths, such as src/top.sv.");
+    const key = path.toLowerCase();
+    if (used.has(key) || ["readme.md", "guide.md"].includes(key) || key.startsWith(".wafersmith/")) throw new Error(`Duplicate or reserved path: ${path}`);
+    used.add(key); paths.set(file.kind, path);
+  }
+  for (const path of used) if ([...used].some(other => other !== path && other.startsWith(`${path}/`))) throw new Error(`A file cannot also be a folder: ${path}`);
+  const rtl = paths.get("rtl") ?? paths.get("verilog"), bench = paths.get("testbench"), spice = paths.get("spice");
+  const drawing = paths.get("layout"), reference = paths.get("reference"), cell = (drawing ?? "cell").split("/").at(-1)!.replace(/\.mag$/i, "");
+  if (reference && !drawing) throw new Error("Select a Magic layout for the circuit it is compared with, or uncheck that circuit.");
+  if (drawing && reference && !/^[A-Za-z_][A-Za-z0-9_$]*$/.test(cell)) throw new Error("Give the drawing a name of letters, digits and _.");
+  if (bench && !rtl) throw new Error("Select a design source for the testbench, or uncheck the testbench.");
+  if (options.physical && !rtl) throw new Error("ASIC setup needs a Verilog or SystemVerilog design source.");
+  if (paths.has("cmake") && !paths.has("c") && !paths.has("cpp")) throw new Error("Select a C or C++ source for the host CMake build.");
+  if (paths.has("cmake") && [paths.get("c"), paths.get("cpp"), paths.get("cHeader")].some(path => path && /[$;\[\]]/.test(path))) throw new Error("CMake source/header paths must not contain $, semicolons or brackets.");
+  const top = options.top, period = options.clockNs, node = options.node ?? DEFAULT_NODE;
+  const ns = (value: number) => Number(value.toPrecision(4));
+  const shellPath = (path: string) => `'${path.replaceAll("'", `'"'"'`)}'`;
+  const softwareKinds: StarterKind[] = ["python", "c", "cpp", "cHeader", "assembly", "linker", "cmake"];
+  const softwareFiles = [...paths].filter(([kind]) => softwareKinds.includes(kind));
+  const headerDirectory = paths.get("cHeader")?.split("/").slice(0, -1).join("/") || ".";
+  const cmakeTargets = (["c", "cpp"] as const).filter(kind => paths.has(kind)).map(kind => `add_executable(sb_${kind} "${paths.get(kind)}")\n${paths.has("cHeader") ? `target_include_directories(sb_${kind} PRIVATE "${headerDirectory}")\n` : ""}add_test(NAME sb_${kind}_selfcheck COMMAND sb_${kind})`).join("\n\n");
+  const content: Record<StarterKind, string> = {
+    python: '#!/usr/bin/env python3\n"""Host automation starter; not synthesized and not executed automatically."""\nimport argparse\n\ndef main():\n    parser = argparse.ArgumentParser(description=__doc__)\n    parser.add_argument("--value", type=int, default=7)\n    args = parser.parse_args()\n    print(f"NanoMuck host script: value={args.value}")\n\nif __name__ == "__main__":\n    main()\n',
+    c: "/* Software starter: returns 0 when its self-check passes.\n * For firmware, configure the CPU ABI, startup and memory map first.\n * This is NOT a hardware design or an automatically loaded ROM image. */\nint main(void) {\n    volatile unsigned value = 7u;\n    return value + 1u == 8u ? 0 : 1;\n}\n",
+    cpp: "// Host-side C++ starter, not synthesizable RTL or an automatic DPI harness.\n#include <iostream>\nint main() {\n    std::cout << \"NanoMuck host self-check passed\\n\";\n    return 0;\n}\n",
+    cHeader: "#ifndef SB_PLATFORM_H\n#define SB_PLATFORM_H\n/* Add reviewed platform declarations and register definitions here.\n * Do not guess peripheral addresses; use the RTL memory-map specification. */\n#endif\n",
+    assembly: "/* Target-specific startup scaffold, deliberately no _start implementation.\n * Choose ISA/ABI, reset entry, stack, .data copy and .bss initialization.\n * Assembly syntax and instructions depend on the processor. */\n",
+    linker: '/* UNCONFIGURED firmware linker scaffold. Not used by the host CMake build.\n * Replace this guard only after defining the actual CPU memory map:\n * ROM/RAM origin + length, entry point, stack/heap bounds, section placement\n * and .data load/runtime addresses. Inspect the linker map for overflow. */\nASSERT(0, "Configure the actual CPU memory map and startup before linking firmware");\nSECTIONS {\n  .text : { *(.text*) *(.rodata*) }\n  .data : { *(.data*) }\n  .bss : { *(.bss*) *(COMMON) }\n}\n',
+    cmake: `# Host programs only: NOT the target CPU firmware or the ASIC build.\ncmake_minimum_required(VERSION 3.16)\nproject(NanoMuckHost LANGUAGES ${paths.has("c") ? "C" : ""} ${paths.has("cpp") ? "CXX" : ""})\nset(CMAKE_C_STANDARD 11)\nset(CMAKE_CXX_STANDARD 17)\nenable_testing()\n${cmakeTargets}\n`,
+    platformGuide: `# Software and platform files\n\nThese files are separate from RTL. Python runs on the host/runtime; C/C++ host programs compile for that host. Firmware needs a CPU-specific compiler, startup, linker memory map and a ROM/loader connection to the RTL. Creating a file does not connect it automatically.\n\n## Your selected files\n\n${softwareFiles.map(([kind, path]) => `- ${kind}: ${path}`).join("\n") || "No software files selected."}\n\n## Run in NanoMuck\n\nOpen Terminal (Ctrl+backtick) in the project. On Windows this is Linux inside managed WSL, not Windows Python/PowerShell. Check your environment with sb-help. Nothing below runs automatically and no compiler is installed by this wizard.\n\n${paths.has("python") ? `Run the script: \`python3 ${shellPath(paths.get("python")!)} --value 8\`. Inspect it before running.\n\n` : ""}${paths.has("cmake") ? "With CMake and a host C/C++ compiler installed:\n\n```sh\ncmake -S . -B build/host\ncmake --build build/host\nctest --test-dir build/host --output-on-failure\n```\n\nCMake already references the source paths selected in the wizard. After renaming or adding files later, update CMakeLists.txt. The host build intentionally excludes assembly and linker scaffolds.\n\n" : "C/C++ files alone need a reviewed build recipe; they are not built by Simulate RTL or Build ASIC.\n\n"}## Firmware / platform checklist\n\n1. Choose the actual processor ISA, ABI and supported cross compiler.\n2. Derive ROM/RAM/peripheral addresses and sizes from your RTL/platform specification.\n3. Implement reset startup, stack, data initialization and peripheral headers.\n4. Configure the linker script with that memory map; its deliberate guard prevents accidental use.\n5. Compile + link to ELF, retain the map/disassembly, and check sections and stack bounds.\n6. Convert the image to the exact ROM/readmemh or loader format expected by your testbench.\n7. Configure that RTL/testbench interface, simulate the program and inspect its assertions and outputs.\n\nThe generic wizard does not automate this firmware pipeline. For a configured learning platform, create the RISC-V Out-of-Order Chip example and follow its README: bash sw/build.sh builds its software images, then Simulate RTL uses its existing loader/testbench. That recipe and its addresses are specific to that CPU, not universal defaults.\n\nSoftware paths are not inserted into design.sources. C/C++ is not automatically HLS, DPI or firmware co-simulation. Linker and startup templates are scaffolds, not deployable firmware.\n`,
+    verilog: `// Editable starter. When SV is also selected, this is a separate reusable block.\nmodule ${paths.has("rtl") ? besideName(top) : top}(input clk, rst_n, enable, output reg [3:0] count);\nalways @(posedge clk)\n  if (!rst_n) count <= 4'd0; else if (enable) count <= count + 4'd1;\nendmodule\n`,
+    rtl: `// A small example to start from: it counts clock edges while enable is 1. Replace it with your design.\nmodule ${top}(input logic clk, rst_n, enable, output logic [3:0] count);\nalways_ff @(posedge clk)\n  if (!rst_n) count <= 4'd0; else if (enable) count <= count + 4'd1;\nendmodule\n`,
+    testbench: `\`timescale 1ns/1ps\nmodule ${top}_tb;\nlogic clk=0, rst_n=0, enable=0; wire [3:0] count;\n${top} dut(.*);\nalways #(${period}/2.0) clk=~clk;\ninitial begin\n  $dumpfile("${top}.vcd"); $dumpvars(0, ${top}_tb);\n  repeat(2) @(negedge clk);\n  if(count !== 0) $fatal(1,"reset failed");\n  rst_n=1; enable=1; repeat(3) @(negedge clk);\n  if(count !== 3) $fatal(1,"count failed: got %0d", count);\n  enable=0; @(negedge clk);\n  if(count !== 3) $fatal(1,"hold failed");\n  $display("PASS: starter reset, count and hold"); $finish;\nend\nendmodule\n`,
+    sdc: `# Timing rules: what the circuit may expect from the world outside. The numbers are assumptions;\n# for a real chip, use the timing of the parts around it.\n\n# The clock: one edge every ${period} ns. The edge may come ${ns(Math.min(0.25, period * 0.025))} ns early or late.\ncreate_clock -name clk -period ${period} [get_ports clk]\nset_clock_uncertainty ${ns(Math.min(0.25, period * 0.025))} [get_clocks clk]\n# Safety margin: every delay may be 5 % shorter or 5 % longer than calculated.\nset_timing_derate -early 0.95\nset_timing_derate -late 1.05\n# One output may drive at most 10 inputs.\nset_max_fanout 10 [current_design]\n# The inputs change ${ns(period * 0.2)} ns after the clock edge, and the next chip needs the output ${ns(period * 0.2)} ns before its own.\n# Write every input here except the clock.\nset_input_delay ${ns(period * 0.2)} -clock clk [get_ports {rst_n enable}]\nset_output_delay ${ns(period * 0.2)} -clock clk [all_outputs]\n`,
+    xdc: "# Board-specific starter. Add approved pins, IOSTANDARD and clocks from your board documentation.\n# Not automatically consumed by the ASIC flow.\n",
+    spice: "* Generic RC learning starter; no transistor PDK is required\nVin in 0 PULSE(0 1 0 1u 1u 5m 10m)\nR1 in out 1k\nC1 out 0 1u\n.end\n",
+    schematic: "v {xschem version=3.4.6 file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}\n",
+    // Magic's technology has the name of the node (pdks.py, magic_tech), and the service opens the file by it. magscale is the
+    // scale of the shapes: an empty cell has none, so only SKY130's usual line is written and Magic adds the line of the others.
+    layout: `magic\ntech ${node.id}\n${node.id === "sky130A" ? "magscale 1 2\n" : ""}timestamp 0\n<< end >>\n`,
+    reference: `* The circuit that the drawing is compared with. Write the parts of the drawing here, with the same names\n* of the pins as in the drawing, for example:\n* .subckt ${cell} in out vdd gnd\n.subckt ${cell}\n.ends\n`,
+    header: "// Shared definitions. Include explicitly from RTL when needed.\n`ifndef SB_DEFINITIONS_SVH\n`define SB_DEFINITIONS_SVH\n`endif\n",
+    vhdl: `library ieee;\nuse ieee.std_logic_1164.all;\nentity component_stub is\n  port(a: in std_logic; y: out std_logic);\nend entity;\narchitecture rtl of component_stub is begin y <= a; end architecture;\n-- Manual external VHDL flow required; not registered with Verilator/Yosys.\n`,
+    tcl: "# Add reviewed tool-specific commands here. Not executed automatically.\n",
+    notes: `# ${top}: design plan\n\n1. Record the intended behavior and interface.\n2. Edit sources and expand the self-checking bench.\n3. Save, simulate, and inspect the actual outputs and Problems.\n4. Configure tools/PDK and real timing budgets before physical implementation.\n\nBlank schematics/layouts must be designed before verification. SPICE and RTL starters are independent; mixed-signal co-simulation and physical assembly are not created by this wizard. These files do not establish tapeout readiness.\n`,
+  };
+  const settings: StarterPlan["settings"] = {};
+  const includeDirectory = paths.get("header")?.split("/").slice(0, -1).join("/");
+  if (rtl) settings.design = { top, sources: [paths.get("rtl"), paths.get("verilog")].filter((path): path is string => Boolean(path)), testbenches: bench ? [bench] : [], ...(includeDirectory ? { includeDirs: [includeDirectory] } : {}) };
+  if (bench) settings.simulation = { engine: "verilator", top: `${top}_tb`, trace: true };
+  // The process of a drawing: Xschem takes its symbols and ngspice its models from it. Only a process kit that is there: the RC example must run without one.
+  const drawn = paths.has("schematic") && options.nodeInstalled;
+  if (spice) settings.analog = { engine: "ngspice", ...(drawn ? { pdk: node.id, corner: "tt" as const } : {}), netlist: spice, analysis: { type: "transient", step: "50u", stop: "30m", signals: ["v(in)", "v(out)"] } };
+  // The check of a drawing needs a circuit to compare it with. An empty one never passes, so nothing looks finished too early.
+  if (drawing && reference) settings.layout = { engine: "magic", source: drawing, cell, pdk: node.id, reference: { spice: reference, cell } };
+  if (options.physical && rtl) settings.asic = { flow: "librelane", pdk: node.id, scl: node.scl, clock: { port: "clk", periodNs: period }, dieArea: STARTER_DIE[node.id] ?? [0, 0, 150, 150], ...(paths.has("sdc") ? { sdc: paths.get("sdc") } : {}) };
+  return { files: [...paths].map(([kind, path]) => ({ path, content: content[kind] })), settings };
+}

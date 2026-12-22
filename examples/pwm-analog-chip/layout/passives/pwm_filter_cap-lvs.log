@@ -1,0 +1,42 @@
+
+Circuit 1 cell sky130_fd_pr__cap_mim_m3_1 and Circuit 2 cell sky130_fd_pr__cap_mim_m3_1 are black boxes.
+Warning: Equate pins:  cell sky130_fd_pr__cap_mim_m3_1 is a placeholder, treated as a black box.
+Warning: Equate pins:  cell sky130_fd_pr__cap_mim_m3_1 is a placeholder, treated as a black box.
+
+Subcircuit pins:
+Circuit 1: sky130_fd_pr__cap_mim_m3_1      |Circuit 2: sky130_fd_pr__cap_mim_m3_1      
+-------------------------------------------|-------------------------------------------
+1                                          |1                                          
+2                                          |2                                          
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes sky130_fd_pr__cap_mim_m3_1 and sky130_fd_pr__cap_mim_m3_1 are equivalent.
+
+Class layout/passives/pwm_filter_cap (0):  Merged 3 parallel devices.
+Class pwm_filter_cap (1):  Merged 3 parallel devices.
+Subcircuit summary:
+Circuit 1: layout/passives/pwm_filter_cap  |Circuit 2: pwm_filter_cap                  
+-------------------------------------------|-------------------------------------------
+sky130_fd_pr__cap_mim_m3_1 (6->3)          |sky130_fd_pr__cap_mim_m3_1 (6->3)          
+Number of devices: 3                       |Number of devices: 3                       
+Number of nets: 6                          |Number of nets: 6                          
+---------------------------------------------------------------------------------------
+Resolving symmetries by property value.
+Resolving symmetries by pin name.
+Netlists match uniquely.
+
+Subcircuit pins:
+Circuit 1: layout/passives/pwm_filter_cap  |Circuit 2: pwm_filter_cap                  
+-------------------------------------------|-------------------------------------------
+C1_2                                       |C1_2                                       
+C1_0                                       |C1_0                                       
+C1_1                                       |C1_1                                       
+C2_2                                       |C2_2                                       
+C2_0                                       |C2_0                                       
+C2_1                                       |C2_1                                       
+---------------------------------------------------------------------------------------
+Cell pin lists are equivalent.
+Device classes layout/passives/pwm_filter_cap and pwm_filter_cap are equivalent.
+
+Final result: Circuits match uniquely.
+.

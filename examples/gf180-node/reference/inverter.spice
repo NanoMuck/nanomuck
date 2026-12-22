@@ -1,0 +1,5 @@
+* The inverter that the layout must match: the same two transistors as in analog/inverter.cir.
+.subckt inverter A Y VDD VSS
+XMP Y A VDD VDD pfet_03v3 L=0.28u W=1u
+XMN Y A VSS VSS nfet_03v3 L=0.28u W=0.5u
+.ends inverter

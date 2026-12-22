@@ -1,0 +1,116 @@
+"""What a simulation says when it stops, and that a warning of the compiler does not stop it."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from nanomuckd.adapters import VerilatorAdapter
+from nanomuckd.events import EventHub
+from nanomuckd.jobs import JobManager
+from nanomuckd.projects import ProjectService
+from nanomuckd.runtime import ProcessResult, Runtime
+from test_jobs import FakeRuntime, saved_failure
+
+LOOP = "%Warning-UNOPTFLAT: src/counter.sv:10:14: Signal unoptimizable: Circular logic: 'carry'"
+
+
+class Verilator5020(FakeRuntime):
+    """Says ``compiler`` lines while it compiles, and ends with 1 at a warning unless it was told
+    not to; then the test prints ``test`` lines and ends with ``code``."""
+
+    def __init__(self, compiler: list[str], test: list[str] | None = None, code: int = 0) -> None:
+        self.compiler, self.test, self.code = compiler, test or [], code
+
+    async def run(self, command, cwd, on_output, cancel):
+        for line in self.compiler if command[0] == "verilator" else self.test:
+            await on_output(line)
+        if command[0] != "verilator":
+            return ProcessResult(self.code, False)
+        errors = sum(line.startswith("%Error") for line in self.compiler)
+        warnings = sum(line.startswith("%Warning") for line in self.compiler)
+        if errors or (warnings and "-Wno-fatal" not in command):
+            await on_output(f"%Error: Exiting due to {errors or warnings} "
+                            f"{'error' if errors else 'warning'}(s)")
+            return ProcessResult(1, False)
+        return ProcessResult(0, False)
+
+
+async def simulated(tmp_path: Path, runtime: Runtime, missing: tuple[str, ...] = ()):
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Stopwatch", "counter")
+    for name in missing:
+        (Path(project.root) / name).unlink()
+    manager = JobManager(VerilatorAdapter(runtime, projects), EventHub(), projects)
+    job = await manager.wait((await manager.create_simulation(project)).id)
+    return project, job
+
+
+async def test_a_verilator_warning_does_not_stop_the_simulation(tmp_path: Path) -> None:
+    _, job = await simulated(tmp_path, Verilator5020([LOOP], ["42 checks, 0 wrong"]))
+    assert job.status == "succeeded", job.error
+    assert [command[0] for command in job.commands][0] == "verilator" and len(job.commands) == 2
+    assert LOOP in job.logs and "42 checks, 0 wrong" in job.logs
+
+
+async def test_a_compile_error_says_its_file_and_line_first(tmp_path: Path) -> None:
+    project, job = await simulated(tmp_path, Verilator5020([
+        LOOP, "%Error: src/counter.sv:32:7: syntax error, unexpected end", "   32 |   end",
+        "%Error: Cannot continue"]))
+    assert job.error == ("src/counter.sv, line 32: syntax error, unexpected end. "
+                         "(Verilator compilation failed with exit code 1)")
+    saved = saved_failure(project, job.id)
+    assert saved["message"] == job.error and saved["stage"] == "compile"
+    assert (saved["file"], saved["line"], saved["action"]) == ("src/counter.sv", 32, None)
+
+
+async def test_a_failed_check_of_the_test_is_the_reason(tmp_path: Path) -> None:
+    """Verilator prints the file of a $fatal without its folder."""
+    project, job = await simulated(tmp_path, Verilator5020([LOOP], [
+        "cycle 1", "[55000] %Fatal: counter_tb.sv:22: Assertion failed in counter_tb: got 4",
+        "%Error: tb/counter_tb.sv:22: Verilog $stop", "Aborting..."], 134))
+    assert job.error == "tb/counter_tb.sv, line 22: got 4. (Simulation failed with exit code 134)"
+    saved = saved_failure(project, job.id)
+    assert (saved["stage"], saved["file"], saved["line"]) == ("run", "tb/counter_tb.sv", 22)
+
+
+async def test_a_run_without_a_reason_says_how_it_ended(tmp_path: Path) -> None:
+    project, job = await simulated(tmp_path, Verilator5020([LOOP], ["Killed"], 137))
+    assert job.error == "Simulation failed with exit code 137"
+    assert saved_failure(project, job.id)["file"] is None
+
+
+async def test_a_long_run_does_not_push_the_warnings_out_of_the_log(tmp_path: Path) -> None:
+    """The job keeps the last 5000 lines; the compiler spoke first."""
+    chatter = [f"cycle {number}" for number in range(6000)]
+    _, job = await simulated(tmp_path, Verilator5020([LOOP, "      : ... note"], chatter))
+    assert job.status == "succeeded" and len(job.logs) == 5000
+    assert LOOP in job.logs and job.logs[-3] == "cycle 5999"
+    (tmp_path / "short").mkdir()
+    _, short = await simulated(tmp_path / "short", Verilator5020([LOOP], chatter[:50]))
+    assert short.logs.count(LOOP) == 1
+
+
+async def test_a_missing_listed_file_names_the_file_and_the_settings(tmp_path: Path) -> None:
+    runtime = Verilator5020([])
+    project, job = await simulated(tmp_path, runtime, ("src/counter.sv", "tb/counter_tb.sv"))
+    assert job.commands == [] and job.error == (
+        "The files src/counter.sv and tb/counter_tb.sv are on the project's list of files, but "
+        "they are not in the folder. "
+        "(Simulation input does not exist: src/counter.sv, tb/counter_tb.sv)")
+    saved = saved_failure(project, job.id)
+    assert (saved["file"], saved["hint"], saved["action"]) == (
+        "src/counter.sv", "Put the file back, or take it off the list.", "settings.design")
+
+
+async def test_a_missing_frame_of_an_own_block_leads_to_the_blocks(tmp_path: Path) -> None:
+    """Its file stands with the block, not on the list of files."""
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "OwnBlock", "ws-chip")
+    project.descriptor["target"]["blocks"] = [{
+        "instance": "u_vref", "cell": "vref", "gds": "layout/vref.gds", "lef": "layout/vref.lef",
+        "verilog": "layout/vref.v", "location": [600, 700]}]
+    manager = JobManager(VerilatorAdapter(FakeRuntime(), projects), EventHub(), projects)
+    job = await manager.wait((await manager.create_simulation(project)).id)
+    assert job.error == ("The file layout/vref.v describes the own block vref, but it is not in "
+                         "the folder. (Simulation input does not exist: layout/vref.v)")
+    assert saved_failure(project, job.id)["action"] == "tools.waferspace"

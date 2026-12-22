@@ -1,0 +1,37 @@
+.mnt-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.mnt-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem 1rem; }
+.mnt-form label { display: grid; gap: 0.2rem; align-content: start; }
+.mnt-form label small { opacity: 0.75; }
+.mnt-form textarea { min-height: 5rem; font-family: var(--font-mono, monospace); }
+.mnt-missing input, .mnt-missing select, .mnt-missing textarea { outline: 2px solid var(--danger, #c62828); }
+.mnt-steps { display: flex; flex-wrap: wrap; gap: 0.25rem; list-style: none; padding: 0; margin: 0; }
+.mnt-steps button { font-size: 0.8rem; }
+.mnt-steps button.selected { font-weight: 600; border-color: var(--accent, #1565c0); color: var(--accent, #1565c0); }
+.mnt-section { margin: 0; }
+.mnt-section svg { border: 1px solid var(--border, #ccc); }
+.mnt-chart { margin: 0.75rem 0; max-width: 640px; }
+.mnt-legend { display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.75rem; }
+.mnt-legend i, .mnt-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border: 1px solid var(--border-control, #888); }
+.mnt-masks svg { border: 1px solid var(--border, #ccc); background: #fff; }
+/* The run card is wider than the window. It scrolls in a box of its own that is never higher than the screen, so the scroll bar stays in sight. */
+.mnt-run-table { overflow: auto; max-height: 70vh; }
+.mnt-result-table { overflow: auto; max-height: 45vh; margin-top: 0.75rem; }
+.mnt-run-table th, .mnt-result-table th { position: sticky; top: 0; z-index: 1; background: var(--panel-3, #fff); }
+.mnt-workbench .mnt-run-table .ws-table th, .mnt-workbench .mnt-run-table .ws-table td { padding: var(--sp-2, 0.5rem); }
+.mnt-run-table td:nth-child(2) { min-width: 10rem; }
+.mnt-run-table td:nth-child(3) { min-width: 7rem; }
+/* Two values with their names, such as "time_s = 144; thickness_nm = 80.7". */
+.mnt-run-table td:nth-child(4) { min-width: 17rem; }
+.mnt-run-table td:nth-child(5) { min-width: 10rem; }
+.mnt-runs td input { width: 100%; min-width: 6rem; }
+.mnt-runs td input[type="date"] { min-width: 8.5rem; }
+/* Wide enough for "done differently" and the arrow of the list. */
+.mnt-runs td select { width: 100%; min-width: 10rem; }
+/* The shared sheet gives every text box in this window 80 px; these hold a whole process, mask set or profile. */
+.project-settings textarea.process-json { min-height: 350px; }
+.mnt-note { display: block; color: var(--muted, #666); }
+/* A warning is a full sentence, so it must be able to wrap (a badge does not). */
+.mnt-warning { display: block; margin: 0.4rem 0; padding: 0.4rem 0.6rem; border-left: 3px solid var(--warn-line, #bc9140); background: var(--warn-bg, #fff4dc); color: var(--warn, #7a5200); }
+/* Off the screen, not "display: none": a frame that is not laid out prints an empty page. */
+.mnt-print { position: fixed; left: -10000px; top: 0; width: 1100px; height: 800px; border: 0; }
+.mnt-workbench td small { display: block; opacity: 0.75; max-width: 46ch; }

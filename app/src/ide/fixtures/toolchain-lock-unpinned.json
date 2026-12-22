@@ -1,0 +1,65 @@
+{
+  "state": "unpinned",
+  "lockFile": "nanomuck.lock.json",
+  "lock": null,
+  "lockSha256": null,
+  "bundle": null,
+  "default": {
+    "id": "lts-test",
+    "channel": "lts",
+    "title": "Test bundle",
+    "status": "candidate",
+    "known": true,
+    "manifestSha256": "cc247e071d4bc8c4c3eeb3277dd9539364e773619b27c4061ea04c717a4dda23",
+    "lockedManifestSha256": null,
+    "manifestChanged": false,
+    "hasEvidence": true
+  },
+  "comparison": [],
+  "problems": [],
+  "scope": {
+    "tools": [
+      "librelane",
+      "yosys",
+      "openroad",
+      "klayout",
+      "magic",
+      "netgen"
+    ],
+    "pdk": "sky130A",
+    "runKind": "asic_flow",
+    "flow": "librelane"
+  },
+  "descriptorChanged": null,
+  "options": [
+    {
+      "id": "pin",
+      "label": "Pin this project to lts-test",
+      "available": true,
+      "reason": null,
+      "action": "pin",
+      "bundleId": "lts-test",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/projects/lock",
+        "body": {
+          "descriptorPath": "C:/chips/counter/counter.sbproj",
+          "bundleId": "lts-test"
+        }
+      },
+      "effect": "Writes nanomuck.lock.json beside the project (nothing else); runs then require this toolchain."
+    }
+  ],
+  "summary": "Not pinned. The installed toolchain is bundle lts-test.",
+  "descriptorPath": "C:/chips/counter/counter.sbproj",
+  "installed": {
+    "available": true,
+    "reason": null,
+    "platform": "wsl2",
+    "base": "Ubuntu-24.04",
+    "generation": 1,
+    "cached": false,
+    "detectedAt": "2026-11-23T22:04:58Z",
+    "bundleId": "lts-test"
+  }
+}

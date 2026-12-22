@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "name": "Counter Lab",
+  "description": "Canonical NanoMuck starter project.",
+  "design": {
+    "top": "counter",
+    "sources": ["src/counter.sv"],
+    "testbenches": ["tb/counter_tb.sv"]
+  },
+  "simulation": { "engine": "verilator", "top": "counter_tb", "trace": true },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "sdc": "constraints/counter.sdc",
+    "dieArea": [0, 0, 100, 100],
+    "clock": { "port": "clk", "periodNs": 10 }
+  }
+}

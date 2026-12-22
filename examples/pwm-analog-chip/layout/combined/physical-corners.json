@@ -1,0 +1,35 @@
+[
+  {
+    "corner": "tt",
+    "samples": 3030,
+    "last_sample": {
+      "time": "2.56e-06",
+      "v(PWM)": "0.0",
+      "v(FILTER)": "0.754482225",
+      "v(VOUT)": "0.756169859"
+    },
+    "waveform": ".siliconbench/runs/physical-tt-603e0806/waveforms.csv"
+  },
+  {
+    "corner": "ss",
+    "samples": 3030,
+    "last_sample": {
+      "time": "2.56e-06",
+      "v(PWM)": "0.0",
+      "v(FILTER)": "0.754480834",
+      "v(VOUT)": "0.756201449"
+    },
+    "waveform": ".siliconbench/runs/physical-ss-1fc01b5e/waveforms.csv"
+  },
+  {
+    "corner": "ff",
+    "samples": 3030,
+    "last_sample": {
+      "time": "2.56e-06",
+      "v(PWM)": "0.0",
+      "v(FILTER)": "0.754483609",
+      "v(VOUT)": "0.756361804"
+    },
+    "waveform": ".siliconbench/runs/physical-ff-e1dcc510/waveforms.csv"
+  }
+]

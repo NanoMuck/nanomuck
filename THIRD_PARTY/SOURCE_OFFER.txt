@@ -1,0 +1,173 @@
+NanoMuck: the complete source, and where to get it
+
+WHAT THIS MEANS FOR YOU
+
+The local service of NanoMuck, nanomuckd.exe, contains KLayout and is offered to
+you as a whole under the GNU General Public License, version 3 or later. You may use it,
+study it, change it and pass it on under that license, and you can have the complete
+source. The source files are published next to every installer; this text says which file
+is what, and how to ask if one is missing. Nothing in it limits the rights that the
+licenses of the components give you. No lawyer has reviewed it.
+
+
+1. WHAT THIS COVERS
+
+The Windows installer NanoMuck_<version>_x64-setup.exe installs two programs:
+
+  nanomuck.exe    the window (the desktop shell; Rust, Tauri, web interface)
+  nanomuckd.exe   the local service (the daemon; Python, packed into one
+                      executable by PyInstaller)
+
+The source code of NanoMuck is under the Apache License 2.0 (file LICENSE). The
+finished nanomuckd.exe is under the GPL version 3 or later, because it contains:
+
+  - the klayout Python package 0.30.12 (GPL-3.0-or-later), which the service imports
+    for the layout viewer and the microfabrication exports, and the libraries that
+    package carries: pthreads-win32 2.9.1 (LGPL-2.1), libcurl 7.61.0, Expat 2.2.6,
+    libpng 1.6.37 and zlib 1.2.11.
+
+It also contains the PyInstaller bootloader and loader files (GPL-2.0-or-later with
+the PyInstaller Bootloader Exception). The window and the installer contain:
+
+  - five Rust crates under the Mozilla Public License 2.0: cssparser,
+    cssparser-macros, dtoa-short, option-ext and selectors;
+  - the LZMA module of NSIS 3.11 (Common Public License 1.0).
+
+and the web interface inside the window contains:
+
+  - Graphviz 16.0.0 (Eclipse Public License 2.0) and Expat 2.8.4 (MIT), compiled to
+    WebAssembly inside the npm package @viz-js/viz 3.30.0 (MIT) that draws the
+    synthesis schematics. NanoMuck does not change either of them.
+
+The exact components and versions of each installer are in the SBOMs published with
+it: sbom-daemon-bundle.cdx.json for the service, sbom-cargo.cdx.json for the window
+and installer, and sbom-app.cdx.json for the web interface. The license texts are in the
+folder licenses next to this file (licenses/SOURCES.json says where each text came from)
+and the notices are in NOTICE.
+
+
+2. HOW TO GET THE SOURCE
+
+(a) With the installer. The source travels with the installer: every release of a
+    NanoMuck installer is published together with these files, in the same place:
+    the release page under https://github.com/nanomuck/nanomuck/releases, or
+    the folder the installer came in.
+
+      nanomuck-<version>-source.zip   the NanoMuck source tree at the exact
+                                          git commit the installer was built from
+                                          (section 3(a))
+      klayout-0.30.12-source.tar.gz       KLayout 0.30.12, the source distribution of
+                                          the klayout package (section 3(b))
+      pthreads-win32-2.9.1-source.tar.gz  pthreads-win32 2.9.1
+      pyinstaller-6.22.3-source.tar.gz    PyInstaller 6.22.3 with its bootloader
+      graphviz-16.0.0-source.tar.gz       Graphviz 16.0.0
+      expat-2.8.4-source.tar.gz           Expat 2.8.4
+      nanomuck-<version>-third-party-licences.zip
+                                          the license and notice files of the packages
+                                          inside the installer
+      sbom-daemon-bundle.cdx.json, sbom-cargo.cdx.json, sbom-app.cdx.json and
+      sbom-tools.cdx.json                 the SBOMs
+      SHA256SUMS.txt and RELEASE_ASSETS.md
+                                          the SHA-256 of every file of the release and
+                                          what each file is
+
+    Check each file against SHA256SUMS.txt. The five third-party archives are the
+    files their projects publish, unchanged; licenses/SOURCES.json pins each by
+    address and SHA-256 (the list sourceArchives). If a file is missing from what you
+    received, you have not received the complete release: ask for it as described in (b).
+
+(b) On request. If you have received an installer or nanomuckd.exe from
+    NanoMuck, you may obtain the complete corresponding source code of the
+    components in section 1, for the version you received. This offer is valid for
+    three years from the day NanoMuck last made that version available for
+    download, and for as long after that as NanoMuck supports it.
+
+    To ask, open an issue at https://github.com/nanomuck/nanomuck/issues and
+    name the version (the revision shown next to the service version in the program).
+    On a physical medium the charge is no more than the cost of physically making the
+    copy.
+
+
+3. WHAT THE SOURCE IS
+
+(a) The NanoMuck source tree at the git revision the installer names (the file
+    revision.txt inside the service, shown in the program next to its version),
+    including the build scripts: pyproject.toml, scripts/build-windows.ps1,
+    src-tauri/, schemas/, runtime/, targets/ and examples/. It is the file
+    nanomuck-<version>-source.zip of the release. It holds Cargo.lock and
+    package-lock.json, which pin the Rust crates and the npm packages.
+
+(b) For each third-party component in section 1, the upstream source release at the
+    version in the SBOM. NanoMuck does not modify any of them; if that changes,
+    the modified source is included.
+
+      klayout          klayout-0.30.12-source.tar.gz of the release: the source
+                       distribution from the Python Package Index (upstream project:
+                       https://github.com/KLayout/klayout, release 0.30.12)
+      PyInstaller      pyinstaller-6.22.3-source.tar.gz of the release: the source
+                       distribution from the Python Package Index (the bootloader is in
+                       its bootloader directory; upstream project:
+                       https://github.com/pyinstaller/pyinstaller)
+      pthreads-win32   pthreads-win32-2.9.1-source.tar.gz of the release, from
+                       https://sourceware.org/pthreads-win32/. The klayout package
+                       carries it as a binary library, unmodified; its source is not in
+                       the klayout source distribution
+      Graphviz, Expat  graphviz-16.0.0-source.tar.gz and expat-2.8.4-source.tar.gz of
+                       the release: the archives that @viz-js/viz names as the inputs of
+                       its WebAssembly build, with the same SHA-256 values (the file
+                       lib/provenance.json of that npm package)
+      libcurl, Expat, libpng, zlib
+                       the upstream releases at the versions in section 1 (permissive
+                       licenses; named here because the klayout package carries them)
+      Rust crates      the crate archives on https://crates.io at the versions and
+                       SHA-256 values in sbom-cargo.cdx.json and Cargo.lock
+      NSIS             NSIS 3.11 from https://nsis.sourceforge.io
+
+
+4. HOW TO BUILD THE PROGRAMS FROM IT
+
+You need Windows 11 on x64, Python 3.13 from python.org (the service contains that
+Python's runtime and the Microsoft Visual C++ runtime DLLs it ships with), Node.js
+24, Rust (stable, x86_64-pc-windows-msvc), Git and PowerShell. As the workflow
+.github/workflows/windows-installer.yml does:
+
+  git checkout <revision>
+  python -m venv .venv
+  .venv\Scripts\python -m pip install -e ".[dev,package]"
+  npm ci
+  pwsh -NoProfile -File scripts\build-windows.ps1 -Release
+
+If you have the source archive (2(a)) and not a git checkout, unpack it, change into
+the folder and run these three commands instead of "git checkout <revision>" (the
+build script wants a clean committed tree and names the build after that commit):
+
+  git init
+  git add -A
+  git -c user.name=builder -c user.email=builder@example.invalid commit -m source
+
+scripts\build-windows.ps1 builds the user interface, runs PyInstaller with the
+options it lists to write src-tauri\resources\nanomuckd.exe, then builds the
+shell and the NSIS installer in src-tauri\target\release\bundle\nsis\.
+
+pyproject.toml gives version ranges for the Python packages, not exact versions. The
+versions inside a given installer are in its SBOM; install those into .venv before
+the build to get the same packages. To use a modified or different klayout package
+or pthreads-win32 library, install it into .venv before the build. A rebuild is not
+guaranteed to be byte-identical to the installer you received.
+
+To run a program you built, replace nanomuckd.exe in the install folder (or
+start it directly); the window starts the service from there.
+
+
+5. WHAT THIS DOES NOT COVER
+
+  - The Microsoft Visual C++ runtime DLLs inside the service program. They are the
+    system libraries of the compiler that the python.org build of Python uses;
+    Microsoft redistributes them under its own terms and their source is not
+    available to NanoMuck.
+  - The EDA tools and PDKs that NanoMuck's setup downloads from their upstream
+    projects into your WSL distribution. They are not part of the installer; you
+    get them, with their source and licenses, from those projects.
+
+Nothing here limits the rights your licenses give you: you may modify, rebuild and
+pass on the components above under their terms.

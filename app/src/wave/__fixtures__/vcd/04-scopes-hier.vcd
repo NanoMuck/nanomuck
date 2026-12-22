@@ -1,0 +1,50 @@
+$timescale 1ns $end
+$scope module top $end
+$var wire 1 ! clk $end
+$scope module dut $end
+$var wire 1 " clk $end
+$scope task do_it $end
+$var reg 1 # busy $end
+$upscope $end
+$scope function calc $end
+$var integer 32 $ result $end
+$upscope $end
+$scope begin blk $end
+$var reg 1 % tmp $end
+$upscope $end
+$scope fork f1 $end
+$var reg 1 & fk $end
+$upscope $end
+$upscope $end
+$scope module u0 $end
+$var wire 4 ' count [3:0] $end
+$upscope $end
+$scope module u1 $end
+$var wire 4 ( count [3:0] $end
+$upscope $end
+$scope interface ifc $end
+$var wire 1 ) valid $end
+$upscope $end
+$scope package pkg $end
+$var parameter 8 * K $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+#0
+0!
+0"
+0#
+b1 $
+0%
+0&
+b1 '
+b10 (
+0)
+b101 *
+#10
+1!
+1"
+1#
+b10 '
+b11 (
+1)

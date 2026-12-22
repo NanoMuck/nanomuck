@@ -1,0 +1,95 @@
+                       # SPDX-License-Identifier: Apache-2.0
+                       # hello.s - the first program: says hello over the UART, then blinks output 0 for ever.
+                       #
+                       # Needs only the program memory. 115200 baud, and a change every half second.
+                       #   python3 sw/asm.py sw/hello.s                                     for the chip
+                       #   python3 sw/asm.py sw/hello.s -D FAST=1 -o sw/images/hello_sim    short times for the simulation
+                               .include "mcu.inc"
+                       # SPDX-License-Identifier: Apache-2.0
+                       # mcu.inc - the clock, names of the chip registers, the first instructions, and two helpers.
+                       # Every program starts with   .include "mcu.inc"   and has the labels  start  and  trap .
+
+                       # ---- the clock -------------------------------------------------------------------------------
+                       # The only place where the programs learn how fast the clock is. The assembler cannot divide, so
+                       # the three numbers are written out. With another clock, work out all three again.
+                               .equ CLOCK_HZ,     12500000     # 12.5 MHz: one clock takes 80 ns
+                               .equ CLOCKS_500MS, 6250000      # CLOCK_HZ / 2: half a second
+                               .equ CLOCKS_BIT,   109          # CLOCK_HZ / 115200 = 108.5: one bit on the UART
+
+                       # ---- addresses -------------------------------------------------------------------------------
+                               .equ RAM,          0x01000000   # 128 KB of memory for data; call ram_on first
+                               .equ IO,           0x02000000   # the registers below are at IO + offset
+                               .equ GPIO_OUT,     0x00         # outputs, bidir_PAD[7:0]; bit 4 is not used and stays 0
+                               .equ GPIO_IN,      0x04         # inputs, bidir_PAD[20:13]; bit 3 is the UART line
+                               .equ GPIO_RISE,    0x08         # 1 = this pin went from 0 to 1; write 1 to clear
+                               .equ GPIO_IE,      0x0C         # which GPIO_RISE bits interrupt
+                               .equ UART_DATA,    0x10         # read: last byte received; write: send a byte
+                               .equ UART_STATUS,  0x14         # bit 0 ready to send, bit 1 byte waiting, bit 2 byte lost
+                               .equ UART_DIV,     0x18         # clocks per bit
+                               .equ UART_IE,      0x1C         # bit 0: interrupt while a byte waits
+                               .equ TIME,         0x20         # counts clocks
+                               .equ TIMECMP,      0x24         # alarm when TIME gets this value; writing clears the alarm
+                               .equ TIMER_STATUS, 0x28         # bit 0: alarm
+                               .equ RAM_CMD,      0x30         # write: send one byte as a command to the RAM chip
+                               .equ ID,           0x34         # reads 0x53424D31, the letters SBM1
+                               .equ SIM_EXIT,     0xFC         # simulation only: ends the test, 0 = passed
+
+                       # ---- address 0: the processor starts here ----------------------------------------------------
+00000000  0340006f     reset:  j    start
+00000004                       .org 0x10                       # every trap and every interrupt comes here
+00000010  0800006f             j    trap
+
+                       # ---- send: waits until the UART is free, then sends the byte in a0. Needs gp = IO, uses t0 ----
+00000014  0141a283     send:   lw   t0, UART_STATUS(gp)
+00000018  0012f293             andi t0, t0, 1
+0000001c  fe028ce3             beqz t0, send
+00000020  00a1a823             sw   a0, UART_DATA(gp)
+00000024  00008067             ret
+
+                       # ---- ram_on: once, before the first use of the RAM. Needs gp = IO, uses t0 ---------------------
+                       # The RAM (23LC1024) can also talk over two or four data wires. It starts with one, as this chip
+                       # needs it. The byte FFh brings it back to this mode, in case that anything changed it.
+00000028  0ff00293     ram_on: li   t0, 0xFF
+0000002c  0251a823             sw   t0, RAM_CMD(gp)
+00000030  00008067             ret
+
+                       # ---- the program follows ---------------------------------------------------------------------
+
+                               .equ FAST, 0
+                               .equ HALF_SECOND, CLOCKS_500MS - FAST*(CLOCKS_500MS - 3000)   # between two changes
+                               .equ DIVIDER, CLOCKS_BIT - FAST*(CLOCKS_BIT - 16)             # clocks per UART bit
+
+00000034  020001b7     start:  li   gp, IO                     # gp: address of all chip registers
+00000038  01000293             li   t0, DIVIDER
+0000003c  0051ac23             sw   t0, UART_DIV(gp)
+
+00000040  00000437             la   s0, text                   # s0: the next letter
+00000044  09440413
+00000048  00044503     letter: lbu  a0, (s0)
+0000004c  00050863             beqz a0, ready                  # the text ends with a 0
+00000050  fc5ff0ef             call send
+00000054  00140413             addi s0, s0, 1
+00000058  ff1ff06f             j    letter
+
+0000005c  0201a483     ready:  lw   s1, TIME(gp)               # s1: time of the last change
+00000060  000015b7             li   a1, HALF_SECOND
+00000064  bb858593
+00000068  00000613             li   a2, 0                      # a2: what the pins show
+0000006c  0201a283     wait:   lw   t0, TIME(gp)
+00000070  409282b3             sub  t0, t0, s1                 # so long ago was the last change
+00000074  feb2ece3             bltu t0, a1, wait
+00000078  00b484b3             add  s1, s1, a1
+0000007c  00164613             xori a2, a2, 1
+00000080  00c1a023             sw   a2, GPIO_OUT(gp)           # output 0 changes
+00000084  02e00513             li   a0, '.'
+00000088  f8dff0ef             call send
+0000008c  fe1ff06f             j    wait
+
+00000090  0000006f     trap:   j    trap                       # this program causes no trap
+
+00000094  48 65 6c 6c  text:   .asciz "Hello from my chip!\r\n"
+00000098  6f 20 66 72
+0000009c  6f 6d 20 6d
+000000a0  79 20 63 68
+000000a4  69 70 21 0d
+000000a8  0a 00

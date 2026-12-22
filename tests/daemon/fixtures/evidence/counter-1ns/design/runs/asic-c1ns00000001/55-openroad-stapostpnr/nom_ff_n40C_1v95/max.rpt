@@ -1,0 +1,50 @@
+
+===========================================================================
+report_checks -path_delay max (Setup)
+============================================================================
+======================= nom_ff_n40C_1v95 Corner ===================================
+
+Startpoint: _39_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: count[2] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout         Cap        Slew       Delay        Time   Description
+---------------------------------------------------------------------------------------------
+                                  0.000000    0.000000   clock clk (rise edge)
+                                  0.000000    0.000000   clock source latency
+     1    0.014369    0.000000    0.000000    0.000000 ^ clk (in)
+                                                         clk (net)
+                      0.001146    0.000573    0.000573 ^ clkbuf_0_clk/A (sky130_fd_sc_hd__clkbuf_16)
+     2    0.017686    0.029593    0.074706    0.075279 ^ clkbuf_0_clk/X (sky130_fd_sc_hd__clkbuf_16)
+                                                         clknet_0_clk (net)
+                      0.029594    0.000256    0.075536 ^ clkbuf_1_0__f_clk/A (sky130_fd_sc_hd__clkbuf_16)
+     4    0.012640    0.026272    0.079058    0.154594 ^ clkbuf_1_0__f_clk/X (sky130_fd_sc_hd__clkbuf_16)
+                                                         clknet_1_0__leaf_clk (net)
+                      0.026272    0.000126    0.154720 ^ _39_/CLK (sky130_fd_sc_hd__dfrtp_2)
+     2    0.013340    0.048434    0.261648    0.416368 v _39_/Q (sky130_fd_sc_hd__dfrtp_2)
+                                                         net5 (net)
+                      0.048442    0.000640    0.417008 v output5/A (sky130_fd_sc_hd__buf_6)
+     1    0.033871    0.031841    0.097699    0.514708 v output5/X (sky130_fd_sc_hd__buf_6)
+                                                         count[2] (net)
+                      0.031862    0.000737    0.515445 v count[2] (out)
+                                              0.515445   data arrival time
+
+                                  1.000000    1.000000   clock clk (rise edge)
+                                  0.000000    1.000000   clock network delay (propagated)
+                                 -0.250000    0.750000   clock uncertainty
+                                  0.000000    0.750000   clock reconvergence pessimism
+                                 -2.000000   -1.250000   output external delay
+                                             -1.250000   data required time
+---------------------------------------------------------------------------------------------
+                                             -1.250000   data required time
+                                             -0.515445   data arrival time
+---------------------------------------------------------------------------------------------
+                                             -1.765445   slack (VIOLATED)
+
+
+Startpoint: _41_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: count[4] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+

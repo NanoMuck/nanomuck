@@ -1,0 +1,24 @@
+# Dose plan
+# Kept from NanoMuck on 22 Dec 2026, 09:05
+# Formula: D_i = D_0 + i·ΔD
+#
+# Inputs, as typed
+# First dose (µC/cm²): 10,5
+# Resist: no value
+# Layers (n, thickness in nm):
+#   2.3, 75
+#
+#   # lamp 2
+#   1.38, 125
+#
+# Results
+# Fields: 3 (formula)
+# Highest dose: 0.1234567890123 µC/cm² (formula)
+# Overlap: no value (needs two layers)
+#
+# Warning: The last field is close to the edge.
+# The curve is not in this file: Calculate with the same inputs draws it again.
+field;dose, first (µC/cm²);remark
+1;10.5;
+2;0.1234567890123;centre, left
+3;1e-7;

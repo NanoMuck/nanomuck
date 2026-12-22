@@ -1,0 +1,513 @@
+timestamp 1790761799
+version 8.3
+tech sky130A
+style ngspice()
+scale 1000 1 500000
+resistclasses 4400000 2200000 950000 3050000 120000 197000 114000 191000 120000 197000 114000 191000 48200 319800 2000000 48200 48200 12800 125 125 47 47 29 5
+use pwm4 pwm4_0 1 0 2000 0 1 22000
+use sky130_ota sky130_ota_0 1 0 22000 0 1 3000
+use pwm_filter_cap pwm_filter_cap_0 1 0 12000 0 1 10000
+use pwm_filter_res pwm_filter_res_0 1 0 25000 0 1 28000
+use pwm_bias_res pwm_bias_res_0 1 0 29000 0 1 28000
+parameters sky130_fd_pr__res_generic_po l=l w=w
+port "ua[2]" 6 22634 0 22814 200 m4
+port "ua[3]" 7 18770 0 18950 200 m4
+port "ua[4]" 8 14906 0 15086 200 m4
+port "ua[5]" 9 11042 0 11222 200 m4
+port "ua[6]" 10 7178 0 7358 200 m4
+port "ua[7]" 11 3314 0 3494 200 m4
+port "ena" 2 29318 44952 29378 45152 m4
+port "ui_in[4]" 16 25454 44952 25514 45152 m4
+port "ui_in[5]" 17 24902 44952 24962 45152 m4
+port "ui_in[6]" 18 24350 44952 24410 45152 m4
+port "ui_in[7]" 19 23798 44952 23858 45152 m4
+port "uio_in[0]" 20 23246 44952 23306 45152 m4
+port "uio_in[1]" 21 22694 44952 22754 45152 m4
+port "uio_in[2]" 22 22142 44952 22202 45152 m4
+port "uio_in[3]" 23 21590 44952 21650 45152 m4
+port "uio_in[4]" 24 21038 44952 21098 45152 m4
+port "uio_in[5]" 25 20486 44952 20546 45152 m4
+port "uio_in[6]" 26 19934 44952 19994 45152 m4
+port "uio_in[7]" 27 19382 44952 19442 45152 m4
+port "ui_in[3]" 15 26006 44952 26066 45152 m4
+port "ui_in[0]" 12 27662 44952 27722 45152 m4
+port "ui_in[1]" 13 27110 44952 27170 45152 m4
+port "ua[0]" 4 30362 0 30542 200 m4
+port "rst_n" 3 28214 44952 28274 45152 m4
+port "clk" 1 28766 44952 28826 45152 m4
+port "ui_in[2]" 14 26558 44952 26618 45152 m4
+port "ua[1]" 5 26498 0 26678 200 m4
+port "uo_out[0]" 44 18830 44952 18890 45152 m4
+port "VDPWR" 53 31440 0 31760 45152 m4
+port "VGND" 52 240 0 560 45152 m4
+port "uo_out[7]" 51 14966 44952 15026 45152 m4
+port "uo_out[6]" 50 15518 44952 15578 45152 m4
+port "uo_out[5]" 49 16070 44952 16130 45152 m4
+port "uo_out[4]" 48 16622 44952 16682 45152 m4
+port "uo_out[3]" 47 17174 44952 17234 45152 m4
+port "uo_out[2]" 46 17726 44952 17786 45152 m4
+port "uo_out[1]" 45 18278 44952 18338 45152 m4
+port "uio_out[7]" 43 10550 44952 10610 45152 m4
+port "uio_out[6]" 42 11102 44952 11162 45152 m4
+port "uio_out[5]" 41 11654 44952 11714 45152 m4
+port "uio_out[4]" 40 12206 44952 12266 45152 m4
+port "uio_out[3]" 39 12758 44952 12818 45152 m4
+port "uio_out[2]" 38 13310 44952 13370 45152 m4
+port "uio_out[1]" 37 13862 44952 13922 45152 m4
+port "uio_out[0]" 36 14414 44952 14474 45152 m4
+port "uio_oe[7]" 35 6134 44952 6194 45152 m4
+port "uio_oe[6]" 34 6686 44952 6746 45152 m4
+port "uio_oe[5]" 33 7238 44952 7298 45152 m4
+port "uio_oe[4]" 32 7790 44952 7850 45152 m4
+port "uio_oe[3]" 31 8342 44952 8402 45152 m4
+port "uio_oe[2]" 30 8894 44952 8954 45152 m4
+port "uio_oe[1]" 29 9446 44952 9506 45152 m4
+port "uio_oe[0]" 28 9998 44952 10058 45152 m4
+node "ua[2]" 0 145.242 22634 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 36000 760 0 0 0 0
+node "ua[3]" 0 134.328 18770 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 36000 760 0 0 0 0
+node "ua[4]" 0 145.242 14906 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 36000 760 0 0 0 0
+node "ua[5]" 0 145.242 11042 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 36000 760 0 0 0 0
+node "ua[6]" 0 145.242 7178 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 36000 760 0 0 0 0
+node "ua[7]" 0 146.369 3314 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 36000 760 0 0 0 0
+node "ena" 0 70.3847 29318 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "ui_in[4]" 0 42.3826 25454 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "ui_in[5]" 0 42.3826 24902 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "ui_in[6]" 0 42.3826 24350 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "ui_in[7]" 0 42.3826 23798 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "uio_in[0]" 0 42.3826 23246 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "uio_in[1]" 0 42.3826 22694 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "uio_in[2]" 0 42.3826 22142 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "uio_in[3]" 0 42.3826 21590 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "uio_in[4]" 0 42.3826 21038 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "uio_in[5]" 0 42.3826 20486 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "uio_in[6]" 0 42.3826 19934 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "uio_in[7]" 0 42.3826 19382 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 12000 520 0 0 0 0
+node "ui_in[3]" 10 5231.5 26006 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 359680 9192 923760 24240 0 0 0 0
+node "ui_in[0]" 24 7795.04 27662 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2220160 55704 975280 25328 0 0 0 0
+node "ui_in[1]" 23 7478.04 27110 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2112000 53000 939760 24240 0 0 0 0
+node "ua[0]" 8 4765.18 30362 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 20000 800 448960 11324 629600 15560 0 0 0 0
+node "rst_n" 33 8785.37 28214 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 77536 2812 1493200 37440 1471920 49064 0 0 0 0
+node "clk" 33 11916.3 28766 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 55136 2012 1625680 40752 1447920 48264 0 0 0 0
+node "ui_in[2]" 11 4419.93 26558 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 32736 1212 1036880 26032 175920 5864 0 0 0 0
+node "m1_28950_14369#" 19 5787.67 28950 14369 m1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 10000 400 908720 23018 188000 4840 0 0 0 0 0 0
+node "ua[1]" 37 21834.1 26498 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 10000 400 20000 800 1981760 49724 2869520 71958 0 0 0 0
+node "uo_out[0]" 17 4824.2 18830 44952 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 10000 400 348656 9490 969920 24348 151920 5064 0 0 0 0
+node "VDPWR" 20 38329.6 31440 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 10000 400 99200 2780 7383840 74352 17593600 118592 0 0 0 0
+node "VGND" 165 80113.9 240 0 m4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 20000 800 75360 2164 20000 800 15026560 303148 18591760 159064 0 0 0 0
+equiv "VGND" "uo_out[7]"
+equiv "VGND" "uo_out[6]"
+equiv "VGND" "uo_out[5]"
+equiv "VGND" "uo_out[4]"
+equiv "VGND" "uo_out[3]"
+equiv "VGND" "uo_out[2]"
+equiv "VGND" "uo_out[1]"
+equiv "VGND" "uio_out[7]"
+equiv "VGND" "uio_out[6]"
+equiv "VGND" "uio_out[5]"
+equiv "VGND" "uio_out[4]"
+equiv "VGND" "uio_out[3]"
+equiv "VGND" "uio_out[2]"
+equiv "VGND" "uio_out[1]"
+equiv "VGND" "uio_out[0]"
+equiv "VGND" "uio_oe[7]"
+equiv "VGND" "uio_oe[6]"
+equiv "VGND" "uio_oe[5]"
+equiv "VGND" "uio_oe[4]"
+equiv "VGND" "uio_oe[3]"
+equiv "VGND" "uio_oe[2]"
+equiv "VGND" "uio_oe[1]"
+equiv "VGND" "uio_oe[0]"
+node "a_28860_14344#" 4702 0 28860 14344 rmp 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7647360 55184 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+node "a_24860_16644#" 3910 0 24860 16644 rmp 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 6359360 45984 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+substrate "VSUBS" 0 0 -1073741817 -1073741817 space 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+cap "uio_in[0]" "uio_in[1]" 31.0231
+cap "ui_in[1]" "ui_in[0]" 7329.71
+cap "ui_in[0]" "clk" 0.105413
+cap "uio_in[3]" "uio_in[4]" 31.0231
+cap "ui_in[1]" "clk" 0.0261529
+cap "ua[2]" "ua[1]" 2.35318
+cap "uio_in[3]" "uio_in[2]" 31.0231
+cap "ua[4]" "VGND" 0.195004
+cap "uio_in[5]" "uio_in[6]" 31.0231
+cap "ui_in[3]" "ui_in[2]" 507.799
+cap "uo_out[0]" "uio_in[7]" 31.0231
+cap "uo_out[0]" "VGND" 128.509
+cap "ua[0]" "VDPWR" 670.76
+cap "ui_in[0]" "uio_in[1]" 0.0696665
+cap "rst_n" "ui_in[0]" 251.471
+cap "ui_in[1]" "uio_in[1]" 0.327989
+cap "uio_in[7]" "ui_in[0]" 0.0696665
+cap "VGND" "ui_in[0]" 1469.65
+cap "rst_n" "ui_in[1]" 0.105413
+cap "uio_in[7]" "ui_in[1]" 0.327989
+cap "uio_in[4]" "ui_in[0]" 0.0696665
+cap "VGND" "ui_in[1]" 3224.06
+cap "rst_n" "clk" 7365.67
+cap "VGND" "clk" 479.111
+cap "ua[6]" "VGND" 0.195004
+cap "ui_in[1]" "uio_in[4]" 0.327989
+cap "uio_in[2]" "ui_in[0]" 0.0696665
+cap "ui_in[4]" "ui_in[3]" 31.0231
+cap "ua[0]" "m1_28950_14369#" 61.5687
+cap "ua[4]" "ua[1]" 2.35318
+cap "uio_in[2]" "ui_in[1]" 0.327989
+cap "ui_in[6]" "ui_in[7]" 31.0231
+cap "ui_in[6]" "ui_in[5]" 31.0231
+cap "ena" "clk" 31.0231
+cap "ui_in[4]" "ui_in[5]" 31.0231
+cap "rst_n" "VGND" 2360.08
+cap "ua[6]" "ua[1]" 2.35318
+cap "VDPWR" "clk" 421.279
+cap "uio_in[2]" "uio_in[1]" 31.0231
+cap "uo_out[0]" "ui_in[2]" 2223.57
+cap "ui_in[2]" "ui_in[0]" 149.07
+cap "ui_in[7]" "uio_in[0]" 31.0231
+cap "ui_in[2]" "ui_in[1]" 268.754
+cap "ua[3]" "VGND" 0.0996686
+cap "uio_in[6]" "ui_in[0]" 0.0696665
+cap "uo_out[0]" "ui_in[3]" 523.971
+cap "VGND" "ua[5]" 0.195004
+cap "uio_in[5]" "ui_in[0]" 0.0696665
+cap "ui_in[1]" "uio_in[6]" 0.327989
+cap "uio_in[5]" "ui_in[1]" 0.327989
+cap "rst_n" "VDPWR" 1396.62
+cap "ui_in[6]" "ui_in[0]" 0.0696665
+cap "VGND" "ua[1]" 3237.71
+cap "VDPWR" "VGND" 5573.96
+cap "ui_in[3]" "ui_in[0]" 706.713
+cap "ui_in[1]" "ui_in[6]" 0.327989
+cap "ui_in[4]" "ui_in[0]" 0.0696665
+cap "ui_in[3]" "ui_in[1]" 83.4404
+cap "ui_in[4]" "ui_in[1]" 0.327989
+cap "ui_in[7]" "ui_in[0]" 0.0696665
+cap "rst_n" "ui_in[2]" 66.1089
+cap "ua[3]" "ua[1]" 14.5373
+cap "ui_in[1]" "ui_in[7]" 0.327989
+cap "VGND" "m1_28950_14369#" 108.38
+cap "ua[5]" "ua[1]" 2.35318
+cap "uio_in[7]" "uio_in[6]" 31.0231
+cap "ui_in[5]" "ui_in[0]" 0.0696665
+cap "ui_in[1]" "ui_in[5]" 0.327989
+cap "uio_in[5]" "uio_in[4]" 31.0231
+cap "uio_in[3]" "ui_in[0]" 0.0696665
+cap "ua[7]" "VGND" 0.467243
+cap "uio_in[0]" "ui_in[0]" 0.0696665
+cap "uio_in[3]" "ui_in[1]" 0.327989
+cap "ui_in[1]" "uio_in[0]" 0.327989
+cap "VGND" "ua[2]" 0.195004
+cap "VDPWR" "m1_28950_14369#" 637.677
+cap "uo_out[0]" "ui_in[0]" 983.852
+cap "uo_out[0]" "ui_in[1]" 85.9416
+cap "ua[1]" "sky130_ota_0/VSS" 5.56755
+cap "VGND" "VGND" 1.19548
+cap "VGND" "ua[1]" -0.0304501
+cap "VGND" "sky130_ota_0/ota_n_2.B" 1.19548
+cap "ua[1]" "sky130_ota_0/ota_n_2.B" 222.418
+cap "sky130_ota_0/VSS" "ua[1]" 5.22282
+cap "ua[0]" "sky130_ota_0/IREF" 0.179833
+cap "sky130_ota_0/ota_n_3.S" "ua[0]" 1.03785
+cap "VDPWR" "sky130_ota_0/ota_n_3.S" 1.03837
+cap "sky130_ota_0/IREF" "ua[0]" 0.611629
+cap "sky130_ota_0/ota_n_3.S" "ua[0]" 40.6901
+cap "pwm_filter_cap_0/C1_0" "VGND" 12.8635
+cap "pwm_filter_cap_0/C2_0" "VGND" 1.10637
+cap "VGND" "pwm_filter_cap_0/C1_0" 15.3584
+cap "VGND" "pwm_filter_cap_0/C2_0" 101.58
+cap "pwm_filter_cap_0/C2_0" "VGND" 103.6
+cap "pwm_filter_cap_0/C1_0" "VGND" 2.73947
+cap "VGND" "pwm_filter_cap_0/C1_0" 2.11083
+cap "pwm_filter_cap_0/C2_0" "VGND" 103.6
+cap "pwm_filter_cap_0/C2_0" "pwm_filter_cap_0/C1_0" 5.54696
+cap "VGND" "pwm_filter_cap_0/C1_0" 2.73947
+cap "VGND" "pwm_filter_cap_0/C1_0" 0.874672
+cap "pwm_filter_cap_0/C2_1" "VGND" 92.944
+cap "VGND" "pwm_filter_cap_0/C1_1" 2.30311
+cap "VGND" "pwm_filter_cap_0/C2_1" 103.6
+cap "VGND" "pwm_filter_cap_0/C1_1" 2.73947
+cap "pwm_filter_cap_0/C2_1" "pwm_filter_cap_0/C1_1" 5.54696
+cap "pwm_filter_cap_0/C2_1" "VGND" 103.6
+cap "pwm_filter_cap_0/C1_1" "VGND" 2.11083
+cap "VGND" "pwm_filter_cap_0/C1_1" 2.73947
+cap "pwm_filter_cap_0/C1_1" "VGND" 1.06643
+cap "pwm_filter_cap_0/C2_2" "VGND" 85.692
+cap "pwm_filter_cap_0/C1_2" "VGND" 2.11135
+cap "pwm_filter_cap_0/C1_2" "VGND" 2.73947
+cap "pwm_filter_cap_0/C2_2" "VGND" 103.6
+cap "pwm_filter_cap_0/C2_2" "pwm_filter_cap_0/C1_2" 5.54696
+cap "pwm_filter_cap_0/C2_2" "VGND" 103.6
+cap "VGND" "pwm_filter_cap_0/C1_2" 2.11083
+cap "VGND" "pwm_filter_cap_0/C1_2" 2.73947
+cap "sky130_ota_0/ota_n_0.B" "VGND" 42.8739
+cap "ua[1]" "VGND" 19.6695
+cap "pwm_filter_cap_0/C1_2" "VGND" 1.2582
+cap "sky130_ota_0/ota_n_0.B" "VGND" 41.9935
+cap "ua[1]" "VGND" 19.9799
+cap "ua[1]" "sky130_ota_0/ota_n_0.B" 268.435
+cap "ua[0]" "sky130_ota_0/ota_n_1.B" 0.960474
+cap "ua[0]" "sky130_ota_0/IREF" 2.45217
+cap "sky130_ota_0/IREF" "ua[0]" 37.3904
+cap "sky130_ota_0/ota_n_3.S" "VDPWR" 0.320871
+cap "sky130_ota_0/ota_n_3.S" "ua[0]" 11.7974
+cap "VGND" "pwm_filter_cap_0/C2_0" 2.1549
+cap "pwm_filter_cap_0/C1_0" "VGND" 49.8863
+cap "VGND" "pwm_filter_cap_0/C1_0" 49.8863
+cap "VGND" "pwm_filter_cap_0/C2_0" 4.40506
+cap "sky130_ota_0/ota_n_0.B" "pwm_filter_cap_0/C2_2" 37.4927
+cap "ua[1]" "pwm_filter_cap_0/C2_2" 47.5492
+cap "sky130_ota_0/ota_n_0.G" "pwm_filter_cap_0/C2_2" 0.799117
+cap "sky130_ota_0/ota_n_0.S" "pwm_filter_cap_0/C2_2" 0.173336
+cap "sky130_ota_0/ota_n_0.D" "pwm_filter_cap_0/C2_2" 0.0141942
+cap "pwm_filter_cap_0/C1_2" "sky130_ota_0/ota_n_0.B" -0.00787671
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_n_0.S" 0.0997517
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/VINP" 47.227
+cap "sky130_ota_0/VINP" "sky130_ota_0/ota_n_0.B" 230.257
+cap "sky130_ota_0/VINP" "pwm_filter_cap_0/C1_2" -1.18304e-18
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_n_0.B" 36.2666
+cap "sky130_ota_0/VINP" "sky130_ota_0/ota_n_0.D" 0.0198394
+cap "sky130_ota_0/ota_n_0.S" "sky130_ota_0/VINP" 23.79
+cap "sky130_ota_0/ota_n_0.S" "sky130_ota_0/VINP" 0.291153
+cap "VGND" "pwm_filter_cap_0/C1_0" 49.8863
+cap "VGND" "pwm_filter_cap_0/C2_0" 2.1549
+cap "VGND" "pwm_filter_cap_0/C1_0" 49.8863
+cap "VGND" "pwm_filter_cap_0/C2_0" 4.40506
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_n_0.S" 1.32077
+cap "sky130_ota_0/ota_n_0.B" "pwm_filter_cap_0/C2_2" 1.98983
+cap "sky130_ota_0/ota_n_0.D" "pwm_filter_cap_0/C2_2" 11.0404
+cap "ua[1]" "pwm_filter_cap_0/C2_2" 48.6151
+cap "sky130_ota_0/ota_n_0.G" "pwm_filter_cap_0/C2_2" 6.52662
+cap "sky130_ota_0/ota_n_0.D" "pwm_filter_cap_0/C2_2" 11.5182
+cap "sky130_ota_0/ota_n_0.B" "pwm_filter_cap_0/C1_2" -0.055137
+cap "sky130_ota_0/ota_n_0.D" "sky130_ota_0/VINP" 43.7632
+cap "sky130_ota_0/ota_n_0.B" "pwm_filter_cap_0/C2_2" 4.56766
+cap "pwm_filter_cap_0/C1_2" "sky130_ota_0/VINP" 3.71209e-19
+cap "sky130_ota_0/ota_n_0.B" "sky130_ota_0/VINP" 18.7132
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/VINP" 47.7142
+cap "sky130_ota_0/ota_n_0.S" "pwm_filter_cap_0/C2_2" 0.057001
+cap "sky130_ota_0/ota_n_0.S" "sky130_ota_0/VINP" 63.8277
+cap "sky130_ota_0/ota_n_0.D" "pwm_filter_cap_0/C1_2" 1.37611e-15
+cap "sky130_ota_0/ota_n_0.S" "sky130_ota_0/VINP" 1.02585
+cap "sky130_ota_0/ota_n_0.B" "sky130_ota_0/VINP" 0.159822
+cap "sky130_ota_0/ota_n_0.D" "sky130_ota_0/VINP" 0.515464
+cap "sky130_ota_0/VINM" "sky130_ota_0/ota_n_1.S" 0.0387939
+cap "sky130_ota_0/ota_n_1.B" "sky130_ota_0/VINM" 0.521423
+cap "sky130_ota_0/VINM" "sky130_ota_0/ota_n_1.B" 0.993368
+cap "sky130_ota_0/VINM" "sky130_ota_0/ota_n_1.D" 1.91978
+cap "VGND" "pwm_filter_cap_0/C1_0" 49.8863
+cap "VGND" "pwm_filter_cap_0/C2_0" 2.1549
+cap "VGND" "pwm_filter_cap_0/C1_0" 49.8863
+cap "VGND" "pwm_filter_cap_0/C2_0" 4.40506
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_p_0.D" 9.64081
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_p_0.S" 0.565375
+cap "pwm_filter_cap_0/C2_2" "ua[1]" 49.4679
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_p_0.D" 9.82988
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/VINP" 48.3824
+cap "sky130_ota_0/ota_p_0.D" "sky130_ota_0/VINP" 38.6434
+cap "sky130_ota_0/ota_p_0.S" "pwm_filter_cap_0/C2_2" 0.174374
+cap "sky130_ota_0/ota_p_0.S" "sky130_ota_0/VINP" 11.2847
+cap "pwm_filter_cap_0/C1_2" "sky130_ota_0/ota_p_0.D" -1.08462e-15
+cap "sky130_ota_0/ota_p_1.S" "sky130_ota_0/VINM" 12.2268
+cap "sky130_ota_0/ota_p_1.G" "sky130_ota_0/VINM" 5.0882
+cap "sky130_ota_0/VINM" "sky130_ota_0/ota_n_1.B" 0.66664
+cap "sky130_ota_0/VINM" "sky130_ota_0/ota_n_1.S" 0.194697
+cap "sky130_ota_0/VINM" "sky130_ota_0/ota_p_1.D" 0.699294
+cap "VGND" "pwm_filter_cap_0/C1_0" 48.4966
+cap "VGND" "pwm_filter_cap_0/C2_0" 2.36674
+cap "VGND" "pwm_filter_cap_0/C1_0" 48.4966
+cap "VGND" "pwm_filter_cap_0/C2_0" 4.40506
+cap "ua[1]" "pwm_filter_cap_0/C2_2" 49.4679
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_p_0.S" 21.8886
+cap "sky130_ota_0/ota_p_0.G" "pwm_filter_cap_0/C2_2" 29.421
+cap "sky130_ota_0/VDD" "pwm_filter_cap_0/C1_2" 0.85018
+cap "ua[1]" "sky130_ota_0/VDD" 140.02
+cap "pwm_filter_cap_0/C2_2" "ua[1]" 48.3824
+cap "sky130_ota_0/ota_p_0.G" "pwm_filter_cap_0/C2_2" 16.9069
+cap "sky130_ota_0/ota_p_0.G" "pwm_filter_cap_0/C1_2" -1.73823e-17
+cap "sky130_ota_0/ota_p_0.G" "ua[1]" 70.1417
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/VDD" 10.478
+cap "sky130_ota_0/VDD" "sky130_ota_0/VOUT" 0.793267
+cap "sky130_ota_0/VOUT" "sky130_ota_0/ota_p_1.G" 0.125803
+cap "pwm_filter_cap_0/C1_0" "VGND" 34.2434
+cap "pwm_filter_cap_0/C2_0" "VGND" 2.0299
+cap "pwm_filter_cap_0/C2_0" "VGND" 0.27884
+cap "pwm_filter_cap_0/C1_0" "VGND" 34.2434
+cap "pwm_filter_cap_0/C2_0" "VGND" 0.125859
+cap "pwm_filter_cap_0/C2_0" "VGND" 3.27233
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_p_0.S" 0.515276
+cap "pwm_filter_cap_0/C2_2" "ua[1]" 49.2198
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_p_0.G" 2.87405
+cap "ua[1]" "sky130_ota_0/ota_p_0.G" 113.278
+cap "ua[1]" "sky130_ota_0/VDD" 40.8042
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/ota_p_0.G" 1.3677
+cap "pwm_filter_cap_0/C2_2" "sky130_ota_0/VDD" 0.320457
+cap "ua[1]" "pwm_filter_cap_0/C2_2" 48.3824
+cap "sky130_ota_0/VDD" "sky130_ota_0/ota_p_1.G" 0.99284
+cap "pwm_filter_cap_0/C1_0" "VGND" 49.8863
+cap "pwm_filter_cap_0/C1_0" "VGND" 49.8863
+cap "pwm_filter_cap_0/C1_1" "pwm_filter_cap_0/C2_0" -7.10543e-15
+cap "ua[1]" "pwm_filter_cap_0/C2_2" 49.4679
+cap "pwm_filter_cap_0/C2_2" "ua[1]" 48.3824
+cap "pwm_filter_cap_0/C1_0" "VGND" 49.8863
+cap "pwm_filter_cap_0/C1_0" "VGND" 57.8442
+cap "pwm_filter_cap_0/C1_1" "pwm_filter_cap_0/C2_0" 7.41952
+cap "pwm_filter_cap_0/C1_2" "pwm_filter_cap_0/C2_1" 7.41952
+cap "ua[1]" "pwm_filter_cap_0/C2_2" 49.4369
+cap "pwm_filter_cap_0/C2_2" "ua[1]" 48.194
+cap "VGND" "pwm_filter_cap_0/C1_0" 49.8863
+cap "VGND" "pwm_filter_cap_0/C1_0" 57.8442
+cap "pwm_filter_cap_0/C2_0" "pwm_filter_cap_0/C1_1" 7.41952
+cap "pwm_filter_cap_0/C2_1" "pwm_filter_cap_0/C1_2" 7.41952
+cap "ua[1]" "pwm_filter_cap_0/C2_2" 49.4369
+cap "pwm_filter_res_0/R2" "pwm_filter_res_0/B" 48.194
+cap "pwm_bias_res_0/R2" "pwm_bias_res_0/B" -23.4501
+cap "pwm_filter_cap_0/C1_0" "VGND" 27.1168
+cap "VGND" "pwm_filter_cap_0/C1_0" 27.3157
+cap "pwm_filter_cap_0/C1_1" "pwm_filter_cap_0/C2_0" 0.185488
+cap "pwm_filter_cap_0/C2_1" "pwm_filter_cap_0/C1_2" 0.185488
+cap "pwm_filter_cap_0/C2_2" "ua[1]" 35.1481
+cap "pwm_filter_res_0/B" "pwm_filter_res_0/R2" 35.0155
+cap "pwm_filter_res_0/B" "pwm_filter_res_0/R2" 13.7564
+cap "pwm_filter_res_0/B" "pwm_filter_res_0/R2" -34.3427
+cap "VDPWR" "a_24860_16644#" 71.7297
+cap "rst_n" "a_24860_16644#" 31.7788
+cap "VDPWR" "a_28860_14344#" 74.8292
+cap "rst_n" "a_28860_14344#" 4.55174
+cap "VDPWR" "pwm4_0/clk" 0.355334
+cap "pwm4_0/rst_n" "pwm4_0/clk" -2.09846
+cap "VDPWR" "pwm4_0/rst_n" 10.9062
+cap "clk" "a_24860_16644#" 35.3423
+cap "rst_n" "a_28860_14344#" 2.85604
+cap "clk" "a_28860_14344#" 35.1076
+cap "pwm4_0/clk" "pwm4_0/FILLER_0_44/VPWR" 1.44613
+cap "pwm4_0/rst_n" "pwm4_0/FILLER_0_44/VPWR" 44.3855
+cap "a_28860_14344#" "clk" 16.3221
+cap "rst_n" "a_28860_14344#" 2.14421
+cap "pwm4_0/FILLER_0_3/VPWR" "pwm4_0/FILLER_0_3/VGND" 23.246
+cap "pwm4_0/FILLER_0_12/VGND" "pwm4_0/FILLER_0_12/VPWR" 2.17028
+cap "pwm4_0/FILLER_0_44/VPWR" "pwm4_0/input5/A" 10.3989
+cap "pwm4_0/FILLER_0_44/VPWR" "pwm4_0/FILLER_0_44/VGND" 5.3291
+cap "pwm4_0/FILLER_0_44/VPWR" "pwm4_0/clk" 0.338807
+cap "pwm4_0/FILLER_0_44/VPWR" "pwm4_0/input5/a_27_47#" 0.959549
+cap "pwm4_0/FILLER_1_60/VGND" "pwm4_0/FILLER_1_60/VPWR" 18.4421
+cap "pwm4_0/FILLER_1_60/VPWR" "pwm4_0/input5/a_244_47#" 0.834532
+cap "pwm4_0/input5/a_27_47#" "pwm4_0/FILLER_1_60/VPWR" 0.457772
+cap "pwm4_0/input5/VGND" "pwm4_0/input5/VPWR" 2.00747
+cap "pwm4_0/FILLER_0_119/VGND" "pwm4_0/FILLER_0_119/VPWR" 24.0349
+cap "pwm4_0/FILLER_1_134/VPWR" "pwm4_0/FILLER_1_134/VGND" 1.93118
+cap "pwm4_0/FILLER_0_150/VGND" "pwm4_0/FILLER_0_150/VPWR" 0.0762954
+cap "a_28860_14344#" "rst_n" 2.14421
+cap "clk" "a_28860_14344#" 16.3221
+cap "rst_n" "a_28860_14344#" 2.14421
+cap "clk" "a_28860_14344#" 16.3221
+cap "rst_n" "a_28860_14344#" 2.14421
+cap "a_28860_14344#" "clk" 16.3221
+cap "a_28860_14344#" "rst_n" 2.14421
+cap "a_28860_14344#" "clk" 16.3221
+cap "a_28860_14344#" "rst_n" 2.14421
+cap "a_28860_14344#" "clk" 16.3221
+cap "a_28860_14344#" "rst_n" 2.14421
+cap "a_28860_14344#" "clk" 16.3221
+cap "pwm4_0/FILLER_15_3/VGND" "pwm4_0/duty[0]" -3.55271e-15
+cap "pwm4_0/duty[1]" "pwm4_0/duty[0]" -13.4131
+cap "pwm4_0/duty[1]" "pwm4_0/PHY_EDGE_ROW_16_Left_44/VPWR" 0.59607
+cap "pwm4_0/duty[1]" "pwm4_0/PHY_EDGE_ROW_16_Left_44/VPB" 0.237324
+cap "pwm4_0/FILLER_15_3/VGND" "pwm4_0/duty[0]" 0.566598
+cap "pwm4_0/PHY_EDGE_ROW_16_Left_44/VPWR" "pwm4_0/duty[0]" 0.0629397
+cap "pwm4_0/duty[1]" "pwm4_0/input2/VGND" 0.0664114
+cap "pwm4_0/duty[1]" "pwm4_0/PHY_EDGE_ROW_16_Left_44/VPWR" 0.650897
+cap "pwm4_0/PHY_EDGE_ROW_16_Right_16/VPWR" "pwm4_0/duty[3]" 0.509906
+cap "pwm4_0/duty[3]" "pwm4_0/PHY_EDGE_ROW_17_Right_17/VGND" 0.0561388
+cap "pwm4_0/input4/a_27_47#" "pwm4_0/duty[3]" 1.38778e-17
+cap "pwm4_0/PHY_EDGE_ROW_16_Right_16/VPB" "pwm4_0/duty[3]" -1.94289e-16
+cap "clk" "a_28860_14344#" 16.3221
+cap "rst_n" "a_28860_14344#" 2.14421
+cap "pwm4_0/duty[1]" "pwm4_0/duty[0]" 0.274138
+cap "pwm4_0/input2/VGND" "pwm4_0/duty[1]" 0.59095
+cap "pwm4_0/FILLER_19_3/VGND" "pwm4_0/duty[1]" 0.209516
+cap "pwm4_0/FILLER_18_3/VPWR" "pwm4_0/duty[1]" 0.466431
+cap "pwm4_0/duty[1]" "pwm4_0/PHY_EDGE_ROW_16_Left_44/VPWR" 0.0601094
+cap "clk" "a_28860_14344#" 16.3221
+cap "rst_n" "a_28860_14344#" 2.14421
+cap "pwm4_0/PHY_EDGE_ROW_22_Left_50/VPWR" "pwm4_0/duty[1]" 0.0172618
+cap "pwm4_0/PHY_EDGE_ROW_21_Left_49/VGND" "pwm4_0/duty[1]" 0.549973
+cap "pwm4_0/FILLER_19_3/VGND" "pwm4_0/duty[1]" 0.390064
+cap "pwm4_0/duty[1]" "pwm4_0/PHY_EDGE_ROW_20_Left_48/VPWR" 0.475062
+cap "pwm4_0/FILLER_18_3/VPWR" "pwm4_0/duty[1]" 0.0086309
+cap "a_28860_14344#" "rst_n" 2.14421
+cap "a_28860_14344#" "clk" 16.3221
+cap "pwm4_0/PHY_EDGE_ROW_23_Left_51/VGND" "ui_in[1]" 0.599581
+cap "pwm4_0/PHY_EDGE_ROW_22_Left_50/VPWR" "ui_in[1]" 0.4578
+cap "pwm4_0/PHY_EDGE_ROW_24_Left_52/VPWR" "ui_in[1]" 0.279869
+cap "pwm4_0/PHY_EDGE_ROW_21_Left_49/VGND" "ui_in[1]" 0.0496072
+cap "ui_in[1]" "pwm4_0/PHY_EDGE_ROW_25_Left_53/VGND" 0.000995873
+cap "clk" "a_28860_14344#" 16.3221
+cap "rst_n" "a_28860_14344#" 2.14421
+cap "pwm4_0/PHY_EDGE_ROW_27_Left_55/VPWR" "ui_in[1]" 0.440538
+cap "ui_in[1]" "pwm4_0/PHY_EDGE_ROW_25_Left_53/VPWR" 0.0172618
+cap "ui_in[1]" "pwm4_0/PHY_EDGE_ROW_25_Left_53/VGND" 0.598585
+cap "ui_in[1]" "pwm4_0/PHY_EDGE_ROW_24_Left_52/VPWR" 0.177931
+cap "ui_in[1]" "pwm4_0/PHY_EDGE_ROW_26_Left_54/VPWR" 0.0172618
+cap "pwm4_0/PHY_EDGE_ROW_27_Left_55/VGND" "ui_in[1]" 0.0991295
+cap "pwm_filter_res_0/R1" "a_24860_16644#" -34.3427
+cap "clk" "a_28860_14344#" 16.3221
+cap "a_28860_14344#" "rst_n" 2.14421
+cap "pwm4_0/FILLER_24_15/VPWR" "ui_in[1]" 0.0172618
+cap "pwm4_0/PHY_EDGE_ROW_25_Left_53/VGND" "ui_in[1]" 0.262612
+cap "a_24860_16644#" "pwm_filter_res_0/R1" 21.8953
+cap "clk" "a_28860_14344#" 16.3221
+cap "a_28860_14344#" "rst_n" 2.14421
+cap "pwm4_0/duty[2]" "pwm4_0/pwm_out" -3.78378
+cap "pwm_bias_res_0/R1" "a_28860_14344#" -17.1632
+cap "rst_n" "pwm_bias_res_0/R1" 0.730596
+cap "rst_n" "a_28860_14344#" 1.75519
+cap "pwm_bias_res_0/R1" "clk" 5.77778
+cap "clk" "a_28860_14344#" 14.2633
+merge "pwm_bias_res_0/R1" "pwm4_0/FILLER_1_134/VPWR" -25831 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3950 -258 -6400 -320 -3233920 -33296 -13412320 -89748 0 0 0 0
+merge "pwm4_0/FILLER_1_134/VPWR" "pwm4_0/FILLER_0_119/VPWR"
+merge "pwm4_0/FILLER_0_119/VPWR" "pwm4_0/FILLER_1_105/VPWR"
+merge "pwm4_0/FILLER_1_105/VPWR" "pwm4_0/input5/VPWR"
+merge "pwm4_0/input5/VPWR" "pwm4_0/FILLER_1_60/VPWR"
+merge "pwm4_0/FILLER_1_60/VPWR" "pwm4_0/FILLER_0_44/VPWR"
+merge "pwm4_0/FILLER_0_44/VPWR" "pwm4_0/FILLER_0_29/VPWR"
+merge "pwm4_0/FILLER_0_29/VPWR" "pwm4_0/VPWR"
+merge "pwm4_0/VPWR" "pwm4_0/FILLER_0_3/VPWR"
+merge "pwm4_0/FILLER_0_3/VPWR" "sky130_ota_0/VDD"
+merge "sky130_ota_0/VDD" "VDPWR"
+merge "pwm4_0/FILLER_1_164/VNB" "pwm4_0/FILLER_0_150/VGND" -76841.2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1123360 -8584 -6800 -536 0 0 0 0 -30763684 -228749 -16155120 -122974 0 0 0 0
+merge "pwm4_0/FILLER_0_150/VGND" "pwm4_0/FILLER_1_134/VGND"
+merge "pwm4_0/FILLER_1_134/VGND" "pwm4_0/FILLER_0_119/VGND"
+merge "pwm4_0/FILLER_0_119/VGND" "pwm4_0/FILLER_1_90/VGND"
+merge "pwm4_0/FILLER_1_90/VGND" "pwm4_0/input5/VGND"
+merge "pwm4_0/input5/VGND" "pwm4_0/FILLER_1_60/VGND"
+merge "pwm4_0/FILLER_1_60/VGND" "pwm4_0/FILLER_1_27/VNB"
+merge "pwm4_0/FILLER_1_27/VNB" "pwm4_0/FILLER_0_12/VGND"
+merge "pwm4_0/FILLER_0_12/VGND" "pwm4_0/VGND"
+merge "pwm4_0/VGND" "pwm4_0/FILLER_0_3/VGND"
+merge "pwm4_0/FILLER_0_3/VGND" "pwm4_0/VSUBS"
+merge "pwm4_0/VSUBS" "pwm_filter_res_0/B"
+merge "pwm_filter_res_0/B" "pwm_bias_res_0/B"
+merge "pwm_bias_res_0/B" "sky130_ota_0/ota_n_0.B"
+merge "sky130_ota_0/ota_n_0.B" "pwm_filter_cap_0/C2_2"
+merge "pwm_filter_cap_0/C2_2" "pwm_filter_cap_0/C2_1"
+merge "pwm_filter_cap_0/C2_1" "pwm_filter_cap_0/C2_0"
+merge "pwm_filter_cap_0/C2_0" "pwm_filter_cap_0/VSUBS"
+merge "pwm_filter_cap_0/VSUBS" "sky130_ota_0/ota_n_2.B"
+merge "sky130_ota_0/ota_n_2.B" "sky130_ota_0/VSS"
+merge "sky130_ota_0/VSS" "VSUBS"
+merge "VSUBS" "VGND"
+merge "pwm4_0/rst_n" "rst_n" -8120.77 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3136 -224 -1353920 -33888 -1386300 -46270 0 0 0 0
+merge "pwm4_0/clk" "clk" -10440.4 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3136 -224 -1398080 -34992 -1362300 -45470 0 0 0 0
+merge "sky130_ota_0/VOUT" "sky130_ota_0/VINM" -611.571 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -14400 -680 0 0 -112000 -2800 0 0 0 0
+merge "sky130_ota_0/VINM" "ua[0]"
+merge "pwm_bias_res_0/R2" "sky130_ota_0/IREF" -3470.29 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3950 -258 -605920 -15378 -18800 -540 0 0 0 0 0 0
+merge "sky130_ota_0/IREF" "m1_28950_14369#"
+merge "pwm_filter_res_0/R2" "sky130_ota_0/VINP" -9956.62 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3950 -258 -7200 -340 0 0 -1881760 -47444 0 0 0 0
+merge "sky130_ota_0/VINP" "pwm_filter_cap_0/C1_2"
+merge "pwm_filter_cap_0/C1_2" "pwm_filter_cap_0/C1_1"
+merge "pwm_filter_cap_0/C1_1" "pwm_filter_cap_0/C1_0"
+merge "pwm_filter_cap_0/C1_0" "ua[1]"
+merge "pwm4_0/pwm_out" "pwm_filter_res_0/R1" -2468.01 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3950 -258 -73136 -2100 -759600 -19020 -58800 -2020 0 0 0 0
+merge "pwm_filter_res_0/R1" "uo_out[0]"
+merge "pwm4_0/duty[3]" "ui_in[3]" -3487.85 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -286080 -7392 -595900 -15350 0 0 0 0
+merge "pwm4_0/duty[2]" "ui_in[2]" -3634.17 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3136 -280 -885440 -22176 -90300 -3070 0 0 0 0
+merge "pwm4_0/duty[1]" "ui_in[1]" -3075.49 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -8000 -360 -581120 -21764 0 0 0 0
+merge "pwm4_0/duty[0]" "ui_in[0]" -4526.97 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -409800 -19960 -693120 -17564 0 0 0 0

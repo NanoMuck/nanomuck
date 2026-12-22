@@ -1,0 +1,5 @@
+{
+  "detail": "An unsigned bundle is never accepted into the LTS channel: it has no signature from a key this app trusts.",
+  "code": "unsigned",
+  "reasons": []
+}

@@ -1,0 +1,220 @@
+
+Magic 8.3 revision 684 - Compiled on Wed Sep 30 13:55:59 CEST 2026.
+Starting magic under Tcl interpreter
+Using the terminal as the console.
+WARNING: RLIMIT_NOFILE is above 1024 and Tcl_Version<9 this may cause runtime issues [rlim_cur=10240]
+Using NULL graphics device.
+Processing system .magicrc file
+Switching to WIRING tool.
+Switching to NETLIST tool.
+Switching to PICK tool.
+Switching to BOX tool.
+Sourcing design .magicrc for technology sky130A ...
+2 Magic internal units = 1 Lambda
+Input style sky130(): scaleFactor=2, multiplier=2
+The following types are not handled by extraction and will be treated as non-electrical types:
+    ubm 
+Scaled tech values by 2 / 1 to match internal grid scaling
+Loading sky130A Device Generator Menu ...
+Loading "layout/extract_full_rc.tcl" from command line.
+Cell full_flat read from path .siliconbench
+full_flat: 10000 rects
+full_flat: 20000 rects
+full_flat: 30000 rects
+full_flat: 40000 rects
+full_flat: 50000 rects
+full_flat: 60000 rects
+full_flat: 70000 rects
+full_flat: 80000 rects
+full_flat: 90000 rects
+full_flat: 100000 rects
+full_flat: 110000 rects
+full_flat: 120000 rects
+full_flat: 130000 rects
+full_flat: 140000 rects
+full_flat: 150000 rects
+full_flat: 160000 rects
+Extracting full_flat into full_flat.ext:
+Processing full_flat
+Device has multiple lengths:  scaling all widths to length 34
+Device has multiple lengths:  scaling all widths to length 34
+Device has multiple lengths:  scaling all widths to length 34
+Device has multiple lengths:  scaling all widths to length 34
+Device has multiple lengths:  scaling all widths to length 34
+Device has multiple lengths:  scaling all widths to length 34
+Device has multiple lengths:  scaling all widths to length 34
+full_flat: 3220 warnings
+Processing cell full_flat for resistance extraction.
+Extracting a_13167_34015#
+Extracting a_13527_38911#
+Extracting a_13744_38911#
+Extracting a_13855_38911#
+Extracting a_14263_38911#
+Extracting a_14480_38911#
+Extracting a_14591_38911#
+Extracting a_14009_33703#
+Extracting a_8649_32927#
+Extracting a_13749_34173#
+Extracting a_13573_34173#
+Extracting a_14199_34533#
+Extracting a_13611_34559#
+Extracting a_13890_34879#
+Extracting a_13137_33989#
+Extracting a_14061_34879#
+Extracting a_13803_34559#
+Extracting a_5601_30181#
+Extracting a_8511_34167#
+Extracting a_5296_33791#
+Extracting a_14005_34173#
+Extracting a_8375_34265#
+Extracting a_8547_34015#
+Extracting a_13189_34265#
+Extracting a_14263_34265#
+Extracting a_8462_34015#
+Extracting a_8633_34015#
+Extracting a_13357_34015#
+Extracting a_13607_34015#
+Extracting a_13797_34015#
+Extracting a_14350_34015#
+Extracting a_14521_34015#
+Extracting a_3407_33471#
+Extracting a_3624_33471#
+Extracting a_3735_33471#
+Extracting a_3990_33471#
+Extracting a_4235_33471#
+Extracting a_4478_33445#
+Extracting a_4420_33471#
+Extracting a_4883_33177#
+Extracting a_4791_32383#
+Extracting a_4687_33471#
+Extracting a_5068_33791#
+Extracting a_8983_33445#
+Extracting a_13749_33709#
+Extracting a_19974_33445#
+Extracting a_20100_33709#
+Extracting a_20340_33445#
+Extracting a_4505_33837#
+Extracting a_4962_33791#
+Extracting a_8167_32901#
+Extracting a_4879_33471#
+Extracting a_13529_33791#
+Extracting a_14782_32097#
+Extracting a_3407_32927#
+Extracting a_3624_32927#
+Extracting a_3735_32927#
+Extracting a_5009_32901#
+Extracting a_8335_32901#
+Extracting a_8619_32901#
+Extracting a_8906_33179#
+Extracting a_7539_29637#
+Extracting a_9184_33195#
+Extracting a_9223_33069#
+Extracting a_9379_33164#
+Extracting a_9310_33293#
+Extracting a_8197_32927#
+Extracting a_3990_32927#
+Extracting a_8115_33177#
+Extracting a_9140_33293#
+Extracting a_4789_32927#
+Extracting a_9524_33293#
+Extracting a_9942_33293#
+Extracting a_10355_32901#
+Extracting a_8941_32927#
+Extracting a_9181_32927#
+Extracting a_9617_32927#
+Extracting a_9689_32927#
+Extracting a_4917_32621#
+Extracting a_4697_32703#
+Extracting a_5177_32615#
+Extracting a_8561_32485#
+Extracting a_9354_30751#
+Extracting a_10206_32383#
+Extracting a_12685_30751#
+Extracting a_14669_32621#
+Extracting a_8644_32743#
+Extracting a_8716_32743#
+Extracting a_14449_32703#
+Extracting a_14539_32205#
+Extracting a_14724_32205#
+Extracting a_14809_31839#
+Extracting a_9351_31269#
+Extracting a_10849_31269#
+Extracting a_11296_31527#
+Extracting a_12663_31269#
+Extracting a_10879_31295#
+Extracting a_11069_31615#
+Extracting a_10793_31295#
+Extracting a_11520_31295#
+Extracting a_9010_30751#
+Extracting a_10951_30751#
+Extracting a_11117_30751#
+Extracting a_11685_30993#
+Extracting a_11467_30751#
+Extracting a_12207_30725#
+Extracting a_12032_30751#
+Extracting a_11372_30751#
+Extracting a_11575_31117#
+Extracting a_12194_31117#
+Extracting a_11563_30751#
+Extracting a_11729_30751#
+Extracting a_12141_30751#
+Extracting a_12386_30751#
+Extracting a_5329_30181#
+Extracting a_5776_30439#
+Extracting a_7603_30181#
+Extracting a_5359_30207#
+Extracting a_5549_30527#
+Extracting a_5273_30207#
+Extracting a_6000_30207#
+Extracting a_6714_29815#
+Extracting a_6719_29663#
+Extracting a_6885_29663#
+Extracting a_7453_29905#
+Extracting a_7235_29663#
+Extracting a_7975_29637#
+Extracting a_7800_29663#
+Extracting a_8721_29637#
+Extracting a_7140_29663#
+Extracting a_7343_30029#
+Extracting a_7962_30029#
+Extracting a_7331_29663#
+Extracting a_7497_29663#
+Extracting a_7909_29663#
+Extracting a_8154_29663#
+Extracting a_8983_29093#
+Extracting a_7723_29119#
+Extracting a_7547_28575#
+Extracting a_7713_28575#
+Extracting a_8281_28817#
+Extracting a_8063_28575#
+Extracting a_8803_28549#
+Extracting a_8628_28575#
+Extracting a_7968_28575#
+Extracting a_8171_28941#
+Extracting a_8790_28941#
+Extracting a_8159_28575#
+Extracting a_8325_28575#
+Extracting a_8737_28575#
+Extracting a_8982_28575#
+Extracting a_9847_24223#
+Extracting a_10064_24223#
+Extracting a_10175_24223#
+Extracting a_25450_2712#
+Extracting a_23392_5600#
+Extracting a_23550_5600#
+Extracting VGND
+Extracting VDPWR
+Extracting ui_in[2]
+Extracting uo_out[0]
+Extracting ui_in[1]
+Extracting ui_in[3]
+Extracting ui_in[0]
+Extracting clk
+Extracting rst_n
+Extracting ua[1]
+Extracting ua[0]
+Total Nets: 222
+Nets extracted: 168 (0.756757)
+Nets output: 168 (0.756757)
+Total of 3220 warnings.
+exttospice finished.

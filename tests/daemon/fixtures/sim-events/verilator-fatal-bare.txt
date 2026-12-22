@@ -1,0 +1,5 @@
+$ /tmp/nanomuck-sim-1-obj/sim-counter_tb
+FAIL: reset, got 3
+[25000] %Fatal: tt_counter_tb.sv:24: Assertion failed in TOP.tt_counter_tb
+%Error: tb/tt_counter_tb.sv:24: Verilog $stop
+Aborting...

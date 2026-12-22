@@ -1,0 +1,175 @@
+"""One answer per report: what a run that ended well really says."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+from nanomuckd import run_verdict
+from nanomuckd.run_verdict import current_run, verdict
+
+
+def saved(root: Path, name: str, kind: str, job_id: str, report) -> dict:
+    folder = root / ".wafersmith" / "runs" / job_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text(report if isinstance(report, str) else json.dumps(report),
+                               encoding="utf-8")
+    return {"id": job_id, "kind": kind, "status": "succeeded"}
+
+
+def warning(line: int) -> dict:
+    return {"severity": "warning", "code": "UNUSED", "path": "src/a.sv", "line": line,
+            "column": 1, "message": f"Signal is not used: 's{line}'"}
+
+
+def limits(good: int, bad: int = 0, skipped: tuple = ()) -> dict:
+    return {"analysis": "dc", "skipped": list(skipped),
+            "checks": [{"name": "x", "passed": True}] * good
+            + [{"name": "y", "passed": False}] * bad}
+
+
+CDC = {"crossings": [], "resets": [], "configurationFindings": [], "unsupportedCells": [],
+       "resetSynchronizerCandidates": []}
+FRAMES = {"diagnostics": [], "blockFrames": {"files": ["layout/vref.v"], "blocks": ["vref"],
+                                             "count": 9}}
+ONE = [{"cell": "r1", "kind": "ARST", "bits": [7]}, {"cell": "r2", "kind": "ARST", "bits": [7]},
+       {"cell": "r3", "kind": "SRST", "bits": [9]}]
+SYNC = [{"firstStage": "s1", "secondStage": "s2", "releaseBits": [7]}]
+
+
+@pytest.mark.parametrize(("name", "kind", "job_id", "report", "state", "checked", "detail"), [
+    ("rtl-lint.json", "rtl_lint", "lint-1", {"diagnostics": []}, "passed", True,
+     "RTL lint passed: no warnings."),
+    ("rtl-lint.json", "rtl_lint", "lint-1", {"diagnostics": [warning(3)]}, "review", True,
+     "RTL lint found 1 warning. It stands in Problems."),
+    ("rtl-lint.json", "rtl_lint", "lint-1", FRAMES, "passed", True,
+     "RTL lint passed: no warnings. 9 remarks about the empty frame of vref are not counted."),
+    ("checks.json", "analog_simulation", "spice-1", limits(5), "passed", True,
+     "5 of 5 limits passed."),
+    ("checks.json", "rc_transient", "rc-1", limits(4, skipped=("a",)), "passed", True,
+     "4 of 4 limits passed. 1 limit belongs to another kind of analysis and was not checked."),
+    ("checks.json", "post_layout_simulation", "pex-1", limits(0, skipped=("a", "b")), "passed",
+     False, "The simulation finished. Its 2 limits belong to another kind of analysis, so nothing "
+            "was checked."),
+    ("monte-carlo.json", "monte_carlo", "mc-1", {"samples": 50, "passed": 50}, "passed", True,
+     "50 of 50 samples inside the limits."),
+    ("monte-carlo.json", "monte_carlo", "mc-1", {"samples": 50, "passed": 43}, "review", True,
+     "43 of 50 samples inside the limits."),
+    ("simulation-report.json", "simulation", "sim-1",
+     {"lastLine": "42 checks, 0 wrong", "frames": ["vref is an empty frame in this simulation."]},
+     "passed", True, "RTL simulation passed. Last line of the test: 42 checks, 0 wrong. vref is an "
+                     "empty frame in this simulation."),
+    ("formal-report.json", "digital_verification", "formal-1", {"passed": True}, "passed", True,
+     "The formal check passed."),
+    ("equivalence-report.json", "digital_verification", "equivalence-1",
+     {"passed": True, "ownBlocks": ["vref"]}, "passed", True,
+     "Both circuits do the same. vref: not looked inside."),
+    ("cdc-report.json", "digital_verification", "cdc-1", CDC, "passed", True,
+     "Clock and reset review: nothing found. It reads the structure and is no proof."),
+    ("cdc-report.json", "digital_verification", "cdc-1",
+     {**CDC, "crossings": [{}, {}], "resets": ONE}, "review", True,
+     "Clock and reset review: 2 crossings and 1 reset to look at."),
+    ("cdc-report.json", "digital_verification", "cdc-1",
+     {**CDC, "resets": [*ONE, {"cell": "s1", "kind": "ARST", "bits": [2]}],
+      "resetSynchronizerCandidates": SYNC, "unsupportedCells": ["u_vref"], "ownBlocks": ["vref"],
+      "ownBlockInstances": ["u_vref"]}, "passed", True,
+     "Clock and reset review: nothing found. It reads the structure and is no proof. vref: not "
+     "looked inside."),
+    ("cdc-report.json", "digital_verification", "cdc-1",
+     {**CDC, "unsupportedCells": ["u_mem"], "configurationFindings": ["Unknown clock"]}, "review",
+     True, "Clock and reset review: 1 setting and 1 cell the review cannot read to look at."),
+    ("cdc-report.json", "digital_verification", "cdc-1",
+     {**CDC, "startValues": [{"register": "light"}, {"register": "see"}]}, "review", True,
+     "Clock and reset review: 2 start values without a reset to look at."),
+    ("constraints-report.json", "digital_verification", "constraints-1", {}, "passed", False,
+     "A draft of the timing constraints is written. Read it before you use it."),
+])
+def test_what_a_report_says(tmp_path, name, kind, job_id, report, state, checked, detail):
+    said = verdict(saved(tmp_path, name, kind, job_id, report), tmp_path)
+    assert (said.state, said.checked, said.detail) == (state, checked, detail)
+
+
+def test_a_lint_warning_keeps_its_place_and_many_are_cut_with_a_word(tmp_path):
+    said = verdict(saved(tmp_path, "rtl-lint.json", "rtl_lint", "lint-1",
+                         {"diagnostics": [warning(line) for line in range(1, 63)]}), tmp_path)
+    assert said.counts == {"warnings": 62} and said.short == "62 warnings"
+    first, last = said.findings[0], said.findings[-1]
+    assert (first.severity, first.message, first.file, first.line, first.code) == (
+        "warning", "Signal is not used: 's1'", "src/a.sv", 1, "UNUSED")
+    assert len(said.findings) == 51 and (last.severity, last.message) == (
+        "info", "RTL lint: and 12 more. Open its report.")
+
+
+@pytest.mark.parametrize(("report", "detail"), [
+    ("{", "The report of this run cannot be read, so its result is not known."),
+    ('["a list"]', "The report of this run cannot be read, so its result is not known."),
+    ('{"diagnostics": 3}', "The report of this run cannot be read, so its result is not known."),
+    (" " * (run_verdict.MAX_REPORT_BYTES + 1),
+     "The report of this run is too long to read, so its result is not known."),
+], ids=["cut off", "a list", "a number", "too long"])
+def test_a_damaged_report_is_no_result_and_stops_nothing(tmp_path, report, detail):
+    said = verdict(saved(tmp_path, "rtl-lint.json", "rtl_lint", "lint-1", report), tmp_path)
+    assert (said.state, said.checked, said.detail) == ("passed", False, detail)
+
+
+def test_a_missing_report_is_said_where_one_is_always_written(tmp_path):
+    assert verdict({"id": "lint-1", "kind": "rtl_lint"}, tmp_path).detail == (
+        "The report of this run is missing, so its result is not known.")
+    spice = verdict({"id": "spice-1", "kind": "analog_simulation"}, tmp_path)
+    assert (spice.checked, spice.detail) == (False, "The simulation finished. The project has no "
+                                                    "limits, so nothing was checked.")
+    # A simulation from before its report, a build, and an install that shares the kind.
+    for job in ({"id": "sim-1", "kind": "simulation"}, {"id": "asic-1", "kind": "asic_flow"},
+                {"id": "install-1", "kind": "digital_verification"}):
+        assert verdict(job, tmp_path) is None
+
+
+def test_a_report_is_read_once_until_it_changes(tmp_path, monkeypatch):
+    job = saved(tmp_path, "rtl-lint.json", "rtl_lint", "lint-1", {"diagnostics": []})
+    reads = []
+    judge = run_verdict.JUDGES["rtl_lint"]
+    monkeypatch.setitem(run_verdict.JUDGES, "rtl_lint",
+                        lambda report: reads.append(1) or judge(report))
+    assert verdict(job, tmp_path).state == verdict(job, tmp_path).state == "passed"
+    assert len(reads) == 1
+    saved(tmp_path, "rtl-lint.json", "rtl_lint", "lint-1", {"diagnostics": [warning(3)]})
+    path = tmp_path / ".wafersmith" / "runs" / "lint-1" / "rtl-lint.json"
+    os.utime(path, ns=(1, path.stat().st_mtime_ns + 1000))
+    assert verdict(job, tmp_path).state == "review" and len(reads) == 2
+
+
+def run(job_id: str, status: str, started: str, ended: str | None = None, **extra) -> dict:
+    day = "2026-10-11T"
+    return {"id": job_id, "kind": "asic_flow", "status": status, "createdAt": f"{day}{started}:00Z",
+            "completedAt": ended and f"{day}{ended}:00+00:00", **extra}
+
+
+@pytest.mark.parametrize(("runs", "wanted"), [
+    ([], None),
+    ([run("a", "succeeded", "08:00", "09:00"), run("b", "cancelled", "10:00", "10:05")], "a"),
+    ([run("a", "failed", "08:00", "09:00"), run("b", "cancelled", "10:00", "10:05")], "a"),
+    ([run("a", "cancelled", "08:00", "09:00"), run("b", "cancelled", "10:00", "10:05")], "b"),
+    # The one that ended last counts, not the one that began last.
+    ([run("long", "succeeded", "08:00", "12:00"), run("b", "failed", "09:00", "09:05")], "long"),
+    ([run("old", "succeeded", "08:00"), run("b", "failed", "09:00", "09:05")], "b"),
+    # A running one, also when a newer one was stopped ...
+    ([run("a", "succeeded", "08:00", "09:00"), run("b", "running", "10:00"),
+      run("c", "cancelled", "11:00", "11:01")], "b"),
+    ([run("b", "queued", "10:00"), run("c", "running", "10:30")], "c"),
+    # ... but not one that a service left behind before a later one ended.
+    ([run("left", "running", "08:00"), run("b", "succeeded", "10:00", "11:00")], "b"),
+])
+def test_which_run_counts(runs, wanted):
+    for order in (runs, runs[::-1]):
+        chosen = current_run(order)
+        assert (chosen and chosen["id"]) == wanted
+
+
+def test_digital_checks_are_chosen_by_their_kind_of_check():
+    runs = [run("formal-1", "failed", "08:00", "08:01"),
+            run("cdc-1", "succeeded", "09:00", "09:01")]
+    for job in runs:
+        job["kind"] = "digital_verification"
+    assert current_run(runs)["id"] == "cdc-1"
+    assert current_run(runs, prefix="formal-")["id"] == "formal-1"
+    assert current_run(runs, prefix="equivalence-") is None

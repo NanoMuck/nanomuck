@@ -1,0 +1,94 @@
+{
+  "stage": "mv_accel",
+  "params": {
+    "SB_DATA_BITS": 8,
+    "SB_ACC_BITS": 20,
+    "SB_LANES": 4,
+    "SB_COLS": 36,
+    "SB_SHIFT": 6,
+    "SB_SAT": 1
+  },
+  "reference": {
+    "report": null,
+    "reportPath": "generated/reference-report.json",
+    "paramsMatch": null,
+    "files": [
+      {
+        "path": "generated/vectors.svh",
+        "script": "vectors",
+        "exists": true,
+        "bytes": 11,
+        "sha256": "6ca87ca9819563ee28efd7f1279086c1d334fa9c443a2f8b8ceeba68e43c0b56"
+      },
+      {
+        "path": "generated/weights.svh",
+        "script": "vectors",
+        "exists": true,
+        "bytes": 11,
+        "sha256": "0de6113ab2bd311ccc7343348b4eb2dd648846027df8c7df00b3db52ec98f506"
+      },
+      {
+        "path": "generated/reference-report.json",
+        "script": "vectors",
+        "exists": false,
+        "bytes": null,
+        "sha256": null
+      },
+      {
+        "path": "model/weights.json",
+        "script": "train",
+        "exists": false,
+        "bytes": null,
+        "sha256": null
+      }
+    ]
+  },
+  "simulation": {
+    "jobId": null,
+    "status": "none",
+    "stale": false,
+    "staleReason": null,
+    "paramsMatch": null,
+    "result": null,
+    "error": null
+  },
+  "resources": [],
+  "asic": null,
+  "verified": [
+    {
+      "target": "simulation",
+      "status": "not_performed",
+      "detail": "No Verilator simulation has been run for this project."
+    },
+    {
+      "target": "synthesis-generic",
+      "status": "not_performed",
+      "detail": "No Yosys synthesis estimate has been run for this target."
+    },
+    {
+      "target": "synthesis-ice40",
+      "status": "not_performed",
+      "detail": "No Yosys synthesis estimate has been run for this target."
+    },
+    {
+      "target": "synthesis-xc7",
+      "status": "not_performed",
+      "detail": "No Yosys synthesis estimate has been run for this target."
+    },
+    {
+      "target": "asic",
+      "status": "not_performed",
+      "detail": "No LibreLane run has been recorded for this project."
+    },
+    {
+      "target": "fpga",
+      "status": "not_performed",
+      "detail": "FPGA place and route, timing closure and board bring-up are not performed: there is no Vivado, Quartus or nextpnr integration. FPGA figures above are Yosys estimates."
+    },
+    {
+      "target": "silicon",
+      "status": "not_performed",
+      "detail": "Not applicable: this lab produces no silicon and no shuttle submission."
+    }
+  ]
+}

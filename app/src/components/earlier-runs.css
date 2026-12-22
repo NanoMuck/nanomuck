@@ -1,0 +1,11 @@
+/* Runs that came with a copied or moved folder (EarlierRuns.tsx): history, set apart from this folder's results. */
+.earlier-runs { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.earlier-runs details { margin-top: var(--sp-2); }
+.earlier-runs summary { cursor: pointer; }
+.earlier-runs .ui-chip { height: auto; min-height: 20px; white-space: normal; }
+.earlier-runs ul { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.earlier-runs li { margin-top: var(--sp-1); }
+.earlier-runs li button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.earlier-runs-note { margin: var(--sp-2) 0; color: var(--muted); }
+/* The dock's body has no padding of its own: the note keeps the edge distance of the rows under it. */
+.problems-dock .earlier-runs-note { padding: 0 var(--sp-3); }

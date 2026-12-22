@@ -1,0 +1,385 @@
+{
+  "schemaVersion": 1,
+  "description": "Where each licence text in this directory was copied from, with its SHA-256. Every file is a byte-for-byte copy of a file that an installed package, a tool cache, a crate source directory or a pinned upstream source archive holds on the build machine; none was retyped or taken from memory. tests/daemon/test_sbom.py checks the hashes and, when the origin is installed where the test runs, compares the bytes with it. The files are stored without line-ending conversion (THIRD_PARTY/.gitattributes). A licence file that a package does not ship (pthreads-win32, selectors) is covered by the text of the same licence from another source, named in 'covers'. 'sourceArchives' (further down) is a different list: upstream source files that the offer of corresponding source (THIRD_PARTY/SOURCE_OFFER.txt) relies on, each pinned by the address, the size and the SHA-256 of its upstream release. A file with \"release\": true must be handed to the release tooling (scripts/make-release-assets.ps1 -SourceFolder), which downloads nothing, checks it against its pin and publishes it next to the installer; one with \"release\": false is only pinned, for a copy on request.",
+  "files": [
+    {
+      "file": "atomic-waker-1.1.2-LICENSE-THIRD-PARTY.txt",
+      "sha256": "6226d0632e2e1a80c23597e964da9812ae193c535fe058154afb034e94167aa5",
+      "bytes": 1849,
+      "licence": "Apache-2.0 AND MIT",
+      "covers": "the notices of code that atomic-waker 1.1.2 took from futures-rs and Tokio (Copyright (c) 2016 Alex Crichton, Copyright (c) 2017 The Tokio Authors): an Apache-2.0 notice and an MIT permission notice. The crate itself is Apache-2.0 OR MIT (its LICENSE-APACHE and LICENSE-MIT are in the licence bundle of the release)",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "atomic-waker",
+        "version": "1.1.2",
+        "path": "LICENSE-THIRD-PARTY"
+      }
+    },
+    {
+      "file": "autocommand-2.2.2-LICENSE.txt",
+      "sha256": "ade78d04982d69972d444a8e14a94f87a2334dd3855cc80348ea8e240aa0df2d",
+      "bytes": 7634,
+      "licence": "LGPL-3.0-only",
+      "covers": "autocommand 2.2.2, vendored inside setuptools (setuptools/_vendor/autocommand). It is not in the current bundle; the policy guards the case that a build packs it.",
+      "origin": {
+        "kind": "vendored-dist-info",
+        "distribution": "setuptools",
+        "version": "84.0.0",
+        "path": "setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE"
+      }
+    },
+    {
+      "file": "cpython-3.13.15-LICENSE.txt",
+      "sha256": "62bec384df47b0328307db41455ff6ea2559e5546b394ac69148561b21703120",
+      "bytes": 33861,
+      "licence": "PSF-2.0",
+      "covers": "CPython 3.13.15 (python.org Windows build) and the notices that file carries for the libraries and Microsoft runtime parts of that build",
+      "origin": {
+        "kind": "python-installation",
+        "version": "3.13.15",
+        "path": "LICENSE.txt"
+      }
+    },
+    {
+      "file": "curl-7.61.0-COPYING.txt",
+      "sha256": "5f3849ec38ddb927e79f514bf948890c41b8d1407286a49609b8fb1585931095",
+      "bytes": 1088,
+      "licence": "curl",
+      "covers": "libcurl 7.61.0 inside the klayout package, which holds no licence text for it",
+      "origin": {
+        "kind": "upstream-repository",
+        "repository": "https://github.com/curl/curl",
+        "tag": "curl-7_61_0",
+        "path": "COPYING"
+      }
+    },
+    {
+      "file": "expat-2.2.6-COPYING.txt",
+      "sha256": "46336ab2fec900803e2f1a4253e325ac01d998efb09bc6906651f7259e636f76",
+      "bytes": 1144,
+      "licence": "MIT",
+      "covers": "Expat 2.2.6 inside the klayout package, which holds no licence text for it",
+      "origin": {
+        "kind": "upstream-repository",
+        "repository": "https://github.com/libexpat/libexpat",
+        "tag": "R_2_2_6",
+        "path": "expat/COPYING"
+      }
+    },
+    {
+      "file": "expat-2.8.4-COPYING.txt",
+      "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+      "bytes": 1144,
+      "licence": "MIT",
+      "covers": "Expat 2.8.4, compiled to WebAssembly inside the npm package @viz-js/viz 3.30.0 in the web interface of nanomuck.exe",
+      "origin": {
+        "kind": "source-archive",
+        "archive": "expat-2.8.4.tar.gz",
+        "path": "expat-2.8.4/COPYING"
+      }
+    },
+    {
+      "file": "graphviz-16.0.0-LICENSE.txt",
+      "sha256": "0becf16567beb77fa252b7664631dd177c8f9a1889e48995b45379c7130e5303",
+      "bytes": 14198,
+      "licence": "EPL-2.0",
+      "covers": "Graphviz 16.0.0, compiled to WebAssembly inside the npm package @viz-js/viz 3.30.0 in the web interface of nanomuck.exe",
+      "origin": {
+        "kind": "source-archive",
+        "archive": "graphviz-16.0.0.tar.gz",
+        "path": "graphviz-16.0.0/COPYING"
+      }
+    },
+    {
+      "file": "klayout-0.30.12-GPL-3.0-or-later.txt",
+      "sha256": "53927bd0b739d38c87a0a82236fd9b070c2dfff11c0c119be50372005d5047ad",
+      "bytes": 35815,
+      "licence": "GPL-3.0-or-later",
+      "covers": "the klayout Python package 0.30.12 bundled in nanomuckd.exe",
+      "origin": {
+        "kind": "dist-info",
+        "distribution": "klayout",
+        "version": "0.30.12",
+        "path": "klayout-0.30.12.dist-info/LICENSE"
+      }
+    },
+    {
+      "file": "lgpl-2.1-ubuntu-common-licenses.txt",
+      "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+      "bytes": 26530,
+      "licence": "LGPL-2.1-only",
+      "covers": "pthreads-win32 2.9.1 (klayout/pthreadVCE2.dll inside the klayout wheel). The wheel carries no licence text for it, so this is the text of the licence it names (LGPL), taken from the managed Ubuntu 24.04 runtime.",
+      "origin": {
+        "kind": "ubuntu-package",
+        "package": "base-files",
+        "version": "13ubuntu10.5",
+        "path": "/usr/share/common-licenses/LGPL-2.1"
+      }
+    },
+    {
+      "file": "libpng-1.6.37-LICENSE.txt",
+      "sha256": "bf5e22b9dce8464064ae17a48ea1133c3369ac9e1d80ef9e320e5219aa14ea9b",
+      "bytes": 5345,
+      "licence": "libpng-2.0",
+      "covers": "libpng 1.6.37 inside the klayout package, which holds no licence text for it",
+      "origin": {
+        "kind": "upstream-repository",
+        "repository": "https://github.com/pnggroup/libpng",
+        "tag": "v1.6.37",
+        "path": "LICENSE"
+      }
+    },
+    {
+      "file": "minisign-verify-0.2.5-LICENSE.txt",
+      "sha256": "42c8695fbc468866d9756be99af0ba4e37d733f8daa3c8827c8d80b8bec1b2f9",
+      "bytes": 2312,
+      "licence": "MIT",
+      "covers": "minisign-verify 0.2.5: Frank Denis's MIT notice and, for the code in src/crypto derived from rust-crypto, a second MIT-wording permission notice (Graydon Hoare, Mozilla Foundation) that the file labels ISC",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "minisign-verify",
+        "version": "0.2.5",
+        "path": "LICENSE"
+      }
+    },
+    {
+      "file": "mpl-2.0-cssparser-0.36.0-LICENSE.txt",
+      "sha256": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+      "bytes": 16726,
+      "licence": "MPL-2.0",
+      "covers": "the five MPL-2.0 Rust crates of the shell: cssparser 0.36.0, cssparser-macros 0.6.1, dtoa-short 0.3.5, option-ext 0.2.0 and selectors 0.36.1 (the selectors package ships no licence file; its Cargo.toml says MPL-2.0)",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "cssparser",
+        "version": "0.36.0",
+        "path": "LICENSE"
+      }
+    },
+    {
+      "file": "nsis-3.11-COPYING.txt",
+      "sha256": "e7dd514003ab96cb3ddccbc028fe5c795fccf57dc41f21cfb9d4dd16ead23bf5",
+      "bytes": 15632,
+      "licence": "Zlib AND CPL-1.0",
+      "covers": "the NSIS 3.11 stub and plug-ins (zlib/libpng licence) and the LZMA compression module (Common Public License 1.0) inside the installer and the uninstaller",
+      "origin": {
+        "kind": "tool-cache",
+        "tool": "NSIS",
+        "version": "3.11",
+        "path": "COPYING (the NSIS directory of the Tauri tool cache)"
+      }
+    },
+    {
+      "file": "pthreads-win32-2.9.1-COPYING.LIB.txt",
+      "sha256": "a190dc9c8043755d90f8b0a75fa66b9e42d4af4c980bf5ddc633f0124db3cee7",
+      "bytes": 26430,
+      "licence": "LGPL-2.1-only",
+      "covers": "pthreads-win32 2.9.1 (klayout/pthreadVCE2.dll inside the klayout package): the text of the licence, as its source archive holds it",
+      "origin": {
+        "kind": "source-archive",
+        "archive": "pthreads-w32-2-9-1-release.tar.gz",
+        "path": "pthreads-w32-2-9-1-release/COPYING.LIB"
+      }
+    },
+    {
+      "file": "pthreads-win32-2.9.1-COPYING.txt",
+      "sha256": "933dea73f8be52981372244bea77f4499418f577104b7fc522c1f3f130345352",
+      "bytes": 5789,
+      "licence": "LGPL-2.1-only",
+      "covers": "pthreads-win32 2.9.1 (klayout/pthreadVCE2.dll inside the klayout package): its copyright notice. The licence it names is in pthreads-win32-2.9.1-COPYING.LIB.txt",
+      "origin": {
+        "kind": "source-archive",
+        "archive": "pthreads-w32-2-9-1-release.tar.gz",
+        "path": "pthreads-w32-2-9-1-release/COPYING"
+      }
+    },
+    {
+      "file": "pyinstaller-6.22.3-COPYING.txt",
+      "sha256": "0598064c7d2718e38d7914a7d08343b2fa008e3bea9ebba2aa7a6ffa5900dd64",
+      "bytes": 32604,
+      "licence": "GPL-2.0-or-later WITH Bootloader-exception",
+      "covers": "the PyInstaller bootloader and loader files embedded in nanomuckd.exe (its runtime hooks are Apache-2.0, as that file says)",
+      "origin": {
+        "kind": "dist-info",
+        "distribution": "pyinstaller",
+        "version": "6.22.3",
+        "path": "pyinstaller-6.22.3.dist-info/licenses/COPYING.txt"
+      }
+    },
+    {
+      "file": "pyinstaller-hooks-contrib-2026.7-LICENSE.txt",
+      "sha256": "91d0baaff00773038e72c0a1fc9d5d2d38706b7a2b9c04f34296608f931b9cd0",
+      "bytes": 27666,
+      "licence": "Apache-2.0 AND GPL-2.0-or-later",
+      "covers": "pyinstaller-hooks-contrib 2026.7: the builds up to 0.5.0-rc.3 packed one of its runtime hooks (Apache-2.0) into nanomuckd.exe, later ones pack none; its other hooks (GPL-2.0-or-later) run at build time only",
+      "origin": {
+        "kind": "dist-info",
+        "distribution": "pyinstaller-hooks-contrib",
+        "version": "2026.7",
+        "path": "pyinstaller_hooks_contrib-2026.7.dist-info/licenses/LICENSE"
+      }
+    },
+    {
+      "file": "ring-0.17.14-LICENSE-BoringSSL.txt",
+      "sha256": "005fc765ddc5115da796cca915baa9557abae13ff35e0a47c47affc56f6c414d",
+      "bytes": 14870,
+      "licence": "Apache-2.0",
+      "covers": "ring 0.17.14: the code sourced from BoringSSL under the Apache-2.0 licence (the licence text, plus the Go and Chromium licences of BoringSSL's test and build support code, which the file says is not compiled in)",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "ring",
+        "version": "0.17.14",
+        "path": "LICENSE-BoringSSL"
+      }
+    },
+    {
+      "file": "ring-0.17.14-LICENSE-other-bits.txt",
+      "sha256": "f025ccfb7dfb6bdfedc75ca0f67acc69e6fb4998143d834f7c2f38a29989680f",
+      "bytes": 731,
+      "licence": "ISC",
+      "covers": "ring 0.17.14: its own new code and the BoringSSL code under the ISC licence (Copyright 2015-2025 Brian Smith)",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "ring",
+        "version": "0.17.14",
+        "path": "LICENSE-other-bits"
+      }
+    },
+    {
+      "file": "ring-0.17.14-LICENSE.txt",
+      "sha256": "b3d734001a94efff3579978d953391aa7115f877657d25eb54037a43875d078a",
+      "bytes": 499,
+      "licence": "Apache-2.0 AND ISC",
+      "covers": "ring 0.17.14: the crate's own LICENSE, which is an index to the files above and below (it says which parts are ISC, which come from BoringSSL under Apache-2.0 or ISC, and which come from once_cell)",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "ring",
+        "version": "0.17.14",
+        "path": "LICENSE"
+      }
+    },
+    {
+      "file": "ring-0.17.14-once_cell-LICENSE-APACHE.txt",
+      "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+      "bytes": 10847,
+      "licence": "Apache-2.0",
+      "covers": "the code ring 0.17.14 sourced from once_cell (src/polyfill/once_cell), Apache-2.0 option",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "ring",
+        "version": "0.17.14",
+        "path": "src/polyfill/once_cell/LICENSE-APACHE"
+      }
+    },
+    {
+      "file": "ring-0.17.14-once_cell-LICENSE-MIT.txt",
+      "sha256": "6ee2ed6c77710de911761acd5fc1ad1da00f476beb1a7ef27e78c2d1858deafc",
+      "bytes": 1022,
+      "licence": "MIT",
+      "covers": "the code ring 0.17.14 sourced from once_cell (src/polyfill/once_cell), MIT option",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "ring",
+        "version": "0.17.14",
+        "path": "src/polyfill/once_cell/LICENSE-MIT"
+      }
+    },
+    {
+      "file": "ring-0.17.14-third_party-fiat-LICENSE.txt",
+      "sha256": "9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f",
+      "bytes": 638,
+      "licence": "Apache-2.0",
+      "covers": "the fiat-crypto field arithmetic that ring 0.17.14 carries in third_party/fiat (Copyright 2015-2020 the fiat-crypto authors)",
+      "origin": {
+        "kind": "crate-source",
+        "crate": "ring",
+        "version": "0.17.14",
+        "path": "third_party/fiat/LICENSE"
+      }
+    },
+    {
+      "file": "zlib-1.2.11-README.txt",
+      "sha256": "7960b6b1cc63e619abb77acaea5427159605afee8c8b362664f4effc7d7f7d15",
+      "bytes": 5187,
+      "licence": "Zlib",
+      "covers": "zlib 1.2.11 inside the klayout package, which holds no licence text for it. The licence is at the end of this file",
+      "origin": {
+        "kind": "upstream-repository",
+        "repository": "https://github.com/madler/zlib",
+        "tag": "v1.2.11",
+        "path": "README"
+      }
+    }
+  ],
+  "sourceArchives": [
+    {
+      "asset": "klayout-0.30.12-source.tar.gz",
+      "release": true,
+      "filename": "klayout-0.30.12.tar.gz",
+      "component": "klayout",
+      "version": "0.30.12",
+      "licence": "GPL-3.0-or-later",
+      "kind": "pypi-sdist",
+      "url": "https://files.pythonhosted.org/packages/ba/bc/d8e2927b2a69a6ea81944b383fdcbea0ba0871b9cc75c774ae2b5683ff8e/klayout-0.30.12.tar.gz",
+      "sha256": "1f89f7019c3603f8763eefc2e75f57fc89360acbc6fdb70aa8c4410a14c67bbd",
+      "bytes": 4562753,
+      "covers": "the klayout Python package 0.30.12 that nanomuckd.exe bundles: the source distribution of the same release as the klayout-0.30.12 wheel for CPython 3.13 on Windows. The sdist holds KLayout's own source; the third-party libraries that the Windows wheel carries (pthreads-win32, libcurl, Expat, libpng, zlib) are not in it",
+      "digestOrigin": "the address and the digest are what PyPI's JSON API (https://pypi.org/pypi/klayout/0.30.12/json) published on 2026-11-24, upload time 2026-08-26T19:22:59Z. The file was then downloaded from that address on 2026-11-24 (4,562,753 bytes); its size and SHA-256 equal this pin, which scripts/release_assets.py checks again every time it puts the file into a release folder"
+    },
+    {
+      "asset": "pyinstaller-6.22.3-source.tar.gz",
+      "release": true,
+      "filename": "pyinstaller-6.22.3.tar.gz",
+      "component": "pyinstaller",
+      "version": "6.22.3",
+      "licence": "GPL-2.0-or-later WITH Bootloader-exception",
+      "kind": "pypi-sdist",
+      "url": "https://files.pythonhosted.org/packages/63/41/f90302845945abd4ed647933ff5ee7c6ac93983187be67f897b6cb613331/pyinstaller-6.22.3.tar.gz",
+      "sha256": "05eb2f5615503e72939a7224d68b4aff572c6b0438ee4a17d0a4b481f399362d",
+      "bytes": 4437180,
+      "covers": "the PyInstaller 6.22.3 bootloader and loader files that nanomuckd.exe embeds (the bootloader's source is in the bootloader directory of this release)",
+      "digestOrigin": "the address and the digest are what PyPI's JSON API (https://pypi.org/pypi/pyinstaller/6.22.3/json) published on 2026-11-24, upload time 2026-09-12T21:54:09Z. The file was downloaded from that address on 2026-12-19; its size and SHA-256 equal this pin, which scripts/release_assets.py checks again every time it puts the file into a release folder"
+    },
+    {
+      "asset": "graphviz-16.0.0-source.tar.gz",
+      "release": true,
+      "filename": "graphviz-16.0.0.tar.gz",
+      "component": "graphviz",
+      "version": "16.0.0",
+      "licence": "EPL-2.0",
+      "kind": "upstream-release",
+      "url": "https://gitlab.com/api/v4/projects/4207231/packages/generic/graphviz-releases/16.0.0/graphviz-16.0.0.tar.gz",
+      "sha256": "36a1de1aaf5a2023b14f95170a5f8f0b12522d1c305b517fc261966597050749",
+      "bytes": 26847233,
+      "covers": "Graphviz 16.0.0, which the npm package @viz-js/viz 3.30.0 carries compiled to WebAssembly; the web interface in nanomuck.exe holds that package",
+      "digestOrigin": "the address and the digest are what lib/provenance.json of the npm package @viz-js/viz 3.30.0 records as an input of its build. The file was downloaded from that address on 2026-12-19; its size and SHA-256 equal this pin, which scripts/release_assets.py checks again every time it puts the file into a release folder"
+    },
+    {
+      "asset": "expat-2.8.4-source.tar.gz",
+      "release": true,
+      "filename": "expat-2.8.4.tar.gz",
+      "component": "expat",
+      "version": "2.8.4",
+      "licence": "MIT",
+      "kind": "upstream-release",
+      "url": "https://github.com/libexpat/libexpat/releases/download/R_2_8_4/expat-2.8.4.tar.gz",
+      "sha256": "b8ece2437692dad44d851c4532723390a5a330990007706be9c8d2b90d294f36",
+      "bytes": 825689,
+      "covers": "Expat 2.8.4, the XML parser that the npm package @viz-js/viz 3.30.0 compiles into its WebAssembly build together with Graphviz (the klayout package holds another version, 2.2.6)",
+      "digestOrigin": "the address and the digest are what lib/provenance.json of the npm package @viz-js/viz 3.30.0 records as an input of its build. The file was downloaded from that address on 2026-12-19; its size and SHA-256 equal this pin, which scripts/release_assets.py checks again every time it puts the file into a release folder"
+    },
+    {
+      "asset": "pthreads-win32-2.9.1-source.tar.gz",
+      "release": true,
+      "filename": "pthreads-w32-2-9-1-release.tar.gz",
+      "component": "pthreads-win32",
+      "version": "2.9.1",
+      "licence": "LGPL-2.1-only",
+      "kind": "upstream-release",
+      "url": "https://sourceware.org/pub/pthreads-win32/pthreads-w32-2-9-1-release.tar.gz",
+      "sha256": "e6aca7aea8de33d9c8580bcb3a0ea3ec0a7ace4ba3f4e263ac7c7b66bc95fb4d",
+      "bytes": 369537,
+      "covers": "pthreads-win32 2.9.1, which the klayout package 0.30.12 carries as klayout/pthreadVCE2.dll. The source distribution of klayout does not hold it",
+      "digestOrigin": "computed from the file that was downloaded from that address on 2026-12-19. Its SHA-512 equals the one in the list sha512.sum that the same server publishes beside it. scripts/release_assets.py checks the size and the SHA-256 again every time it puts the file into a release folder"
+    }
+  ]
+}

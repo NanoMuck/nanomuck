@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Exploratory thin-film resistor",
+  "type": "object", "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "revision", "maskId", "widthUm", "gapUm", "lengthUm", "legs", "padUm", "leadUm", "sheetResistanceOhm", "sheetSource"],
+  "properties": {
+    "schemaVersion": {"const": 1}, "kind": {"const": "serpentine-resistor"},
+    "revision": {"type": "string", "minLength": 1, "maxLength": 64},
+    "maskId": {"type": "string", "minLength": 1, "maxLength": 128},
+    "widthUm": {"type": "number", "minimum": 0.01, "maximum": 1000},
+    "gapUm": {"type": "number", "minimum": 0.01, "maximum": 1000},
+    "lengthUm": {"type": "number", "minimum": 1, "maximum": 10000},
+    "legs": {"type": "integer", "minimum": 2, "maximum": 64},
+    "padUm": {"type": "number", "minimum": 1, "maximum": 2000},
+    "leadUm": {"type": "number", "minimum": 0.01, "maximum": 2000},
+    "sheetResistanceOhm": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000},
+    "sheetSource": {"type": "string", "maxLength": 2000}
+  }
+}

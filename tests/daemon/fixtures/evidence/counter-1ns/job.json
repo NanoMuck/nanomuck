@@ -1,0 +1,177 @@
+{
+  "id": "asic-c1ns00000001",
+  "runName": "Counter · ASIC build (1 ns clock)",
+  "kind": "asic_flow",
+  "projectRoot": "@PROJECT@",
+  "projectName": "Counter",
+  "status": "failed",
+  "stage": "gds",
+  "progress": 0.9,
+  "createdAt": "2026-11-24T08:58:42.493392Z",
+  "startedAt": "2026-11-24T08:58:42.509566Z",
+  "completedAt": "2026-11-24T09:00:32.638652Z",
+  "commands": [
+    [
+      "librelane",
+      "--flow",
+      "Classic",
+      "--manual-pdk",
+      "--pdk-root",
+      "/opt/siliconbench/pdks",
+      "--pdk",
+      "sky130A",
+      "--scl",
+      "sky130_fd_sc_hd",
+      "--run-tag",
+      "asic-c1ns00000001",
+      "config.json"
+    ]
+  ],
+  "toolVersions": {
+    "librelane": "LibreLane v3.0.14",
+    "toolchain": "unpinned: default bundle lts-2026.1-candidate",
+    "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+    "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+    "klayout": "KLayout 0.30.7",
+    "magic": "8.3.623",
+    "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+    "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+  },
+  "inputFingerprint": {},
+  "settingsDigest": null,
+  "logs": [
+    "                    drop analysis inaccurate. If you are not",
+    "                    integrating a top-level chip for manufacture,",
+    "                    you may ignore this warning, otherwise, see the",
+    "                    documentation for 'VSRC_LOC_FILES'.",
+    "[10:00:19] WARNING  [Checker.SetupViolations] Setup violations found flow.py:701",
+    "                    in the following corners:",
+    "                    * max_ff_n40C_1v95",
+    "                    * max_ss_100C_1v60",
+    "                    * min_ff_n40C_1v95",
+    "                    * min_ss_100C_1v60",
+    "                    * nom_ff_n40C_1v95",
+    "                    * nom_ss_100C_1v60",
+    "[10:00:19] ERROR    The following error was encountered while    __main__.py:189",
+    "                    running the flow:",
+    "                    One or more deferred errors were",
+    "                    encountered:",
+    "                    Setup violations found in the following",
+    "                    corners:",
+    "                    * max_tt_025C_1v80",
+    "                    * min_tt_025C_1v80",
+    "                    * nom_tt_025C_1v80",
+    "                    Hold violations found in the following",
+    "                    corners:",
+    "                    * max_ff_n40C_1v95",
+    "                    * max_ss_100C_1v60",
+    "                    * max_tt_025C_1v80",
+    "                    * min_ff_n40C_1v95",
+    "                    * min_ss_100C_1v60",
+    "                    * min_tt_025C_1v80",
+    "                    * nom_ff_n40C_1v95",
+    "                    * nom_ss_100C_1v60",
+    "                    * nom_tt_025C_1v80",
+    "[10:00:19] ERROR    LibreLane will now quit.                     __main__.py:190",
+    "[nanomuck] LibreLane exited with code 2"
+  ],
+  "artifacts": [
+    {
+      "name": "config.json",
+      "path": ".wafersmith/runs/asic-c1ns00000001/design/config.json",
+      "mediaType": "application/json"
+    },
+    {
+      "name": "synthesis-counter.nl.v",
+      "path": ".wafersmith/runs/asic-c1ns00000001/design/runs/asic-c1ns00000001/06-yosys-synthesis/counter.nl.v",
+      "mediaType": "text/plain"
+    }
+  ],
+  "stages": [
+    {
+      "id": "lint",
+      "label": "RTL & lint",
+      "status": "success",
+      "startedAt": "2026-11-24T08:58:48.626658Z",
+      "completedAt": "2026-11-24T08:58:51.756835Z"
+    },
+    {
+      "id": "synthesis",
+      "label": "Synthesis",
+      "status": "success",
+      "startedAt": "2026-11-24T08:58:51.756835Z",
+      "completedAt": "2026-11-24T08:58:53.846355Z"
+    },
+    {
+      "id": "floorplan",
+      "label": "Floorplan",
+      "status": "success",
+      "startedAt": "2026-11-24T08:58:53.846355Z",
+      "completedAt": "2026-11-24T08:58:56.851464Z"
+    },
+    {
+      "id": "pdn",
+      "label": "Power network",
+      "status": "success",
+      "startedAt": "2026-11-24T08:58:56.851464Z",
+      "completedAt": "2026-11-24T08:58:56.851464Z"
+    },
+    {
+      "id": "placement",
+      "label": "Placement",
+      "status": "success",
+      "startedAt": "2026-11-24T08:58:56.851464Z",
+      "completedAt": "2026-11-24T08:58:56.851464Z"
+    },
+    {
+      "id": "cts",
+      "label": "Clock tree",
+      "status": "success",
+      "startedAt": "2026-11-24T08:58:56.851464Z",
+      "completedAt": "2026-11-24T08:58:56.851464Z"
+    },
+    {
+      "id": "routing",
+      "label": "Routing",
+      "status": "success",
+      "startedAt": "2026-11-24T08:58:56.851464Z",
+      "completedAt": "2026-11-24T08:59:52.717542Z"
+    },
+    {
+      "id": "sta",
+      "label": "Timing analysis",
+      "status": "success",
+      "startedAt": "2026-11-24T08:59:52.717542Z",
+      "completedAt": "2026-11-24T08:59:55.886569Z"
+    },
+    {
+      "id": "drc_lvs",
+      "label": "DRC & LVS",
+      "status": "success",
+      "startedAt": "2026-11-24T08:59:55.886569Z",
+      "completedAt": "2026-11-24T09:00:19.874317Z"
+    },
+    {
+      "id": "gds",
+      "label": "GDSII",
+      "status": "failed",
+      "startedAt": "2026-11-24T09:00:19.874317Z",
+      "completedAt": "2026-11-24T09:00:32.638487Z"
+    }
+  ],
+  "metrics": null,
+  "generatedConfig": ".wafersmith/runs/asic-c1ns00000001/design/config.json",
+  "error": "LibreLane exited with code 2",
+  "errorDetails": {
+    "stage": "gds",
+    "tool": "librelane",
+    "errorCode": null,
+    "message": "LibreLane exited with code 2",
+    "category": "runtime",
+    "confirmed": true,
+    "rawLogReference": ".wafersmith/runs/asic-c1ns00000001/job.json"
+  },
+  "experiment": null,
+  "runOptions": null,
+  "buildEvidence": null
+}

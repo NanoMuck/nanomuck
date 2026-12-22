@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "thin-film-exploration",
+  "revision": "0.1.0",
+  "name": "Thin-film sensor process exploration",
+  "laboratory": null,
+  "substrate": {"value": "Glass (candidate)", "status": "assumed", "source": null, "note": "Illustrative candidate only. Ask the lab which substrates it supports."},
+  "materials": [
+    {"id": "sensor-metal", "material": {"value": null, "status": "unknown", "source": null, "note": "Lab must select a compatible conductor and deposition process."}, "thicknessNm": {"value": null, "status": "unknown", "source": null, "note": "Obtain nominal thickness and tolerance from the lab."}}
+  ],
+  "masks": [
+    {"id": "sensor-pattern", "purpose": "Sensor conductor and contact pattern", "layer": {"value": 1, "status": "assumed", "source": null, "note": "Illustrative GDS layer, not a lab assignment."}, "datatype": {"value": 0, "status": "assumed", "source": null, "note": "Illustrative datatype, not a lab assignment."}, "polarity": {"value": null, "status": "unknown", "source": null, "note": "Confirm mask polarity and pattern-transfer process."}}
+  ],
+  "rules": [
+    {"id": "minimum-width", "description": "Minimum patterned conductor width", "valueUm": {"value": null, "status": "unknown", "source": null, "note": "No invented fabrication limit."}},
+    {"id": "minimum-gap", "description": "Minimum spacing between patterned conductors", "valueUm": {"value": null, "status": "unknown", "source": null, "note": "Obtain the lab's process-specific rule."}},
+    {"id": "alignment-tolerance", "description": "Registration tolerance between masks", "valueUm": {"value": null, "status": "unknown", "source": null, "note": "Confirm whether another mask is needed."}}
+  ],
+  "notes": [
+    "Exploratory teaching profile, not the process specification of a lab and not a CMOS PDK.",
+    "Confirm deposition, pattern transfer, etching, substrate compatibility and contact formation.",
+    "Confirm mask format, scale, polarity, alignment marks, pad dimensions and packaging.",
+    "Confirm supervision, cleanroom training, access, budget and measurement equipment.",
+    "A process profile alone creates no masks. Device review exports remain exploratory; no fabrication is authorized."
+  ]
+}

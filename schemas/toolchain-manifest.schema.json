@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wafersmith:schema:toolchain-manifest",
+  "title": "NanoMuck toolchain bundle manifest (runtime/toolchains/*.json)",
+  "description": "One tested set of tools, PDKs and runtime layout. Every tool and PDK is pinned by an immutable revision (a commit, a flake narHash) or an artifact digest, and links the verification evidence it passed. A tool the user provides is marked external and is unverified. The loader (daemon/nanomuckd/toolchains/manifest.py) adds the rules a schema cannot say: duplicate ids, evidence links, portable evidence paths. See docs/TOOLCHAIN_PINNING.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "channel", "status", "title", "createdAt", "platforms", "runtime", "tools", "pdks", "evidence", "compatibility", "supersedes"],
+  "properties": {
+    "$schema": {"type": "string", "maxLength": 300},
+    "schemaVersion": {"const": 1},
+    "id": {"$ref": "#/$defs/identifier"},
+    "channel": {"enum": ["lts", "preview", "custom"]},
+    "status": {
+      "enum": ["draft", "candidate", "released", "withdrawn"],
+      "description": "draft: written by scripts/make-toolchain-manifest.py and not valid yet or not reviewed; candidate: valid and linked to evidence, waiting for a maintainer; released: promoted by a maintainer; withdrawn: must not be used for new pins."
+    },
+    "title": {"type": "string", "minLength": 1, "maxLength": 160},
+    "createdAt": {"$ref": "#/$defs/timestamp"},
+    "platforms": {
+      "type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true,
+      "items": {"enum": ["windows-x64", "linux-x64"]},
+      "description": "Host platforms the bundle was verified on (see its evidence)."
+    },
+    "runtime": {"$ref": "#/$defs/runtime"},
+    "tools": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/$defs/tool"}},
+    "pdks": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/pdk"}},
+    "evidence": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/evidence"}},
+    "compatibility": {
+      "type": "array", "maxItems": 32,
+      "items": {"type": "string", "minLength": 1, "maxLength": 700},
+      "description": "Plain-language compatibility notes and known limits of this bundle."
+    },
+    "supersedes": {"anyOf": [{"$ref": "#/$defs/identifier"}, {"type": "null"}]}
+  },
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "timestamp": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"},
+    "gitSha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "narHash": {"type": "string", "pattern": "^sha256-[A-Za-z0-9+/]{43}=$"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reportedRevision": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+    "runtime": {
+      "type": "object", "additionalProperties": false,
+      "required": ["platform", "base", "generation"],
+      "properties": {
+        "platform": {"enum": ["wsl2", "linux"]},
+        "base": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "description": "The distribution the tools run on, for example Ubuntu-24.04."},
+        "generation": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "Layout generation of the managed runtime (1: the nix-develop wrappers in /usr/local/bin over /opt/siliconbench/sources written by runtime/windows/provision-eda.sh). Bumped when provisioning changes the layout."}
+      }
+    },
+    "flakeInput": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "revision", "narHash"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 64},
+        "revision": {"$ref": "#/$defs/gitSha"},
+        "narHash": {"anyOf": [{"$ref": "#/$defs/narHash"}, {"type": "null"}]}
+      }
+    },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "url", "revision", "digest"],
+      "properties": {
+        "kind": {"enum": ["nix-flake", "git", "release-asset", "apt", "ciel"]},
+        "url": {"type": "string", "minLength": 1, "maxLength": 500, "description": "Where the pinned thing comes from: a flake reference, a repository, a download, an archive file path or a ciel data source."},
+        "ref": {"type": ["string", "null"], "maxLength": 200, "description": "The tag, branch or package version the revision was resolved from. Never trusted for identity."},
+        "revision": {"anyOf": [{"$ref": "#/$defs/gitSha"}, {"$ref": "#/$defs/narHash"}, {"type": "null"}], "description": "Immutable: a commit SHA or a flake narHash."},
+        "digest": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}], "description": "SHA-256 of the artifact, where one exists (a downloaded asset, an apt package file)."},
+        "lockSha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}], "description": "nix-flake only: SHA-256 of the canonical JSON of the flake.lock that pins every input of the closure."},
+        "inputs": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/flakeInput"}, "description": "nix-flake only: the locked inputs, read from flake.lock."}
+      }
+    },
+    "pinnedSource": {
+      "allOf": [{"$ref": "#/$defs/source"}],
+      "anyOf": [
+        {"properties": {"revision": {"type": "string"}}, "required": ["revision"]},
+        {"properties": {"digest": {"type": "string"}}, "required": ["digest"]}
+      ]
+    },
+    "tool": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "version", "external", "reportedRevision", "source", "evidence"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "version": {"type": ["string", "null"], "minLength": 1, "maxLength": 120, "description": "The version the tool reports, normalised by daemon/nanomuckd/toolchains/versions.py."},
+        "external": {"type": "boolean", "description": "True for a tool the user provides: it carries no source and is labelled unverified."},
+        "reportedRevision": {"anyOf": [{"$ref": "#/$defs/reportedRevision"}, {"type": "null"}], "description": "A revision the tool (or its provisioning checkout) reports about itself. Compared with the installed tool at run time."},
+        "source": {"anyOf": [{"$ref": "#/$defs/source"}, {"type": "null"}]},
+        "evidence": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}, "description": "Ids of the evidence entries that verify this tool."},
+        "notes": {"type": ["string", "null"], "maxLength": 600}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"external": {"const": false}}, "required": ["external"]},
+          "then": {"properties": {"version": {"type": "string"}, "source": {"$ref": "#/$defs/pinnedSource"}}}
+        },
+        {
+          "if": {"properties": {"external": {"const": true}}, "required": ["external"]},
+          "then": {"properties": {"source": {"type": "null"}, "reportedRevision": {"type": "null"}}}
+        }
+      ]
+    },
+    "pdk": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "version", "revision", "source", "evidence"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+        "version": {"type": "string", "minLength": 1, "maxLength": 120},
+        "revision": {"$ref": "#/$defs/gitSha"},
+        "source": {"$ref": "#/$defs/pinnedSource"},
+        "evidence": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}},
+        "notes": {"type": ["string", "null"], "maxLength": 600}
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "class", "description", "path", "url", "sha256", "hashing"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "kind": {"enum": ["verification-run", "test-report", "ci-run", "audit"]},
+        "class": {"enum": ["S", "H", "C", "I"], "description": "The evidence class of docs/LTS_RELEASE_CHECKLIST.md: S source, H hosted CI, C clean machine, I independent tester. A release note may claim only what the class proves."},
+        "description": {"type": "string", "minLength": 1, "maxLength": 700},
+        "path": {"type": ["string", "null"], "maxLength": 300, "description": "Repository-relative, forward slashes."},
+        "url": {"type": ["string", "null"], "maxLength": 500},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "hashing": {"enum": ["bytes", "lf-normalized"], "description": "lf-normalized: CRLF converted to LF before hashing, so a Windows checkout and a Linux checkout agree."}
+      }
+    }
+  }
+}

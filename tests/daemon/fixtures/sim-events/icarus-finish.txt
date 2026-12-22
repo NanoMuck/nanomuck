@@ -1,0 +1,3 @@
+$ vvp simulation.vvp
+PASS: counter
+tb/counter_tb.sv:33: $finish called at 125000 (1ps)

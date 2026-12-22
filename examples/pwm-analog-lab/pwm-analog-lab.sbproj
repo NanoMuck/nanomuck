@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "name": "PWM to Analog Lab",
+  "description": "A 4-bit PWM in Verilog, a filter and an op-amp in SPICE, joined by the real edges of the RTL.",
+  "design": { "top": "pwm4", "sources": ["src/pwm4.sv"], "testbenches": ["tb/pwm4_tb.sv"] },
+  "simulation": { "engine": "verilator", "top": "pwm4_tb", "trace": true },
+  "asic": { "flow": "librelane", "pdk": "sky130A", "scl": "sky130_fd_sc_hd", "sdc": "constraints/pwm4.sdc", "dieArea": [0, 0, 100, 100], "clock": {"port": "clk", "periodNs": 10} },
+  "analog": {
+    "engine": "ngspice",
+    "netlist": "analog/pwm_rc_ota.cir",
+    "pdk": "sky130A",
+    "corner": "tt",
+    "analysis": { "type": "transient", "step": "1n", "stop": "10.24u", "signals": ["v(PWM)", "v(FILTER)", "v(VOUT)"] },
+    "checks": [
+      { "name": "Mean of the filter output", "signal": "v(FILTER)", "from": "9.6u", "to": "10.24u", "statistic": "mean", "minimum": 0.882, "maximum": 0.918 },
+      { "name": "Ripple of the filter output", "signal": "v(FILTER)", "from": "9.6u", "to": "10.24u", "statistic": "peakToPeak", "minimum": 0.05, "maximum": 0.09 },
+      { "name": "Mean of the amplifier output", "signal": "v(VOUT)", "from": "9.6u", "to": "10.24u", "statistic": "mean", "minimum": 0.87, "maximum": 0.93 }
+    ]
+  },
+  "layout": {
+    "engine": "magic",
+    "source": "layout/sky130_ota.mag",
+    "cell": "sky130_ota",
+    "pdk": "sky130A",
+    "reference": { "spice": "reference/sky130_ota.spice", "cell": "sky130_ota" },
+    "postLayout": {
+      "bench": "tb/postlayout_pwm.cir",
+      "corner": "tt",
+      "rcThresholdMilliohms": 0,
+      "analysis": { "step": "1n", "stop": "10.24u", "signals": ["v(PWM)", "v(FILTER)", "v(VOUT)"] },
+      "checks": [
+        { "name": "Mean of the filter output", "signal": "v(FILTER)", "from": "9.6u", "to": "10.24u", "statistic": "mean", "minimum": 0.882, "maximum": 0.918 },
+        { "name": "Ripple of the filter output", "signal": "v(FILTER)", "from": "9.6u", "to": "10.24u", "statistic": "peakToPeak", "minimum": 0.05, "maximum": 0.09 },
+        { "name": "Mean of the amplifier output", "signal": "v(VOUT)", "from": "9.6u", "to": "10.24u", "statistic": "mean", "minimum": 0.87, "maximum": 0.93 }
+      ]
+    }
+  }
+}

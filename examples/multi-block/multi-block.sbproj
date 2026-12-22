@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "name": "Multi-block Lab",
+  "description": "A top design that places two copies of a separately hardened block (count4) as macros, with glue logic between them. Build the block first (Build block count4), then the top.",
+  "design": {
+    "top": "dual_counter",
+    "sources": ["src/dual_counter.v"],
+    "testbenches": ["tb/dual_counter_tb.sv"]
+  },
+  "simulation": { "engine": "verilator", "top": "dual_counter_tb", "trace": true },
+  "blocks": {
+    "count4": {
+      "sources": ["blocks/count4.v"],
+      "clock": { "port": "clk", "periodNs": 10 },
+      "dieArea": [0, 0, 60, 60]
+    }
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "clock": { "port": "clk", "periodNs": 10 },
+    "dieArea": [0, 0, 250, 200],
+    "macros": {
+      "u_a": { "block": "count4", "location": [30, 50] },
+      "u_b": { "block": "count4", "location": [150, 50] }
+    }
+  }
+}

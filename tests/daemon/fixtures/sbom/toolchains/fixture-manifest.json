@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "id": "fixture-2026.1",
+  "channel": "lts",
+  "status": "candidate",
+  "tools": [
+    {
+      "id": "tool-gpl",
+      "version": "1.2.3",
+      "external": false,
+      "reportedRevision": null,
+      "source": {
+        "kind": "apt",
+        "url": "http://example.invalid/tool-gpl_1.2.3-1_amd64.deb",
+        "ref": "1.2.3-1",
+        "revision": null,
+        "digest": "bb74ca8c32c73eb903ee91da64c8b58cfbe095c229967a95782108afb67bb3ca"
+      },
+      "evidence": []
+    },
+    {
+      "id": "user-tool",
+      "version": "9",
+      "external": true,
+      "reportedRevision": null,
+      "source": {"kind": "git", "url": "none", "ref": null, "revision": null, "digest": null},
+      "evidence": []
+    },
+    {
+      "id": "new-tool",
+      "version": "0.1",
+      "external": false,
+      "reportedRevision": null,
+      "source": {
+        "kind": "nix-flake",
+        "url": "github:example/new-tool/abc",
+        "ref": "0.1",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "digest": null,
+        "lockSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "evidence": []
+    }
+  ],
+  "pdks": [
+    {
+      "name": "pdk-open",
+      "version": "open rev 2",
+      "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "source": {
+        "kind": "ciel",
+        "url": "https://example.invalid/ciel",
+        "ref": "pdk",
+        "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "digest": null
+      },
+      "evidence": []
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+$date Tue Nov 24 10:00:00 2026 $end
+$version GHDL v4.0 $end
+$timescale 1 fs $end
+$scope module top $end
+$var reg 1 ! s $end
+$var reg 8 " d [7:0] $end
+$upscope $end
+$enddefinitions $end
+#0
+U!
+bUUUUUUUU "
+#1000
+X!
+bXXXXXXXX "
+#2000
+0!
+b01010101 "
+#3000
+1!
+bZZZZZZZZ "
+#4000
+Z!
+bWWWWWWWW "
+#5000
+W!
+bLLHHLLHH "
+#6000
+L!
+b-------- "
+#7000
+H!
+#8000
+-!

@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "name": "Example lab (made up for this lesson)",
+  "document": {
+    "title": null,
+    "source": null,
+    "date": null
+  },
+  "machines": [
+    {
+      "id": "wet-bench",
+      "kind": "wet-bench",
+      "name": "Wet bench",
+      "limits": {}
+    },
+    {
+      "id": "furnace",
+      "kind": "furnace",
+      "name": "Furnace",
+      "limits": {
+        "maxTemperatureC": {
+          "value": 1150,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "lpcvd",
+      "kind": "lpcvd",
+      "name": "LPCVD furnace",
+      "limits": {
+        "maxThicknessNm": {
+          "value": 500,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "spinner",
+      "kind": "spin-coater",
+      "name": "Spin coater",
+      "limits": {
+        "maxThicknessNm": {
+          "value": 3000,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "e-beam",
+      "kind": "e-beam",
+      "name": "Electron-beam writer",
+      "limits": {}
+    },
+    {
+      "id": "aligner",
+      "kind": "mask-aligner",
+      "name": "Mask aligner",
+      "limits": {}
+    },
+    {
+      "id": "evaporator",
+      "kind": "evaporator",
+      "name": "Evaporator",
+      "limits": {
+        "maxThicknessNm": {
+          "value": 300,
+          "status": "assumed",
+          "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+        }
+      }
+    },
+    {
+      "id": "rie",
+      "kind": "rie",
+      "name": "Dry etcher (RIE)",
+      "limits": {}
+    },
+    {
+      "id": "afm",
+      "kind": "afm",
+      "name": "Atomic force microscope",
+      "limits": {}
+    },
+    {
+      "id": "probe-station",
+      "kind": "probe-station",
+      "name": "Probe station",
+      "limits": {}
+    }
+  ],
+  "contact": null,
+  "notes": [
+    "All machines and limits in this file are made up for the lesson. Replace them with those of your lab."
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wafersmith:schema:process-profile",
+  "title": "NanoMuck microfabrication process profile",
+  "type": "object", "additionalProperties": false,
+  "required": ["schemaVersion", "id", "revision", "name", "laboratory", "substrate", "materials", "masks", "rules", "notes"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$"},
+    "revision": {"type": "string", "minLength": 1, "maxLength": 64},
+    "name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "laboratory": {"type": ["string", "null"], "maxLength": 128},
+    "substrate": {"$ref": "#/$defs/fact"},
+    "materials": {"type": "array", "maxItems": 64, "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "material", "thicknessNm"],
+      "properties": {"id": {"type": "string", "minLength": 1}, "material": {"$ref": "#/$defs/fact"}, "thicknessNm": {"$ref": "#/$defs/positiveFact"},
+        "properties": {"type": "array", "maxItems": 7, "description": "Optional material property facts (at most one per name). Absent in older profiles, which stay valid.", "items": {"$ref": "#/$defs/propertyFact"}}}
+    }},
+    "masks": {"type": "array", "maxItems": 64, "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "purpose", "layer", "datatype", "polarity"],
+      "properties": {"id": {"type": "string", "minLength": 1}, "purpose": {"type": "string"}, "layer": {"$ref": "#/$defs/layerFact"}, "datatype": {"$ref": "#/$defs/layerFact"}, "polarity": {"$ref": "#/$defs/fact"}}
+    }},
+    "rules": {"type": "array", "maxItems": 128, "items": {
+      "type": "object", "additionalProperties": false, "required": ["id", "description", "valueUm"],
+      "properties": {"id": {"type": "string", "minLength": 1}, "description": {"type": "string"}, "valueUm": {"$ref": "#/$defs/positiveFact"}}
+    }},
+    "notes": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 2000}}
+  },
+  "$defs": {
+    "fact": {
+      "type": "object", "additionalProperties": false, "required": ["value", "status", "source", "note"],
+      "properties": {"value": {"type": ["string", "number", "null"]}, "status": {"enum": ["unknown", "assumed", "confirmed"]}, "source": {"type": ["string", "null"], "maxLength": 2000}, "note": {"type": "string", "maxLength": 2000}},
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "confirmed"}}}, "then": {"properties": {"source": {"type": "string", "minLength": 1}, "value": {"type": ["string", "number"]}}}},
+        {"if": {"properties": {"status": {"const": "unknown"}}}, "then": {"properties": {"value": {"type": "null"}}}}
+      ]
+    },
+    "positiveFact": {"allOf": [{"$ref": "#/$defs/fact"}, {"properties": {"value": {"type": ["number", "null"], "exclusiveMinimum": 0}}}]},
+    "layerFact": {"allOf": [{"$ref": "#/$defs/fact"}, {"properties": {"value": {"type": ["integer", "null"], "minimum": 0, "maximum": 65535}}}]},
+    "propertyFact": {
+      "description": "A material property with its unit and provenance. unknown: value is null. assumed: a provisional number. confirmed: a number plus a nonblank source. The unit must come from the fixed list for the property name; negative values are rejected where physical (only the temperature coefficient may be negative).",
+      "type": "object", "additionalProperties": false, "required": ["name", "value", "unit", "status", "source", "note"],
+      "properties": {
+        "name": {"enum": ["sheet_resistance_ohm_sq", "resistivity_ohm_m", "tcr_per_k", "thermal_conductivity_w_mk", "volumetric_heat_capacity_j_m3k", "density_kg_m3", "thickness_tolerance_nm"]},
+        "value": {"type": ["number", "null"]},
+        "unit": {"type": "string"},
+        "status": {"enum": ["unknown", "assumed", "confirmed"]},
+        "source": {"type": ["string", "null"], "maxLength": 2000},
+        "note": {"type": "string", "maxLength": 2000}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "unknown"}}, "required": ["status"]}, "then": {"properties": {"value": {"type": "null"}}}, "else": {"properties": {"value": {"type": "number"}}}},
+        {"if": {"properties": {"status": {"const": "confirmed"}}, "required": ["status"]}, "then": {"properties": {"source": {"type": "string", "minLength": 1}}}},
+        {"if": {"properties": {"name": {"const": "sheet_resistance_ohm_sq"}}, "required": ["name"]}, "then": {"properties": {"unit": {"enum": ["ohm/sq", "kohm/sq", "mohm/sq"]}, "value": {"minimum": 0}}}},
+        {"if": {"properties": {"name": {"const": "resistivity_ohm_m"}}, "required": ["name"]}, "then": {"properties": {"unit": {"enum": ["ohm*m", "ohm*cm", "uohm*cm"]}, "value": {"minimum": 0}}}},
+        {"if": {"properties": {"name": {"const": "tcr_per_k"}}, "required": ["name"]}, "then": {"properties": {"unit": {"enum": ["1/K", "ppm/K", "%/K"]}}}},
+        {"if": {"properties": {"name": {"const": "thermal_conductivity_w_mk"}}, "required": ["name"]}, "then": {"properties": {"unit": {"enum": ["W/(m*K)", "W/(cm*K)", "mW/(m*K)"]}, "value": {"minimum": 0}}}},
+        {"if": {"properties": {"name": {"const": "volumetric_heat_capacity_j_m3k"}}, "required": ["name"]}, "then": {"properties": {"unit": {"enum": ["J/(m^3*K)", "J/(cm^3*K)", "MJ/(m^3*K)"]}, "value": {"minimum": 0}}}},
+        {"if": {"properties": {"name": {"const": "density_kg_m3"}}, "required": ["name"]}, "then": {"properties": {"unit": {"enum": ["kg/m^3", "g/cm^3"]}, "value": {"minimum": 0}}}},
+        {"if": {"properties": {"name": {"const": "thickness_tolerance_nm"}}, "required": ["name"]}, "then": {"properties": {"unit": {"enum": ["nm", "um"]}, "value": {"minimum": 0}}}}
+      ]
+    }
+  }
+}

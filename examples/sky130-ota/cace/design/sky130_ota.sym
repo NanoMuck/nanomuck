@@ -1,0 +1,25 @@
+v {xschem version=3.4.6 file_version=1.2}
+G {}
+K {type=subcircuit
+format="@name @pinlist @symname"
+template="name=X1"}
+V {}
+S {}
+E {}
+B 5 -82.5 -22.5 -77.5 -17.5 {name=VINP dir=in pinnumber=1}
+B 5 -82.5 17.5 -77.5 22.5 {name=VINM dir=in pinnumber=2}
+B 5 77.5 -2.5 82.5 2.5 {name=VOUT dir=out pinnumber=3}
+B 5 -2.5 -62.5 2.5 -57.5 {name=VDD dir=inout pinnumber=4}
+B 5 -2.5 57.5 2.5 62.5 {name=VSS dir=inout pinnumber=5}
+B 5 37.5 57.5 42.5 62.5 {name=IREF dir=inout pinnumber=6}
+L 4 -80 -20 -50 -20 {}
+L 4 -80 20 -50 20 {}
+L 4 60 0 80 0 {}
+L 4 0 -60 0 -25 {}
+L 4 0 25 0 60 {}
+L 4 40 10 40 60 {}
+P 4 4 -50 -50 60 0 -50 50 -50 -50 {}
+T {+} -45 -28 0 0 0.3 0.3 {}
+T {-} -45 12 0 0 0.3 0.3 {}
+T {@symname} -35 -8 0 0 0.2 0.2 {}
+T {@name} -70 -70 0 0 0.2 0.2 {}

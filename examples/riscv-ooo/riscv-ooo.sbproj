@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "name": "RISC-V Out-of-Order Chip",
+  "description": "A complete chip around an out-of-order RV32IM core (register renaming, 32-entry ROB, Tomasulo issue, gshare/BTB/RAS prediction) from the earlier project kv260-rv32-ooo, taken from its FPGA SoC to a whole GF180MCU die in wafer.space's template: boot ROM, 4 KB of SRAM-macro RAM, UART, GPIO, pad ring, seal ring. Simulate the bootloader loading a C self-test over UART, check the core against its ISS and the official RISC-V architectural tests, build, and run the official precheck.",
+  "design": {
+    "top": "chip_core",
+    "sources": [
+      "rtl/ooo/ooo_alu.sv",
+      "rtl/ooo/ooo_csr.sv",
+      "rtl/ooo/ooo_decode.sv",
+      "rtl/ooo/ooo_fetch.sv",
+      "rtl/ooo/ooo_lsu.sv",
+      "rtl/ooo/ooo_mdu.sv",
+      "rtl/ooo/ooo_prf.sv",
+      "rtl/ooo/ooo_rename.sv",
+      "rtl/ooo/ooo_rob.sv",
+      "rtl/ooo/ooo_rs.sv",
+      "rtl/ooo/rv32_core.sv",
+      "rtl/soc/uart.sv",
+      "rtl/soc/gpio.sv",
+      "rtl/asic/boot_rom.sv",
+      "rtl/asic/ram_copy.sv",
+      "rtl/asic/asic_ram.sv",
+      "rtl/asic/asic_soc.sv",
+      "rtl/asic/chip_core.sv"
+    ],
+    "testbenches": [
+      "tb/chip_tb.sv"
+    ],
+    "includeDirs": [
+      "rtl/ooo"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "chip_tb",
+    "trace": true,
+    "traceDepth": 1
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "gf180mcuD",
+    "scl": "gf180mcu_fd_sc_mcu7t5v0",
+    "clock": {
+      "port": "clk",
+      "periodNs": 150
+    }
+  },
+  "target": {
+    "profile": "wafer-space-gf180-run3",
+    "slot": "1x1",
+    "sram": false,
+    "domain": "5v",
+    "asyncInputs": [
+      "rst_n_PAD",
+      "input_PAD[0]",
+      "bidir_PAD[1]",
+      "bidir_PAD[2]",
+      "bidir_PAD[3]",
+      "bidir_PAD[4]",
+      "bidir_PAD[5]",
+      "bidir_PAD[6]",
+      "bidir_PAD[7]",
+      "bidir_PAD[8]"
+    ],
+    "srams": [
+      {
+        "instance": "u_soc.u_ram.u_icopy.b1_0",
+        "location": [
+          560,
+          4095
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_icopy.b1_1",
+        "location": [
+          1072,
+          4095
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_icopy.b1_2",
+        "location": [
+          1584,
+          4095
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_icopy.b1_3",
+        "location": [
+          2096,
+          4095
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_icopy.b0_0",
+        "location": [
+          560,
+          3530
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_icopy.b0_1",
+        "location": [
+          1072,
+          3530
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_icopy.b0_2",
+        "location": [
+          1584,
+          3530
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_icopy.b0_3",
+        "location": [
+          2096,
+          3530
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_dcopy.b1_0",
+        "location": [
+          560,
+          2965
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_dcopy.b1_1",
+        "location": [
+          1072,
+          2965
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_dcopy.b1_2",
+        "location": [
+          1584,
+          2965
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_dcopy.b1_3",
+        "location": [
+          2096,
+          2965
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_dcopy.b0_0",
+        "location": [
+          560,
+          2400
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_dcopy.b0_1",
+        "location": [
+          1072,
+          2400
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_dcopy.b0_2",
+        "location": [
+          1584,
+          2400
+        ],
+        "orientation": "N"
+      },
+      {
+        "instance": "u_soc.u_ram.u_dcopy.b0_3",
+        "location": [
+          2096,
+          2400
+        ],
+        "orientation": "N"
+      }
+    ]
+  }
+}

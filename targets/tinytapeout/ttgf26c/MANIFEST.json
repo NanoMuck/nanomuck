@@ -1,0 +1,46 @@
+{
+  "shuttle": "ttgf26c",
+  "pdk": "gf180mcuD",
+  "librelane": "3.0.14",
+  "pdkVersion": "open_pdks 54435919abffb937387ec956209f9cf5fd2dfbee",
+  "sources": {
+    "template": {
+      "repository": "https://github.com/TinyTapeout/ttgf-verilog-template",
+      "commit": "e0d770f2c5683019858465324f6a4c36e94504db",
+      "license": "Apache-2.0"
+    },
+    "support": {
+      "repository": "https://github.com/TinyTapeout/tt-support-tools",
+      "commit": "01d5d2814fa9dd61e9d211e0b235a4a592a9316a",
+      "license": "Apache-2.0"
+    }
+  },
+  "files": {
+    "template/.github/workflows/docs.yaml": "cc59b5299a353bde77573332b3fb534e819450754cec58e61088b2926ed5cdbd",
+    "template/.github/workflows/fpga.yaml": "b5aa88c4176a580d1b275b2c1a8d21ed54396acd5d3d5cb9d078c3a8f692da5d",
+    "template/.github/workflows/gds.yaml": "ebb1fcaf0de94ec4a539190922818968e48b790892dcd0ed3247710925ce0931",
+    "template/.github/workflows/test.yaml": "3a990054d61598ffbfdc89384cb4692979a99f54c22099364dd20d0a6ecd7bf2",
+    "template/.gitignore": "2604093bf2d60943f1fd178db7bcb89a188c53a61260659db4b583fa88c92287",
+    "template/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "template/README.md": "d1a8071bb26fcbdd935c981e886f07058c994b6887e2eabd362ac275f8535b34",
+    "template/docs/info.md": "5136c8e93ed18107c6524a964cfe46f72282f02b6c6b83790e35ffad7a873b8a",
+    "template/info.yaml": "a36e5dd83972635b3b2129f09e0a5035929390261a9017986a5114bdaab4854a",
+    "template/src/config.json": "8dfa9d29537da2a16c748f8264b2839d4af84250b7c043174041ef154bfda2cc",
+    "template/src/project.v": "743b565c95299d3f7a7a36fbecf62573b495f52b96118d4db2e0656a24c35ef8",
+    "template/test/Makefile": "0e0989070645b206d553e84bde05195ab500e61751b5b9de08cade3b6de181cf",
+    "template/test/README.md": "725c04fcc2293d2ac2b3bdca4faad1125a424ee7fcebc8fd66276d87bf30a6e6",
+    "template/test/requirements.txt": "c1ba8e1b931e68c3ff600bb849f20975435fedbb7e5f83932095a05d2dca1372",
+    "template/test/tb.gtkw": "aad62770ad1b98dc6151569c325fdb6101e5fd74e3412e2a0ccb7fbab08c4ba6",
+    "template/test/tb.v": "71b38b1fcb451671468e5516e375c1740568915cb6aeed2706628baec39b412b",
+    "template/test/test.py": "f75fe7a019ec0666b2705f7962b3a4ce5e4697d7ce18c31e27a1b9e95be66833",
+    "support/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "support/tech/gf180mcuD/tile_sizes.yaml": "97f6cf7f38b8ddf239f06f73efec10ee156b01761bff387cd8c3d4eb82ed8066",
+    "support/tech/gf180mcuD/def/tt_block_1x1_pgvdd.def": "2bcac1ecfc10f26e6251f2709333f8d24db14fa1ec7cfbf8db2968f78fc3710d",
+    "support/tech/gf180mcuD/def/tt_block_1x2_pgvdd.def": "46795bc5f00233e34a49fbc20ac0456156d3c2fbb2893b0d0255ddabebe83697",
+    "support/tech/gf180mcuD/def/tt_block_2x2_pgvdd.def": "d273533a52bae02499cee6f09282bc0f99530397bcc6ffdc3ab441159f151d42",
+    "support/tech/gf180mcuD/def/tt_block_3x2_pgvdd.def": "f411e21b97988ddd1f532da46a0c5f2a8f6c2467621666a3ca48a92a737f8785",
+    "support/tech/gf180mcuD/def/tt_block_3x4_pgvdd.def": "c3557b74fb9b35f3ee62884c97a1fe9b40e97c7984643263fa980d8c6d7ac252",
+    "support/tech/gf180mcuD/def/tt_block_4x2_pgvdd.def": "b4685964dff973e1cf2dcb647f3dc9dc61ba64a1ff2dbe2373be31a0437688d3",
+    "support/tech/gf180mcuD/def/tt_block_4x4_pgvdd.def": "d396c8545993bde1aba721d5714f384bb5293477307cf2e9d2a430c8bebc4605"
+  }
+}

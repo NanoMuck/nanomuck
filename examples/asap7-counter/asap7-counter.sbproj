@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "name": "ASAP7 Counter (learning)",
+  "description": "The Counter Lab on ASAP7, a predictive 7 nm FinFET PDK, built with OpenROAD-flow-scripts. Learning only: no foundry makes ASAP7.",
+  "design": {
+    "top": "counter",
+    "sources": [
+      "src/counter.sv"
+    ],
+    "testbenches": [
+      "tb/counter_tb.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "counter_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "orfs",
+    "pdk": "asap7",
+    "scl": "asap7sc7p5t",
+    "clock": {
+      "port": "clk",
+      "periodNs": 0.5
+    }
+  }
+}

@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { COMMANDS } from "./commands";
+import { CHECK_FIXES, fixesFor, recheckResult } from "./problemFixes";
+
+const pipeline = Object.values(import.meta.glob("../../../daemon/nanomuckd/pipeline.py", { query: "?raw", import: "default", eager: true }))[0] as string;
+const constraints = Object.values(import.meta.glob("../../../daemon/nanomuckd/constraints.py", { query: "?raw", import: "default", eager: true }))[0] as string;
+const panel = Object.values(import.meta.glob("../components/ProjectSettingsPanel.tsx", { query: "?raw", import: "default", eager: true }))[0] as string;
+const problem = (check: string, more = {}) => ({ check, job: "asic-1", severity: "warning" as const, scope: "current" as const, ...more });
+const labels = (...args: Parameters<typeof fixesFor>) => fixesFor(...args).map(fix => fix.label);
+
+describe("the fixes of a problem", () => {
+  it("offers to check a chip's pad ring again, and to list the places", () => {
+    for (const check of ["magic_drc", "illegal_overlap"]) expect(labels(problem(check), true)).toEqual(["Check the pad ring again", "Show locations"]);
+    expect(labels(problem("pad_rails"), true)).toEqual(["Check the pad ring again"]);
+    expect(labels(problem("magic_drc"), false)).toEqual(["Show locations"]); // no pad ring of its own: nothing to check again
+  });
+  it("offers no setting for an earlier build, and nothing for what is only for information", () => {
+    expect(labels(problem("setup", { scope: "historical" }), false)).toEqual([]);
+    expect(labels(problem("magic_drc", { severity: "info" }), true)).toEqual([]);
+    expect(labels({ severity: "error" }, true)).toEqual([]);
+  });
+  it("says in one sentence what a check came to", () => {
+    const job = (...checks: [string, string][]) => ({ buildEvidence: { checks: checks.map(([id, status]) => ({ id, status, label: id })) } }) as unknown as Parameters<typeof recheckResult>[0];
+    expect(recheckResult(job(["magic_drc", "passed"], ["illegal_overlap", "passed"], ["pad_rails", "passed"], ["startup", "review"]))).toMatch(/no fault\. Still open in this build: startup\./);
+    expect(recheckResult(job(["magic_drc", "passed"], ["pad_rails", "passed"]))).toMatch(/no fault\. Every check of this build passed\./);
+    expect(recheckResult(job(["magic_drc", "passed"], ["pad_rails", "failed"]))).toMatch(/^Checked again\. Still open: pad_rails\./);
+    // Magic's checks belong to every build: without a pad ring nothing is said of one, and what is open is named.
+    expect(recheckResult(job(["magic_drc", "passed"], ["illegal_overlap", "passed"], ["constraints", "missing"]))).toMatch(/^Checked again\. Still open: constraints/);
+    expect(recheckResult(job(["magic_drc", "passed"]))).toBe("Checked again. Every check of this build passed.");
+    // A build that LibreLane ended with an error stays refused, however good its checks are.
+    expect(recheckResult({ ...job(["magic_drc", "passed"]), errorDetails: { errorCode: "librelane-exit-2" } as never })).toBe("Checked again. No check that ran is open, but LibreLane ended this build with an error, so it stays not accepted.");
+  });
+  it("offers the clock for a path that is too slow, never for one that is too fast", () => {
+    expect(labels(problem("setup"), false)).toEqual(["Change clock or repair"]);
+    expect(labels(problem("hold"), false)).toEqual([]);
+  });
+  it("offers only what can be done in this project", () => {
+    expect(labels(problem("constraints"), false)).toEqual(["Create timing constraints"]);
+    expect(fixesFor(problem("constraints"), false, "asic/top.sdc")).toMatchObject([{ command: "open.file", file: "asic/top.sdc" }]);
+    expect(labels(problem("constraints"), true)).toEqual(["Open the clock settings"]);
+    expect(labels(problem("constraints"), true, "asic/chip.sdc")).toEqual(["Open the constraints file"]); // the chip was built with it
+    expect(labels(problem("constraints"), false, undefined, "wafer-space-gf180-run3")).toEqual(["Open wafer.space settings"]);
+    expect(labels(problem("illegal_overlap"), false)).toEqual([]); // no list of places without a pad ring
+    expect(labels(problem("density"), false)).toEqual(["Change density or layers"]);
+  });
+  it("leads to the names of the pins when the chip was built without the timing file", () => {
+    const words = /^NOT_PINS = "(.+)"$/m.exec(constraints)![1]!;
+    const fixes = fixesFor(problem("constraints", { message: `Timing constraints: Complete, but generic: LibreLane's defaults apply. asic/top.sdc ${words}, so this build did not use it.` }), true, "asic/top.sdc");
+    expect(fixes).toMatchObject([{ command: "tools.chip", label: "Open Chip & pads" }, { command: "open.file", file: "asic/top.sdc" }]);
+    expect(fixes[1]!.title).toBe("Opens asic/top.sdc. Write every line with the names of the pins of the chip, remove the old names, and build again.");
+  });
+  it("opens sections that the project settings have", () => {
+    const sections = panel.split("const sections:")[1]!.split("\n};")[0]!;
+    for (const [check, fixes] of Object.entries(CHECK_FIXES)) for (const fix of fixes) if (fix.kind === "settings") expect(sections, check).toContain(`\n  ${fix.section}: [`);
+  });
+  it("has an answer for every check of a build", () => {
+    const known = pipeline.split("CHECK_STAGE = {")[1]!.split("\n}")[0]!.match(/"([a-z_]+)":/g)!.map(name => name.slice(1, -2));
+    expect(known.length).toBeGreaterThan(20);
+    expect(known.filter(check => !(check in CHECK_FIXES))).toEqual([]);
+    // Those without a button have a report to open, a change of the RTL, or are for the circuit board to answer.
+    expect(known.filter(check => !labels(problem(check), true).length).sort()).toEqual(["cdc", "hold", "lvs", "start_values", "startup", "xor"]);
+  });
+  it("knows only checks that the service has, and commands that exist", () => {
+    const hints = pipeline.split("CHECK_STAGE = {")[1]!.split("\n}")[0]!;
+    for (const [check, fixes] of Object.entries(CHECK_FIXES)) {
+      expect(hints, check).toContain(`"${check}"`);
+      for (const fix of fixes) if (fix.kind === "command") expect(COMMANDS.some(command => command.id === fix.command), check).toBe(true);
+    }
+  });
+});

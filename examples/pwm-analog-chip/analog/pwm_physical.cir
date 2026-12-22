@@ -1,0 +1,22 @@
+* Physical SKY130 PWM filter and resistor-biased OTA.
+* PWM is an external verification stimulus; CLOAD models the output pin load.
+.subckt sky130_ota VINP VINM VOUT VDD VSS IREF
+XM1 MIRROR VINP TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM2 VOUT VINM TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM3 MIRROR MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM4 VOUT MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM5 TAIL IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM6 IREF IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+.ends
+VDD VDD 0 1.8
+VPWM PWM 0 PULSE(0 1.8 12n 10p 10p 80n 160n)
+XRF PWM FILTER 0 sky130_fd_pr__res_high_po_0p35 l=109
+XRB VDD IREF 0 sky130_fd_pr__res_high_po_0p35 l=132
+XC0 FILTER 0 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC1 FILTER 0 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC2 FILTER 0 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC3 FILTER 0 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC4 FILTER 0 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC5 FILTER 0 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XAMP FILTER VOUT VOUT VDD 0 IREF sky130_ota
+CLOAD VOUT 0 100f

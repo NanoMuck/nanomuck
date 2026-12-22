@@ -1,0 +1,58 @@
+name: rc_network
+description: RC low-pass characterization; circuit tolerance and voltage sweeps
+PDK: sky130A
+cace_format: 5.2
+authorship:
+  designer: NanoMuck contributors
+  creation_date: September 30, 2026
+  license: Apache 2.0
+paths:
+  root: ..
+  schematic: cace/design
+  netlist: .wafersmith/cace-netlist
+  documentation: .wafersmith/cace-doc
+  templates: cace/templates
+pins:
+  IN:
+    description: Input of the filter
+    type: signal
+    direction: input
+  OUT:
+    description: Output, across the capacitor
+    type: signal
+    direction: output
+  VSS:
+    description: Ground
+    type: ground
+    direction: inout
+default_conditions:
+  resistance:
+    typical: 1000
+  capacitance:
+    typical: 0.000001
+  voltage:
+    typical: 1
+parameters:
+  settling:
+    description: RC output after 5 ms, across declared component and voltage conditions
+    spec:
+      output:
+        display: Settled voltage
+        unit: V
+        minimum:
+          value: 0.88
+        maximum:
+          value: 1.11
+    tool:
+      ngspice:
+        template: settling.sch
+        format: ascii
+        suffix: .data
+        variables: [output]
+    conditions:
+      resistance:
+        enumerate: [950, 1000, 1050]
+      capacitance:
+        enumerate: [0.0000009, 0.0000011]
+      voltage:
+        enumerate: [0.9, 1.1]

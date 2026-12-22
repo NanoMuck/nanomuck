@@ -1,0 +1,536 @@
+{
+  "$schema": "../../schemas/evidence-ledger.schema.json",
+  "schemaVersion": 1,
+  "kind": "wafersmith-evidence-ledger",
+  "generator": "scripts/evidence_ledger.py",
+  "evidenceClasses": {
+    "S": "Source: unit, integration or browser tests on a developer machine or CI from source",
+    "H": "Hosted CI runner (carries developer tools; not a clean user machine)",
+    "C": "Clean machine or VM on a named image, no developer tools, unattended",
+    "I": "An independent tester on their own machine, including one design they brought"
+  },
+  "summary": {
+    "entries": 8,
+    "byResult": {
+      "failed": 3,
+      "passed": 3,
+      "unknown": 2
+    },
+    "byClass": {
+      "S": 3,
+      "H": 0,
+      "C": 0,
+      "I": 0,
+      "unknown": 5
+    },
+    "limits": [
+      "No entry has evidence class C: nothing here supports saying the product was tested on a clean machine.",
+      "No entry has evidence class I: nothing here supports saying an independent tester completed the workflow.",
+      "No entry has evidence class H: no hosted-CI result is recorded in this ledger.",
+      "3 of 8 entries have result failed.",
+      "2 of 8 entries record no result this ledger understands.",
+      "2 of 8 entries do not record the platform they ran on.",
+      "2 of 8 entries do not record the app revision.",
+      "3 of 8 entries do not record whether the app build was clean or dirty.",
+      "4 of 8 entries do not record the toolchain versions.",
+      "No entry records a run against a pinned toolchain bundle (each is unpinned or does not say)."
+    ]
+  },
+  "entries": [
+    {
+      "id": "inference-lab-accelerator",
+      "testCase": "inference-lab-accelerator",
+      "title": "Inference accelerator (inference-mac): lab checks, simulation, synthesis, LibreLane build, handoff, restart",
+      "checklistItems": [
+        "FLOW-2"
+      ],
+      "result": "failed",
+      "checks": {
+        "total": 230,
+        "passed": 229,
+        "failed": [
+          "6. the handoff states that FPGA place and route and timing are 'not performed'"
+        ]
+      },
+      "appBuild": {
+        "version": "0.4.0-alpha.5",
+        "revision": "02aed21",
+        "dirty": null
+      },
+      "platform": {
+        "os": "Windows 11",
+        "build": "10.0.26300",
+        "edition": null,
+        "wsl": null
+      },
+      "toolchain": {
+        "bundleId": "unpinned",
+        "tools": {
+          "klayout": "KLayout 0.30.7",
+          "librelane": "LibreLane v3.0.14",
+          "magic": "8.3.623",
+          "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+          "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+          "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+          "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)"
+        },
+        "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+      },
+      "evidenceClass": "S",
+      "date": "2026-11-23",
+      "source": {
+        "file": "docs/evidence/inference-lab-accelerator.json",
+        "sha256": "89bb49bbc516a75bf3bd7e84ab9abbabec50ccead2e2cf26b8c18bb61ff9282f"
+      },
+      "citedBy": [],
+      "unknown": [
+        "appBuild.dirty",
+        "platform.edition",
+        "platform.wsl"
+      ],
+      "notes": [
+        "the revision names a commit; the evidence does not say whether the working tree had uncommitted changes",
+        "toolchain record in the evidence: unpinned: default bundle lts-2026.1-candidate"
+      ]
+    },
+    {
+      "id": "rtl-to-gds-counter",
+      "testCase": "rtl-to-gds-counter",
+      "title": "Counter RTL to GDSII on SKY130A: simulate, build, accepted GDS, restart, 1 ns clock failure and recovery",
+      "checklistItems": [
+        "FLOW-1",
+        "FLOW-3"
+      ],
+      "result": "passed",
+      "checks": {
+        "total": 24,
+        "passed": 24,
+        "failed": []
+      },
+      "appBuild": {
+        "version": "0.4.0-alpha.5",
+        "revision": null,
+        "dirty": null
+      },
+      "platform": {
+        "os": null,
+        "build": null,
+        "edition": null,
+        "wsl": null
+      },
+      "toolchain": {
+        "bundleId": null,
+        "tools": {
+          "klayout": "KLayout 0.30.7",
+          "librelane": "LibreLane v3.0.14",
+          "magic": "8.3.623",
+          "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+          "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+          "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+          "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)"
+        },
+        "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+      },
+      "evidenceClass": "S",
+      "date": "2026-11-23",
+      "source": {
+        "file": "docs/evidence/rtl-to-gds-counter.json",
+        "sha256": "3c578cd0d5c70ac16dd49522333e0dd39e19a9e4484849201126b543c6540c1b"
+      },
+      "citedBy": [
+        {
+          "bundleId": "lts-2026.1-candidate",
+          "sha256Matches": true
+        }
+      ],
+      "unknown": [
+        "appBuild.revision",
+        "appBuild.dirty",
+        "platform.os",
+        "platform.build",
+        "platform.edition",
+        "platform.wsl",
+        "toolchain.bundleId"
+      ],
+      "notes": []
+    },
+    {
+      "id": "packaged-retest-0.5.0-beta.2",
+      "testCase": "packaged-retest-0.5.0-beta.2",
+      "title": "0.5.0-beta.2: the installer unpacked and retested without installing it (no managed runtime or its tools, no desktop window, not a clean machine, not signed)",
+      "checklistItems": [],
+      "result": "failed",
+      "checks": {
+        "total": 14,
+        "passed": 13,
+        "failed": [
+          "No developer personal data in what is handed out (scan made after the retest): found in 3 PWM example files in the service and the source archive, and in docs/CLAUDE_HANDOFF.md in the source archive"
+        ]
+      },
+      "appBuild": {
+        "version": "0.5.0-beta.2",
+        "revision": "144b1e6",
+        "dirty": false
+      },
+      "platform": {
+        "os": "Windows 11",
+        "build": "26300",
+        "edition": "Home Single Language",
+        "wsl": false
+      },
+      "toolchain": {
+        "bundleId": null,
+        "tools": null,
+        "pdk": null
+      },
+      "evidenceClass": null,
+      "date": "2026-11-30",
+      "source": {
+        "file": "docs/evidence/packaged-retest-0.5.0-beta.2.json",
+        "sha256": "2c8f4875c3601a4edffd93b9099f30d6e19e428bc056c2ca9d2e1d5a237e45af"
+      },
+      "citedBy": [],
+      "unknown": [
+        "toolchain.bundleId",
+        "toolchain.tools",
+        "toolchain.pdk",
+        "evidenceClass"
+      ],
+      "notes": [
+        "no known verification script and no declared ledger block vouches for this file, so its evidence class is unknown"
+      ]
+    },
+    {
+      "id": "packaged-retest-0.5.0-beta.3",
+      "testCase": "packaged-retest-0.5.0-beta.3",
+      "title": "0.5.0-beta.3: the installer unpacked and retested without installing it (no managed runtime or its tools, no desktop window, not a clean machine, not signed)",
+      "checklistItems": [],
+      "result": "failed",
+      "checks": {
+        "total": 17,
+        "passed": 16,
+        "failed": [
+          "No developer personal data in what is handed out: found in 3 PWM example files in the service and the source archive, and in docs/CLAUDE_HANDOFF.md in the source archive (the same files and counts ..."
+        ]
+      },
+      "appBuild": {
+        "version": "0.5.0-beta.3",
+        "revision": "3ca639a",
+        "dirty": false
+      },
+      "platform": {
+        "os": "Windows 11",
+        "build": "26300",
+        "edition": "Home Single Language",
+        "wsl": false
+      },
+      "toolchain": {
+        "bundleId": null,
+        "tools": null,
+        "pdk": null
+      },
+      "evidenceClass": null,
+      "date": "2026-11-30",
+      "source": {
+        "file": "docs/evidence/packaged-retest-0.5.0-beta.3.json",
+        "sha256": "12440bf2c133db069144fe0068f6afccb682ca2b924854ace9bd7bc69dcd30ab"
+      },
+      "citedBy": [],
+      "unknown": [
+        "toolchain.bundleId",
+        "toolchain.tools",
+        "toolchain.pdk",
+        "evidenceClass"
+      ],
+      "notes": [
+        "no known verification script and no declared ledger block vouches for this file, so its evidence class is unknown"
+      ]
+    },
+    {
+      "id": "rtl-to-gds-counter-0.5.0-rc.1-trial",
+      "testCase": "rtl-to-gds-counter-0.5.0-rc.1-trial",
+      "title": "Counter RTL to GDSII on SKY130A with the packaged service of a trial build of 0.5.0-rc.1: simulate, build, GDS, restart, 1 ns clock failure (development PC, not the final candidate, no interface, no later run with a corrected clock)",
+      "checklistItems": [
+        "FLOW-1",
+        "FLOW-3"
+      ],
+      "result": "passed",
+      "checks": {
+        "total": 24,
+        "passed": 24,
+        "failed": []
+      },
+      "appBuild": {
+        "version": "0.5.0-rc.1",
+        "revision": "24c9128",
+        "dirty": false
+      },
+      "platform": {
+        "os": "Windows 11",
+        "build": "26300",
+        "edition": "Home Single Language",
+        "wsl": true
+      },
+      "toolchain": {
+        "bundleId": "unpinned",
+        "tools": {
+          "klayout": "KLayout 0.30.7",
+          "librelane": "LibreLane v3.0.14",
+          "magic": "8.3.623",
+          "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+          "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+          "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+          "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)"
+        },
+        "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+      },
+      "evidenceClass": null,
+      "date": "2026-12-15",
+      "source": {
+        "file": "docs/evidence/rtl-to-gds-counter-0.5.0-rc.1-trial.json",
+        "sha256": "bd8332ff6f9a64afb8e9e1516d26197c9b63f225a841183b27e0ddec72c6a860"
+      },
+      "citedBy": [],
+      "unknown": [
+        "evidenceClass"
+      ],
+      "notes": [
+        "no known verification script and no declared ledger block vouches for this file, so its evidence class is unknown",
+        "toolchain record in the evidence: unpinned: default bundle lts-2026.1-candidate"
+      ]
+    },
+    {
+      "id": "rtl-to-gds-counter-0.5.0-rc.3",
+      "testCase": "rtl-to-gds-counter-0.5.0-rc.3",
+      "title": "Counter Lab RTL to GDSII on SKY130A, the source of 0.5.0-rc.3: simulate, build, accepted GDS, restart, 1 ns clock failure (development PC, no window, no later run with a corrected clock)",
+      "checklistItems": [
+        "FLOW-1",
+        "FLOW-3"
+      ],
+      "result": "passed",
+      "checks": {
+        "total": 24,
+        "passed": 24,
+        "failed": []
+      },
+      "appBuild": {
+        "version": "0.5.0-rc.3",
+        "revision": "b2065c0",
+        "dirty": false
+      },
+      "platform": {
+        "os": "Windows 11",
+        "build": "10.0.26300",
+        "edition": "Home Single Language",
+        "wsl": true
+      },
+      "toolchain": {
+        "bundleId": "unpinned",
+        "tools": {
+          "klayout": "KLayout 0.30.7",
+          "librelane": "LibreLane v3.0.14",
+          "magic": "8.3.623",
+          "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+          "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+          "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+          "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)"
+        },
+        "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+      },
+      "evidenceClass": "S",
+      "date": "2026-12-19",
+      "source": {
+        "file": "docs/evidence/rtl-to-gds-counter-0.5.0-rc.3.json",
+        "sha256": "b0bf2854f671db5e5601b0f41ac554c13bfc6b280839b475cd28b1bc426e5378"
+      },
+      "citedBy": [],
+      "unknown": [],
+      "notes": [
+        "toolchain record in the evidence: unpinned: default bundle lts-2026.1-candidate"
+      ]
+    },
+    {
+      "id": "installed-beta-journey-0.5.0-beta.1",
+      "testCase": "installed-beta-journey-0.5.0-beta.1",
+      "title": "0.5.0-beta.1 on the development PC: the upgrade from 0.4.0-alpha.5 and the first-chip journey (installed build, not a clean machine, not signed)",
+      "checklistItems": [],
+      "result": "unknown",
+      "checks": null,
+      "appBuild": {
+        "version": "0.5.0-beta.1",
+        "revision": "41c49dc",
+        "dirty": false
+      },
+      "platform": {
+        "os": "Windows 11",
+        "build": "26300",
+        "edition": "Home Single Language",
+        "wsl": true
+      },
+      "toolchain": {
+        "bundleId": null,
+        "tools": null,
+        "pdk": null
+      },
+      "evidenceClass": null,
+      "date": null,
+      "source": {
+        "file": "docs/evidence/installed-beta-journey-0.5.0-beta.1.json",
+        "sha256": "e39e6589e55f1952de1be527a35d2a495f7062d4a24f999beb64e2169c2f1594"
+      },
+      "citedBy": [],
+      "unknown": [
+        "toolchain.bundleId",
+        "toolchain.tools",
+        "toolchain.pdk",
+        "evidenceClass",
+        "date"
+      ],
+      "notes": [
+        "the file has a `checks` list in a shape this ledger does not understand",
+        "the file records no result",
+        "no known verification script and no declared ledger block vouches for this file, so its evidence class is unknown"
+      ]
+    },
+    {
+      "id": "wave-perf-2026-11-30",
+      "testCase": "wave-perf-2026-11-30",
+      "title": null,
+      "checklistItems": [],
+      "result": "unknown",
+      "checks": null,
+      "appBuild": {
+        "version": null,
+        "revision": null,
+        "dirty": null
+      },
+      "platform": {
+        "os": null,
+        "build": null,
+        "edition": null,
+        "wsl": null
+      },
+      "toolchain": {
+        "bundleId": null,
+        "tools": null,
+        "pdk": null
+      },
+      "evidenceClass": null,
+      "date": null,
+      "source": {
+        "file": "docs/evidence/wave-perf-2026-11-30.json",
+        "sha256": "cc369d964506586b592dcc89964cacfc15dbe17bf41fba37036b33eb92fb7b8e"
+      },
+      "citedBy": [],
+      "unknown": [
+        "appBuild.version",
+        "appBuild.revision",
+        "appBuild.dirty",
+        "platform.os",
+        "platform.build",
+        "platform.edition",
+        "platform.wsl",
+        "toolchain.bundleId",
+        "toolchain.tools",
+        "toolchain.pdk",
+        "evidenceClass",
+        "date"
+      ],
+      "notes": [
+        "the file records no result",
+        "no known verification script and no declared ledger block vouches for this file, so its evidence class is unknown"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "file": "docs/evidence/inference-lab-accelerator.json",
+      "sha256": "89bb49bbc516a75bf3bd7e84ab9abbabec50ccead2e2cf26b8c18bb61ff9282f",
+      "hashing": "lf-normalized",
+      "kind": "verification-evidence",
+      "entries": [
+        "inference-lab-accelerator"
+      ],
+      "note": null
+    },
+    {
+      "file": "docs/evidence/installed-beta-journey-0.5.0-beta.1.json",
+      "sha256": "e39e6589e55f1952de1be527a35d2a495f7062d4a24f999beb64e2169c2f1594",
+      "hashing": "lf-normalized",
+      "kind": "verification-evidence",
+      "entries": [
+        "installed-beta-journey-0.5.0-beta.1"
+      ],
+      "note": null
+    },
+    {
+      "file": "docs/evidence/packaged-retest-0.5.0-beta.2.json",
+      "sha256": "2c8f4875c3601a4edffd93b9099f30d6e19e428bc056c2ca9d2e1d5a237e45af",
+      "hashing": "lf-normalized",
+      "kind": "verification-evidence",
+      "entries": [
+        "packaged-retest-0.5.0-beta.2"
+      ],
+      "note": null
+    },
+    {
+      "file": "docs/evidence/packaged-retest-0.5.0-beta.3.json",
+      "sha256": "12440bf2c133db069144fe0068f6afccb682ca2b924854ace9bd7bc69dcd30ab",
+      "hashing": "lf-normalized",
+      "kind": "verification-evidence",
+      "entries": [
+        "packaged-retest-0.5.0-beta.3"
+      ],
+      "note": null
+    },
+    {
+      "file": "docs/evidence/rtl-to-gds-counter-0.5.0-rc.1-trial.json",
+      "sha256": "bd8332ff6f9a64afb8e9e1516d26197c9b63f225a841183b27e0ddec72c6a860",
+      "hashing": "lf-normalized",
+      "kind": "verification-evidence",
+      "entries": [
+        "rtl-to-gds-counter-0.5.0-rc.1-trial"
+      ],
+      "note": null
+    },
+    {
+      "file": "docs/evidence/rtl-to-gds-counter-0.5.0-rc.3.json",
+      "sha256": "b0bf2854f671db5e5601b0f41ac554c13bfc6b280839b475cd28b1bc426e5378",
+      "hashing": "lf-normalized",
+      "kind": "verification-evidence",
+      "entries": [
+        "rtl-to-gds-counter-0.5.0-rc.3"
+      ],
+      "note": null
+    },
+    {
+      "file": "docs/evidence/rtl-to-gds-counter.json",
+      "sha256": "3c578cd0d5c70ac16dd49522333e0dd39e19a9e4484849201126b543c6540c1b",
+      "hashing": "lf-normalized",
+      "kind": "verification-evidence",
+      "entries": [
+        "rtl-to-gds-counter"
+      ],
+      "note": null
+    },
+    {
+      "file": "docs/evidence/sbom-daemon-environment.cdx.json",
+      "sha256": "425178f12397ef697e5a6abfadec369096302635a378741c8bb31b8785d857e0",
+      "hashing": "lf-normalized",
+      "kind": "inventory",
+      "entries": [],
+      "note": "a CycloneDX SBOM lists components and holds no test result, so it has no entry"
+    },
+    {
+      "file": "docs/evidence/wave-perf-2026-11-30.json",
+      "sha256": "cc369d964506586b592dcc89964cacfc15dbe17bf41fba37036b33eb92fb7b8e",
+      "hashing": "lf-normalized",
+      "kind": "unrecognized",
+      "entries": [
+        "wave-perf-2026-11-30"
+      ],
+      "note": "the file has no check list, no declared ledger block and no known producer"
+    }
+  ],
+  "problems": []
+}

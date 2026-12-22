@@ -1,0 +1,68 @@
+* Six-transistor SKY130 1.8 V single-stage operational transconductance amplifier.
+* IREF is a bias node driven by an external current source from VDD.
+.subckt sky130_ota VINP VINM VOUT VDD VSS IREF
+XM1 MIRROR VINP TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM2 VOUT VINM TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM3 MIRROR MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM4 VOUT MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM5 TAIL IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM6 IREF IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+.ends sky130_ota
+
+* References for the native SKY130 passive macros, before top-level wiring.
+.subckt pwm_filter_res B R1 R2
+* Width is fixed by this model's 0p35 device class; Magic emits length only.
+XR R1 R2 B sky130_fd_pr__res_high_po_0p35 l=109
+.ends
+.subckt pwm_bias_res B R1 R2
+XR R1 R2 B sky130_fd_pr__res_high_po_0p35 l=132
+.ends
+.subckt pwm_filter_cap C2_0 C1_0 C2_1 C1_1 C2_2 C1_2
+XC0 C1_0 C2_0 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC1 C1_1 C2_1 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC2 C1_2 C2_2 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC3 C1_0 C2_0 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC4 C1_1 C2_1 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+XC5 C1_2 C2_2 sky130_fd_pr__cap_mim_m3_1 w=30 l=30
+.ends
+
+* Hierarchical digital boundary, separately verified by LibreLane LVS.
+.subckt pwm4 VGND VPWR clk duty[0] duty[1] duty[2] duty[3] pwm_out rst_n
+.ends
+.subckt tt_um_siliconbench_pwm clk ena rst_n ua[0] ua[1] ua[2] ua[3] ua[4] ua[5] ua[6] ua[7] ui_in[0] ui_in[1] ui_in[2] ui_in[3] ui_in[4] ui_in[5] ui_in[6] ui_in[7] uio_in[0] uio_in[1] uio_in[2] uio_in[3] uio_in[4] uio_in[5] uio_in[6] uio_in[7] uio_oe[0] uio_oe[1] uio_oe[2] uio_oe[3] uio_oe[4] uio_oe[5] uio_oe[6] uio_oe[7] uio_out[0] uio_out[1] uio_out[2] uio_out[3] uio_out[4] uio_out[5] uio_out[6] uio_out[7] uo_out[0] uo_out[1] uo_out[2] uo_out[3] uo_out[4] uo_out[5] uo_out[6] uo_out[7] VGND VDPWR
+XCORE VGND VDPWR clk ui_in[0] ui_in[1] ui_in[2] ui_in[3] uo_out[0] rst_n pwm4
+XAMP ua[1] ua[0] ua[0] VDPWR VGND IREF sky130_ota
+XRF VGND uo_out[0] ua[1] pwm_filter_res
+XRB VGND VDPWR IREF pwm_bias_res
+XCF VGND ua[1] VGND ua[1] VGND ua[1] pwm_filter_cap
+XANT0 VGND clk sky130_fd_pr__diode_pw2nd_05v5 perim=1.8e6 area=2.025e11
+XANT1 VGND rst_n sky130_fd_pr__diode_pw2nd_05v5 perim=1.8e6 area=2.025e11
+XANT2 VGND ui_in[0] sky130_fd_pr__diode_pw2nd_05v5 perim=1.8e6 area=2.025e11
+XANT3 VGND ui_in[1] sky130_fd_pr__diode_pw2nd_05v5 perim=1.8e6 area=2.025e11
+XANT4 VGND ui_in[2] sky130_fd_pr__diode_pw2nd_05v5 perim=1.8e6 area=2.025e11
+XANT5 VGND ui_in[3] sky130_fd_pr__diode_pw2nd_05v5 perim=1.8e6 area=2.025e11
+XANT6 VGND ua[1] sky130_fd_pr__diode_pw2nd_05v5 perim=1.8e6 area=2.025e11
+RTIE0 uio_oe[0] VGND 0
+RTIE1 uio_oe[1] VGND 0
+RTIE2 uio_oe[2] VGND 0
+RTIE3 uio_oe[3] VGND 0
+RTIE4 uio_oe[4] VGND 0
+RTIE5 uio_oe[5] VGND 0
+RTIE6 uio_oe[6] VGND 0
+RTIE7 uio_oe[7] VGND 0
+RTIE8 uio_out[0] VGND 0
+RTIE9 uio_out[1] VGND 0
+RTIE10 uio_out[2] VGND 0
+RTIE11 uio_out[3] VGND 0
+RTIE12 uio_out[4] VGND 0
+RTIE13 uio_out[5] VGND 0
+RTIE14 uio_out[6] VGND 0
+RTIE15 uio_out[7] VGND 0
+RTIE16 uo_out[1] VGND 0
+RTIE17 uo_out[2] VGND 0
+RTIE18 uo_out[3] VGND 0
+RTIE19 uo_out[4] VGND 0
+RTIE20 uo_out[5] VGND 0
+RTIE21 uo_out[6] VGND 0
+RTIE22 uo_out[7] VGND 0
+.ends tt_um_siliconbench_pwm

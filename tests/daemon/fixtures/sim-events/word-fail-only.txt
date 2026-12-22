@@ -1,0 +1,7 @@
+$ vvp simulation.vvp
+Running failover tests
+0 tests failed
+FAIL: expected 5, got 4 at 40 ns
+Error budget: 0 errors
+ERROR: scoreboard mismatch: 3: values differ
+tb/counter_tb.sv:40: $finish called at 40000 (1ps)

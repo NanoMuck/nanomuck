@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "name": "wafer.space Chip Lab",
+  "description": "A whole GF180MCU chip of your own: a counter core inside wafer.space's official project template (gf180mcu_fd_io pad ring, seal ring, ID cells, quarter slot), built with the template's own LibreLane and checked with wafer.space's official precheck. Learning-sized; wafer.space Run 3 closed on 16 December 2026.",
+  "design": {
+    "top": "chip_core",
+    "sources": [
+      "src/chip_core.sv"
+    ],
+    "testbenches": [
+      "tb/chip_core_tb.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "chip_core_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "gf180mcuD",
+    "scl": "gf180mcu_fd_sc_mcu7t5v0",
+    "clock": {
+      "port": "clk",
+      "periodNs": 40
+    },
+    "overrides": {
+      "DESIGN_REPAIR_MAX_CAP_PCT": 35
+    }
+  },
+  "target": {
+    "profile": "wafer-space-gf180-run3",
+    "slot": "0p5x0p5",
+    "sram": false
+  }
+}

@@ -1,0 +1,79 @@
+"polygons" in: met_min_ca_density.lydrc:35
+    Polygons (raw): 4734 (flat)  438 (hierarchical)
+    Elapsed: 0.000s  Memory: 417.00M
+"polygons" in: met_min_ca_density.lydrc:36
+    Polygons (raw): 11094 (flat)  510 (hierarchical)
+    Elapsed: 0.000s  Memory: 417.00M
+"polygons" in: met_min_ca_density.lydrc:38
+    Polygons (raw): 7643 (flat)  317 (hierarchical)
+    Elapsed: 0.000s  Memory: 417.00M
+"polygons" in: met_min_ca_density.lydrc:39
+    Polygons (raw): 922 (flat)  922 (hierarchical)
+    Elapsed: 0.010s  Memory: 417.00M
+"polygons" in: met_min_ca_density.lydrc:41
+    Polygons (raw): 262 (flat)  262 (hierarchical)
+    Elapsed: 0.000s  Memory: 417.00M
+"polygons" in: met_min_ca_density.lydrc:42
+    Polygons (raw): 652 (flat)  652 (hierarchical)
+    Elapsed: 0.000s  Memory: 418.00M
+"polygons" in: met_min_ca_density.lydrc:44
+    Polygons (raw): 303 (flat)  303 (hierarchical)
+    Elapsed: 0.000s  Memory: 418.00M
+"polygons" in: met_min_ca_density.lydrc:45
+    Polygons (raw): 33982 (flat)  33982 (hierarchical)
+    Elapsed: 0.010s  Memory: 419.00M
+"polygons" in: met_min_ca_density.lydrc:47
+    Polygons (raw): 212 (flat)  212 (hierarchical)
+    Elapsed: 0.000s  Memory: 419.00M
+"polygons" in: met_min_ca_density.lydrc:48
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 419.00M
+"polygons" in: met_min_ca_density.lydrc:49
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 419.00M
+"polygons" in: met_min_ca_density.lydrc:51
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 419.00M
+"input" in: met_min_ca_density.lydrc:53
+    Polygons (raw): 12 (flat)  6 (hierarchical)
+    Elapsed: 0.000s  Memory: 419.00M
+"area" in: met_min_ca_density.lydrc:55
+    Elapsed: 0.000s  Memory: 420.00M
+"polygons" in: met_min_ca_density.lydrc:59
+    Polygons (raw): 4734 (flat)  438 (hierarchical)
+    Elapsed: 0.000s  Memory: 420.00M
+"area" in: met_min_ca_density.lydrc:59
+    Elapsed: 0.030s  Memory: 421.00M
+li1_ca_density is 0.8542203003189227
+"polygons" in: met_min_ca_density.lydrc:69
+    Polygons (raw): 7643 (flat)  317 (hierarchical)
+    Elapsed: 0.000s  Memory: 421.00M
+"area" in: met_min_ca_density.lydrc:69
+    Elapsed: 0.020s  Memory: 422.00M
+m1_ca_density is 0.9636899928908179
+"polygons" in: met_min_ca_density.lydrc:79
+    Polygons (raw): 262 (flat)  262 (hierarchical)
+    Elapsed: 0.000s  Memory: 422.00M
+"area" in: met_min_ca_density.lydrc:79
+    Elapsed: 0.000s  Memory: 422.00M
+m2_ca_density is 0.9912139341069063
+"polygons" in: met_min_ca_density.lydrc:89
+    Polygons (raw): 303 (flat)  303 (hierarchical)
+    Elapsed: 0.000s  Memory: 422.00M
+"area" in: met_min_ca_density.lydrc:89
+    Elapsed: 0.010s  Memory: 422.00M
+m3_ca_density is 0.8121387357981433
+"polygons" in: met_min_ca_density.lydrc:99
+    Polygons (raw): 212 (flat)  212 (hierarchical)
+    Elapsed: 0.000s  Memory: 422.00M
+"area" in: met_min_ca_density.lydrc:99
+    Elapsed: 0.000s  Memory: 422.00M
+m4_ca_density is 0.7776813666797259
+"polygons" in: met_min_ca_density.lydrc:109
+    Polygons (raw): 0 (flat)  0 (hierarchical)
+    Elapsed: 0.000s  Memory: 422.00M
+"area" in: met_min_ca_density.lydrc:109
+    Elapsed: 0.000s  Memory: 422.00M
+m5_ca_density is 1.0
+Writing report database: /redacted/examples/pwm-analog-chip/layout/combined/density.lyrdb ..
+Total elapsed: 0.120s  Memory: 422.00M

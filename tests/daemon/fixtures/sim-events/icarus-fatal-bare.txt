@@ -1,0 +1,5 @@
+$ vvp simulation.vvp
+FAIL: reset, got 3
+FATAL: tb/tt_counter_tb.sv:24: 
+       Time: 25000 Scope: tt_counter_tb
+[nanomuck] Icarus simulation failed with exit code 1

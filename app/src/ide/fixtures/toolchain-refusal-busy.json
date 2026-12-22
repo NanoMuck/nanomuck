@@ -1,0 +1,7 @@
+{
+  "detail": "The toolchain is not changed while anything is running: A chip build (ASIC flow) is running. Wait for it to finish, then try again.",
+  "code": "busy",
+  "reasons": [
+    "A chip build (ASIC flow) is running."
+  ]
+}

@@ -1,0 +1,5 @@
+* Editable post-layout inverter stimulus. NanoMuck includes the extracted cell and SKY130 model.
+VDD VPWR 0 1.8
+VIN A 0 PULSE(0 1.8 0 20p 20p 2n 4n)
+XINV VPWR 0 0 VPWR A Y sky130_inv
+CLOAD Y 0 2f

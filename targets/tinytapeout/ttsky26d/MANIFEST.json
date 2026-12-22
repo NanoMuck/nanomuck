@@ -1,0 +1,46 @@
+{
+  "shuttle": "ttsky26d",
+  "pdk": "sky130A",
+  "librelane": "3.0.14",
+  "pdkVersion": "open_pdks 8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+  "sources": {
+    "template": {
+      "repository": "https://github.com/TinyTapeout/ttsky-verilog-template",
+      "commit": "68c3fd3f3ec640e5edcb6a5f74f360ebc016bb2a",
+      "license": "Apache-2.0"
+    },
+    "support": {
+      "repository": "https://github.com/TinyTapeout/tt-support-tools",
+      "commit": "01d5d2814fa9dd61e9d211e0b235a4a592a9316a",
+      "license": "Apache-2.0"
+    }
+  },
+  "files": {
+    "template/.github/workflows/docs.yaml": "74135725ac236ca64e1360d9c1b4012cec75a361e5b84104280b1bb74ff919a0",
+    "template/.github/workflows/fpga.yaml": "4c2a85b1f03f87d06c52f93e981f6c9343fdc358bb364f01bd9fa0c333ea8d77",
+    "template/.github/workflows/gds.yaml": "7c90c5363e9f4770e1e6dd266844cdf918b0ef679dbf359d8e278b8c66dabff6",
+    "template/.github/workflows/test.yaml": "3a990054d61598ffbfdc89384cb4692979a99f54c22099364dd20d0a6ecd7bf2",
+    "template/.gitignore": "2604093bf2d60943f1fd178db7bcb89a188c53a61260659db4b583fa88c92287",
+    "template/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "template/README.md": "d1a8071bb26fcbdd935c981e886f07058c994b6887e2eabd362ac275f8535b34",
+    "template/docs/info.md": "5136c8e93ed18107c6524a964cfe46f72282f02b6c6b83790e35ffad7a873b8a",
+    "template/info.yaml": "3b149957d61b8516f55e0d613919691eb04c1728daa762e17343b919f13b78f2",
+    "template/src/config.json": "8dfa9d29537da2a16c748f8264b2839d4af84250b7c043174041ef154bfda2cc",
+    "template/src/project.v": "743b565c95299d3f7a7a36fbecf62573b495f52b96118d4db2e0656a24c35ef8",
+    "template/test/Makefile": "d67a6fb84035bb068d160f6ab89ff73b233e775a9c9dd4b7ce3d1df0ec1b66ad",
+    "template/test/README.md": "725c04fcc2293d2ac2b3bdca4faad1125a424ee7fcebc8fd66276d87bf30a6e6",
+    "template/test/requirements.txt": "c1ba8e1b931e68c3ff600bb849f20975435fedbb7e5f83932095a05d2dca1372",
+    "template/test/tb.gtkw": "aad62770ad1b98dc6151569c325fdb6101e5fd74e3412e2a0ccb7fbab08c4ba6",
+    "template/test/tb.v": "71b38b1fcb451671468e5516e375c1740568915cb6aeed2706628baec39b412b",
+    "template/test/test.py": "f75fe7a019ec0666b2705f7962b3a4ce5e4697d7ce18c31e27a1b9e95be66833",
+    "support/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "support/tech/sky130A/tile_sizes.yaml": "448c05bc1ddfadc6527d25d6db2c546ead7805b0085caa99bdacbd63cec0fcc1",
+    "support/tech/sky130A/def/tt_block_1x1_pg.def": "8553d36f040373e9f8be4cc072043e8ed0a5f77418ab58d0757d80473942299c",
+    "support/tech/sky130A/def/tt_block_1x2_pg.def": "aa0c9189bff4d14613c938bf911ca3258c9144c31ab431cd17b00b43a873f978",
+    "support/tech/sky130A/def/tt_block_2x2_pg.def": "524729b95e1a51b8e695c6353edc8966c472b14b457ccfe857fa20c0b5807807",
+    "support/tech/sky130A/def/tt_block_3x2_pg.def": "31351467b66568965e1fb605b88550d3d1ce879d3d5b5c3d68d52962f5255856",
+    "support/tech/sky130A/def/tt_block_4x2_pg.def": "01db80e8514ef345d0293705e3ebe1e3ccd2bfb2215bd9bf7a9650e5b0fe44a3",
+    "support/tech/sky130A/def/tt_block_6x2_pg.def": "6d782609b68c6fef228e332a88585091481d35cb28a776045a689ecb8ff15e45",
+    "support/tech/sky130A/def/tt_block_8x2_pg.def": "c13b0e1eb48538db67cf0fda5910bac813b472fff54ecfa76f24d73ef6902eff"
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "id": "optical-filter-lab",
+  "name": "Quarter-wave mirror for 633 nm, 11 films",
+  "revision": "1.0.0",
+  "substrate": {
+    "material": "sio2",
+    "thicknessUm": 500
+  },
+  "cut": {
+    "lengthUm": 50,
+    "columns": 50
+  },
+  "masks": [],
+  "steps": [
+    {
+      "id": "s1",
+      "kind": "clean",
+      "title": "Clean the glass",
+      "equipment": "wet-bench",
+      "note": "Ask the lab for the recipe. Dust of a few hundred nanometres is as thick as several of these films."
+    },
+    {
+      "id": "s2",
+      "kind": "deposit",
+      "title": "Film 1: silicon nitride 79.1 nm",
+      "material": "si3n4",
+      "thicknessNm": 79.1,
+      "mode": "directional",
+      "equipment": "pecvd",
+      "note": "A quarter of the wavelength in the film: 633 nm / (4 · 2.0). The index 2.0 is a teaching value."
+    },
+    {
+      "id": "s3",
+      "kind": "deposit",
+      "title": "Film 2: silicon dioxide 108.6 nm",
+      "material": "sio2",
+      "thicknessNm": 108.6,
+      "mode": "directional",
+      "equipment": "pecvd",
+      "note": "633 nm / (4 · 1.457). The index 1.457 is from Malitson (1965), see Materials."
+    },
+    {
+      "id": "s4",
+      "kind": "deposit",
+      "title": "Film 3: silicon nitride 79.1 nm",
+      "material": "si3n4",
+      "thicknessNm": 79.1,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s5",
+      "kind": "deposit",
+      "title": "Film 4: silicon dioxide 108.6 nm",
+      "material": "sio2",
+      "thicknessNm": 108.6,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s6",
+      "kind": "deposit",
+      "title": "Film 5: silicon nitride 79.1 nm",
+      "material": "si3n4",
+      "thicknessNm": 79.1,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s7",
+      "kind": "deposit",
+      "title": "Film 6: silicon dioxide 108.6 nm",
+      "material": "sio2",
+      "thicknessNm": 108.6,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s8",
+      "kind": "deposit",
+      "title": "Film 7: silicon nitride 79.1 nm",
+      "material": "si3n4",
+      "thicknessNm": 79.1,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s9",
+      "kind": "deposit",
+      "title": "Film 8: silicon dioxide 108.6 nm",
+      "material": "sio2",
+      "thicknessNm": 108.6,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s10",
+      "kind": "deposit",
+      "title": "Film 9: silicon nitride 79.1 nm",
+      "material": "si3n4",
+      "thicknessNm": 79.1,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s11",
+      "kind": "deposit",
+      "title": "Film 10: silicon dioxide 108.6 nm",
+      "material": "sio2",
+      "thicknessNm": 108.6,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s12",
+      "kind": "deposit",
+      "title": "Film 11: silicon nitride 79.1 nm",
+      "material": "si3n4",
+      "thicknessNm": 79.1,
+      "mode": "directional",
+      "equipment": "pecvd"
+    },
+    {
+      "id": "s13",
+      "kind": "inspect",
+      "title": "Measure the film thicknesses",
+      "equipment": "ellipsometer",
+      "note": "An ellipsometer measures thin films with light. Measure on the silicon test wafer that lay beside the glass."
+    },
+    {
+      "id": "s14",
+      "kind": "inspect",
+      "title": "Measure the reflection from 450 to 900 nm",
+      "equipment": "spectrophotometer",
+      "note": "Compare the curve with the calculated one."
+    }
+  ]
+}

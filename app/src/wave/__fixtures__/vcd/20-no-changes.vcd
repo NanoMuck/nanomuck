@@ -1,0 +1,14 @@
+$timescale 1ns $end
+$scope module top $end
+$var wire 1 ! const_hi $end
+$var wire 1 " never_dumped $end
+$var wire 1 # tog $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+1!
+0#
+$end
+#10
+1#

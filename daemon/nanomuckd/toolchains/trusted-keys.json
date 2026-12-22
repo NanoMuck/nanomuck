@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "note": "Public keys whose signatures NanoMuck accepts on toolchain bundle manifests (daemon/nanomuckd/toolchains/signing.py). This list is deliberately empty: no release signing key exists yet, so this app accepts no signed bundle and treats every bundle as unsigned. Real keys live in release infrastructure and only their public halves are ever added here, by a reviewed change. The tests generate throwaway keys at run time and never read this file. A key entry is {id, algorithm: ed25519, publicKey (base64, 32 bytes), channels (lts, preview, custom), status (active or revoked), notBefore, notAfter, note}.",
+  "keys": []
+}

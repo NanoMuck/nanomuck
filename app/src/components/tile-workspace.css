@@ -1,0 +1,107 @@
+/* The four regions (docs/UI_DESIGN_V2.md section 1): strips, rails, tabs, marks. Semantic tokens only. */
+
+/* One strip of --row-strip per group; a collapsed region is a 36 px rail (RAIL in layout/regions.ts). */
+.tile-workspace .dv-groupview { --dv-tabs-and-actions-container-height: var(--row-strip); }
+.tile-workspace .dv-groupview.dv-edge-collapsed, .tile-workspace .dv-groupview.dv-groupview-header-vertical { --dv-tabs-and-actions-container-height: 36px; }
+
+/* Tabs never shrink below 96 px; what does not fit goes into dockview's chevron menu. */
+.tile-workspace .dv-groupview:not(.dv-edge-collapsed):not(.dv-groupview-header-vertical) .dv-tab { min-width: 96px; flex-shrink: 0; }
+.tile-tab { display: flex; align-items: center; gap: var(--sp-1); height: 100%; min-width: 0; padding: 0 var(--sp-2); font-size: var(--fs-caption); }
+.tile-tab-icon { flex: none; color: var(--muted); }
+.dv-active-tab .tile-tab-icon { color: var(--accent); }
+.tile-tab .dv-default-tab-content { min-width: 0; flex: 1; margin-right: var(--sp-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The front tab is never wider than its list, so it is always whole (a long title is cut with an ellipsis; the tooltip has it all).
+   The 2 px to spare are the list's own padding: taken off the tab (calc(100% - 2px)) they cut 2 px from its title whenever the list
+   was only as wide as its tabs, however much room the strip had. */
+.tile-workspace .dv-groupview:not(.dv-edge-collapsed):not(.dv-groupview-header-vertical) .dv-tabs-container { padding-right: 2px; }
+.tile-workspace .dv-groupview:not(.dv-edge-collapsed):not(.dv-groupview-header-vertical) .dv-tabs-container .dv-tab.dv-active-tab { min-width: min(96px, 100%); max-width: 100%; }
+/* Room after the last tab, so the list can start at a tab's edge (layout/tabs.ts sets it). */
+.tile-workspace .dv-groupview .dv-tabs-container::after { content: ""; flex: 0 0 var(--tab-tail, 0px); }
+.tile-tab[data-preview="true"] .dv-default-tab-content { font-style: italic; }
+.tile-tab .dv-default-tab-action { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--r-box); color: var(--muted); }
+.tile-tab .dv-default-tab-action:hover { background: var(--panel-3); color: var(--text); }
+.tile-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 var(--sp-1); border: 1px solid var(--idle-line); border-radius: var(--r-pill); background: var(--idle-bg); color: var(--text); font-size: var(--fs-caption); line-height: 1; }
+.tile-mark.tone-ok { border-color: var(--ok-line); background: var(--ok-bg); }
+.tile-mark.tone-warn { border-color: var(--warn-line); background: var(--warn-bg); }
+.tile-mark.tone-danger { border-color: var(--danger-line); background: var(--danger-bg); }
+.tile-mark.tone-info { border-color: var(--info-line); background: var(--info-bg); }
+
+/* The dock's own mark for the keyboard is a thin line that the next tab covers on one side. */
+.tile-workspace .dv-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* A rail shows icons and marks only; the tab's name is its accessible name and its tooltip. */
+.tile-workspace .dv-groupview.dv-edge-collapsed .tile-tab, .tile-workspace .dv-groupview.dv-groupview-header-vertical .tile-tab { justify-content: center; padding: 0 var(--sp-1); }
+.tile-workspace .dv-groupview.dv-edge-collapsed .tile-tab .dv-default-tab-content, .tile-workspace .dv-groupview.dv-groupview-header-vertical .tile-tab .dv-default-tab-content,
+.tile-workspace .dv-groupview.dv-edge-collapsed .tile-tab .dv-default-tab-action, .tile-workspace .dv-groupview.dv-groupview-header-vertical .tile-tab .dv-default-tab-action { display: none; }
+
+/* A rail has no room for a panel menu: its tabs open the region, and the menu is in the region's strip. */
+.tile-workspace .dv-groupview.dv-edge-collapsed .strip-actions, .tile-workspace .dv-groupview.dv-groupview-header-vertical .strip-actions { display: none; }
+
+/* A panel whose tools are below the strip: the row on top, the panel's content in what is left. */
+.tile-content.with-tools { display: flex; flex-direction: column; }
+.tile-content.with-tools > :not(.tile-tools-row) { flex: 1 1 0; min-height: 0; }
+/* Focus the app moved there itself (a project loaded) draws no ring; focus a person moves does. */
+.tile-content[data-quiet-focus]:focus-visible { outline: none; }
+
+/* The collapse button points where the region goes. */
+.region-collapse[data-region="left"] svg { transform: rotate(180deg); }
+.region-collapse[data-region="bottom"] svg { transform: rotate(90deg); }
+
+.tile-empty { display: grid; place-items: center; height: 100%; padding: var(--sp-3); color: var(--muted); font-size: var(--fs-body); text-align: center; }
+
+/* The dock takes its colours from the tokens, in all three themes: dockview's abyss palette is overridden on the shell it wears. */
+/* dockview puts its own theme class on the dock and on groups it creates later; both wear the tokens. */
+.tile-workspace .dv-shell, .tile-workspace [class*="dockview-theme-"] {
+  color-scheme: inherit; /* dockview's dark theme class would force dark native controls in the light theme */
+  --dv-group-view-background-color: var(--bg);
+  --dv-tabs-and-actions-container-background-color: var(--panel-2);
+  --dv-tabs-and-actions-container-font-size: var(--fs-caption);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--panel);
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--panel-2);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--panel);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--muted);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--panel-2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted);
+  --dv-tab-divider-color: var(--border);
+  --dv-separator-border: var(--border);
+  --dv-paneview-header-border-color: var(--border);
+  --dv-paneview-active-outline-color: var(--focus);
+  --dv-drag-over-background-color: var(--accent-bg);
+  --dv-drag-over-border-color: var(--accent);
+  --dv-edge-dock-indicator-color: var(--accent);
+  --dv-active-sash-color: var(--accent);
+  --dv-icon-hover-background-color: var(--panel-3);
+  --dv-tabs-container-scrollbar-color: var(--border-control);
+  --dv-floating-box-shadow: var(--elev-1);
+  --dv-floating-border: 1px solid var(--border-control);
+}
+/* Active tab of the active group: panel fill and a 2 px accent line. */
+.tile-workspace .dv-groupview.dv-active-group > .dv-tabs-and-actions-container .dv-tab.dv-active-tab { box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* Expand: one panel fills the workspace. Dockview keeps a 100 px column for the documents; it is hidden, not left as a sliver.
+   Every tab of the enlarged group carries data-expanded: another one that comes to its front (a waveform a run opens) is shown too. */
+.tile-workspace.tile-expanded .dv-groupview:not(.tile-expanded-group) { visibility: hidden; }
+.tile-workspace.tile-expanded .dv-render-overlay:not(:has(.tile-content[data-expanded="true"])) { visibility: hidden !important; }
+/* A region a stage hides (Write hides the console) keeps its panels mounted but takes no focus and no place in the reading order. */
+.tile-workspace .dv-view:not(.visible) { visibility: hidden; }
+/* A panel that dockview keeps in an overlay outside its group (renderer always: the terminal) is not inside the hidden view, so the overlay follows the view here. */
+.tile-workspace:has(.dv-view:not(.visible) [data-testid="dv-edge-group-region-left"]) .dv-render-overlay:has(.tile-content[data-region="left"]),
+.tile-workspace:has(.dv-view:not(.visible) [data-testid="dv-edge-group-region-right"]) .dv-render-overlay:has(.tile-content[data-region="right"]),
+.tile-workspace:has(.dv-view:not(.visible) [data-testid="dv-edge-group-region-bottom"]) .dv-render-overlay:has(.tile-content[data-region="bottom"]) { visibility: hidden !important; }
+
+/* Sashes. The groups already fill the whole dock and the 1 px line between them is drawn by the view, so a sash is not chrome: its box is the
+   divider (1 px; dockview sets its offset) and the grab area is an 8 px overlay on both neighbours, centred on the line. Hover or drag shows the
+   accent as a 3 px line. The 4 px box of dockview was 0.6 points of the 13% chrome budget (docs/UI_DESIGN_V2.md, section 3) and showed nothing. */
+.tile-workspace .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash { width: 1px; }
+.tile-workspace .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash { height: 1px; }
+@media (pointer: fine) {
+  .tile-workspace .dv-sash-container > .dv-sash:not(.dv-disabled)::before { content: ""; position: absolute; background: transparent; }
+  .tile-workspace .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash:not(.dv-disabled)::before { top: 0; bottom: 0; left: -2px; right: -5px; }
+  .tile-workspace .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash:not(.dv-disabled)::before { left: 0; right: 0; top: -2px; bottom: -5px; }
+}
+.tile-workspace .dv-sash-container > .dv-sash:not(.dv-disabled):is(:hover, :active) {
+  box-shadow: 0 0 0 1px var(--dv-active-sash-color);
+  transition: box-shadow var(--dv-active-sash-transition-duration, 0.1s) ease-in-out var(--dv-active-sash-transition-delay, 0.5s);
+}

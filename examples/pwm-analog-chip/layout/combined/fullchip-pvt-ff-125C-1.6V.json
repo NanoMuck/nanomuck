@@ -1,0 +1,9 @@
+{
+  "status": "running",
+  "corner": "ff",
+  "temperatureC": 125.0,
+  "voltageV": 1.6,
+  "stopS": 5.9999999999999995e-05,
+  "readyForTapeout": false,
+  "sourceSha256": "41aab78931ac3d987cbda877c2b36eb8cb213cf29ffda7f7b13d3008d8357b10"
+}

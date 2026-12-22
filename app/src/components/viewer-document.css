@@ -1,0 +1,53 @@
+/* Viewer documents (phase 2.3): one chrome for the layout, waveform, evidence, schematic, netlist and native viewers. Semantic tokens only. */
+.viewer-doc { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; background: var(--panel); color: var(--text); }
+.viewer-body { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; }
+.viewer-body[hidden] { display: none; }
+.viewer-body > * { min-height: 0; }
+
+/* The tools of the viewer go in this slot, ahead of the tools of the document (Cross-probe, Raw output, the (i)); the slot adds no box of its own. */
+.viewer-tools-slot { display: contents; }
+:where(.strip-tools, .panel-tools) > .viewer-toggle { display: inline-flex; align-items: center; gap: var(--sp-1); }
+:where(.strip-tools, .panel-tools) > .viewer-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.viewer-list-trigger { white-space: nowrap; }
+.viewer-list-popcount { flex: none; margin: 0; padding: var(--sp-2) var(--sp-3) 0; }
+/* A viewer's own strip tools: a zoom slider is a labelled range, like the buttons beside it. */
+:where(.strip-tools, .panel-tools, .viewer-tools-slot, .tool-host) > .viewer-zoom { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-caption); white-space: nowrap; }
+.viewer-zoom input { width: 96px; accent-color: var(--accent); }
+.viewer-note { margin: 0; padding: var(--sp-1) var(--sp-3); border-bottom: 1px solid var(--border); color: var(--muted); font-size: var(--fs-caption); }
+/* A drawing with a list beside it (the signals of an analog plot): the drawing scrolls, the list keeps its own height. */
+.viewer-split { display: flex; flex: 1 1 0; min-width: 0; min-height: 0; }
+.viewer-split > :first-child { flex: 1 1 0; min-width: 0; min-height: 0; overflow: auto; }
+.viewer-list .probe-traces { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-1); margin: 0; padding: 0 var(--sp-2); list-style: none; }
+.viewer-list .probe-traces button, .ui-pop-panel .probe-traces button { width: 100%; height: var(--h-ctl); padding: 0 var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-caption); text-align: left; cursor: pointer; }
+.ui-pop-panel .probe-traces { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0 var(--sp-2); list-style: none; }
+.viewer-line { color: var(--text); overflow-wrap: anywhere; }
+
+/* Raw output: the text of the file as it was written, in one scroller, with the way out to the file itself. */
+.viewer-raw { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; background: var(--bg); }
+.viewer-raw-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); color: var(--muted); font-size: var(--fs-caption); }
+.viewer-raw-head a { color: var(--accent); }
+.viewer-raw-head a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.viewer-raw pre { flex: 1 1 0; min-height: 0; margin: 0; padding: var(--sp-3); overflow: auto; color: var(--text); font-family: var(--font-mono); font-size: var(--fs-caption); line-height: 1.5; white-space: pre; tab-size: 4; }
+.viewer-raw pre:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.viewer-raw-clip { margin: 0; padding: var(--sp-1) var(--sp-3); border-top: 1px solid var(--border); background: var(--panel-2); color: var(--muted); font-size: var(--fs-caption); }
+
+/* Cross-probe references open at the bottom of the document the signal was chosen in; they scroll on their own and never take the drawing's last rows. */
+.viewer-probe { flex: 0 1 auto; max-height: 45%; min-height: 0; overflow: auto; border-top: 1px solid var(--border); background: var(--panel-2); }
+.viewer-probe-hint { margin: 0; padding: var(--sp-2) var(--sp-3); color: var(--muted); font-size: var(--fs-caption); }
+
+/* A list beside the drawing: collapsible to a rail, with a height of its own (never zero) when the document is short. */
+.viewer-list { display: flex; flex-direction: column; flex: 0 0 auto; width: 260px; min-width: 0; min-height: 0; border-left: 1px solid var(--border); background: var(--panel-2); overflow: hidden; }
+.viewer-list[data-open="false"] { width: var(--row-strip); }
+.viewer-list-head { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-list); padding: 0 var(--sp-2) 0 var(--sp-3); }
+.viewer-list[data-open="false"] .viewer-list-head { justify-content: center; padding: 0; }
+.viewer-list-head strong { font-size: var(--fs-caption); }
+.viewer-list-count { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-caption); text-overflow: ellipsis; white-space: nowrap; }
+.viewer-list-toggle { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--h-ctl); height: var(--h-ctl); margin-left: auto; padding: 0; border: 0; border-radius: var(--r-box); background: transparent; color: var(--muted); cursor: pointer; }
+.viewer-list-toggle:hover { background: var(--panel-3); color: var(--text); }
+.viewer-list-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.viewer-list-body { display: flex; flex-direction: column; flex: 1 1 auto; gap: var(--sp-2); min-height: 8rem; overflow: auto; padding-bottom: var(--sp-2); }
+.ui-pop-panel .viewer-list-body { min-height: 8rem; padding-top: var(--sp-2); }
+
+@media (forced-colors: active) {
+  .viewer-doc :is(.viewer-raw, .viewer-probe, .viewer-list) { border-color: CanvasText; }
+}

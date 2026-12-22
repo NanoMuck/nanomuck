@@ -1,0 +1,5 @@
+$ /tmp/nanomuck-sim-1-obj/sim-counter_tb
+%Error: counter_tb.sv:27: Assertion failed in TOP.counter_tb: disabled counter changed
+Time: 85 ns
+%Error: tb/counter_tb.sv:27: Verilog $stop
+Aborting...

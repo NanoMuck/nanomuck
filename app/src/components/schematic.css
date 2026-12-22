@@ -1,0 +1,8 @@
+/* Schematics: the page of a drawing that needs a process kit, and a file that holds only text. Semantic tokens only. */
+.pdk-schematic > button, .schematic-text-only > button { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-ctl); padding: 0 var(--sp-3); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-3); color: var(--text); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
+.pdk-schematic > button:hover, .schematic-text-only > button:hover { border-color: var(--accent); }
+.pdk-schematic > button:focus-visible, .schematic-text-only > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.schematic-text-only { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--info-bg); color: var(--text); font-size: var(--fs-caption); }
+.schematic-part .schematic-beside { text-anchor: start; }
+.schematic-place { display: flex; align-items: start; gap: var(--sp-2); }
+.schematic-place > label { flex: 1 1 0; min-width: 0; margin: 0; }

@@ -1,0 +1,14 @@
+/* The search window. Its older rules are in styles.css, which is loaded after this file: a rule here needs the more exact selector. */
+.palette-refused { display: flex; align-items: center; gap: var(--sp-2); margin: 0 var(--sp-2); color: var(--text); font-size: var(--fs-caption); }
+.palette-refused p { flex: 1; margin: 0; }
+.palette-refused:not(:has(p:empty)) { margin-bottom: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-left: 3px solid var(--warn-line); background: var(--warn-bg); }
+
+/* The window lies on --panel-3, so the chosen row needs a ground of its own. The muted text would be too pale on it. */
+.command-palette ul li.active { background: color-mix(in srgb, var(--accent) 22%, var(--panel-3)); box-shadow: inset 3px 0 0 var(--accent); }
+.command-palette ul li.active :is(small, kbd, .palette-description) { color: var(--text); }
+/* A grey row stays grey when it is chosen: a frame and a grey bar. */
+.command-palette ul li.active.disabled { background: none; box-shadow: inset 3px 0 0 var(--muted), inset 0 0 0 1px var(--border-control); }
+.command-palette ul li.active.disabled :is(small, kbd, .palette-description) { color: var(--muted); }
+@media (forced-colors: active) {
+  .command-palette ul li.active { outline: 2px solid Highlight; outline-offset: -2px; }
+}

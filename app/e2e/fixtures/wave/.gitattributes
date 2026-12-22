@@ -1,0 +1,2 @@
+# Byte-exact fixtures (SHA-256 pins, CRLF and byte order mark cases): git must never convert them.
+* -text

@@ -1,0 +1,10 @@
+/* Layout of the test-only gallery (UiKitGallery.tsx). It is not imported by the app, so it is not bundled. Semantic tokens only. */
+.ui-gallery { display: grid; gap: var(--sp-5); box-sizing: border-box; padding: var(--sp-4); background: var(--bg); color: var(--text); font-family: var(--font-ui); font-size: var(--fs-body); }
+.ui-gallery h1 { margin: 0; font-size: var(--fs-display); font-weight: 600; }
+.ui-gallery h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-title); font-weight: 600; }
+.ui-gallery section { display: grid; gap: var(--sp-3); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); }
+.ui-gallery-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.ui-gallery-label { flex: 0 0 120px; color: var(--muted); font-size: var(--fs-caption); }
+.ui-gallery-narrow { max-width: 440px; }
+.ui-gallery-number { display: grid; gap: var(--sp-1); width: 220px; }
+.ui-gallery-number input { box-sizing: border-box; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); }

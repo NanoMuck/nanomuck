@@ -1,0 +1,1396 @@
+{
+  "schemaVersion": 1,
+  "id": "asic-bcdfa72c3478",
+  "source": "build",
+  "link": "none",
+  "projectName": "m1",
+  "top": "counter",
+  "flow": "librelane",
+  "pdk": "sky130A",
+  "scl": "sky130_fd_sc_hd",
+  "createdAt": "2026-11-23T02:09:05.974424Z",
+  "completedAt": "2026-11-23T02:10:02.075532Z",
+  "status": "review",
+  "stale": null,
+  "jobs": {
+    "simulation": null,
+    "build": "asic-bcdfa72c3478"
+  },
+  "manifest": null,
+  "stages": [
+    {
+      "id": "inputs",
+      "label": "Sources & constraints",
+      "meaning": "The RTL, testbench, clock and timing constraints this run was built from.",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [],
+      "checks": [
+        {
+          "id": "constraints",
+          "label": "Timing constraints (OpenSTA check_setup)",
+          "status": "review",
+          "required": true,
+          "detail": "Complete, but generic: no project SDC, so LibreLane's defaults apply (clock clk at 10 ns; every input and output delayed by 20 % of the period; 0.25 ns uncertainty; 33.442 fF output load). Add asic.sdc with the real interface timing if the chip talks to other devices.",
+          "step": "55-openroad-stapostpnr",
+          "hint": "Constrain the listed ports in the project SDC, or declare false paths for inputs that are truly asynchronous."
+        }
+      ],
+      "metrics": [
+        {
+          "key": "clock",
+          "label": "Clock clk",
+          "value": 10,
+          "unit": "ns"
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "src/counter.sv",
+          "step": null,
+          "path": "src/counter.sv",
+          "bytes": null,
+          "mediaType": "",
+          "role": "source",
+          "jobId": "asic-bcdfa72c3478",
+          "sha256": "84d51a6d4c658719127fb6f0055ff1bb1f3ac8d9103326f6e4c7fcfc42e76fe5"
+        },
+        {
+          "name": "tb/counter_tb.sv",
+          "step": null,
+          "path": "tb/counter_tb.sv",
+          "bytes": null,
+          "mediaType": "",
+          "role": "source",
+          "jobId": "asic-bcdfa72c3478",
+          "sha256": "18bf7b4d2973ddcf5d5d7df10d056385a8eb039223a8e0e3d891a305af2f653c"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": null,
+      "startedAt": null,
+      "completedAt": null,
+      "state": "review",
+      "detail": "Timing constraints (OpenSTA check_setup): Complete, but generic: no project SDC, so LibreLane's defaults apply (clock clk at 10 ns; every input and output delayed by 20 % of the period; 0.25 ns uncertainty; 33.442 fF output load). Add asic.sdc with the real interface timing if the chip talks to other devices."
+    },
+    {
+      "id": "simulation",
+      "label": "RTL simulation",
+      "meaning": "The project's own testbench, run before anything is built.",
+      "jobId": null,
+      "steps": [],
+      "checks": [],
+      "metrics": [],
+      "artifacts": [],
+      "artifactsTruncated": 0,
+      "seconds": null,
+      "startedAt": null,
+      "completedAt": null,
+      "state": "not_run",
+      "detail": "No simulation of these files has been recorded."
+    },
+    {
+      "id": "rtl_checks",
+      "label": "Lint & clock-domain checks",
+      "meaning": "Static checks of the RTL: lint, inferred latches, clock-domain crossings.",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 1,
+          "id": null,
+          "name": "verilator lint",
+          "slug": "verilator-lint",
+          "stage": "rtl_checks",
+          "flowStage": "lint",
+          "state": "completed",
+          "seconds": 1.053,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/01-verilator-lint"
+        },
+        {
+          "index": 2,
+          "id": null,
+          "name": "checker linttimingconstructs",
+          "slug": "checker-linttimingconstructs",
+          "stage": "rtl_checks",
+          "flowStage": "lint",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/02-checker-linttimingconstructs"
+        },
+        {
+          "index": 3,
+          "id": null,
+          "name": "checker linterrors",
+          "slug": "checker-linterrors",
+          "stage": "rtl_checks",
+          "flowStage": "lint",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/03-checker-linterrors"
+        },
+        {
+          "index": 4,
+          "id": null,
+          "name": "checker lintwarnings",
+          "slug": "checker-lintwarnings",
+          "stage": "rtl_checks",
+          "flowStage": "lint",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/04-checker-lintwarnings"
+        }
+      ],
+      "checks": [
+        {
+          "id": "cdc",
+          "label": "Clock domains and resets (structural CDC)",
+          "status": "review",
+          "required": true,
+          "detail": "1 register(s) in 1 clock domain(s) (clk); 1 register(s) reset asynchronously straight from input rst_n: its release must be synchronous to the clock (synchronise it, or guarantee it on the board).",
+          "step": null,
+          "hint": "Check every crossing has a synchroniser; a reset synchroniser's first flop is expected to be reset asynchronously."
+        }
+      ],
+      "metrics": [
+        {
+          "key": "design__lint_error__count",
+          "label": "Lint errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__lint_warning__count",
+          "label": "Lint warnings",
+          "value": 446,
+          "unit": ""
+        },
+        {
+          "key": "design__inferred_latch__count",
+          "label": "Inferred latches",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "COMMANDS",
+          "step": "verilator-lint",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/01-verilator-lint/COMMANDS",
+          "bytes": 599,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "verilator-lint",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/01-verilator-lint/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "verilator-lint.log",
+          "step": "verilator-lint",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/01-verilator-lint/verilator-lint.log",
+          "bytes": 229527,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "verilator-lint.process_stats.json",
+          "step": "verilator-lint",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/01-verilator-lint/verilator-lint.process_stats.json",
+          "bytes": 485,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "checker-linttimingconstructs",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/02-checker-linttimingconstructs/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 1.053,
+      "startedAt": "2026-11-23T02:09:08.370704Z",
+      "completedAt": "2026-11-23T02:09:09.446602Z",
+      "state": "review",
+      "detail": "Clock domains and resets (structural CDC): 1 register(s) in 1 clock domain(s) (clk); 1 register(s) reset asynchronously straight from input rst_n: its release must be synchronous to the clock (synchronise it, or guarantee it on the board)."
+    },
+    {
+      "id": "synthesis",
+      "label": "Synthesis",
+      "meaning": "RTL mapped to the technology's standard cells (Yosys).",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 5,
+          "id": null,
+          "name": "yosys jsonheader",
+          "slug": "yosys-jsonheader",
+          "stage": "synthesis",
+          "flowStage": "synthesis",
+          "state": "completed",
+          "seconds": 0.293,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/05-yosys-jsonheader"
+        },
+        {
+          "index": 6,
+          "id": null,
+          "name": "yosys synthesis",
+          "slug": "yosys-synthesis",
+          "stage": "synthesis",
+          "flowStage": "synthesis",
+          "state": "completed",
+          "seconds": 0.612,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/06-yosys-synthesis"
+        },
+        {
+          "index": 7,
+          "id": null,
+          "name": "checker yosysunmappedcells",
+          "slug": "checker-yosysunmappedcells",
+          "stage": "synthesis",
+          "flowStage": "synthesis",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/07-checker-yosysunmappedcells"
+        },
+        {
+          "index": 8,
+          "id": null,
+          "name": "checker yosyssynthchecks",
+          "slug": "checker-yosyssynthchecks",
+          "stage": "synthesis",
+          "flowStage": "synthesis",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/08-checker-yosyssynthchecks"
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "design__instance__count",
+          "label": "Cells",
+          "value": 26,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__area",
+          "label": "Cell area",
+          "value": 380.3648,
+          "unit": "µm²"
+        },
+        {
+          "key": "design__instance_unmapped__count",
+          "label": "Unmapped cells",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "COMMANDS",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/05-yosys-jsonheader/COMMANDS",
+          "bytes": 466,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "counter.h.json",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/05-yosys-jsonheader/counter.h.json",
+          "bytes": 4820,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "extra.json",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/05-yosys-jsonheader/extra.json",
+          "bytes": 254,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/05-yosys-jsonheader/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "yosys-jsonheader.log",
+          "step": "yosys-jsonheader",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/05-yosys-jsonheader/yosys-jsonheader.log",
+          "bytes": 36522,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-bcdfa72c3478"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 0.909,
+      "startedAt": "2026-11-23T02:09:09.446602Z",
+      "completedAt": "2026-11-23T02:09:10.375644Z",
+      "state": "passed",
+      "detail": "6 step(s) completed."
+    },
+    {
+      "id": "floorplan",
+      "label": "Floorplan & power grid",
+      "meaning": "Die and core, tap cells, I/O pins and the power network (OpenROAD).",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 11,
+          "id": null,
+          "name": "openroad checkmacroinstances",
+          "slug": "openroad-checkmacroinstances",
+          "stage": "floorplan",
+          "flowStage": "floorplan",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/11-openroad-checkmacroinstances"
+        },
+        {
+          "index": 12,
+          "id": null,
+          "name": "openroad staprepnr",
+          "slug": "openroad-staprepnr",
+          "stage": "floorplan",
+          "flowStage": "floorplan",
+          "state": "completed",
+          "seconds": 0.438,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/12-openroad-staprepnr"
+        },
+        {
+          "index": 13,
+          "id": null,
+          "name": "openroad floorplan",
+          "slug": "openroad-floorplan",
+          "stage": "floorplan",
+          "flowStage": "floorplan",
+          "state": "completed",
+          "seconds": 0.81,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/13-openroad-floorplan"
+        },
+        {
+          "index": 14,
+          "id": null,
+          "name": "openroad dumprcvalues",
+          "slug": "openroad-dumprcvalues",
+          "stage": "floorplan",
+          "flowStage": "floorplan",
+          "state": "completed",
+          "seconds": 0.711,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/14-openroad-dumprcvalues"
+        }
+      ],
+      "checks": [
+        {
+          "id": "power_grid",
+          "label": "Power-grid connectivity",
+          "status": "passed",
+          "required": true,
+          "detail": "0 findings.",
+          "step": "21-openroad-generatepdn",
+          "hint": null
+        }
+      ],
+      "metrics": [
+        {
+          "key": "design__die__area",
+          "label": "Die area",
+          "value": 10000,
+          "unit": "µm²"
+        },
+        {
+          "key": "design__core__area",
+          "label": "Core area",
+          "value": 6761.48,
+          "unit": "µm²"
+        },
+        {
+          "key": "design__instance__utilization",
+          "label": "Utilisation",
+          "value": 0.072909,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "runtime.txt",
+          "step": "openroad-checkmacroinstances",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/11-openroad-checkmacroinstances/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "openroad-staprepnr",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/12-openroad-staprepnr/COMMANDS",
+          "bytes": 465,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "openroad-staprepnr",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/12-openroad-staprepnr/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "summary.rpt",
+          "step": "openroad-staprepnr",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/12-openroad-staprepnr/summary.rpt",
+          "bytes": 2770,
+          "mediaType": "text/plain",
+          "role": "report",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "_env.tcl",
+          "step": "openroad-floorplan",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/13-openroad-floorplan/_env.tcl",
+          "bytes": 6057,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 2.771,
+      "startedAt": "2026-11-23T02:09:10.375644Z",
+      "completedAt": "2026-11-23T02:09:12.354258Z",
+      "state": "passed",
+      "detail": "9 step(s) completed."
+    },
+    {
+      "id": "placement",
+      "label": "Placement",
+      "meaning": "Global and detailed placement of every cell, with timing repair.",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 17,
+          "id": null,
+          "name": "odb manualmacroplacement",
+          "slug": "odb-manualmacroplacement",
+          "stage": "placement",
+          "flowStage": "placement",
+          "state": "completed",
+          "seconds": 0.0,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/17-odb-manualmacroplacement"
+        },
+        {
+          "index": 18,
+          "id": null,
+          "name": "openroad cutrows",
+          "slug": "openroad-cutrows",
+          "stage": "placement",
+          "flowStage": "placement",
+          "state": "completed",
+          "seconds": 0.405,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/18-openroad-cutrows"
+        },
+        {
+          "index": 24,
+          "id": null,
+          "name": "openroad globalplacementskipio",
+          "slug": "openroad-globalplacementskipio",
+          "stage": "placement",
+          "flowStage": "placement",
+          "state": "completed",
+          "seconds": 0.406,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/24-openroad-globalplacementskipio"
+        },
+        {
+          "index": 25,
+          "id": null,
+          "name": "openroad ioplacement",
+          "slug": "openroad-ioplacement",
+          "stage": "placement",
+          "flowStage": "placement",
+          "state": "completed",
+          "seconds": 0.404,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/25-openroad-ioplacement"
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "design__instance__count",
+          "label": "Cells",
+          "value": 127,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__utilization",
+          "label": "Utilisation",
+          "value": 0.0875278,
+          "unit": ""
+        },
+        {
+          "key": "design__instance__displacement__max",
+          "label": "Max displacement",
+          "value": 0,
+          "unit": "µm"
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "runtime.txt",
+          "step": "odb-manualmacroplacement",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/17-odb-manualmacroplacement/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "_env.tcl",
+          "step": "openroad-cutrows",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/18-openroad-cutrows/_env.tcl",
+          "bytes": 5319,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "openroad-cutrows",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/18-openroad-cutrows/COMMANDS",
+          "bytes": 271,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "openroad-cutrows.log",
+          "step": "openroad-cutrows",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/18-openroad-cutrows/openroad-cutrows.log",
+          "bytes": 1544,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "openroad-cutrows.process_stats.json",
+          "step": "openroad-cutrows",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/18-openroad-cutrows/openroad-cutrows.process_stats.json",
+          "bytes": 487,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 5.655,
+      "startedAt": "2026-11-23T02:09:12.354258Z",
+      "completedAt": "2026-11-23T02:09:12.354258Z",
+      "state": "passed",
+      "detail": "13 step(s) completed."
+    },
+    {
+      "id": "cts",
+      "label": "Clock tree",
+      "meaning": "Clock tree synthesis and the timing repair that follows it.",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 35,
+          "id": null,
+          "name": "openroad cts",
+          "slug": "openroad-cts",
+          "stage": "cts",
+          "flowStage": "cts",
+          "state": "completed",
+          "seconds": 5.132,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/35-openroad-cts"
+        },
+        {
+          "index": 36,
+          "id": null,
+          "name": "openroad stamidpnr",
+          "slug": "openroad-stamidpnr-1",
+          "stage": "cts",
+          "flowStage": "cts",
+          "state": "completed",
+          "seconds": 0.509,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/36-openroad-stamidpnr-1"
+        },
+        {
+          "index": 37,
+          "id": null,
+          "name": "openroad resizertimingpostcts",
+          "slug": "openroad-resizertimingpostcts",
+          "stage": "cts",
+          "flowStage": "cts",
+          "state": "completed",
+          "seconds": 2.972,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/37-openroad-resizertimingpostcts"
+        },
+        {
+          "index": 38,
+          "id": null,
+          "name": "openroad stamidpnr",
+          "slug": "openroad-stamidpnr-2",
+          "stage": "cts",
+          "flowStage": "cts",
+          "state": "completed",
+          "seconds": 0.651,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/38-openroad-stamidpnr-2"
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "clock__skew__worst_setup",
+          "label": "Clock skew (setup)",
+          "value": 0.261969,
+          "unit": "ns"
+        },
+        {
+          "key": "design__instance__count__class:clock_buffer",
+          "label": "Clock buffers",
+          "value": 3,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "_env.tcl",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/35-openroad-cts/_env.tcl",
+          "bytes": 6087,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/35-openroad-cts/COMMANDS",
+          "bytes": 262,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "counter.nl.v",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/35-openroad-cts/counter.nl.v",
+          "bytes": 12162,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "counter.pnl.v",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/35-openroad-cts/counter.pnl.v",
+          "bytes": 20728,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "counter.sdc",
+          "step": "openroad-cts",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/35-openroad-cts/counter.sdc",
+          "bytes": 2744,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 9.264,
+      "startedAt": "2026-11-23T02:09:12.354258Z",
+      "completedAt": "2026-11-23T02:09:12.354258Z",
+      "state": "passed",
+      "detail": "4 step(s) completed."
+    },
+    {
+      "id": "routing",
+      "label": "Routing",
+      "meaning": "Global and detailed routing, antenna repair and filler cells.",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 15,
+          "id": null,
+          "name": "odb checkmacroantennaproperties",
+          "slug": "odb-checkmacroantennaproperties",
+          "stage": "routing",
+          "flowStage": "routing",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/15-odb-checkmacroantennaproperties"
+        },
+        {
+          "index": 16,
+          "id": null,
+          "name": "odb setpowerconnections",
+          "slug": "odb-setpowerconnections",
+          "stage": "routing",
+          "flowStage": "routing",
+          "state": "completed",
+          "seconds": 0.606,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/16-odb-setpowerconnections"
+        },
+        {
+          "index": 39,
+          "id": null,
+          "name": "openroad globalrouting",
+          "slug": "openroad-globalrouting",
+          "stage": "routing",
+          "flowStage": "routing",
+          "state": "completed",
+          "seconds": 0.54,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/39-openroad-globalrouting"
+        },
+        {
+          "index": 40,
+          "id": null,
+          "name": "openroad checkantennas",
+          "slug": "openroad-checkantennas",
+          "stage": "routing",
+          "flowStage": "routing",
+          "state": "completed",
+          "seconds": 0.427,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/40-openroad-checkantennas"
+        }
+      ],
+      "checks": [
+        {
+          "id": "route_drc",
+          "label": "Routing DRC",
+          "status": "passed",
+          "required": true,
+          "detail": "0 findings.",
+          "step": "44-openroad-detailedrouting",
+          "hint": null
+        },
+        {
+          "id": "antenna",
+          "label": "Antenna",
+          "status": "passed",
+          "required": false,
+          "detail": "0 findings.",
+          "step": "40-openroad-checkantennas",
+          "hint": null
+        }
+      ],
+      "metrics": [
+        {
+          "key": "route__wirelength",
+          "label": "Wirelength",
+          "value": 963,
+          "unit": "µm"
+        },
+        {
+          "key": "global_route__wirelength",
+          "label": "Global-route wirelength",
+          "value": 1773,
+          "unit": "µm"
+        },
+        {
+          "key": "route__drc_errors",
+          "label": "Routing DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "route__antenna_violation__count",
+          "label": "Antenna violations",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "runtime.txt",
+          "step": "odb-checkmacroantennaproperties",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/15-odb-checkmacroantennaproperties/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "odb-setpowerconnections",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/16-odb-setpowerconnections/COMMANDS",
+          "bytes": 1035,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "odb-setpowerconnections.log",
+          "step": "odb-setpowerconnections",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/16-odb-setpowerconnections/odb-setpowerconnections.log",
+          "bytes": 50,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "odb-setpowerconnections.process_stats.json",
+          "step": "odb-setpowerconnections",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/16-odb-setpowerconnections/odb-setpowerconnections.process_stats.json",
+          "bytes": 503,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "or_metrics_out.json",
+          "step": "odb-setpowerconnections",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/16-odb-setpowerconnections/or_metrics_out.json",
+          "bytes": 130,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 8.89,
+      "startedAt": "2026-11-23T02:09:12.354258Z",
+      "completedAt": "2026-11-23T02:09:36.313211Z",
+      "state": "passed",
+      "detail": "18 step(s) completed."
+    },
+    {
+      "id": "timing",
+      "label": "Timing & power analysis",
+      "meaning": "Post-route static timing at every corner, parasitic extraction, IR drop.",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 54,
+          "id": null,
+          "name": "openroad rcx",
+          "slug": "openroad-rcx",
+          "stage": "timing",
+          "flowStage": "sta",
+          "state": "completed",
+          "seconds": 0.454,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/54-openroad-rcx"
+        },
+        {
+          "index": 55,
+          "id": null,
+          "name": "openroad stapostpnr",
+          "slug": "openroad-stapostpnr",
+          "stage": "timing",
+          "flowStage": "sta",
+          "state": "completed",
+          "seconds": 1.409,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/55-openroad-stapostpnr"
+        },
+        {
+          "index": 56,
+          "id": null,
+          "name": "openroad irdropreport",
+          "slug": "openroad-irdropreport",
+          "stage": "timing",
+          "flowStage": "sta",
+          "state": "completed",
+          "seconds": 0.901,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/56-openroad-irdropreport"
+        }
+      ],
+      "checks": [
+        {
+          "id": "max_slew",
+          "label": "Max slew",
+          "status": "passed",
+          "required": false,
+          "detail": "0 findings.",
+          "step": "12-openroad-staprepnr",
+          "hint": null
+        },
+        {
+          "id": "max_cap",
+          "label": "Max capacitance",
+          "status": "passed",
+          "required": false,
+          "detail": "0 findings.",
+          "step": "12-openroad-staprepnr",
+          "hint": null
+        },
+        {
+          "id": "setup",
+          "label": "Setup timing",
+          "status": "passed",
+          "required": true,
+          "detail": "Met at all 9 corners; worst 5.444 ns at max_ss_100C_1v60 (checked corners ['*tt*']: worst 6.530 ns at max_tt_025C_1v80).",
+          "step": "55-openroad-stapostpnr",
+          "hint": null
+        },
+        {
+          "id": "hold",
+          "label": "Hold timing",
+          "status": "passed",
+          "required": true,
+          "detail": "Worst hold slack 0.113 ns at min_ff_n40C_1v95.",
+          "step": "55-openroad-stapostpnr",
+          "hint": null
+        }
+      ],
+      "metrics": [
+        {
+          "key": "timing__setup__ws",
+          "label": "Worst setup slack",
+          "value": 5.443869509266976,
+          "unit": "ns"
+        },
+        {
+          "key": "timing__hold__ws",
+          "label": "Worst hold slack",
+          "value": 0.11294179799957789,
+          "unit": "ns"
+        },
+        {
+          "key": "power__total",
+          "label": "Total power",
+          "value": 0.0003071673563681543,
+          "unit": "W"
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "_env_ThreadPoolExecutor-3_0.tcl",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/54-openroad-rcx/_env_ThreadPoolExecutor-3_0.tcl",
+          "bytes": 5685,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "_env_ThreadPoolExecutor-3_1.tcl",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/54-openroad-rcx/_env_ThreadPoolExecutor-3_1.tcl",
+          "bytes": 5685,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "_env_ThreadPoolExecutor-3_2.tcl",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/54-openroad-rcx/_env_ThreadPoolExecutor-3_2.tcl",
+          "bytes": 5685,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/54-openroad-rcx/COMMANDS",
+          "bytes": 786,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "or_metrics_out.json",
+          "step": "openroad-rcx",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/54-openroad-rcx/or_metrics_out.json",
+          "bytes": 1184,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 2.764,
+      "startedAt": "2026-11-23T02:09:36.313211Z",
+      "completedAt": "2026-11-23T02:09:38.964575Z",
+      "state": "passed",
+      "detail": "3 step(s) completed."
+    },
+    {
+      "id": "physical",
+      "label": "Physical verification",
+      "meaning": "Stream-out, XOR of the two GDS writers, DRC, LVS and overlap checks.",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 57,
+          "id": null,
+          "name": "magic streamout",
+          "slug": "magic-streamout",
+          "stage": "physical",
+          "flowStage": "drc_lvs",
+          "state": "completed",
+          "seconds": 1.023,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/57-magic-streamout"
+        },
+        {
+          "index": 58,
+          "id": null,
+          "name": "klayout streamout",
+          "slug": "klayout-streamout",
+          "stage": "physical",
+          "flowStage": "drc_lvs",
+          "state": "completed",
+          "seconds": 1.817,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/58-klayout-streamout"
+        },
+        {
+          "index": 59,
+          "id": null,
+          "name": "klayout render",
+          "slug": "klayout-render",
+          "stage": "physical",
+          "flowStage": "drc_lvs",
+          "state": "completed",
+          "seconds": 1.533,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/59-klayout-render"
+        },
+        {
+          "index": 60,
+          "id": null,
+          "name": "magic writelef",
+          "slug": "magic-writelef",
+          "stage": "physical",
+          "flowStage": "drc_lvs",
+          "state": "completed",
+          "seconds": 0.852,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/60-magic-writelef"
+        }
+      ],
+      "checks": [
+        {
+          "id": "xor",
+          "label": "GDS XOR (Magic vs KLayout stream-out)",
+          "status": "passed",
+          "required": true,
+          "detail": "0 findings.",
+          "step": "62-klayout-xor",
+          "hint": null
+        },
+        {
+          "id": "magic_drc",
+          "label": "Magic DRC",
+          "status": "passed",
+          "required": true,
+          "detail": "0 findings.",
+          "step": "64-magic-drc",
+          "hint": null
+        },
+        {
+          "id": "klayout_drc",
+          "label": "KLayout DRC",
+          "status": "passed",
+          "required": true,
+          "detail": "0 findings.",
+          "step": "65-klayout-drc",
+          "hint": null
+        },
+        {
+          "id": "illegal_overlap",
+          "label": "Illegal overlaps",
+          "status": "passed",
+          "required": true,
+          "detail": "0 findings.",
+          "step": "68-magic-spiceextraction",
+          "hint": null
+        }
+      ],
+      "metrics": [
+        {
+          "key": "magic__drc_error__count",
+          "label": "Magic DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "klayout__drc_error__count",
+          "label": "KLayout DRC errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__lvs_error__count",
+          "label": "LVS errors",
+          "value": 0,
+          "unit": ""
+        },
+        {
+          "key": "design__xor_difference__count",
+          "label": "XOR differences",
+          "value": 0,
+          "unit": ""
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "_env.tcl",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/57-magic-streamout/_env.tcl",
+          "bytes": 87814,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "COMMANDS",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/57-magic-streamout/COMMANDS",
+          "bytes": 223,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "magic-streamout.log",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/57-magic-streamout/magic-streamout.log",
+          "bytes": 24006,
+          "mediaType": "text/plain",
+          "role": "log",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "magic-streamout.process_stats.json",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/57-magic-streamout/magic-streamout.process_stats.json",
+          "bytes": 499,
+          "mediaType": "application/json",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        },
+        {
+          "name": "runtime.txt",
+          "step": "magic-streamout",
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/57-magic-streamout/runtime.txt",
+          "bytes": 12,
+          "mediaType": "text/plain",
+          "role": "step-file",
+          "jobId": "asic-bcdfa72c3478"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 13.228,
+      "startedAt": "2026-11-23T02:09:38.964575Z",
+      "completedAt": "2026-11-23T02:09:52.255366Z",
+      "state": "passed",
+      "detail": "18 step(s) completed."
+    },
+    {
+      "id": "gds",
+      "label": "GDSII & report",
+      "meaning": "The final layout files and the manufacturability report.",
+      "jobId": "asic-bcdfa72c3478",
+      "steps": [
+        {
+          "index": 76,
+          "id": null,
+          "name": "misc reportmanufacturability",
+          "slug": "misc-reportmanufacturability",
+          "stage": "gds",
+          "flowStage": "gds",
+          "state": "completed",
+          "seconds": 0.001,
+          "directory": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/76-misc-reportmanufacturability"
+        }
+      ],
+      "checks": [],
+      "metrics": [
+        {
+          "key": "design__instance__count__stdcell",
+          "label": "Standard cells",
+          "value": 138,
+          "unit": ""
+        },
+        {
+          "key": "design__die__area",
+          "label": "Die area",
+          "value": 10000,
+          "unit": "µm²"
+        }
+      ],
+      "artifacts": [
+        {
+          "name": "counter.gds",
+          "step": null,
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/final/gds/counter.gds",
+          "bytes": 339734,
+          "mediaType": "application/octet-stream",
+          "role": "gds",
+          "jobId": "asic-bcdfa72c3478",
+          "sha256": "d8005e390d9ef25d04e4bbb23557f0ca105e1516a8d062daf386dc8b4f2c3224"
+        },
+        {
+          "name": "counter.klayout.gds",
+          "step": null,
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/final/klayout_gds/counter.klayout.gds",
+          "bytes": 246438,
+          "mediaType": "application/octet-stream",
+          "role": "gds",
+          "jobId": "asic-bcdfa72c3478",
+          "sha256": "17fd70e16861ddd379e4c125d03eeb77ab2230862eaa87ba4b70b8e7ce52eca1"
+        },
+        {
+          "name": "counter.lef",
+          "step": null,
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/final/lef/counter.lef",
+          "bytes": 3526,
+          "mediaType": "text/plain",
+          "role": "lef",
+          "jobId": "asic-bcdfa72c3478",
+          "sha256": "df7c3a44593f56f1893a89e80b5396b794e2cd80a8a03e816f0df854434329d6"
+        },
+        {
+          "name": "counter.nl.v",
+          "step": null,
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/final/nl/counter.nl.v",
+          "bytes": 82039,
+          "mediaType": "text/plain",
+          "role": "netlist",
+          "jobId": "asic-bcdfa72c3478",
+          "sha256": "7599676f961018cb22e599f013d432110f82377bee2b879727d0fbe6244fe0b2"
+        },
+        {
+          "name": "counter.pnl.v",
+          "step": null,
+          "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/final/pnl/counter.pnl.v",
+          "bytes": 187673,
+          "mediaType": "text/plain",
+          "role": "netlist",
+          "jobId": "asic-bcdfa72c3478",
+          "sha256": "4d31afc04c50ed28fea661673803b95bc7e1916090d1d43d5e54163b56b84667"
+        }
+      ],
+      "artifactsTruncated": 0,
+      "seconds": 0.001,
+      "startedAt": "2026-11-23T02:09:52.255366Z",
+      "completedAt": "2026-11-23T02:10:02.075520Z",
+      "state": "passed",
+      "detail": "1 step(s) completed."
+    }
+  ],
+  "outcomes": [
+    {
+      "id": "build",
+      "label": "Build checks",
+      "meaning": "NanoMuck's fail-closed acceptance of this run's own tool results.",
+      "state": "review",
+      "detail": "Accepted: every required check recorded a passing result; 2 item(s) need your review.",
+      "counts": {
+        "passed": 13,
+        "review": 2
+      },
+      "scope": "fabrication",
+      "stale": null
+    },
+    {
+      "id": "target",
+      "label": "Target precheck",
+      "meaning": "The shuttle's own official precheck, run on its pinned PDK revision.",
+      "state": "not_applicable",
+      "target": null,
+      "detail": "The project declares no shuttle target, so no target precheck applies. The build checks are the only automated gate."
+    },
+    {
+      "id": "external",
+      "label": "External fabrication acceptance",
+      "meaning": "A foundry or shuttle operator accepting this exact design. Only they can say it; no local tool can.",
+      "state": "self_reported",
+      "record": {
+        "schemaVersion": 1,
+        "jobId": "asic-bcdfa72c3478",
+        "status": "submitted",
+        "reference": "test-ref",
+        "notes": "",
+        "recordedAt": "2026-11-23T02:20:29.364419+00:00",
+        "recordedBy": "user",
+        "gdsSha256": "d8005e390d9ef25d04e4bbb23557f0ca105e1516a8d062daf386dc8b4f2c3224",
+        "verifiedByNanoMuck": false
+      },
+      "stale": false,
+      "detail": "You recorded “submitted” (test-ref). NanoMuck cannot verify it."
+    }
+  ],
+  "tools": {
+    "librelane": "LibreLane v3.0.14"
+  },
+  "technology": {
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "flow": "librelane",
+    "recordedPdk": null,
+    "known": true,
+    "title": "SkyWater SKY130",
+    "process": "130 nm CMOS",
+    "status": "verified",
+    "fabricable": true,
+    "pinnedRevision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+    "digital": {
+      "status": "verified",
+      "detail": "LibreLane Classic, fail-closed build acceptance"
+    },
+    "notes": [],
+    "checksRecorded": [
+      "route_drc",
+      "power_grid",
+      "xor",
+      "magic_drc",
+      "klayout_drc",
+      "illegal_overlap",
+      "lvs",
+      "antenna",
+      "max_slew",
+      "max_cap",
+      "setup",
+      "hold",
+      "constraints",
+      "ir_drop",
+      "cdc"
+    ],
+    "foundryDeck": null
+  },
+  "gds": {
+    "jobId": "asic-bcdfa72c3478",
+    "path": ".wafersmith/runs/asic-bcdfa72c3478/design/runs/asic-bcdfa72c3478/final/gds/counter.gds",
+    "name": "counter.gds",
+    "bytes": 339734,
+    "sha256": "d8005e390d9ef25d04e4bbb23557f0ca105e1516a8d062daf386dc8b4f2c3224",
+    "top": "counter"
+  },
+  "command": [
+    "librelane",
+    "--flow",
+    "Classic",
+    "--manual-pdk",
+    "--pdk-root",
+    "/opt/siliconbench/pdks"
+  ]
+}

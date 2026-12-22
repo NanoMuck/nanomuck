@@ -1,0 +1,42 @@
+node_modules/
+dist/
+dist-release/
+target/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.coverage
+*.py[cod]
+*.log
+.DS_Store
+.idea/
+.vscode/
+work/
+.wafersmith/
+.siliconbench/
+src-tauri/resources/siliconbenchd.exe
+src-tauri/resources/wafersmithd.exe
+src-tauri/resources/nanomuckd.exe
+src-tauri/resources/revision.txt
+outputs/
+experiment-exports/
+*.egg-info/
+build/
+*.lock
+!Cargo.lock
+!package-lock.json
+# Pinned upstream Nix environments (wafer.space template and precheck)
+!targets/**/flake.lock
+/sky130_inv.ext
+
+# Live PVT matrix state and multi-MB generated waveforms (regenerable, see docs/FULLCHIP_PVT.md)
+examples/pwm-analog-chip/layout/combined/pvt/*.csv
+examples/pwm-analog-chip/layout/combined/pvt/interrupted-*.json
+
+# Small native-tool evidence logs that the integrated submission check hashes
+!examples/pwm-analog-chip/layout/combined/*.log
+!examples/pwm-analog-chip/layout/passives/*.log
+# Playwright
+app/test-results/
+app/playwright-report/

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:wafersmith:schema:flow",
+  "title": "NanoMuck ASIC flow state",
+  "type": "object",
+  "required": ["schemaVersion", "adapter", "stages"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "adapter": { "type": "string" },
+    "stages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "status": { "enum": ["idle", "queued", "running", "success", "warning", "failed"] }
+        }
+      }
+    }
+  }
+}

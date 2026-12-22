@@ -1,0 +1,249 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../api/client";
+import type { Job, ProjectInfo, ProjectResult } from "../types";
+import { CharacterizationPanel, runOf } from "./CharacterizationPanel";
+
+vi.mock("../api/client", () => ({ api: { listJobs: vi.fn(), getJob: vi.fn(), startRtlLint: vi.fn(), startDigitalCheck: vi.fn(),
+  startCace: vi.fn(), startMonteCarlo: vi.fn(), startSignoff: vi.fn(), signoff: vi.fn(), timingPaths: vi.fn(), cancelJob: vi.fn(), prepareSubmission: vi.fn(),
+  verilatorStatus: vi.fn(), yosysStatus: vi.fn(), ngspiceStatus: vi.fn(), caceStatus: vi.fn(), health: vi.fn() } }));
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const digital = { root: "/p", descriptorPath: "/p/p.sbproj",
+  descriptor: { name: "P", design: { top: "counter", sources: ["src/counter.sv"] } } } as unknown as ProjectInfo;
+const job = (id: string, kind: Job["kind"], status: Job["status"], createdAt = "2026-10-12T00:00:00Z") =>
+  ({ id, kind, status, stage: "done", projectRoot: "/p", createdAt, artifacts: [], logs: [] }) as unknown as Job;
+
+let root: Root | null = null;
+const host = () => document.body; // the dialog form renders in a portal on the body, the tile form in the mount node
+async function render(element: React.ReactElement) {
+  const node = document.createElement("div"); document.body.append(node); root = createRoot(node);
+  await act(async () => { root!.render(element); });
+  await act(async () => { await Promise.resolve(); });
+}
+/** The tools answer as the daemon does when the runtime is installed, or (false) when it needs setup. */
+function tools(available: boolean) {
+  const status = { name: "tool", available, version: null, detail: "" };
+  for (const probe of [api.verilatorStatus, api.yosysStatus, api.ngspiceStatus, api.caceStatus]) vi.mocked(probe).mockResolvedValue(status);
+  vi.mocked(api.health).mockResolvedValue({ runtime: { type: "wsl", status: available ? "available" : "not_configured", detail: "" } } as unknown as Awaited<ReturnType<typeof api.health>>);
+}
+beforeEach(() => tools(true));
+afterEach(async () => { if (root) await act(async () => root!.unmount()); root = null; vi.clearAllMocks(); vi.useRealTimers(); document.body.innerHTML = ""; });
+const card = (title: string) => host().querySelector(`article[aria-label="${title}"]`) as HTMLElement;
+const button = (scope: Element, text: string) => [...scope.querySelectorAll("button")].find(item => item.textContent === text)!;
+const base = { beforeRun: vi.fn().mockResolvedValue(undefined), onOutput: vi.fn(), onSource: vi.fn(), onNative: vi.fn(), onTimingNative: vi.fn() };
+
+describe("characterization workbench", () => {
+  it("says which checks need setup, why a run is unavailable, and links to the settings", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    const onSettings = vi.fn();
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} onSettings={onSettings} />);
+    expect(host().querySelector('[role="tab"][aria-selected="true"]')!.textContent).toContain("Digital checks");
+    expect(card("RTL lint").textContent).toContain("Ready");
+    const formal = card("Formal checks");
+    expect(formal.textContent).toContain("Needs setup");
+    expect(button(formal, "Run formal checks").disabled).toBe(true);
+    expect(formal.textContent).toContain("Needs formal properties (digitalVerification.formal).");
+    await act(async () => { button(formal, "Set up in Project build settings").click(); });
+    expect(onSettings).toHaveBeenCalledWith("digitalVerification");
+    expect(host().querySelector('#eng-tab-digital .ui-chip')!.textContent).toBe("2");   // formal and equivalence
+  });
+
+  it("moves between sections with the arrow keys", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    const first = host().querySelector<HTMLButtonElement>("#eng-tab-digital")!;
+    await act(async () => { first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
+    expect(host().querySelector('[role="tab"][aria-selected="true"]')!.id).toBe("eng-tab-analog");
+    expect(document.activeElement?.id).toBe("eng-tab-analog");
+    expect(card("CACE characterization").textContent).toContain("Needs a CACE datasheet");
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true })); });
+    expect(host().querySelector('[role="tab"][aria-selected="true"]')!.id).toBe("eng-tab-runs");
+  });
+
+  it("links each check to its last saved run and its results", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([job("cdc-1", "digital_verification", "succeeded", "2026-10-11T00:00:00Z"),
+      job("cdc-2", "digital_verification", "failed", "2026-10-12T00:00:00Z"), job("formal-1", "digital_verification", "succeeded")]);
+    const onResults = vi.fn();
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} onResults={onResults} />);
+    const review = card("Clock / reset review");
+    expect(review.querySelector(".eng-last")!.textContent).toMatch(/^Last run: Failed/);          // the newest cdc run
+    expect(card("RTL lint").querySelector(".eng-last")).toBeNull();
+    await act(async () => { button(review, "Show in Results").click(); });
+    expect(onResults).toHaveBeenCalledWith("cdc-2");
+    await act(async () => { button(review, "Open run").click(); });
+    expect(host().querySelector('[role="tab"][aria-selected="true"]')!.id).toBe("eng-tab-runs");
+    expect(host().querySelector('[aria-label="Selected run"]')!.textContent).toContain("failed");
+    expect(runOf("formal", job("formal-9", "digital_verification", "queued"))).toBe(true);
+    expect(runOf("cdc", job("formal-9", "digital_verification", "queued"))).toBe(false);
+  });
+
+  it("the failed formal card stays failed after a good clock review, with the sentence of the overview", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([job("formal-2", "digital_verification", "cancelled", "2026-10-13T00:00:00Z"), job("cdc-1", "digital_verification", "succeeded", "2026-10-12T00:00:00Z"), job("formal-1", "digital_verification", "failed", "2026-10-11T00:00:00Z")]);
+    const parts = [{ mode: "formal", label: "Formal", state: "failed", checked: true, detail: "The rule full_empty is broken.", job: "formal-1" }, { mode: "cdc", label: "Clock review", state: "review", checked: true, detail: "2 crossings to review.", job: "cdc-1" }];
+    const results = [{ kind: "digital_verification", label: "Digital checks", state: "failed", detail: "", job: "formal-1", parts }] as unknown as ProjectResult[];
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} results={results} />);
+    const formal = [...host().querySelectorAll<HTMLElement>(".eng-last")].find(line => line.textContent!.includes("full_empty"))!;
+    expect(formal.textContent).toMatch(/^Last run: Failed The rule full_empty is broken\./);
+    expect(card("Clock / reset review").querySelector(".eng-last")!.textContent).toMatch(/^Last run: Needs review 2 crossings to review\./);
+  });
+  it("drops a polling answer for a run that is no longer selected", async () => {
+    vi.useFakeTimers();
+    const saved = job("lint-old", "rtl_lint", "succeeded");
+    vi.mocked(api.listJobs).mockResolvedValue([saved]);
+    vi.mocked(api.startRtlLint).mockResolvedValue(job("lint-new", "rtl_lint", "running"));
+    let answer!: (value: Job) => void;
+    vi.mocked(api.getJob).mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    await act(async () => { button(card("RTL lint"), "Run lint").click(); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(host().querySelector('[aria-label="Selected run"]')!.textContent).toContain("running");
+    await act(async () => { vi.advanceTimersByTime(1300); });                 // a poll for lint-new is in flight
+    expect(api.getJob).toHaveBeenCalledWith("lint-new");
+    // The learner switches to the saved run; the late poll answer must not replace it.
+    vi.mocked(api.cancelJob).mockResolvedValue(job("lint-new", "rtl_lint", "cancelled"));
+    await act(async () => { button(host(), "Stop run").click(); await Promise.resolve(); });
+    const select = host().querySelector<HTMLSelectElement>('select[aria-label="Saved runs"]')!;
+    await act(async () => { select.value = "lint-old"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    await act(async () => { answer(job("lint-new", "rtl_lint", "failed")); await Promise.resolve(); });
+    expect(select.value).toBe("lint-old");
+    // a run is called like the card that starts it, never by the service's own word for its kind
+    expect(select.selectedOptions[0]!.textContent).toMatch(/^RTL lint · 12 Oct \d\d:\d\d · succeeded$/);
+    expect(host().querySelector('[aria-label="Selected run"] .job-status')!.textContent).toBe("succeeded");   // still the saved run
+  });
+
+  it("ignores a polling error that arrives after the selected run changed or the panel closed", async () => {
+    vi.useFakeTimers();
+    vi.mocked(api.listJobs).mockResolvedValue([job("lint-old", "rtl_lint", "succeeded")]);
+    vi.mocked(api.startRtlLint).mockResolvedValue(job("lint-new", "rtl_lint", "running"));
+    let fail!: (reason: unknown) => void;
+    vi.mocked(api.getJob).mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    await act(async () => { button(card("RTL lint"), "Run lint").click(); await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { vi.advanceTimersByTime(1300); });                 // a poll for lint-new is in flight
+    expect(api.getJob).toHaveBeenCalledWith("lint-new");
+    // Switch to the saved run while the active one is still polling ("Open run" on the card).
+    await act(async () => { host().querySelector<HTMLButtonElement>("#eng-tab-digital")!.click(); });
+    await act(async () => { button(card("RTL lint"), "Open run").click(); });
+    await act(async () => { fail(new Error("late polling failure")); await Promise.resolve(); });
+    expect(host().textContent).not.toContain("late polling failure");
+    expect(host().querySelector('[aria-label="Selected run"] .job-status')!.textContent).toBe("succeeded");
+    // After closing, a late error must not update the unmounted panel.
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    await act(async () => { root!.unmount(); }); root = null;
+    expect(() => fail(new Error("after close"))).not.toThrow();
+  });
+
+  it("stays open when embedded and closes after navigating as a dialog", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    vi.mocked(api.timingPaths).mockResolvedValue({ reports: [{ path: "reports/sta.rpt", current: true, database: null,
+      paths: [{ line: 12, startpoint: "a_reg", endpoint: "b_reg", slackNs: -0.4, nets: [] }] }], truncated: false } as unknown as Awaited<ReturnType<typeof api.timingPaths>>);
+    const onClose = vi.fn(); const onSource = vi.fn();
+    await render(<CharacterizationPanel {...base} project={digital} embedded onClose={onClose} onSource={onSource} />);
+    expect(host().querySelector('[role="dialog"]')).toBeNull();
+    await act(async () => { button(card("Timing paths"), "Explore timing paths").click(); });
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { button(host(), "a_reg → b_reg · slack -0.4 ns").click(); });
+    expect(onSource).toHaveBeenCalledWith("reports/sta.rpt", 12);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not call a configured check ready while its tools need setup", async () => {
+    tools(false);
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    const lint = card("RTL lint");
+    expect(lint.querySelector(".ui-chip")!.textContent).toBe("Needs tools");
+    expect(button(lint, "Run lint").disabled).toBe(true);
+    expect(lint.textContent).toContain("The digital tools are not ready.");
+    expect(api.verilatorStatus).toHaveBeenCalledWith("/p/p.sbproj");           // the project's own toolchain, as the Overview asks
+    expect(card("Formal checks").querySelector(".ui-chip")!.textContent).toBe("Needs setup");   // settings come first
+    // After setting the tools up, the same card is asked again.
+    tools(true);
+    await act(async () => { button(card("RTL lint"), "Check again").click(); await Promise.resolve(); });
+    expect(card("RTL lint").querySelector(".ui-chip")!.textContent).toBe("Ready");
+    expect(button(card("RTL lint"), "Run lint").disabled).toBe(false);
+  });
+
+  it("asks for each analog and signoff check's own tool", async () => {
+    tools(false);
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    const analog = { root: "/p", descriptorPath: "/p/p.sbproj", descriptor: { name: "P", characterization: {},
+      monteCarlo: { samples: 10, seed: 1 }, signoff: { target: "t" } } } as unknown as ProjectInfo;
+    await render(<CharacterizationPanel {...base} project={analog} onClose={vi.fn()} />);
+    expect(card("CACE characterization").textContent).toContain("CACE is not ready.");
+    expect(button(card("CACE characterization"), "Run CACE").disabled).toBe(true);
+    expect(card("Monte Carlo").textContent).toContain("ngspice is not ready.");
+    expect(button(card("Monte Carlo"), "Run Monte Carlo").disabled).toBe(true);
+    await act(async () => { host().querySelector<HTMLButtonElement>("#eng-tab-signoff")!.click(); await Promise.resolve(); });
+    expect(card("Target checks").textContent).toContain("The runtime is not ready.");
+    expect(button(card("Target checks"), "Run target checks").disabled).toBe(true);
+    expect(card("Review signoff evidence").querySelector(".ui-chip")!.textContent).toBe("Ready");   // reads records only
+  });
+
+  it.each([[1, "1 recorded artifact with SHA-256 fingerprints"], [2, "2 recorded artifacts with SHA-256 fingerprints"]])("counts %i piece(s) of signoff evidence in the singular or plural", async (count, words) => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    vi.mocked(api.signoff).mockResolvedValue({ readyForTapeout: false, checks: [], evidence: Array.from({ length: count }, (_, index) => ({ path: `runs/${index}.json`, sha256: "a".repeat(64) })) } as unknown as Awaited<ReturnType<typeof api.signoff>>);
+    const analog = { root: "/p", descriptorPath: "/p/p.sbproj", descriptor: { name: "P", signoff: { target: "t" } } } as unknown as ProjectInfo;
+    await render(<CharacterizationPanel {...base} project={analog} onClose={vi.fn()} />);
+    await act(async () => { host().querySelector<HTMLButtonElement>("#eng-tab-signoff")!.click(); await Promise.resolve(); });
+    await act(async () => { button(card("Review signoff evidence"), "Review evidence").click(); await Promise.resolve(); });
+    expect(host().querySelector('section[aria-label="Signoff evidence"] summary')!.textContent).toBe(words);
+  });
+
+  it("claims neither ready nor missing while the tools are unknown", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    let fail!: (reason: unknown) => void;
+    vi.mocked(api.verilatorStatus).mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    expect(card("RTL lint").querySelector(".ui-chip")!.textContent).toBe("Checking tools");
+    await act(async () => { fail(new Error("no answer")); await Promise.resolve(); });
+    expect(card("RTL lint").querySelector(".ui-chip")!.textContent).toBe("Tools not checked");
+    expect(button(card("RTL lint"), "Run lint").disabled).toBe(false);          // pressing it reports the real error
+  });
+
+  it("asks Yosys, not the simulator, for the checks that Yosys runs", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    vi.mocked(api.yosysStatus).mockResolvedValue({ name: "yosys", available: false, version: null, detail: "" });   // Verilator is there, Yosys is not
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    expect(card("RTL lint").querySelector(".ui-chip")!.textContent).toBe("Ready");
+    for (const [title, action] of [["Clock / reset review", "Run review"], ["Draft constraints", "Draft constraints"]]) {
+      expect(card(title).querySelector(".ui-chip")!.textContent, title).toBe("Needs tools");
+      expect(button(card(title), action).disabled, title).toBe(true);
+      expect(card(title).textContent).toContain("Yosys is not ready.");
+    }
+    expect(api.yosysStatus).toHaveBeenCalledWith("/p/p.sbproj");
+  });
+
+  it("says Timing paths needs a build until one has finished", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    expect(card("Timing paths").querySelector(".ui-chip")!.textContent).toBe("Needs a build");
+    await act(async () => root!.unmount()); root = null; document.body.innerHTML = "";
+    vi.mocked(api.listJobs).mockResolvedValue([job("asic-1", "asic_flow", "failed")]);   // a failed build can still have STA reports
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    expect(card("Timing paths").querySelector(".ui-chip")!.textContent).toBe("Ready");
+  });
+
+  it("notices a build that finished while the panel was open", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    vi.mocked(api.timingPaths).mockResolvedValue({ reports: [], truncated: false });
+    await render(<CharacterizationPanel {...base} project={digital} />);
+    const chip = () => card("Timing paths").querySelector(".ui-chip")!.textContent;
+    expect(chip()).toBe("Needs a build");
+    vi.mocked(api.listJobs).mockResolvedValue([job("asic-1", "asic_flow", "succeeded")]);   // built from the top bar
+    await act(async () => { button(card("Timing paths"), "Check again").click(); await Promise.resolve(); });
+    expect(chip()).toBe("Ready");
+    // Reading the reports asks again too, so the card never contradicts the list under it.
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    await act(async () => { host().querySelector<HTMLButtonElement>("#eng-tab-analog")!.click(); await Promise.resolve(); });
+    await act(async () => { host().querySelector<HTMLButtonElement>("#eng-tab-digital")!.click(); await Promise.resolve(); });
+    expect(chip()).toBe("Needs a build");
+    vi.mocked(api.listJobs).mockResolvedValue([job("asic-1", "asic_flow", "succeeded")]);
+    await act(async () => { button(card("Timing paths"), "Explore timing paths").click(); await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(chip()).toBe("Ready");
+  });
+});

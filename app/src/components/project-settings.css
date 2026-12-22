@@ -1,0 +1,5 @@
+/* Project settings: what the service answers, and a name that NanoMuck does not know. Semantic tokens only. */
+.project-settings .runtime-error { color: var(--danger); }
+.project-settings .settings-warning { color: var(--warn); }
+.project-settings .settings-answer { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--ok-line); border-radius: var(--r-box); background: var(--ok-bg); color: var(--ok); overflow-wrap: anywhere; }
+.project-settings .settings-answer.runtime-error { border-color: var(--danger-line); background: var(--danger-bg); color: var(--danger); }

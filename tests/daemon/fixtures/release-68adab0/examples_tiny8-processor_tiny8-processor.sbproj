@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "name": "Tiny8 Processor",
+  "description": "An eight-bit stored-program accumulator CPU with a gate-level ripple-carry ALU and a traceable demo program.",
+  "design": {
+    "top": "tiny8_cpu",
+    "sources": ["src/full_adder_gate.sv", "src/gate_alu8.sv", "src/program_rom.sv", "src/tiny8_cpu.sv"],
+    "testbenches": ["tb/tiny8_cpu_tb.sv"]
+  },
+  "simulation": { "engine": "verilator", "top": "tiny8_cpu_tb", "trace": true },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "clock": { "port": "clk", "periodNs": 20 }
+  }
+}

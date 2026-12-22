@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "name": "4-word synchronous FIFO",
+  "description": "Advanced digital example: Storage / flow control. Read README.md for the complete IDE workflow.",
+  "design": {
+    "top": "digital_fifo",
+    "sources": [
+      "src/digital_fifo.sv"
+    ],
+    "testbenches": [
+      "tb/digital_fifo_tb.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "digital_fifo_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "dieArea": [
+      0,
+      0,
+      150,
+      150
+    ],
+    "clock": {
+      "port": "clk",
+      "periodNs": 10
+    }
+  }
+}
+

@@ -1,0 +1,2 @@
+$ vvp simulation.vvp
+tb/counter_tb.sv:44: $stop called at 123 (10ns)

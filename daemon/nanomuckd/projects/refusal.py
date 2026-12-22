@@ -1,0 +1,143 @@
+"""Why a project file is refused, in words.
+
+The schema checker prints the value it refuses, and that can be the whole project. These sentences
+name the place and what is missing there. They never print a group of settings or a list.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from jsonschema import ValidationError
+
+from nanomuckd.number_text import NumberText, with_point
+
+# The parts of a project by the titles they have in Project settings.
+PARTS = {"design": "RTL inputs", "simulation": "Digital simulation", "asic": "Digital ASIC build"}
+KINDS = {"string": "text", "number": "a number", "integer": "a whole number",
+         "boolean": "true or false", "array": "a list", "object": "a group of settings"}
+FORMS = ("10u", "v(out)", "top", "vin", "NAME", "ui[0]", "input_PAD[0]")
+LONGEST = 80  # characters of a value that a message repeats
+
+
+def refusal(error: ValidationError, descriptor: Any) -> str:
+    """"<place>: <what is wrong>" for the first problem of a project file."""
+    error = _innermost(error)
+    return f"{_place(error, descriptor)}: {_words(error)}"
+
+
+def _innermost(error: ValidationError) -> ValidationError:
+    """Of several kinds of one setting (a "normal" or a "uniform" spread), the problem of the kind
+    that the project names. Other choices keep their own error."""
+    if error.validator != "oneOf" or not isinstance(error.instance, dict):
+        return error
+    for index, (tag, word) in enumerate(_kinds(error.validator_value)):
+        if error.instance.get(tag) == word:
+            inner = [item for item in error.context if item.schema_path[0] == index]
+            return inner[0] if inner else error
+    return error
+
+
+def _kinds(branches: list[dict]) -> list[tuple[str, Any]]:
+    """The setting that tells the branches apart, and its word in each one."""
+    return [(name, rule["const"]) for branch in branches
+            for name, rule in branch.get("properties", {}).items() if "const" in rule]
+
+
+def _place(error: ValidationError, descriptor: Any) -> str:
+    """"analog.checks.0 (Settled)": an entry of a list also by its name."""
+    said = []
+    for part in error.absolute_path:
+        descriptor = descriptor[part]
+        name = descriptor.get("name") if isinstance(descriptor, dict) else None
+        said.append(f"{part} ({name[:LONGEST]})" if isinstance(part, int)
+                    and isinstance(name, str) else str(part))
+    return ".".join(said) or "project"
+
+
+def _quoted(names: list[str], last: str = "and") -> str:
+    words = [f'"{name}"' for name in names]
+    return f" {last} ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
+
+
+def _ways(branches: list[dict], instance: dict) -> str:
+    """What is missing, when a setting can be given in more than one way."""
+    ways = [branch["required"] for branch in branches if "required" in branch]
+    missing = [[name for name in way if name not in instance] for way in ways]
+    if not all(missing):
+        return "It needs " + ", or ".join(map(_quoted, ways)) + ", and not both."
+    begun = [left for way, left in zip(ways, missing, strict=True) if len(left) < len(way)]
+    return "It needs " + ", or ".join(map(_quoted, begun or missing)) + "."
+
+
+def _with_point(value: str) -> str | None:
+    """The same number with a point, when a comma is all that is wrong with it."""
+    try:
+        point = with_point(value)
+    except NumberText:
+        return None
+    return point if point != value and len(point) <= LONGEST else None
+
+
+def _words(error: ValidationError) -> str:
+    value, rule = error.instance, error.validator_value
+    text = f'"{value[:LONGEST]}{"..." if len(value) > LONGEST else ""}"' if isinstance(
+        value, str) else "This value"
+    match error.validator:
+        case "required" | "additionalProperties" | "const":
+            return error.message  # these name a setting, never its value
+        case "anyOf" if not error.absolute_path:  # a digital part, and nothing it can work on
+            have = " and ".join(PARTS[name] for name in ("simulation", "asic") if name in value)
+            return (f"{have} cannot work without {PARTS['design']}, and this project has none. "
+                    f"Add {PARTS['design']} in Project settings.")
+        case "anyOf" | "oneOf" if isinstance(value, dict):
+            kinds = _kinds(rule)
+            if kinds:
+                return (f"{_quoted([kinds[0][0]])} must be "
+                        f"{_quoted([word for _, word in kinds], 'or')}.")
+            return _ways(rule, value)
+        case "anyOf" | "oneOf":
+            return f"It must be {KINDS['object']}."
+        case "type":
+            kinds = [rule] if isinstance(rule, str) else [
+                kind for kind in rule if kind != "integer" or "number" not in rule]
+            return f"It must be {' or '.join(KINDS[kind] for kind in kinds)}."
+        case "enum":
+            return f"{text} is not possible here. Use one of these: {', '.join(map(str, rule))}."
+        case "dependentRequired":
+            name, missing = next((name, left) for name, needs in rule.items() if name in value
+                                 and (left := [need for need in needs if need not in value]))
+            return f"{_quoted([name])} needs {_quoted(missing)} as well."
+        case "not" if "at" in rule.get("required", ()):  # a measurement at one time or in a window
+            return 'Use "at" alone, or "from" with "to" and a "statistic".'
+        case "not" if isinstance(value, str):
+            return (f'{text} is not a place inside the project folder. Write it from the project '
+                    'folder on, for example src/top.sv, without ".." and without a drive.')
+        case "pattern":
+            form = next((item for item in FORMS if re.search(rule, item)), None)
+            point = _with_point(value)
+            return f"{text} is not in the accepted form." + (
+                f" Write the number with a point: {point}" if point and re.search(rule, point)
+                else f" An example of this form: {form}" if form else "")
+        case "minimum":
+            return f"It must be at least {rule}."
+        case "maximum":
+            return f"It must be at most {rule}."
+        case "exclusiveMinimum":
+            return f"It must be more than {rule}."
+        case "exclusiveMaximum":
+            return f"It must be less than {rule}."
+        case "minLength":
+            return "It is empty." if not value else f"It needs at least {rule} characters."
+        case "maxLength":
+            return f"It is too long. It can have {rule} characters."
+        case "minItems":
+            return f"It needs at least {rule} entr{'y' if rule == 1 else 'ies'}."
+        case "maxItems" | "maxProperties":
+            return f"It has too many entries. It can have {rule}."
+        case "items":
+            return "It has too many entries."
+        case "uniqueItems":
+            return "It has the same entry twice."
+    return "This value cannot be used here."

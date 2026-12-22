@@ -1,0 +1,100 @@
+{
+  "state": "invalid",
+  "lockFile": "nanomuck.lock.json",
+  "lock": null,
+  "lockSha256": "475f9b371df12a0fd50c179efa21ae7049c6545a379e6d61de373b77e7a003b7",
+  "bundle": null,
+  "default": {
+    "id": "lts-test",
+    "channel": "lts",
+    "title": "Test bundle",
+    "status": "candidate",
+    "known": true,
+    "manifestSha256": "cc247e071d4bc8c4c3eeb3277dd9539364e773619b27c4061ea04c717a4dda23",
+    "lockedManifestSha256": null,
+    "manifestChanged": false,
+    "hasEvidence": true
+  },
+  "comparison": [],
+  "problems": [
+    {
+      "code": "json",
+      "severity": "error",
+      "message": "nanomuck.lock.json: not valid JSON: Expecting property name enclosed in double quotes: line 1 column 21 (char 20).",
+      "subject": null
+    }
+  ],
+  "scope": {
+    "tools": [
+      "librelane",
+      "yosys",
+      "openroad",
+      "klayout",
+      "magic",
+      "netgen"
+    ],
+    "pdk": "sky130A",
+    "runKind": "asic_flow",
+    "flow": "librelane"
+  },
+  "descriptorChanged": null,
+  "options": [
+    {
+      "id": "restore-lock",
+      "label": "Restore nanomuck.lock.json from version control",
+      "available": false,
+      "action": "manual",
+      "bundleId": null,
+      "request": null,
+      "reason": "NanoMuck never edits a lock it cannot read; restore the file yourself, or replace it below.",
+      "effect": null
+    },
+    {
+      "id": "migrate",
+      "label": "Move this project to the installed bundle lts-test",
+      "available": true,
+      "reason": null,
+      "action": "pin",
+      "bundleId": "lts-test",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/projects/lock",
+        "body": {
+          "descriptorPath": "C:/chips/counter/counter.sbproj",
+          "bundleId": "lts-test",
+          "replaceInvalid": true
+        }
+      },
+      "effect": "Rewrites nanomuck.lock.json only. Earlier runs keep the environment they recorded."
+    },
+    {
+      "id": "run-custom",
+      "label": "Run once as a custom combination",
+      "available": true,
+      "reason": null,
+      "action": "custom-run",
+      "bundleId": null,
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/projects/lock/custom-run",
+        "body": {
+          "descriptorPath": "C:/chips/counter/counter.sbproj"
+        }
+      },
+      "effect": "The run starts with the installed toolchain and is recorded as custom and unverified. The lock is not changed."
+    }
+  ],
+  "message": "This project's toolchain lock (nanomuck.lock.json) cannot be used, so the run was not started.\n  - nanomuck.lock.json: not valid JSON: Expecting property name enclosed in double quotes: line 1 column 21 (char 20).\nOptions: (1) Restore nanomuck.lock.json from version control - not available: NanoMuck never edits a lock it cannot read; restore the file yourself, or replace it below. (2) Move this project to the installed bundle lts-test (3) Run once as a custom combination",
+  "summary": "The toolchain lock cannot be used, so runs are refused until it is restored or replaced.",
+  "descriptorPath": "C:/chips/counter/counter.sbproj",
+  "installed": {
+    "available": true,
+    "reason": null,
+    "platform": "wsl2",
+    "base": "Ubuntu-24.04",
+    "generation": 1,
+    "cached": false,
+    "detectedAt": "2026-11-23T22:04:58Z",
+    "bundleId": "lts-test"
+  }
+}

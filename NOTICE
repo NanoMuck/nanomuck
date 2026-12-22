@@ -1,0 +1,205 @@
+NanoMuck
+Copyright 2026 The NanoMuck Authors
+
+The source code of NanoMuck is licensed under the Apache License, Version 2.0
+(see LICENSE).
+
+The finished Windows program comes under two licenses, because of what is built in:
+
+  nanomuckd.exe   the local service. It contains KLayout, which is licensed under
+                      the GNU General Public License, version 3 or later. This program
+                      as a whole is therefore offered to you under the
+                      GNU General Public License, version 3 or later
+                      (THIRD_PARTY/licenses/klayout-0.30.12-GPL-3.0-or-later.txt).
+                      NanoMuck's own code in it also stays available to you
+                      under the Apache License 2.0.
+  nanomuck.exe    the window, a separate program that talks to the service over a
+                      local network connection: the Apache License 2.0, with the
+                      components listed below under their own licenses.
+
+Both come with absolutely no warranty, as their licenses say. The complete source of
+both, with that of the GPL and LGPL parts, is published next to every installer as
+files of the same release: THIRD_PARTY/SOURCE_OFFER.txt says which files.
+
+This file says what the Windows installer contains. It is not legal advice, and no
+lawyer has reviewed it. The versions below are those of the programs built from this
+tree when this file was written; the SBOMs published with each installer
+(scripts/sbom) are the authority for what it contains. The license texts are in
+THIRD_PARTY/licenses/.
+
+-------------------------------------------------------------------------------
+Third-party material included in this repository
+-------------------------------------------------------------------------------
+
+SkyWater SKY130 PDK and open_pdks (Apache License 2.0)
+  Copyright 2020 The SkyWater PDK Authors; efabless / open_pdks contributors.
+  - tests/daemon/fixtures/sky130_ef_io_interface.lef
+      Trimmed from open_pdks 8afc834 libs.ref/sky130_fd_io/lef/sky130_ef_io.lef
+      (geometry removed, interface data unchanged).
+  - examples/pwm-analog-chip/reference/sky130_fd_sc_hd.spice
+      Copy of the sky130_fd_sc_hd standard-cell SPICE netlist.
+  Files derived from the PDK keep their original headers.
+
+Tiny Tapeout (Apache License 2.0), pinned for the target profiles
+  - targets/tinytapeout/ttsky26d/template/
+      From https://github.com/TinyTapeout/ttsky-verilog-template
+      at commit 68c3fd3f3ec640e5edcb6a5f74f360ebc016bb2a.
+  - targets/tinytapeout/ttsky26d/support/
+      From https://github.com/TinyTapeout/tt-support-tools
+      at commit 01d5d2814fa9dd61e9d211e0b235a4a592a9316a
+      (tile sizes and tile DEF pin templates).
+  - targets/tinytapeout/ttgf26c/template/
+      From https://github.com/TinyTapeout/ttgf-verilog-template
+      at commit e0d770f2c5683019858465324f6a4c36e94504db.
+  - targets/tinytapeout/ttgf26c/support/
+      From https://github.com/TinyTapeout/tt-support-tools
+      at commit 01d5d2814fa9dd61e9d211e0b235a4a592a9316a.
+  - targets/tinytapeout/ttihp27a/template/
+      From https://github.com/TinyTapeout/ttihp-verilog-template
+      at commit 3b87b05b738e62103995470f655c4d218d6407fb.
+  - targets/tinytapeout/ttihp27a/support/
+      From https://github.com/TinyTapeout/tt-support-tools
+      at commit a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd.
+  - targets/tinytapeout/ttsky-analog/
+      From https://github.com/TinyTapeout/ttsky-analog-template
+      at commit 301590bc02ffeabc2bb176489de9db0818a4b958;
+      tt_analog_1x2.def from https://github.com/TinyTapeout/tt-support-tools
+      at commit 01d5d2814fa9dd61e9d211e0b235a4a592a9316a.
+      The sources are repeated in PROVENANCE.md.
+  Each directory keeps the upstream LICENSE; the hashes of the template/ and
+  support/ directories are in MANIFEST.json.
+
+GF180MCU KLayout DRC deck (Apache License 2.0)
+  - targets/pdks/gf180mcu/klayout-drc/
+      From https://github.com/wafer-space/gf180mcu
+      at commit ac7d8696de96a4d708e768b607ae37f02207a354
+      (gf180mcuD/libs.tech/klayout/tech/drc). Upstream LICENSE kept;
+      hashes are in MANIFEST.json.
+
+The targets/ directories above are packed into the service program as data.
+The examples/ file and the test fixture are in the source only. The SBOMs list the
+packed ones as part of NanoMuck itself, not as components of their own.
+
+CycloneDX specification JSON schemas, version 1.5 (Apache License 2.0)
+  Copyright (c) OWASP Foundation.
+  - tests/daemon/fixtures/sbom/schema/
+      From the npm package @cyclonedx/cyclonedx-library 10.3.0 (res/schema/).
+      Used by the tests to validate generated SBOMs offline; not in the installer.
+      Hashes are in SOURCES.json.
+
+-------------------------------------------------------------------------------
+Third-party software in the installer
+-------------------------------------------------------------------------------
+
+The installer NanoMuck_<version>_x64-setup.exe contains two programs: the
+window nanomuck.exe (the desktop shell) and the local service nanomuckd.exe
+(the daemon).
+
+Desktop shell and installer (Rust and the web interface; see package-lock.json
+and src-tauri/Cargo.lock for exact versions and licenses):
+  React (MIT), Monaco Editor (MIT), xterm.js (MIT), Vite (MIT; build tool),
+  Tauri (Apache-2.0 OR MIT) and the other Rust crates in its closure, which are
+  almost all permissive (MIT, Apache-2.0, ISC, BSD-3-Clause, Zlib, Unicode-3.0,
+  Unlicense; 0BSD, CC0-1.0 and MIT-0 occur as one option of an OR). Five are
+  under the Mozilla Public License 2.0, a file-level copyleft: cssparser,
+  cssparser-macros, dtoa-short, option-ext and selectors.
+  The shell contains Tauri's updater plugin (tauri-plugin-updater 2.12.0,
+  Apache-2.0 OR MIT) and the crates it brings: an HTTP client and a TLS stack
+  (hyper, reqwest, tokio-util, tower, rustls, rustls-webpki, rustls-platform-verifier
+  and ring), minisign-verify, zip, tempfile and the futures crates (MIT, Apache-2.0,
+  ISC or BSD-3-Clause). This version has no update key and no update address, so the
+  updater cannot look for or install an update, but its code is in the executable.
+  Two of those crates carry notices beyond one licence line:
+  - ring 0.17.14 is a mixture. Its own code and some code sourced from BoringSSL
+    are under the ISC license; other code sourced from BoringSSL is under
+    Apache-2.0; it carries fiat-crypto field arithmetic (Apache-2.0) and code from
+    once_cell (MIT OR Apache-2.0). It holds no OpenSSL-license or SSLeay-license
+    text. Its LICENSE file only points at the others: all of them are in
+    THIRD_PARTY/licenses/ (names starting with ring-0.17.14-).
+  - minisign-verify 0.2.5 (MIT) carries code derived from rust-crypto (Copyright
+    Graydon Hoare and the Mozilla Foundation, MIT wording): its LICENSE holds both
+    notices (THIRD_PARTY/licenses/minisign-verify-0.2.5-LICENSE.txt).
+  The web interface's other npm packages are MIT or ISC, or are offered under two
+  licenses; one of those, dompurify (MPL-2.0 OR Apache-2.0), comes with Monaco
+  Editor. One more carries code under another license: @viz-js/viz 3.30.0 (MIT) is
+  Graphviz 16.0.0 and Expat 2.8.4 compiled to WebAssembly, which the interface uses
+  to draw synthesis schematics. The interface is in nanomuck.exe only; the
+  service program does not contain it.
+  - Graphviz 16.0.0 is under the Eclipse Public License 2.0
+    (THIRD_PARTY/licenses/graphviz-16.0.0-LICENSE.txt, the file COPYING of its
+    source archive). NanoMuck uses it unmodified. Its source is the release
+    file graphviz-16.0.0-source.tar.gz. NanoMuck, not the Graphviz authors,
+    offers the terms of the finished program, gives no warranty on their behalf
+    and excludes their liability as that license allows.
+  - Expat 2.8.4 is under the MIT license
+    (THIRD_PARTY/licenses/expat-2.8.4-COPYING.txt).
+  The license and notice files that every other Rust crate, npm package and Python
+  package in the installer carries are collected, byte for byte, in the file
+  third-party-licences.zip, which is installed with the program and published next
+  to the installer (an index in it lists the few packages that carry none); the
+  SBOMs list every component.
+  The installer is built with NSIS 3.11. The installer and the uninstaller
+  contain NSIS's stub and plug-ins (zlib/libpng license) and its LZMA
+  compression module (Common Public License 1.0).
+
+Service program nanomuckd.exe, a single executable that PyInstaller builds from the
+dependencies in pyproject.toml and everything the code imports:
+
+  Under the GPL or LGPL:
+  - The klayout Python package, 0.30.12 (GPL-3.0-or-later). The service imports
+    it for the layout viewer and the microfabrication exports: this is why the
+    whole program is offered under the GPL. The package carries its own copies of
+    pthreads-win32 2.9.1 (LGPL-2.1), libcurl 7.61.0 (curl license), Expat 2.2.6
+    (MIT), libpng 1.6.37 (libpng license) and zlib 1.2.11 (zlib license). It holds
+    no license text for them, so THIRD_PARTY/licenses/ does (the names start with
+    pthreads-win32-, curl-, expat-2.2.6-, libpng- and zlib-).
+  - The PyInstaller bootloader and loader files (GPL-2.0-or-later with the
+    PyInstaller Bootloader Exception). PyInstaller's runtime hooks
+    are Apache-2.0.
+  The offer of corresponding source for these components is in
+  THIRD_PARTY/SOURCE_OFFER.txt.
+
+  Permissive (see the SBOM for the full list; the notable ones):
+  FastAPI (MIT), Starlette (BSD-3-Clause), Pydantic and pydantic-core (MIT),
+  Uvicorn (BSD-3-Clause), jsonschema (MIT), websockets (BSD-3-Clause), watchfiles (MIT),
+  PyYAML (MIT), CPython 3.13 (PSF-2.0), and the OpenSSL 3.0 (Apache-2.0) and
+  libffi (MIT) libraries of the python.org Windows build of Python.
+
+  Not covered by the license of what carries them:
+  - The Microsoft Visual C++ runtime libraries of that Python build, which
+    Microsoft redistributes under its own terms; their source is not available.
+    They are system libraries of the compiler that Python is built with.
+
+  When Microsoft WebView2 is missing, the installer downloads Microsoft's
+  bootstrapper at install time; neither is part of the installer.
+
+-------------------------------------------------------------------------------
+Software provisioned into the user's runtime (not in the installer)
+-------------------------------------------------------------------------------
+
+Provisioned from upstream into the user's runtime by runtime/ scripts, and not
+redistributed by NanoMuck installers:
+  LibreLane (Apache-2.0), Yosys (ISC), OpenROAD (BSD-3-Clause), Magic (HPND-style),
+  KLayout (GPL-3.0-or-later), Netgen (GPL-style), ngspice (BSD-3-Clause and
+  others), Xschem (GPL-2.0-or-later), Verilator (LGPL-3.0-only OR Artistic-2.0),
+  Icarus Verilog (GPL-2.0-or-later), open_pdks and the SKY130 PDK (Apache-2.0).
+  The KLayout program provisioned here is not the klayout Python package that
+  the daemon executable contains (above). The licenses of Verilator and Icarus
+  Verilog were read in the Ubuntu packages' copyright files and that of LibreLane
+  in its checkout; those of Netgen and ngspice were not established; the others
+  are the upstream projects' published licenses as stated here
+  (THIRD_PARTY/provisioned-components.json says how each was found).
+
+Optionally provisioned by runtime/linux/install-pdk-nodes.sh, not redistributed:
+  GF180MCU PDK and IHP SG13G2 PDK (Apache-2.0), OpenVAF-reloaded (GPL-3.0; run as a
+  separate compiler to build IHP's OSDI device models, not linked), LLVM 18 runtime
+  (Apache-2.0 WITH LLVM-exception).
+
+-------------------------------------------------------------------------------
+SBOMs
+-------------------------------------------------------------------------------
+
+scripts/sbom generates CycloneDX SBOMs of what an installer contains (the daemon
+executable from PyInstaller's analysis, the shell from cargo metadata) and of
+what is provisioned; scripts/sbom/check_bundle_vs_sbom.py fails when they and the
+bundle disagree. See docs/THIRD_PARTY.md.

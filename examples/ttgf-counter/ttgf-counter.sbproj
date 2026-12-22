@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "name": "Tiny Tapeout GF180 Tile Lab",
+  "description": "An 8-bit counter in the Tiny Tapeout tile interface, built with Tiny Tapeout's own GF180MCU configuration (shuttle ttgf26c, wafer.space Run 3) and exported as a submission-ready repository.",
+  "design": {
+    "top": "tt_um_wafersmith_counter",
+    "sources": [
+      "src/tt_um_wafersmith_counter.v"
+    ],
+    "testbenches": [
+      "tb/tt_counter_tb.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "tt_counter_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "gf180mcuD",
+    "scl": "gf180mcu_fd_sc_mcu7t5v0",
+    "clock": {
+      "port": "clk",
+      "periodNs": 20
+    }
+  },
+  "target": {
+    "profile": "tinytapeout-gf180-ttgf26c",
+    "tiles": "1x1",
+    "test": "test/test.py",
+    "info": {
+      "title": "NanoMuck counter",
+      "author": "",
+      "description": "8-bit up/down counter with enable",
+      "language": "Verilog",
+      "clockHz": 10000000,
+      "pinout": {
+        "ui[0]": "enable",
+        "ui[1]": "count down",
+        "uo[0]": "count[0]",
+        "uo[1]": "count[1]",
+        "uo[2]": "count[2]",
+        "uo[3]": "count[3]",
+        "uo[4]": "count[4]",
+        "uo[5]": "count[5]",
+        "uo[6]": "count[6]",
+        "uo[7]": "count[7]"
+      }
+    }
+  }
+}

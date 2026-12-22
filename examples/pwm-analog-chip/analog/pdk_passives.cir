@@ -1,0 +1,11 @@
+* Native SKY130 passive replacements for physical-integration experiments.
+* Include into a SKY130 bench; all dimensions are model micrometres.
+* This fragment is not yet a full-chip reference or a signoff result.
+* Keep original pwm_rc_ota.cir unchanged until characterization passes.
+.subckt pwm_physical_filter PWM FILTER VSS
+XR PWM FILTER VSS sky130_fd_pr__res_high_po_0p35 w=0.35 l=109
+XC FILTER VSS sky130_fd_pr__cap_mim_m3_1 w=30 l=30 mf=6
+.ends pwm_physical_filter
+.subckt pwm_physical_bias VDD IREF VSS
+XR VDD IREF VSS sky130_fd_pr__res_high_po_0p35 w=0.35 l=132
+.ends pwm_physical_bias

@@ -1,0 +1,42 @@
+Reading timing models for corner nom_tt_025C_1v80…
+Reading timing library for the 'nom_tt_025C_1v80' corner at '/opt/siliconbench/pdks/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib'…
+Reading OpenROAD database at '/redacted/work/pwm-core-physical-runs/integrated-core-v4/53-odb-cellfrequencytables/pwm4.odb'…
+Reading design constraints file at '/redacted/work/pwm-core-physical-runs/integrated-core-v4/52-openroad-fillinsertion/pwm4.sdc'…
+[INFO PSM-0040] All shapes on net VPWR are connected.
+########## IR report #################
+Net              : VPWR
+Corner           : nom_tt_025C_1v80
+Total power      : 8.12e-06 W
+Supply voltage   : 1.80e+00 V
+Worstcase voltage: 1.80e+00 V
+Average voltage  : 1.80e+00 V
+Average IR drop  : 1.70e-07 V
+Worstcase IR drop: 2.06e-06 V
+Percentage drop  : 0.00 %
+######################################
+########## EM analysis ###############
+Net                : VPWR
+Corner             : nom_tt_025C_1v80
+Maximum current    : 1.09e-06 A
+Average current    : 4.55e-08 A
+Number of resistors: 719
+######################################
+[INFO PSM-0040] All shapes on net VGND are connected.
+########## IR report #################
+Net              : VGND
+Corner           : nom_tt_025C_1v80
+Total power      : 8.12e-06 W
+Supply voltage   : 0.00e+00 V
+Worstcase voltage: 3.59e-06 V
+Average voltage  : 1.93e-07 V
+Average IR drop  : 1.93e-07 V
+Worstcase IR drop: 3.59e-06 V
+Percentage drop  : 0.00 %
+######################################
+########## EM analysis ###############
+Net                : VGND
+Corner             : nom_tt_025C_1v80
+Maximum current    : 9.22e-07 A
+Average current    : 5.60e-08 A
+Number of resistors: 766
+######################################

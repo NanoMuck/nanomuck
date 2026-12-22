@@ -1,0 +1,3 @@
+$ vvp simulation.vvp
+ERROR: tb/counter_tb.sv:27: disabled counter changed
+       Time: 85 ns  Scope: counter_tb

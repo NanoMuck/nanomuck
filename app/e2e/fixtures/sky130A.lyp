@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A short stand-in for the SKY130A PDK's KLayout layer-properties file, for the browser tests
+     (e2e/standin_service.py): the names and GDS numbers of the layers in tiny.gds and in the
+     recorded runs. The colours are our own; this is not a copy of the PDK's file. -->
+<layer-properties>
+ <properties><frame-color>#5e9e5e</frame-color><fill-color>#5e9e5e</fill-color><visible>true</visible><name>nwell.drawing</name><source>64/20@1</source></properties>
+ <properties><frame-color>#3fb56b</frame-color><fill-color>#3fb56b</fill-color><visible>true</visible><name>diff.drawing</name><source>65/20@1</source></properties>
+ <properties><frame-color>#d0504e</frame-color><fill-color>#d0504e</fill-color><visible>true</visible><name>poly.drawing</name><source>66/20@1</source></properties>
+ <properties><frame-color>#c9a227</frame-color><fill-color>#c9a227</fill-color><visible>true</visible><name>li1.drawing</name><source>67/20@1</source></properties>
+ <properties><frame-color>#3f7fe0</frame-color><fill-color>#3f7fe0</fill-color><visible>true</visible><name>met1.drawing</name><source>68/20@1</source></properties>
+ <properties><frame-color>#9a5fd0</frame-color><fill-color>#9a5fd0</fill-color><visible>true</visible><name>via.drawing</name><source>68/44@1</source></properties>
+</layer-properties>

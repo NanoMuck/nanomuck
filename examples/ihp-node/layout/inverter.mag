@@ -1,0 +1,54 @@
+magic
+tech ihp-sg13g2
+magscale 1 2
+timestamp 1766102400
+<< nwell >>
+rect -199 180 199 700
+<< nmos >>
+rect -13 0 13 100
+<< pmos >>
+rect -13 260 13 460
+<< ndiff >>
+rect -99 0 -13 100
+rect 13 0 99 100
+<< pdiff >>
+rect -99 260 -13 460
+rect 13 260 99 460
+<< ndiffc >>
+rect -75 30 -43 70
+rect 43 30 75 70
+<< pdiffc >>
+rect -75 290 -43 430
+rect 43 290 75 430
+<< psubdiff >>
+rect -99 -180 99 -100
+<< nsubdiff >>
+rect -99 560 99 640
+<< psubdiffcont >>
+rect -75 -156 75 -124
+<< nsubdiffcont >>
+rect -75 584 75 616
+<< polysilicon >>
+rect -88 146 -13 214
+rect -13 -44 13 0
+rect -13 100 13 260
+rect -13 460 13 504
+<< polycont >>
+rect -72 164 -40 196
+<< metal1 >>
+rect -129 -190 129 -90
+rect -129 550 129 650
+rect -100 148 -20 212
+rect -87 -100 -31 100
+rect -87 260 -31 560
+rect 31 0 87 460
+<< labels >>
+rlabel metal1 -90 170 -70 190 0 A
+port 1 nsew
+rlabel metal1 49 170 69 190 0 Y
+port 2 nsew
+rlabel metal1 -10 590 10 610 0 VDD
+port 3 nsew
+rlabel metal1 -10 -150 10 -130 0 VSS
+port 4 nsew
+<< end >>

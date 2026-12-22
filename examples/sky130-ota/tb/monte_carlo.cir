@@ -1,0 +1,16 @@
+* SKY130 OTA as a follower, for Monte Carlo. The circuit is written out here, because the
+* Monte Carlo run copies this one file into the folder of every sample.
+.subckt sky130_ota VINP VINM VOUT VDD VSS IREF
+XM1 MIRROR VINP TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM2 VOUT VINM TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM3 MIRROR MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM4 VOUT MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM5 TAIL IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM6 IREF IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+.ends sky130_ota
+VDD VDD 0 1.8
+IREF VDD IREF 10u
+VINP VINP 0 PULSE(0.9 1.0 10n 20p 20p 50n 200n)
+CLOAD VOUT 0 100f
+XAMP VINP VOUT VOUT VDD 0 IREF sky130_ota
+.end

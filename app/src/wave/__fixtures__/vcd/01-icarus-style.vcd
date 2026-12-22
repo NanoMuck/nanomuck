@@ -1,0 +1,32 @@
+$date
+	Tue Nov 24 10:00:00 2026
+$end
+$version
+	Icarus Verilog
+$end
+$timescale
+	1ps
+$end
+$scope module top $end
+$var wire 1 ! clk $end
+$var reg 1 " rst $end
+$var wire 4 # count [3:0] $end
+$upscope $end
+$enddefinitions $end
+#0
+$dumpvars
+0!
+1"
+b0 #
+$end
+#5
+1!
+#10
+0!
+0"
+b1 #
+#15
+1!
+#20
+0!
+b10 #

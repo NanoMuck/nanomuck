@@ -1,0 +1,23 @@
+{
+  "meta": {"version": 2, "flow": "Classic"},
+  "DESIGN_NAME": "pwm4",
+  "VERILOG_FILES": ["dir::../src/pwm4.sv"],
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 100,
+  "PDK": "sky130A",
+  "STD_CELL_LIBRARY": "sky130_fd_sc_hd",
+  "FP_SIZING": "absolute",
+  "DIE_AREA": [0, 0, 100, 100],
+  "RT_MAX_LAYER": "met4",
+  "PDN_VERTICAL_LAYER": "met4",
+  "PDN_HORIZONTAL_LAYER": "met3",
+  "PDN_MULTILAYER": false,
+  "PDN_VPITCH": 30,
+  "PDN_HPITCH": 20,
+  "PDN_VOFFSET": 5,
+  "PDN_HOFFSET": 5,
+  "PDN_VSPACING": 8,
+  "PDN_HSPACING": 8,
+  "PDN_VWIDTH": 3.1,
+  "PDN_HWIDTH": 1.6
+}

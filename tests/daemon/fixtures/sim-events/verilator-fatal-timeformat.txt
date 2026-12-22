@@ -1,0 +1,4 @@
+$ /tmp/nanomuck-sim-1-obj/sim-counter_tb
+[55.000 ns] %Fatal: counter_tb.sv:22: Assertion failed in TOP.counter_tb: count mismatch
+%Error: tb/counter_tb.sv:22: Verilog $stop
+Aborting...

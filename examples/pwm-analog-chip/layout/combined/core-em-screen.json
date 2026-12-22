@@ -1,0 +1,190 @@
+{
+  "scope": "Conservative DC-current screen against native PDK rules, not whole-chip EM qualification.",
+  "readyForTapeout": false,
+  "corner": "nom_tt_025C_1v80",
+  "temperatureC": 25,
+  "ruleTemperature": "90 C per native technology LEF comments; no lifetime derating",
+  "nativeRules": {
+    "source": {
+      "path": "libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+      "sha256": "5de46c6f7c2cf82599b93d30a6459465f770f63c85b36182c672782219938519"
+    },
+    "layers": {
+      "mcon": {
+        "type": "CUT",
+        "minimumWidthUm": 0.17,
+        "units": "mA/cut",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 0.36,
+            "comment": "# mA per via Iavg_max at Tj = 90oC"
+          }
+        }
+      },
+      "met1": {
+        "type": "ROUTING",
+        "minimumWidthUm": 0.14,
+        "units": "mA/um",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 2.8,
+            "comment": "# mA/um Iavg_max at Tj = 90oC"
+          },
+          "AC_RMS": {
+            "value": 6.1,
+            "comment": "# mA/um Irms_max at Tj = 90oC"
+          }
+        }
+      },
+      "via": {
+        "type": "CUT",
+        "minimumWidthUm": 0.15,
+        "units": "mA/cut",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 0.29,
+            "comment": "# mA per via Iavg_max at Tj = 90oC"
+          }
+        }
+      },
+      "met2": {
+        "type": "ROUTING",
+        "minimumWidthUm": 0.14,
+        "units": "mA/um",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 2.8,
+            "comment": "# mA/um Iavg_max at Tj = 90oC"
+          },
+          "AC_RMS": {
+            "value": 6.1,
+            "comment": "# mA/um Irms_max at Tj = 90oC"
+          }
+        }
+      },
+      "via2": {
+        "type": "CUT",
+        "minimumWidthUm": 0.2,
+        "units": "mA/cut",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 0.48,
+            "comment": "# mA per via Iavg_max at Tj = 90oC"
+          }
+        }
+      },
+      "met3": {
+        "type": "ROUTING",
+        "minimumWidthUm": 0.3,
+        "units": "mA/um",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 6.8,
+            "comment": "# mA/um Iavg_max at Tj = 90oC"
+          },
+          "AC_RMS": {
+            "value": 14.9,
+            "comment": "# mA/um Irms_max at Tj = 90oC"
+          }
+        }
+      },
+      "via3": {
+        "type": "CUT",
+        "minimumWidthUm": 0.2,
+        "units": "mA/cut",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 0.48,
+            "comment": "# mA per via Iavg_max at Tj = 90oC"
+          }
+        }
+      },
+      "met4": {
+        "type": "ROUTING",
+        "minimumWidthUm": 0.3,
+        "units": "mA/um",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 6.8,
+            "comment": "# mA/um Iavg_max at Tj = 90oC"
+          },
+          "AC_RMS": {
+            "value": 14.9,
+            "comment": "# mA/um Irms_max at Tj = 90oC"
+          }
+        }
+      },
+      "via4": {
+        "type": "CUT",
+        "minimumWidthUm": 0.8,
+        "units": "mA/cut",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 2.49,
+            "comment": "# mA per via Iavg_max at Tj = 90oC"
+          }
+        }
+      },
+      "met5": {
+        "type": "ROUTING",
+        "minimumWidthUm": 1.6,
+        "units": "mA/um",
+        "limits": {
+          "DC_AVERAGE": {
+            "value": 10.17,
+            "comment": "# mA/um Iavg_max at Tj = 90oC"
+          },
+          "AC_RMS": {
+            "value": 22.34,
+            "comment": "# mA/um Irms_max at Tj = 90oC"
+          }
+        }
+      }
+    },
+    "scope": "Native technology LEF current limits; not a lifetime qualification deck"
+  },
+  "nets": {
+    "VPWR": {
+      "segments": 719,
+      "maximumCurrentA": 1.089e-06,
+      "screenPassed": true,
+      "failures": [],
+      "nativeReport": "layout/combined/core-VPWR-em.csv",
+      "sha256": "29229105fc8d68bdeb24e4217ccc0cdb599c10b0c2c2c375b4859f0b6593a832"
+    },
+    "VGND": {
+      "segments": 766,
+      "maximumCurrentA": 9.217e-07,
+      "screenPassed": true,
+      "failures": [],
+      "nativeReport": "layout/combined/core-VGND-em.csv",
+      "sha256": "8afcc8de87fa0689dbed60a94ccd726ee6c707718ce145a49b19a0a5e4854401"
+    }
+  },
+  "limitations": [
+    "Digital core only, not combined chip or shuttle assembly",
+    "Library-estimated static power, not measured dynamic activity",
+    "No RMS/peak-current or electrothermal qualification",
+    "Declared-width/one-cut assumption screen, not geometry-mapped signoff"
+  ],
+  "screenPassed": true,
+  "inputs": {
+    "database": {
+      "path": "work/pwm-core-physical-runs/integrated-core-v4/53-odb-cellfrequencytables/pwm4.odb",
+      "sha256": "4bbeb9d7d3b2c1845076b6f31c2291a66154301126d0cb3690154b99bb4c4d9b"
+    },
+    "parasitics": {
+      "path": "work/pwm-core-physical-runs/integrated-core-v4/54-openroad-rcx/nom/pwm4.nom.spef",
+      "sha256": "c0c2e10ce2ae39e2e5c3cd5cd4224561cdce862e40cf606146ff47e59af119fd"
+    },
+    "constraints": {
+      "path": "work/pwm-core-physical-runs/integrated-core-v4/52-openroad-fillinsertion/pwm4.sdc",
+      "sha256": "4455dab702908866b61ac7b401985e564d70a46295cbba48ee5ee31cdf129e66"
+    },
+    "nativeScript": {
+      "path": "scripts/native-core-em.tcl",
+      "sha256": "4310a68d6a2e1e7670ec88f028beca016498fcdbf4a10259de1b5cb1cdcf27c2"
+    }
+  },
+  "nativeLogSha256": "e7af9616bef2b9d86c24562e6dbf0f29fc862159367170ac155907a706ac9e24"
+}

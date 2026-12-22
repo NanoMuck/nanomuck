@@ -1,0 +1,338 @@
+{
+ "note": "Every log here is SYNTHETIC: written by hand from knowledge of the Icarus Verilog 12.0 and Verilator 5.020 output formats, because recording real runs was not available (the managed runtime is off limits to agents). A recorded log replaces its file and sets synthetic to false. The files end in .txt because the repository ignores *.log. Written by milestone W7.",
+ "fixtures": [
+  {
+   "file": "icarus-fatal.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$fatal, no time with a unit",
+   "synthetic": true,
+   "expect": {
+    "message": "count mismatch at cycle 3: got 2",
+    "time": null,
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     22
+    ]
+   }
+  },
+  {
+   "file": "icarus-fatal-bare.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$fatal without a message, after a FAIL line",
+   "synthetic": true,
+   "expect": {
+    "message": "FATAL: tb/tt_counter_tb.sv:24",
+    "time": null,
+    "aborted": true,
+    "location": [
+     "tb/tt_counter_tb.sv",
+     24
+    ]
+   }
+  },
+  {
+   "file": "icarus-fatal-message-time.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$fatal with a time and unit in the message",
+   "synthetic": true,
+   "expect": {
+    "message": "count mismatch at 55 ns: got 2",
+    "time": {
+     "value": "55",
+     "unit": "ns",
+     "source": "message"
+    },
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     22
+    ]
+   }
+  },
+  {
+   "file": "icarus-error.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$error, the run continues to a later $finish",
+   "synthetic": true,
+   "expect": {
+    "message": "disabled counter changed",
+    "time": null,
+    "aborted": false,
+    "location": [
+     "tb/counter_tb.sv",
+     27
+    ]
+   }
+  },
+  {
+   "file": "icarus-error-finish-same-instant.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$error, then $finish at the same instant",
+   "synthetic": true,
+   "expect": {
+    "message": "disabled counter changed",
+    "time": {
+     "value": "85000",
+     "unit": "ps",
+     "source": "banner"
+    },
+    "aborted": false,
+    "location": [
+     "tb/counter_tb.sv",
+     27
+    ]
+   }
+  },
+  {
+   "file": "icarus-assert.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "assertion with else $error and no message",
+   "synthetic": true,
+   "expect": {
+    "message": "ERROR: tb/digital_alu_tb.sv:11",
+    "time": null,
+    "aborted": false,
+    "location": [
+     "tb/digital_alu_tb.sv",
+     11
+    ]
+   }
+  },
+  {
+   "file": "icarus-time-line-unit.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "a Time: line that prints a unit (form not known for 12.0)",
+   "synthetic": true,
+   "expect": {
+    "message": "disabled counter changed",
+    "time": {
+     "value": "85",
+     "unit": "ns",
+     "source": "banner"
+    },
+    "aborted": false,
+    "location": [
+     "tb/counter_tb.sv",
+     27
+    ]
+   }
+  },
+  {
+   "file": "icarus-stop.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$stop banner: 1230 in ps, beside a trace in ns",
+   "synthetic": true,
+   "expect": {
+    "message": "$stop called",
+    "time": {
+     "value": "1230",
+     "unit": "ps",
+     "source": "banner"
+    },
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     44
+    ]
+   }
+  },
+  {
+   "file": "icarus-stop-10ns.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$stop banner with a 10 ns precision",
+   "synthetic": true,
+   "expect": {
+    "message": "$stop called",
+    "time": {
+     "value": "1230",
+     "unit": "ns",
+     "source": "banner"
+    },
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     44
+    ]
+   }
+  },
+  {
+   "file": "icarus-finish.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$finish banner with a time, passing run",
+   "synthetic": true,
+   "expect": null
+  },
+  {
+   "file": "icarus-finish-silent.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "$finish without a banner or time",
+   "synthetic": true,
+   "expect": null
+  },
+  {
+   "file": "icarus-compile-error.txt",
+   "simulator": "Icarus Verilog 12.0",
+   "construct": "compile errors",
+   "synthetic": true,
+   "expect": null
+  },
+  {
+   "file": "verilator-fatal.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "$fatal, bare [time] prefix",
+   "synthetic": true,
+   "expect": {
+    "message": "count mismatch at cycle 3: got 2",
+    "time": null,
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     22
+    ]
+   }
+  },
+  {
+   "file": "verilator-fatal-bare.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "$fatal without a message, after a FAIL line",
+   "synthetic": true,
+   "expect": {
+    "message": "Assertion failed in TOP.tt_counter_tb",
+    "time": null,
+    "aborted": true,
+    "location": [
+     "tb/tt_counter_tb.sv",
+     24
+    ]
+   }
+  },
+  {
+   "file": "verilator-fatal-timeformat.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "$fatal after $timeformat: [time unit] prefix",
+   "synthetic": true,
+   "expect": {
+    "message": "count mismatch",
+    "time": {
+     "value": "55.000",
+     "unit": "ns",
+     "source": "banner"
+    },
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     22
+    ]
+   }
+  },
+  {
+   "file": "verilator-error-message-time.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "$error with a time and unit in the message",
+   "synthetic": true,
+   "expect": {
+    "message": "disabled counter changed at 85 ns",
+    "time": {
+     "value": "85",
+     "unit": "ns",
+     "source": "message"
+    },
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     27
+    ]
+   }
+  },
+  {
+   "file": "verilator-assert.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "assertion without an else branch",
+   "synthetic": true,
+   "expect": {
+    "message": "'assert' failed.",
+    "time": null,
+    "aborted": true,
+    "location": [
+     "tb/digital_alu_tb.sv",
+     11
+    ]
+   }
+  },
+  {
+   "file": "verilator-assert-timeformat.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "assertion after $timeformat: [time unit] prefix",
+   "synthetic": true,
+   "expect": {
+    "message": "'assert' failed.",
+    "time": {
+     "value": "10.000",
+     "unit": "ns",
+     "source": "banner"
+    },
+    "aborted": true,
+    "location": [
+     "tb/digital_alu_tb.sv",
+     11
+    ]
+   }
+  },
+  {
+   "file": "verilator-time-line.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "a Time: line that prints a unit (form not known for 5.020)",
+   "synthetic": true,
+   "expect": {
+    "message": "disabled counter changed",
+    "time": {
+     "value": "85",
+     "unit": "ns",
+     "source": "banner"
+    },
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     27
+    ]
+   }
+  },
+  {
+   "file": "verilator-stop.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "$stop, no time",
+   "synthetic": true,
+   "expect": {
+    "message": "Verilog $stop",
+    "time": null,
+    "aborted": true,
+    "location": [
+     "tb/counter_tb.sv",
+     44
+    ]
+   }
+  },
+  {
+   "file": "verilator-finish.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "$finish, no time",
+   "synthetic": true,
+   "expect": null
+  },
+  {
+   "file": "verilator-compile-error.txt",
+   "simulator": "Verilator 5.020",
+   "construct": "compile errors",
+   "synthetic": true,
+   "expect": null
+  },
+  {
+   "file": "word-fail-only.txt",
+   "simulator": "either",
+   "construct": "lines that only contain the word fail",
+   "synthetic": true,
+   "expect": null
+  }
+ ]
+}

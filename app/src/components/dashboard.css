@@ -1,0 +1,51 @@
+/* Project status is a document in the IDE, not a website landing page. */
+.app-shell .dashboard { padding: var(--sp-5) var(--sp-5); max-width: none; width: 100%; box-sizing: border-box; background: var(--bg); }
+.app-shell .dashboard .dash-header { margin-bottom: var(--sp-4); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); }
+.app-shell .dashboard .dash-header h1 { font-size: var(--fs-display); line-height: 1.35; margin: var(--sp-1) 0; letter-spacing: 0; }
+.app-shell .dashboard .dash-header small { display: block; overflow-wrap: anywhere; font-size: var(--fs-caption); color: var(--muted); }
+.app-shell .dashboard .dash-metadata { margin-top: var(--sp-4); border-bottom: 1px solid var(--border); }
+.app-shell .dashboard summary { cursor: pointer; padding: var(--sp-2) 0; font-size: var(--fs-caption); font-weight: 600; color: var(--text); }
+.app-shell .dashboard summary:focus-visible { outline: 2px solid var(--focus); }
+.app-shell .dashboard .dash-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); margin: 0 0 var(--sp-3); }
+.app-shell .dashboard .dash-cards .dash-card { border: 0; background: transparent; border-radius: 0; padding: var(--sp-2) 0; }
+.app-shell .dashboard .dash-section { margin-top: var(--sp-5); }
+.app-shell .dashboard h2 { font-size: var(--fs-body); }
+/* Heading and its link button are siblings so the heading's accessible name is just the heading. */
+.app-shell .dashboard .dash-section-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.app-shell .dashboard .dash-section-head h2 { margin: 0; }
+/* Scroll on a wrapper: display:block on <table> drops table semantics in Chromium/WebKit. */
+.app-shell .dashboard .dash-table-scroll { overflow-x: auto; }
+.app-shell .dashboard .dash-results { display: table; width: 100%; font-size: var(--fs-caption); }
+.app-shell .dashboard .dash-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.app-shell .dashboard .dash-results td { vertical-align: top; }
+/* The Journey list: one card per row (name and chip, then detail, run and actions), so a 320 px panel never clips a button.
+   The Next row is tinted, edged with the accent and carries a "Next" pill; its button is outlined, because the one filled-accent
+   button of the view is the top bar's primary. */
+.app-shell .dashboard .dash-journey .dash-results, .app-shell .dashboard .dash-journey .dash-results tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.app-shell .dashboard .dash-journey .dash-results tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); }
+.app-shell .dashboard .dash-journey .dash-results tbody td { display: block; grid-column: 1 / -1; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+.app-shell .dashboard .dash-journey .dash-results tbody td:empty { display: none; }
+.app-shell .dashboard .dash-journey .dash-results tbody td:nth-child(1) { grid-column: 1; grid-row: 1; font-weight: 600; }
+.app-shell .dashboard .dash-journey .dash-results tbody td:nth-child(2) { grid-column: 2; grid-row: 1; justify-self: end; }
+.app-shell .dashboard .dash-journey .dash-results tbody tr.dash-next-row { border-color: var(--accent); background: var(--accent-bg); }
+.app-shell .dashboard .dash-next-pill { display: inline-block; padding: 0 var(--sp-2); border: 1px solid var(--accent); border-radius: var(--r-pill); color: var(--text); font-size: var(--fs-caption); font-weight: 600; line-height: 18px; vertical-align: middle; }
+.app-shell .dashboard .dash-next-why { display: block; margin-top: var(--sp-1); color: var(--text); }
+.app-shell .dashboard .dash-why { display: block; margin-top: var(--sp-1); color: var(--muted); }
+.app-shell .dashboard .dash-targets { display: block; margin-top: var(--sp-1); }
+.app-shell .dashboard .dash-links { display: inline-flex; flex-wrap: wrap; gap: var(--sp-3); }
+.app-shell .dashboard .dash-guide li { border-radius: 0; background: transparent; }
+@media (max-width: 850px) {
+  .app-shell .dashboard { padding: var(--sp-4); }
+  .app-shell .dashboard .dash-cards { grid-template-columns: 1fr; }
+}
+/* The Overview lives in a region from 320 px: its layout follows its own width, not the window's. The roles keep the
+   table semantics when the rows stack. */
+.app-shell .dashboard { container-type: inline-size; }
+@container (max-width: 459px) {
+  .app-shell .dashboard .dash-cards { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .dashboard .dash-journey, .app-shell .dashboard .dash-section { margin-left: calc(-1 * var(--sp-2)); margin-right: calc(-1 * var(--sp-2)); }
+  .app-shell .dashboard .dash-results.dash-waivers, .app-shell .dashboard .dash-waivers :is(tbody, tr, td) { display: block; width: 100%; overflow-wrap: anywhere; }
+  .app-shell .dashboard .dash-waivers tr { padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
+  .app-shell .dashboard .dash-waivers td { padding: 0; border: 0; }
+}
+.app-shell .dashboard summary { box-sizing: border-box; min-height: var(--h-ctl); height: auto; padding-block: 0; line-height: var(--h-ctl); }

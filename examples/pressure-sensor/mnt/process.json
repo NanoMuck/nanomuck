@@ -1,0 +1,439 @@
+{
+  "schemaVersion": 1,
+  "id": "pressure-sensor-lab",
+  "name": "Piezoresistive silicon-membrane pressure sensor",
+  "revision": "1.0.0",
+  "substrate": {
+    "material": "si",
+    "thicknessUm": 525,
+    "orientation": "100"
+  },
+  "cut": {
+    "lengthUm": 2800,
+    "columns": 2800
+  },
+  "masks": [
+    {
+      "id": "piezoresistors",
+      "name": "Piezoresistors (windows in the oxide)",
+      "gdsLayer": 1,
+      "intervalsAre": "clear",
+      "intervals": [
+        [
+          880,
+          980
+        ],
+        [
+          1820,
+          1920
+        ]
+      ]
+    },
+    {
+      "id": "contacts",
+      "name": "Contact holes",
+      "gdsLayer": 2,
+      "intervalsAre": "clear",
+      "intervals": [
+        [
+          885,
+          895
+        ],
+        [
+          965,
+          975
+        ],
+        [
+          1825,
+          1835
+        ],
+        [
+          1905,
+          1915
+        ]
+      ]
+    },
+    {
+      "id": "metal",
+      "name": "Aluminium",
+      "gdsLayer": 3,
+      "intervalsAre": "opaque",
+      "intervals": [
+        [
+          100,
+          900
+        ],
+        [
+          960,
+          980
+        ],
+        [
+          1820,
+          1840
+        ],
+        [
+          1900,
+          2700
+        ]
+      ]
+    },
+    {
+      "id": "pad-opening",
+      "name": "Openings over the bond pads",
+      "gdsLayer": 4,
+      "intervalsAre": "clear",
+      "intervals": [
+        [
+          105,
+          245
+        ],
+        [
+          2555,
+          2695
+        ]
+      ]
+    },
+    {
+      "id": "membrane-window",
+      "name": "Membrane window (back)",
+      "gdsLayer": 5,
+      "intervalsAre": "clear",
+      "intervals": [
+        [
+          542.911,
+          2257.089
+        ]
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "s1",
+      "kind": "clean",
+      "title": "RCA clean",
+      "equipment": "wet-bench",
+      "note": "Two hot peroxide baths that remove organic dirt and traces of metal."
+    },
+    {
+      "id": "s2",
+      "kind": "oxidize",
+      "title": "Wet oxidation 1100 °C, 120 min",
+      "side": "both",
+      "ambient": "wet",
+      "temperatureC": 1100,
+      "timeMin": 120,
+      "equipment": "furnace"
+    },
+    {
+      "id": "s3",
+      "kind": "deposit",
+      "title": "LPCVD silicon nitride 150 nm",
+      "material": "si3n4",
+      "thicknessNm": 150,
+      "mode": "conformal",
+      "side": "both",
+      "equipment": "lpcvd",
+      "note": "Protects the back during the hours in KOH, which slowly attacks oxide too."
+    },
+    {
+      "id": "s4",
+      "kind": "etch",
+      "title": "Dry etch the nitride off the front",
+      "material": "si3n4",
+      "method": "dry-anisotropic",
+      "side": "front",
+      "equipment": "rie"
+    },
+    {
+      "id": "s5",
+      "kind": "spin",
+      "title": "Spin resist",
+      "thicknessNm": 1500,
+      "tone": "positive",
+      "coverage": "follows-surface",
+      "equipment": "spinner"
+    },
+    {
+      "id": "s6",
+      "kind": "expose",
+      "title": "Expose the piezoresistor mask",
+      "mask": "piezoresistors",
+      "equipment": "aligner"
+    },
+    {
+      "id": "s7",
+      "kind": "develop",
+      "title": "Develop",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s8",
+      "kind": "etch",
+      "title": "Open the oxide in BHF",
+      "material": "sio2",
+      "method": "wet-isotropic",
+      "overetchPercent": 10,
+      "equipment": "wet-bench",
+      "note": "BHF is buffered hydrofluoric acid, the usual oxide etch. Very dangerous: trained people only."
+    },
+    {
+      "id": "s9",
+      "kind": "strip",
+      "title": "Strip the resist",
+      "material": "resist",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s10",
+      "kind": "diffuse",
+      "title": "Boron diffusion 1050 °C, 30 min",
+      "dopant": "boron",
+      "temperatureC": 1050,
+      "timeMin": 30,
+      "profile": "constant-source",
+      "surfaceCm3": 5e+18,
+      "backgroundCm3": 1000000000000000.0,
+      "equipment": "furnace",
+      "note": "The surface doping of 5e18 per cm³ is a teaching value. It stays below the doping that silicon has by itself at this temperature, so the simple depth formula may be used."
+    },
+    {
+      "id": "s11",
+      "kind": "oxidize",
+      "title": "Wet oxidation 1000 °C, 20 min",
+      "side": "front",
+      "ambient": "wet",
+      "temperatureC": 1000,
+      "timeMin": 20,
+      "equipment": "furnace",
+      "note": "Insulates the resistors from the aluminium. The nitride keeps the back as it is."
+    },
+    {
+      "id": "s12",
+      "kind": "spin",
+      "title": "Spin resist",
+      "thicknessNm": 1500,
+      "tone": "positive",
+      "coverage": "follows-surface",
+      "equipment": "spinner"
+    },
+    {
+      "id": "s13",
+      "kind": "expose",
+      "title": "Expose the contact mask",
+      "mask": "contacts",
+      "equipment": "aligner"
+    },
+    {
+      "id": "s14",
+      "kind": "develop",
+      "title": "Develop",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s15",
+      "kind": "etch",
+      "title": "Open the contact holes in BHF",
+      "material": "sio2",
+      "method": "wet-isotropic",
+      "overetchPercent": 10,
+      "equipment": "wet-bench",
+      "note": "BHF is buffered hydrofluoric acid, the usual oxide etch. Very dangerous: trained people only."
+    },
+    {
+      "id": "s16",
+      "kind": "strip",
+      "title": "Strip the resist",
+      "material": "resist",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s17",
+      "kind": "deposit",
+      "title": "Sputter 1 µm aluminium",
+      "material": "al",
+      "thicknessNm": 1000,
+      "mode": "directional",
+      "equipment": "sputter",
+      "note": "The steps in the oxide below are up to 0.84 µm high. The film must be thicker, or the lead breaks there. Dip in dilute hydrofluoric acid just before, or the natural oxide separates the aluminium from the silicon. Very dangerous: trained people only."
+    },
+    {
+      "id": "s18",
+      "kind": "spin",
+      "title": "Spin resist",
+      "thicknessNm": 1500,
+      "tone": "positive",
+      "coverage": "follows-surface",
+      "equipment": "spinner"
+    },
+    {
+      "id": "s19",
+      "kind": "expose",
+      "title": "Expose the metal mask",
+      "mask": "metal",
+      "equipment": "aligner"
+    },
+    {
+      "id": "s20",
+      "kind": "develop",
+      "title": "Develop",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s21",
+      "kind": "etch",
+      "title": "Wet etch the aluminium",
+      "material": "al",
+      "method": "wet-isotropic",
+      "overetchPercent": 10,
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s22",
+      "kind": "strip",
+      "title": "Strip the resist",
+      "material": "resist",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s23",
+      "kind": "anneal",
+      "title": "Anneal the contacts",
+      "equipment": "anneal-furnace",
+      "note": "Gives a good contact between aluminium and silicon. Ask the lab for temperature, time and gas."
+    },
+    {
+      "id": "s24",
+      "kind": "deposit",
+      "title": "PECVD silicon dioxide 300 nm",
+      "material": "sio2",
+      "thicknessNm": 300,
+      "mode": "conformal",
+      "side": "front",
+      "equipment": "pecvd",
+      "note": "Protects the aluminium against scratches and moisture."
+    },
+    {
+      "id": "s25",
+      "kind": "spin",
+      "title": "Spin resist",
+      "thicknessNm": 1500,
+      "tone": "positive",
+      "coverage": "follows-surface",
+      "equipment": "spinner"
+    },
+    {
+      "id": "s26",
+      "kind": "expose",
+      "title": "Expose the pad opening mask",
+      "mask": "pad-opening",
+      "equipment": "aligner"
+    },
+    {
+      "id": "s27",
+      "kind": "develop",
+      "title": "Develop",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s28",
+      "kind": "etch",
+      "title": "Dry etch the oxide over the bond pads",
+      "material": "sio2",
+      "method": "dry-anisotropic",
+      "depthNm": 300,
+      "equipment": "rie",
+      "note": "Stops on the aluminium of the two bond pads that the cut line crosses."
+    },
+    {
+      "id": "s29",
+      "kind": "strip",
+      "title": "Strip the resist",
+      "material": "resist",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s30",
+      "kind": "spin",
+      "title": "Spin resist on the front to protect it",
+      "thicknessNm": 1500,
+      "tone": "positive",
+      "coverage": "follows-surface",
+      "equipment": "spinner"
+    },
+    {
+      "id": "s31",
+      "kind": "spin",
+      "title": "Spin resist on the back",
+      "thicknessNm": 1500,
+      "tone": "positive",
+      "coverage": "follows-surface",
+      "side": "back",
+      "equipment": "spinner"
+    },
+    {
+      "id": "s32",
+      "kind": "expose",
+      "title": "Expose the membrane window mask on the back",
+      "mask": "membrane-window",
+      "side": "back",
+      "equipment": "aligner"
+    },
+    {
+      "id": "s33",
+      "kind": "develop",
+      "title": "Develop on the back",
+      "side": "back",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s34",
+      "kind": "etch",
+      "title": "Dry etch the nitride window",
+      "material": "si3n4",
+      "method": "dry-anisotropic",
+      "side": "back",
+      "equipment": "rie"
+    },
+    {
+      "id": "s35",
+      "kind": "etch",
+      "title": "Open the oxide on the back in BHF",
+      "material": "sio2",
+      "method": "wet-isotropic",
+      "side": "back",
+      "equipment": "wet-bench",
+      "note": "BHF is buffered hydrofluoric acid, the usual oxide etch. Very dangerous: trained people only."
+    },
+    {
+      "id": "s36",
+      "kind": "strip",
+      "title": "Strip the resist",
+      "material": "resist",
+      "equipment": "wet-bench"
+    },
+    {
+      "id": "s37",
+      "kind": "etch",
+      "title": "KOH etch 505 µm deep",
+      "material": "si",
+      "method": "koh-anisotropic",
+      "depthNm": 505000,
+      "rateNmMin": 1000,
+      "side": "back",
+      "equipment": "koh-bath",
+      "note": "KOH (potassium hydroxide) also dissolves aluminium: seal the front in an etch holder. The membrane is what is left, so measure the wafer thickness and the etch rate first."
+    },
+    {
+      "id": "s38",
+      "kind": "dice",
+      "title": "Dice",
+      "equipment": "dicing-saw"
+    },
+    {
+      "id": "s39",
+      "kind": "bond",
+      "title": "Mount and wire-bond",
+      "equipment": "wire-bonder"
+    }
+  ]
+}

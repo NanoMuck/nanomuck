@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "name": "SKY130 Op-Amp",
+  "description": "A six-transistor single-stage OTA with PDK-native Magic layout, LVS reference, and follower transient bench.",
+  "analog": {
+    "engine": "ngspice", "netlist": "tb/monte_carlo.cir", "pdk": "sky130A", "corner": "tt",
+    "analysis": { "type": "transient", "step": "20p", "stop": "20n", "signals": ["v(VINP)", "v(VOUT)", "v(IREF)"] }
+  },
+  "monteCarlo": {
+    "samples": 12, "seed": 20260930, "variation": "mismatch",
+    "measurements": [ { "name": "output_final", "signal": "v(VOUT)", "statistic": "final", "minimum": 0.8, "maximum": 1.0 } ]
+  },
+  "layout": {
+    "engine": "magic",
+    "source": "layout/sky130_ota.mag",
+    "cell": "sky130_ota",
+    "pdk": "sky130A",
+    "reference": {
+      "spice": "reference/sky130_ota.spice",
+      "cell": "sky130_ota"
+    },
+    "postLayout": {
+      "bench": "tb/follower.cir",
+      "corner": "tt",
+      "analysis": {
+        "step": "20p",
+        "stop": "20n",
+        "signals": ["v(VINP)", "v(VOUT)", "v(IREF)"]
+      }
+    }
+  }
+}

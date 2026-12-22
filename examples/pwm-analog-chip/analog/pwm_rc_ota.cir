@@ -1,0 +1,20 @@
+* PWM-to-analog learning circuit: RC low-pass and SKY130 OTA follower.
+* The OTA is real PDK MOS; R and C are ideal, not extracted on-chip passives.
+.subckt sky130_ota VINP VINM VOUT VDD VSS IREF
+XM1 MIRROR VINP TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM2 VOUT VINM TAIL VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM3 MIRROR MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM4 VOUT MIRROR VDD VDD sky130_fd_pr__pfet_01v8 w=4 l=0.5
+XM5 TAIL IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+XM6 IREF IREF VSS VSS sky130_fd_pr__nfet_01v8 w=2 l=0.5
+.ends sky130_ota
+
+VDD VDD 0 1.8
+IREF VDD IREF 10u
+* BEGIN AUTO PWM - replace through tools/vcd_to_spice.py after digital simulation.
+VPWM PWM 0 PULSE(0 1.8 12n 10p 10p 80n 160n)
+* END AUTO PWM
+RFILTER PWM FILTER 100k
+CFILTER FILTER 0 10p
+XAMP FILTER VOUT VOUT VDD 0 IREF sky130_ota
+CLOAD VOUT 0 100f

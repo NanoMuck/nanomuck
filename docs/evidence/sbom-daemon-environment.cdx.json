@@ -1,0 +1,6327 @@
+{
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:pypi/annotated-doc@0.0.5",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/fastapi/annotated-doc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "annotated-doc",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "11"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/annotated-doc@0.0.5",
+      "scope": "required",
+      "type": "library",
+      "version": "0.0.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/annotated-types@0.8.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/annotated-types/annotated-types"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "annotated-types",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "10"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/annotated-types@0.8.0",
+      "scope": "required",
+      "type": "library",
+      "version": "0.8.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/anyio@4.15.1",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/agronholm/anyio"
+        },
+        {
+          "type": "website",
+          "url": "https://anyio.readthedocs.io/en/latest/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "anyio",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "100"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/anyio@4.15.1",
+      "scope": "required",
+      "type": "library",
+      "version": "4.15.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/attrs@26.1.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.attrs.org/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "attrs",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "55"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/attrs@26.1.0",
+      "scope": "required",
+      "type": "library",
+      "version": "26.1.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/click@8.5.0",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/pallets/click/"
+        },
+        {
+          "type": "website",
+          "url": "https://click.palletsprojects.com/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "click",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "40"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/click@8.5.0",
+      "scope": "required",
+      "type": "library",
+      "version": "8.5.0"
+    },
+    {
+      "bom-ref": "pkg:generic/cpython@3.13.15",
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "name": "cpython",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "assumed"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "0"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "runtime"
+        },
+        {
+          "name": "nanomuck:licence-evidence",
+          "value": "LICENSE.txt in the Python 3.13 installation that built the executable, section B (Python Software Foundation License Version 2); the same file carries the notices of bzip2 and libffi and the Microsoft Distributable Code conditions of the Windows build. Copy: THIRD_PARTY/licenses/cpython-3.13.15-LICENSE.txt"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "rule:verified-from-file"
+        }
+      ],
+      "purl": "pkg:generic/cpython@3.13.15",
+      "scope": "required",
+      "type": "platform",
+      "version": "3.13.15"
+    },
+    {
+      "bom-ref": "pkg:pypi/fastapi@0.141.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://fastapi.tiangolo.com/"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/fastapi/fastapi"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "fastapi",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "110"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/fastapi@0.141.1",
+      "scope": "required",
+      "type": "library",
+      "version": "0.141.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/h11@0.16.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python-hyper/h11"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "h11",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "29"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License"
+        }
+      ],
+      "purl": "pkg:pypi/h11@0.16.0",
+      "scope": "required",
+      "type": "library",
+      "version": "0.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/httptools@0.8.0",
+      "components": [
+        {
+          "bom-ref": "pkg:pypi/httptools@0.8.0#file:httptools/parser/parser.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "9d0085510654a07ea4ae5ad1ff9e00ae40bce86af1f5debc9c7c78c425ed4352"
+            }
+          ],
+          "name": "httptools/parser/parser.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/httptools@0.8.0#file:httptools/parser/url_parser.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "c3f7fa258855c98ef624edc650f0dfda2a71e7c910d9dd8d063e774110ef6749"
+            }
+          ],
+          "name": "httptools/parser/url_parser.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/MagicStack/httptools"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "httptools",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "28"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/httptools@0.8.0",
+      "scope": "required",
+      "type": "library",
+      "version": "0.8.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/idna@3.20",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/kjd/idna"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "idna",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "27"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/idna@3.20",
+      "scope": "required",
+      "type": "library",
+      "version": "3.20"
+    },
+    {
+      "bom-ref": "pkg:pypi/jsonschema@4.26.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python-jsonschema/jsonschema"
+        },
+        {
+          "type": "website",
+          "url": "https://python-jsonschema.readthedocs.io/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "jsonschema",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "81"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/jsonschema@4.26.0",
+      "scope": "required",
+      "type": "library",
+      "version": "4.26.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/jsonschema-specifications@2025.9.1",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python-jsonschema/jsonschema-specifications"
+        },
+        {
+          "type": "website",
+          "url": "https://jsonschema-specifications.readthedocs.io/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "jsonschema-specifications",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "33"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/jsonschema-specifications@2025.9.1",
+      "scope": "required",
+      "type": "library",
+      "version": "2025.9.1"
+    },
+    {
+      "bom-ref": "pkg:pypi/klayout@0.30.12",
+      "components": [
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_ant.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "2e4c0b0ceb8e68509adafbe69b6f1f1542903b5a09f1fce5e869487be8083a1b"
+            }
+          ],
+          "name": "klayout/_ant.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_db.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "f852f3f18c3b20f709cc6574c008d0fc92df69effc3070a99bc34ab92ede7de1"
+            }
+          ],
+          "name": "klayout/_db.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_edt.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "b752ca136a9e2f015c89a20c061a3c2b892a22253b8a4d0bac693d654ed5f23f"
+            }
+          ],
+          "name": "klayout/_edt.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_gsi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "8547ccf8f084243f150ae046ba70c1861a4cd6c04f9ff1227611fca46ed03d6b"
+            }
+          ],
+          "name": "klayout/_gsi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_img.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "a78e43044d76e69b0ae137c07424c1497ac350ad2622430ae0db69cfeef8121a"
+            }
+          ],
+          "name": "klayout/_img.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_laybasic.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "978057e87c4a9530ff1c22548de9dbd20fd2d484cdcea48277ba5d1dbed4aa32"
+            }
+          ],
+          "name": "klayout/_laybasic.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_layview.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "ccdfa3e220842515e43f32387cab2d83e97505d49ea1c9693cce6114b4f4968a"
+            }
+          ],
+          "name": "klayout/_layview.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_lib.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "d13ea4a702cdd415a9398b494a11aabd0a2a65a060d5b53d3bffe284a642b51d"
+            }
+          ],
+          "name": "klayout/_lib.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_lym.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "fea2eb3c626b45d6745f6201326e4e4b797cdb4216d3f16eff8869034d93580a"
+            }
+          ],
+          "name": "klayout/_lym.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_pex.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "d12655b185a23126d5cb0e150694c612d05a16b7b177c940a1cba5b7e653b8b1"
+            }
+          ],
+          "name": "klayout/_pex.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_pya.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "03b0ff4d0545e98415266768f2744c8176d4719080b3fd1c3674816f6e23da8c"
+            }
+          ],
+          "name": "klayout/_pya.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_rba.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "58c2d76e6ae6ea6a8338734e66c9e6fbff0ce9aac8ca71389938060341611a41"
+            }
+          ],
+          "name": "klayout/_rba.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_rdb.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "f50c4b6c2f99440be1d514223d33869f0c17add62cff146efb5f07d545d0947d"
+            }
+          ],
+          "name": "klayout/_rdb.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/_tl.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "b03adf27abf624d335edb625795c05f7976de551e06b5da01c143c057bd0f580"
+            }
+          ],
+          "name": "klayout/_tl.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/curl.exe",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "c74c8977c200cc6e15577785fdfeb2a7022234aa95c1bf70636419a2e54435ae"
+            }
+          ],
+          "name": "klayout/curl.exe",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_cif_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "7157507d0b7204e211ba478594435a15d8acf5233a6f10bf4d62277b26aed150"
+            }
+          ],
+          "name": "klayout/db_plugins/_cif_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_dxf_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "7d2e3f0be7b688758c536dc8989408c3fdbfb2285d26c908a8fe9c7e4995483c"
+            }
+          ],
+          "name": "klayout/db_plugins/_dxf_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_gds2_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "631aa406b06d1d901c44bfce4a4a33f1650b1d479012c3745eb4a2e3fdfe4134"
+            }
+          ],
+          "name": "klayout/db_plugins/_gds2_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_lefdef_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "d7765af26fc960e0b48953cf50f1d313ed1d2d4493dd0f16a3a1d50de81c60ef"
+            }
+          ],
+          "name": "klayout/db_plugins/_lefdef_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_lstream_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "421974552bf2ce4a3253933c500823c219681f2ad2b1d39ff6da0555f880c9fa"
+            }
+          ],
+          "name": "klayout/db_plugins/_lstream_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_magic_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "9a477b2c058b5b2ac12a01aab7aed5f84f04d88641b837ad2a9a7ea257a007cf"
+            }
+          ],
+          "name": "klayout/db_plugins/_magic_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_maly_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "7afa5f23b059dcec12294f1a43d0c5403a8c178774619b87443ebc3bccc94060"
+            }
+          ],
+          "name": "klayout/db_plugins/_maly_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_net_tracer_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "d8fae246efbac552bcecb08e99e5b43cb8696de6b73afa0f952cb2bb82cd6110"
+            }
+          ],
+          "name": "klayout/db_plugins/_net_tracer_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_oasis_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "f6d4b51de7d133ab44e11e08d2a13c1a384f157866f0813f0421a28ec19454b9"
+            }
+          ],
+          "name": "klayout/db_plugins/_oasis_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/db_plugins/_pcb_dbpi.cp313-win_amd64.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "00eea93dadca79f7ebdbb2c9fa9b69f8de03108ce8f98125705fd1e54a65a849"
+            }
+          ],
+          "name": "klayout/db_plugins/_pcb_dbpi.cp313-win_amd64.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/dbcore.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "08473f3341c1e0c9a8cebf6786be89b2a4fc22068bec8ff3209d6f668db98b83"
+            }
+          ],
+          "name": "klayout/dbcore.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/expat.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "76eb3a8f85acd4c2feed7f730441c53cbbf276996737e236785ec5f02e37a32b"
+            }
+          ],
+          "name": "klayout/expat.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/laycore.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "aa3fa0dc26d7e6c23fc356dbc8c3f86d930fc6767514a5343e595cbb957b3cf6"
+            }
+          ],
+          "name": "klayout/laycore.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/libcore.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "9a246d1e3111902e092ec015348985160f7a51705def292cf6e243710cd2efbc"
+            }
+          ],
+          "name": "klayout/libcore.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/libcurl.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "ca162563733d613a7ad7196e145051fc4640c15d59f15c4bfe24799f2287c9d8"
+            }
+          ],
+          "name": "klayout/libcurl.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/libpng16.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "90266dba28e95d76cc932031a4292f70a454e4d8ab3f2c6a9d5f927740694d3c"
+            }
+          ],
+          "name": "klayout/libpng16.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pexcore.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "947687f0ab06e7fa34889b6c6f7ac843dd758a2786f5354e8f15c8e73be12236"
+            }
+          ],
+          "name": "klayout/pexcore.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/png-fix-itxt.exe",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "f20f998650da1d18b6312d0f23f95c6402dc6e6bf8e17f5527f4f6484ba8ceb5"
+            }
+          ],
+          "name": "klayout/png-fix-itxt.exe",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pngfix.exe",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "ddb45dbcaf2ac69c04ac6196a183d36fcd3f529ba7d8570ec3d223187b2bd231"
+            }
+          ],
+          "name": "klayout/pngfix.exe",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pngimage.exe",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "148cdcfa2247a3b22b0131cc041da473694d0a96095d48414ef15a866acfa53e"
+            }
+          ],
+          "name": "klayout/pngimage.exe",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pngstest.exe",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "bb96245838f22419dc8ac57951c27ef11c83585e090a746608a55bf717e4f94e"
+            }
+          ],
+          "name": "klayout/pngstest.exe",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pngtest.exe",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "1ac160cb8c95283ca8af8b82422472eb5cc8c7ce64fb689aa96882eebfc7c8d0"
+            }
+          ],
+          "name": "klayout/pngtest.exe",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pngunknown.exe",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "add5ae371311d9dc1b7e97cbe65d52de01c6de3e5938674ce97c221ca347e260"
+            }
+          ],
+          "name": "klayout/pngunknown.exe",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pngvalid.exe",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "0ba7e9f2932ef1dc1d179116a105931e0e4fe9b772692e141553fe0a3557b268"
+            }
+          ],
+          "name": "klayout/pngvalid.exe",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pthreadVCE2.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "e4903bf1d0eceed64ddfd8d0348afbbe11d0d4ade9d2a219ed6863baf04d0571"
+            }
+          ],
+          "name": "klayout/pthreadVCE2.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/pyacore.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "741ba2e4b6ac452f0d40503f15d31b12ced5d267dfe23ff8e15e49942056d731"
+            }
+          ],
+          "name": "klayout/pyacore.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/rdbcore.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "ddc4121b7d47d05c0bd90a2181f9bbd266d70e56021249be16d7aaad83339d9a"
+            }
+          ],
+          "name": "klayout/rdbcore.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/tlcore.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "de297e02c7ae60809cd8d667033a803b4741bb40fac67a607268aa7f11ff553e"
+            }
+          ],
+          "name": "klayout/tlcore.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#file:klayout/zlib1.dll",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "98bf392358618433e9c6dd235f92fe8b11a7fb5863761beeb79774bda419f134"
+            }
+          ],
+          "name": "klayout/zlib1.dll",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#embedded-policy:expat@2.2.6",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "expat",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "klayout"
+            },
+            {
+              "name": "nanomuck:embedded-policy",
+              "value": "true"
+            },
+            {
+              "name": "nanomuck:licence-evidence",
+              "value": "klayout/expat.dll has no version resource; the string 'expat_2.2.6' is in the binary. Expat is published under the MIT licence; the wheel holds no licence text for it and none was read."
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "policy:embedded"
+            },
+            {
+              "name": "nanomuck:licence-status",
+              "value": "stated"
+            }
+          ],
+          "purl": "pkg:generic/expat@2.2.6",
+          "type": "library",
+          "version": "2.2.6"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#embedded-policy:libcurl@7.61.0-DEV",
+          "licenses": [
+            {
+              "license": {
+                "id": "curl"
+              }
+            }
+          ],
+          "name": "libcurl",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "klayout"
+            },
+            {
+              "name": "nanomuck:embedded-policy",
+              "value": "true"
+            },
+            {
+              "name": "nanomuck:licence-evidence",
+              "value": "The version resource of klayout/libcurl.dll and klayout/curl.exe reads 'The curl library' 7.61.0-DEV, copyright 1996 - 2018 Daniel Stenberg. The wheel holds no licence text for it; the curl licence (a permissive, MIT-style licence) is the project's published one, not read here. The release is from 2018: its security status is not part of this inventory."
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "policy:embedded"
+            },
+            {
+              "name": "nanomuck:licence-status",
+              "value": "stated"
+            }
+          ],
+          "purl": "pkg:generic/libcurl@7.61.0-DEV",
+          "type": "library",
+          "version": "7.61.0-DEV"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#embedded-policy:libpng@1.6.37",
+          "licenses": [
+            {
+              "license": {
+                "id": "libpng-2.0"
+              }
+            }
+          ],
+          "name": "libpng",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "klayout"
+            },
+            {
+              "name": "nanomuck:embedded-policy",
+              "value": "true"
+            },
+            {
+              "name": "nanomuck:licence-evidence",
+              "value": "The string 'libpng version 1.6.37' is in klayout/libpng16.dll and in the test programs the wheel also carries (pngtest.exe, pngfix.exe and others). libpng 1.6.37 is published under the PNG Reference Library licence; the wheel holds no licence text for it and none was read."
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "policy:embedded"
+            },
+            {
+              "name": "nanomuck:licence-status",
+              "value": "stated"
+            }
+          ],
+          "purl": "pkg:generic/libpng@1.6.37",
+          "type": "library",
+          "version": "1.6.37"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#embedded-policy:pthreads-win32@2.9.1",
+          "licenses": [
+            {
+              "license": {
+                "id": "LGPL-2.1-only"
+              }
+            }
+          ],
+          "name": "pthreads-win32",
+          "properties": [
+            {
+              "name": "nanomuck:copyleft",
+              "value": "LGPL"
+            },
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "klayout"
+            },
+            {
+              "name": "nanomuck:embedded-policy",
+              "value": "true"
+            },
+            {
+              "name": "nanomuck:licence-declared",
+              "value": "LGPL (version resource of pthreadVCE2.dll)"
+            },
+            {
+              "name": "nanomuck:licence-evidence",
+              "value": "The version resource of klayout/pthreadVCE2.dll in the klayout 0.30.12 wheel reads ProductName 'POSIX Threads for Windows LPGL', ProductVersion 2.9.1.0, CompanyName 'Open Source Software community LGPL', Comments 'http://sourceware.org/pthreads-win32/'; klayout/_tl.cp313-win_amd64.dll imports it. The wheel holds no licence text for it. The licence is in COPYING and COPYING.LIB of the 2.9.1 source archive, read on 2026-12-19: the GNU Lesser General Public License, version 2.1 (the headers of the source files say version 2 or any later version; 2.1 is what both allow; copies: THIRD_PARTY/licenses/pthreads-win32-2.9.1-COPYING.txt and -COPYING.LIB.txt)."
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "policy:embedded"
+            },
+            {
+              "name": "nanomuck:licence-status",
+              "value": "verified"
+            }
+          ],
+          "purl": "pkg:generic/pthreads-win32@2.9.1",
+          "type": "library",
+          "version": "2.9.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/klayout@0.30.12#embedded-policy:zlib@1.2.11",
+          "licenses": [
+            {
+              "license": {
+                "id": "Zlib"
+              }
+            }
+          ],
+          "name": "zlib",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "klayout"
+            },
+            {
+              "name": "nanomuck:embedded-policy",
+              "value": "true"
+            },
+            {
+              "name": "nanomuck:licence-evidence",
+              "value": "The version resource of klayout/zlib1.dll reads 'zlib data compression library' 1.2.11, copyright 1995-2017 Jean-loup Gailly & Mark Adler. zlib is published under the zlib licence; the wheel holds no licence text for it and none was read."
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "policy:embedded"
+            },
+            {
+              "name": "nanomuck:licence-status",
+              "value": "stated"
+            }
+          ],
+          "purl": "pkg:generic/zlib@1.2.11",
+          "type": "library",
+          "version": "1.2.11"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/klayout/klayout"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-3.0-or-later"
+          }
+        }
+      ],
+      "name": "klayout",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "81"
+        },
+        {
+          "name": "nanomuck:copyleft",
+          "value": "GPL"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License"
+        }
+      ],
+      "purl": "pkg:pypi/klayout@0.30.12",
+      "scope": "required",
+      "type": "library",
+      "version": "0.30.12"
+    },
+    {
+      "bom-ref": "pkg:pypi/pydantic@2.13.5",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://docs.pydantic.dev"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/pydantic"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "pydantic",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "217"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/pydantic@2.13.5",
+      "scope": "required",
+      "type": "library",
+      "version": "2.13.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/pydantic-core@2.46.5",
+      "components": [
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#file:pydantic_core/_pydantic_core.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "708d468b354ecb0219d3d72242cf197915f655ab4290c5cbcf65c3076f1b9579"
+            }
+          ],
+          "name": "pydantic_core/_pydantic_core.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:ahash@0.8.12",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "ahash",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/ahash@0.8.12",
+          "type": "library",
+          "version": "0.8.12"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:aho-corasick@1.1.3",
+          "licenses": [
+            {
+              "expression": "Unlicense OR MIT"
+            }
+          ],
+          "name": "aho-corasick",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/aho-corasick@1.1.3",
+          "type": "library",
+          "version": "1.1.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:allocator-api2@0.2.21",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "allocator-api2",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/allocator-api2@0.2.21",
+          "type": "library",
+          "version": "0.2.21"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:autocfg@1.3.0",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "autocfg",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/autocfg@1.3.0",
+          "type": "library",
+          "version": "1.3.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:base64@0.22.1",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "base64",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/base64@0.22.1",
+          "type": "library",
+          "version": "0.22.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:bitflags@2.9.1",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "bitflags",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/bitflags@2.9.1",
+          "type": "library",
+          "version": "2.9.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:bitvec@1.0.1",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "bitvec",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/bitvec@1.0.1",
+          "type": "library",
+          "version": "1.0.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:bumpalo@3.19.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "bumpalo",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/bumpalo@3.19.0",
+          "type": "library",
+          "version": "3.19.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:cc@1.0.101",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "cc",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/cc@1.0.101",
+          "type": "library",
+          "version": "1.0.101"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:cfg-if@1.0.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "cfg-if",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/cfg-if@1.0.0",
+          "type": "library",
+          "version": "1.0.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:displaydoc@0.2.5",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "displaydoc",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/displaydoc@0.2.5",
+          "type": "library",
+          "version": "0.2.5"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:enum_dispatch@0.3.13",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "enum_dispatch",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/enum_dispatch@0.3.13",
+          "type": "library",
+          "version": "0.3.13"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:equivalent@1.0.2",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "equivalent",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/equivalent@1.0.2",
+          "type": "library",
+          "version": "1.0.2"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:foldhash@0.2.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Zlib"
+              }
+            }
+          ],
+          "name": "foldhash",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/foldhash@0.2.0",
+          "type": "library",
+          "version": "0.2.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:form_urlencoded@1.2.2",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "form_urlencoded",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/form_urlencoded@1.2.2",
+          "type": "library",
+          "version": "1.2.2"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:funty@2.0.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "funty",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/funty@2.0.0",
+          "type": "library",
+          "version": "2.0.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:getrandom@0.3.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "getrandom",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/getrandom@0.3.3",
+          "type": "library",
+          "version": "0.3.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:hashbrown@0.16.1",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "hashbrown",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/hashbrown@0.16.1",
+          "type": "library",
+          "version": "0.16.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:heck@0.5.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "heck",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/heck@0.5.0",
+          "type": "library",
+          "version": "0.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:hex@0.4.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "hex",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/hex@0.4.3",
+          "type": "library",
+          "version": "0.4.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_collections@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_collections",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_collections@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_locid@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_locid",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_locid@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_locid_transform@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_locid_transform",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_locid_transform@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_locid_transform_data@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_locid_transform_data",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_locid_transform_data@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_normalizer@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_normalizer",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_normalizer@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_normalizer_data@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_normalizer_data",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_normalizer_data@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_properties@1.5.1",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_properties",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_properties@1.5.1",
+          "type": "library",
+          "version": "1.5.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_properties_data@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_properties_data",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_properties_data@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_provider@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_provider",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_provider@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:icu_provider_macros@1.5.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "icu_provider_macros",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/icu_provider_macros@1.5.0",
+          "type": "library",
+          "version": "1.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:idna@1.1.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "idna",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/idna@1.1.0",
+          "type": "library",
+          "version": "1.1.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:idna_adapter@1.2.0",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "idna_adapter",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/idna_adapter@1.2.0",
+          "type": "library",
+          "version": "1.2.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:itoa@1.0.11",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "itoa",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/itoa@1.0.11",
+          "type": "library",
+          "version": "1.0.11"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:jiter@0.14.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "jiter",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/jiter@0.14.0",
+          "type": "library",
+          "version": "0.14.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:js-sys@0.3.77",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "js-sys",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/js-sys@0.3.77",
+          "type": "library",
+          "version": "0.3.77"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:lexical-parse-float@1.0.5",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "lexical-parse-float",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/lexical-parse-float@1.0.5",
+          "type": "library",
+          "version": "1.0.5"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:lexical-parse-integer@1.0.5",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "lexical-parse-integer",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/lexical-parse-integer@1.0.5",
+          "type": "library",
+          "version": "1.0.5"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:lexical-util@1.0.6",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "lexical-util",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/lexical-util@1.0.6",
+          "type": "library",
+          "version": "1.0.6"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:libc@0.2.185",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "libc",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/libc@0.2.185",
+          "type": "library",
+          "version": "0.2.185"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:litemap@0.7.3",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "litemap",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/litemap@0.7.3",
+          "type": "library",
+          "version": "0.7.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:log@0.4.27",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "log",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/log@0.4.27",
+          "type": "library",
+          "version": "0.4.27"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:lru@0.16.3",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "lru",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/lru@0.16.3",
+          "type": "library",
+          "version": "0.16.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:memchr@2.7.4",
+          "licenses": [
+            {
+              "expression": "Unlicense OR MIT"
+            }
+          ],
+          "name": "memchr",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/memchr@2.7.4",
+          "type": "library",
+          "version": "2.7.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:num-bigint@0.4.6",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "num-bigint",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/num-bigint@0.4.6",
+          "type": "library",
+          "version": "0.4.6"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:num-integer@0.1.46",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "num-integer",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/num-integer@0.1.46",
+          "type": "library",
+          "version": "0.1.46"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:num-traits@0.2.19",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "num-traits",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/num-traits@0.2.19",
+          "type": "library",
+          "version": "0.2.19"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:once_cell@1.21.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "once_cell",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/once_cell@1.21.3",
+          "type": "library",
+          "version": "1.21.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:percent-encoding@2.3.2",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "percent-encoding",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/percent-encoding@2.3.2",
+          "type": "library",
+          "version": "2.3.2"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:portable-atomic@1.6.0",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "portable-atomic",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/portable-atomic@1.6.0",
+          "type": "library",
+          "version": "1.6.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:proc-macro2@1.0.86",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "proc-macro2",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/proc-macro2@1.0.86",
+          "type": "library",
+          "version": "1.0.86"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:pyo3@0.28.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3@0.28.3",
+          "type": "library",
+          "version": "0.28.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:pyo3-build-config@0.28.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-build-config",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-build-config@0.28.3",
+          "type": "library",
+          "version": "0.28.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:pyo3-ffi@0.28.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-ffi",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-ffi@0.28.3",
+          "type": "library",
+          "version": "0.28.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:pyo3-macros@0.28.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-macros",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-macros@0.28.3",
+          "type": "library",
+          "version": "0.28.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:pyo3-macros-backend@0.28.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-macros-backend",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-macros-backend@0.28.3",
+          "type": "library",
+          "version": "0.28.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:python3-dll-a@0.2.14",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "python3-dll-a",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/python3-dll-a@0.2.14",
+          "type": "library",
+          "version": "0.2.14"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:quote@1.0.44",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "quote",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/quote@1.0.44",
+          "type": "library",
+          "version": "1.0.44"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:r-efi@5.2.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0 OR LGPL-2.1-or-later"
+            }
+          ],
+          "name": "r-efi",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/r-efi@5.2.0",
+          "type": "library",
+          "version": "5.2.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:radium@0.7.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "radium",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/radium@0.7.0",
+          "type": "library",
+          "version": "0.7.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:regex@1.12.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "regex",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/regex@1.12.3",
+          "type": "library",
+          "version": "1.12.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:regex-automata@0.4.13",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "regex-automata",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/regex-automata@0.4.13",
+          "type": "library",
+          "version": "0.4.13"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:regex-syntax@0.8.5",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "regex-syntax",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/regex-syntax@0.8.5",
+          "type": "library",
+          "version": "0.8.5"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:rustversion@1.0.17",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "rustversion",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/rustversion@1.0.17",
+          "type": "library",
+          "version": "1.0.17"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:serde@1.0.228",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "serde",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/serde@1.0.228",
+          "type": "library",
+          "version": "1.0.228"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:serde_core@1.0.228",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "serde_core",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/serde_core@1.0.228",
+          "type": "library",
+          "version": "1.0.228"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:serde_derive@1.0.228",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "serde_derive",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/serde_derive@1.0.228",
+          "type": "library",
+          "version": "1.0.228"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:serde_json@1.0.149",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "serde_json",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/serde_json@1.0.149",
+          "type": "library",
+          "version": "1.0.149"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:smallvec@1.15.1",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "smallvec",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/smallvec@1.15.1",
+          "type": "library",
+          "version": "1.15.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:speedate@0.17.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "speedate",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/speedate@0.17.0",
+          "type": "library",
+          "version": "0.17.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:stable_deref_trait@1.2.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "stable_deref_trait",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/stable_deref_trait@1.2.0",
+          "type": "library",
+          "version": "1.2.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:static_assertions@1.1.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "static_assertions",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/static_assertions@1.1.0",
+          "type": "library",
+          "version": "1.1.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:strum@0.27.2",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "strum",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/strum@0.27.2",
+          "type": "library",
+          "version": "0.27.2"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:strum_macros@0.27.2",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "strum_macros",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/strum_macros@0.27.2",
+          "type": "library",
+          "version": "0.27.2"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:syn@2.0.82",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "syn",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/syn@2.0.82",
+          "type": "library",
+          "version": "2.0.82"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:synstructure@0.13.1",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "synstructure",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/synstructure@0.13.1",
+          "type": "library",
+          "version": "0.13.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:tap@1.0.1",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "tap",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/tap@1.0.1",
+          "type": "library",
+          "version": "1.0.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:target-lexicon@0.13.4",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 WITH LLVM-exception"
+            }
+          ],
+          "name": "target-lexicon",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/target-lexicon@0.13.4",
+          "type": "library",
+          "version": "0.13.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:tinystr@0.7.6",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "tinystr",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/tinystr@0.7.6",
+          "type": "library",
+          "version": "0.7.6"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:unicode-ident@1.0.12",
+          "licenses": [
+            {
+              "expression": "(MIT OR Apache-2.0) AND Unicode-DFS-2016"
+            }
+          ],
+          "name": "unicode-ident",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/unicode-ident@1.0.12",
+          "type": "library",
+          "version": "1.0.12"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:url@2.5.8",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "url",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/url@2.5.8",
+          "type": "library",
+          "version": "2.5.8"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:utf16_iter@1.0.5",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "utf16_iter",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/utf16_iter@1.0.5",
+          "type": "library",
+          "version": "1.0.5"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:utf8_iter@1.0.4",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "utf8_iter",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/utf8_iter@1.0.4",
+          "type": "library",
+          "version": "1.0.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:uuid@1.23.0",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "uuid",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/uuid@1.23.0",
+          "type": "library",
+          "version": "1.23.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:version_check@0.9.5",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "version_check",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/version_check@0.9.5",
+          "type": "library",
+          "version": "0.9.5"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:wasi@0.14.2+wasi-0.2.4",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "wasi",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/wasi@0.14.2+wasi-0.2.4",
+          "type": "library",
+          "version": "0.14.2+wasi-0.2.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:wasm-bindgen@0.2.100",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "wasm-bindgen",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/wasm-bindgen@0.2.100",
+          "type": "library",
+          "version": "0.2.100"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:wasm-bindgen-backend@0.2.100",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "wasm-bindgen-backend",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/wasm-bindgen-backend@0.2.100",
+          "type": "library",
+          "version": "0.2.100"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:wasm-bindgen-macro@0.2.100",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "wasm-bindgen-macro",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/wasm-bindgen-macro@0.2.100",
+          "type": "library",
+          "version": "0.2.100"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:wasm-bindgen-macro-support@0.2.100",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "wasm-bindgen-macro-support",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/wasm-bindgen-macro-support@0.2.100",
+          "type": "library",
+          "version": "0.2.100"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:wasm-bindgen-shared@0.2.100",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "wasm-bindgen-shared",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/wasm-bindgen-shared@0.2.100",
+          "type": "library",
+          "version": "0.2.100"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:wit-bindgen-rt@0.39.0",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "wit-bindgen-rt",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/wit-bindgen-rt@0.39.0",
+          "type": "library",
+          "version": "0.39.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:write16@1.0.0",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "write16",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/write16@1.0.0",
+          "type": "library",
+          "version": "1.0.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:writeable@0.5.5",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "writeable",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/writeable@0.5.5",
+          "type": "library",
+          "version": "0.5.5"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:wyz@0.5.1",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "wyz",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/wyz@0.5.1",
+          "type": "library",
+          "version": "0.5.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:yoke@0.7.4",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "yoke",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/yoke@0.7.4",
+          "type": "library",
+          "version": "0.7.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:yoke-derive@0.7.4",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "yoke-derive",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/yoke-derive@0.7.4",
+          "type": "library",
+          "version": "0.7.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:zerocopy@0.8.25",
+          "licenses": [
+            {
+              "expression": "BSD-2-Clause OR Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "zerocopy",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/zerocopy@0.8.25",
+          "type": "library",
+          "version": "0.8.25"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:zerocopy-derive@0.8.25",
+          "licenses": [
+            {
+              "expression": "BSD-2-Clause OR Apache-2.0 OR MIT"
+            }
+          ],
+          "name": "zerocopy-derive",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/zerocopy-derive@0.8.25",
+          "type": "library",
+          "version": "0.8.25"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:zerofrom@0.1.4",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "zerofrom",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/zerofrom@0.1.4",
+          "type": "library",
+          "version": "0.1.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:zerofrom-derive@0.1.4",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "zerofrom-derive",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/zerofrom-derive@0.1.4",
+          "type": "library",
+          "version": "0.1.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:zerovec@0.10.4",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "zerovec",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/zerovec@0.10.4",
+          "type": "library",
+          "version": "0.10.4"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:zerovec-derive@0.10.3",
+          "licenses": [
+            {
+              "license": {
+                "id": "Unicode-3.0"
+              }
+            }
+          ],
+          "name": "zerovec-derive",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/zerovec-derive@0.10.3",
+          "type": "library",
+          "version": "0.10.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/pydantic-core@2.46.5#embedded:zmij@1.0.6",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "zmij",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "pydantic_core"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "pydantic-core.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/zmij@1.0.6",
+          "type": "library",
+          "version": "1.0.6"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/pydantic/pydantic/tree/main/pydantic-core"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/pydantic"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "pydantic_core",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "13"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/pydantic-core@2.46.5",
+      "scope": "required",
+      "type": "library",
+      "version": "2.46.5"
+    },
+    {
+      "bom-ref": "pkg:pypi/pyinstaller@6.22.3",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/pyinstaller/pyinstaller"
+        },
+        {
+          "type": "website",
+          "url": "https://pyinstaller.org"
+        }
+      ],
+      "licenses": [
+        {
+          "expression": "GPL-2.0-or-later WITH Bootloader-exception"
+        }
+      ],
+      "name": "pyinstaller",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "assumed"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "0"
+        },
+        {
+          "name": "nanomuck:copyleft",
+          "value": "GPL"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-declared",
+          "value": "GPLv2-or-later with a special exception which allows to use PyInstaller to build and distribute non-free programs (inclu"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License"
+        },
+        {
+          "name": "nanomuck:note",
+          "value": "bootloader and loader are embedded in every PyInstaller executable"
+        }
+      ],
+      "purl": "pkg:pypi/pyinstaller@6.22.3",
+      "scope": "required",
+      "type": "library",
+      "version": "6.22.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/python-dotenv@1.2.3",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/theskumar/python-dotenv"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "python-dotenv",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "24"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License"
+        }
+      ],
+      "purl": "pkg:pypi/python-dotenv@1.2.3",
+      "scope": "required",
+      "type": "library",
+      "version": "1.2.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/pyyaml@6.0.3",
+      "components": [
+        {
+          "bom-ref": "pkg:pypi/pyyaml@6.0.3#file:yaml/_yaml.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "8a747bb4bb166b3caf53c5ee91931eb1317cc3ad617f18dcd12dd8c181ced226"
+            }
+          ],
+          "name": "yaml/_yaml.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/yaml/pyyaml"
+        },
+        {
+          "type": "website",
+          "url": "https://pyyaml.org/"
+        },
+        {
+          "type": "website",
+          "url": "https://pyyaml.org/wiki/PyYAMLDocumentation"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "PyYAML",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "43"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License"
+        }
+      ],
+      "purl": "pkg:pypi/pyyaml@6.0.3",
+      "scope": "required",
+      "type": "library",
+      "version": "6.0.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/referencing@0.37.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python-jsonschema/referencing"
+        },
+        {
+          "type": "website",
+          "url": "https://referencing.readthedocs.io/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "referencing",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "33"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/referencing@0.37.0",
+      "scope": "required",
+      "type": "library",
+      "version": "0.37.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/rpds-py@2026.6.3",
+      "components": [
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#file:rpds/rpds.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "cd1f93206867e3ce34b88ec8e2f8121b20c4c9e4ca22b26bd9e587af8d68dc26"
+            }
+          ],
+          "name": "rpds/rpds.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:archery@1.2.2",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "archery",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/archery@1.2.2",
+          "type": "library",
+          "version": "1.2.2"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:heck@0.5.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "heck",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/heck@0.5.0",
+          "type": "library",
+          "version": "0.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:libc@0.2.177",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "libc",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/libc@0.2.177",
+          "type": "library",
+          "version": "0.2.177"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:once_cell@1.21.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "once_cell",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/once_cell@1.21.3",
+          "type": "library",
+          "version": "1.21.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:proc-macro2@1.0.103",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "proc-macro2",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/proc-macro2@1.0.103",
+          "type": "library",
+          "version": "1.0.103"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:pyo3@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:pyo3-build-config@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-build-config",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-build-config@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:pyo3-ffi@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-ffi",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-ffi@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:pyo3-macros@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-macros",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-macros@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:pyo3-macros-backend@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-macros-backend",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-macros-backend@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:quote@1.0.42",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "quote",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/quote@1.0.42",
+          "type": "library",
+          "version": "1.0.42"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:rpds@1.2.1",
+          "licenses": [
+            {
+              "license": {
+                "id": "MIT"
+              }
+            }
+          ],
+          "name": "rpds",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/rpds@1.2.1",
+          "type": "library",
+          "version": "1.2.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:smallvec@1.15.1",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "smallvec",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/smallvec@1.15.1",
+          "type": "library",
+          "version": "1.15.1"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:syn@2.0.111",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "syn",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/syn@2.0.111",
+          "type": "library",
+          "version": "2.0.111"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:target-lexicon@0.13.3",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 WITH LLVM-exception"
+            }
+          ],
+          "name": "target-lexicon",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/target-lexicon@0.13.3",
+          "type": "library",
+          "version": "0.13.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:triomphe@0.1.15",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "triomphe",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/triomphe@0.1.15",
+          "type": "library",
+          "version": "0.1.15"
+        },
+        {
+          "bom-ref": "pkg:pypi/rpds-py@2026.6.3#embedded:unicode-ident@1.0.22",
+          "licenses": [
+            {
+              "expression": "(MIT OR Apache-2.0) AND Unicode-3.0"
+            }
+          ],
+          "name": "unicode-ident",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "rpds-py"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "rpds-py.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/unicode-ident@1.0.22",
+          "type": "library",
+          "version": "1.0.22"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/crate-py/rpds"
+        },
+        {
+          "type": "website",
+          "url": "https://rpds.readthedocs.io/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "rpds-py",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "11"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/rpds-py@2026.6.3",
+      "scope": "required",
+      "type": "library",
+      "version": "2026.6.3"
+    },
+    {
+      "bom-ref": "pkg:pypi/starlette@1.6.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/Kludex/starlette"
+        },
+        {
+          "type": "website",
+          "url": "https://starlette.dev/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "starlette",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "76"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/starlette@1.6.0",
+      "scope": "required",
+      "type": "library",
+      "version": "1.6.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/typing-inspection@0.4.4",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/pydantic/typing-inspection"
+        },
+        {
+          "type": "website",
+          "url": "https://pydantic.github.io/typing-inspection/dev/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "typing-inspection",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "13"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/typing-inspection@0.4.4",
+      "scope": "required",
+      "type": "library",
+      "version": "0.4.4"
+    },
+    {
+      "bom-ref": "pkg:pypi/typing-extensions@4.16.0",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python/typing_extensions"
+        },
+        {
+          "type": "website",
+          "url": "https://typing-extensions.readthedocs.io/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "PSF-2.0"
+          }
+        }
+      ],
+      "name": "typing_extensions",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "7"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/typing-extensions@4.16.0",
+      "scope": "required",
+      "type": "library",
+      "version": "4.16.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/uvicorn@0.53.0",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Kludex/uvicorn"
+        },
+        {
+          "type": "website",
+          "url": "https://uvicorn.dev/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "uvicorn",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "97"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/uvicorn@0.53.0",
+      "scope": "required",
+      "type": "library",
+      "version": "0.53.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/watchfiles@1.3.0",
+      "components": [
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#file:watchfiles/_rust_notify.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "ab938b663eb2ee6274a9aba9d3916f264ef4c01d1bad9c8fc829b19c634d5962"
+            }
+          ],
+          "name": "watchfiles/_rust_notify.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:cfg-if@1.0.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "cfg-if",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/cfg-if@1.0.0",
+          "type": "library",
+          "version": "1.0.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:crossbeam-channel@0.5.15",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "crossbeam-channel",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/crossbeam-channel@0.5.15",
+          "type": "library",
+          "version": "0.5.15"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:crossbeam-utils@0.8.19",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "crossbeam-utils",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/crossbeam-utils@0.8.19",
+          "type": "library",
+          "version": "0.8.19"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:filetime@0.2.24",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "filetime",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/filetime@0.2.24",
+          "type": "library",
+          "version": "0.2.24"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:heck@0.5.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "heck",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/heck@0.5.0",
+          "type": "library",
+          "version": "0.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:libc@0.2.169",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "libc",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/libc@0.2.169",
+          "type": "library",
+          "version": "0.2.169"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:log@0.4.22",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "log",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/log@0.4.22",
+          "type": "library",
+          "version": "0.4.22"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:notify@8.0.0",
+          "licenses": [
+            {
+              "license": {
+                "id": "CC0-1.0"
+              }
+            }
+          ],
+          "name": "notify",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/notify@8.0.0",
+          "type": "library",
+          "version": "8.0.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:notify-types@2.0.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "notify-types",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/notify-types@2.0.0",
+          "type": "library",
+          "version": "2.0.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:once_cell@1.21.3",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "once_cell",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/once_cell@1.21.3",
+          "type": "library",
+          "version": "1.21.3"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:proc-macro2@1.0.81",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "proc-macro2",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/proc-macro2@1.0.81",
+          "type": "library",
+          "version": "1.0.81"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:pyo3@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:pyo3-build-config@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-build-config",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-build-config@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:pyo3-ffi@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-ffi",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-ffi@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:pyo3-macros@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-macros",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-macros@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:pyo3-macros-backend@0.29.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "pyo3-macros-backend",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/pyo3-macros-backend@0.29.0",
+          "type": "library",
+          "version": "0.29.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:quote@1.0.45",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "quote",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/quote@1.0.45",
+          "type": "library",
+          "version": "1.0.45"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:same-file@1.0.6",
+          "licenses": [
+            {
+              "expression": "Unlicense OR MIT"
+            }
+          ],
+          "name": "same-file",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/same-file@1.0.6",
+          "type": "library",
+          "version": "1.0.6"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:syn@2.0.60",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "syn",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/syn@2.0.60",
+          "type": "library",
+          "version": "2.0.60"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:target-lexicon@0.13.5",
+          "licenses": [
+            {
+              "expression": "Apache-2.0 WITH LLVM-exception"
+            }
+          ],
+          "name": "target-lexicon",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/target-lexicon@0.13.5",
+          "type": "library",
+          "version": "0.13.5"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:unicode-ident@1.0.12",
+          "licenses": [
+            {
+              "expression": "(MIT OR Apache-2.0) AND Unicode-DFS-2016"
+            }
+          ],
+          "name": "unicode-ident",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/unicode-ident@1.0.12",
+          "type": "library",
+          "version": "1.0.12"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:walkdir@2.5.0",
+          "licenses": [
+            {
+              "expression": "Unlicense OR MIT"
+            }
+          ],
+          "name": "walkdir",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/walkdir@2.5.0",
+          "type": "library",
+          "version": "2.5.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:winapi-util@0.1.9",
+          "licenses": [
+            {
+              "expression": "Unlicense OR MIT"
+            }
+          ],
+          "name": "winapi-util",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/winapi-util@0.1.9",
+          "type": "library",
+          "version": "0.1.9"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:windows-sys@0.59.0",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "windows-sys",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/windows-sys@0.59.0",
+          "type": "library",
+          "version": "0.59.0"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:windows-targets@0.52.6",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "windows-targets",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/windows-targets@0.52.6",
+          "type": "library",
+          "version": "0.52.6"
+        },
+        {
+          "bom-ref": "pkg:pypi/watchfiles@1.3.0#embedded:windows_x86_64_msvc@0.52.6",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "name": "windows_x86_64_msvc",
+          "properties": [
+            {
+              "name": "nanomuck:embedded-in",
+              "value": "watchfiles"
+            },
+            {
+              "name": "nanomuck:embedded-sbom",
+              "value": "watchfiles_rust_notify.cyclonedx.json"
+            },
+            {
+              "name": "nanomuck:licence-source",
+              "value": "embedded-sbom"
+            }
+          ],
+          "purl": "pkg:cargo/windows_x86_64_msvc@0.52.6",
+          "type": "library",
+          "version": "0.52.6"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/samuelcolvin/watchfiles"
+        },
+        {
+          "type": "website",
+          "url": "https://watchfiles.helpmanual.io"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "name": "watchfiles",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "24"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License"
+        }
+      ],
+      "purl": "pkg:pypi/watchfiles@1.3.0",
+      "scope": "required",
+      "type": "library",
+      "version": "1.3.0"
+    },
+    {
+      "bom-ref": "pkg:pypi/websockets@17.1",
+      "components": [
+        {
+          "bom-ref": "pkg:pypi/websockets@17.1#file:websockets/speedups.cp313-win_amd64.pyd",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "728ab407535b2fde2a3ad7bb72824841a2d5813da715aeb208885f8f5e92ad0a"
+            }
+          ],
+          "name": "websockets/speedups.cp313-win_amd64.pyd",
+          "properties": [
+            {
+              "name": "nanomuck:typecode",
+              "value": "RECORD"
+            }
+          ],
+          "type": "file"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/python-websockets/websockets"
+        },
+        {
+          "type": "website",
+          "url": "https://websockets.readthedocs.io/"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "name": "websockets",
+      "properties": [
+        {
+          "name": "nanomuck:bundle-evidence",
+          "value": "record"
+        },
+        {
+          "name": "nanomuck:bundled-files",
+          "value": "115"
+        },
+        {
+          "name": "nanomuck:distribution",
+          "value": "bundled in nanomuckd.exe"
+        },
+        {
+          "name": "nanomuck:ecosystem",
+          "value": "pypi"
+        },
+        {
+          "name": "nanomuck:licence-source",
+          "value": "metadata:License-Expression"
+        }
+      ],
+      "purl": "pkg:pypi/websockets@17.1",
+      "scope": "required",
+      "type": "library",
+      "version": "17.1"
+    }
+  ],
+  "dependencies": [
+    {
+      "dependsOn": [],
+      "ref": "pkg:generic/cpython@3.13.15"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/annotated-doc@0.0.5"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/annotated-types@0.8.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/anyio@4.15.1"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/attrs@26.1.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/click@8.5.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/fastapi@0.141.1"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/h11@0.16.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/httptools@0.8.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/idna@3.20"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/jsonschema-specifications@2025.9.1"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/jsonschema@4.26.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/klayout@0.30.12"
+    },
+    {
+      "dependsOn": [
+        "pkg:generic/cpython@3.13.15",
+        "pkg:pypi/annotated-doc@0.0.5",
+        "pkg:pypi/annotated-types@0.8.0",
+        "pkg:pypi/anyio@4.15.1",
+        "pkg:pypi/attrs@26.1.0",
+        "pkg:pypi/click@8.5.0",
+        "pkg:pypi/fastapi@0.141.1",
+        "pkg:pypi/h11@0.16.0",
+        "pkg:pypi/httptools@0.8.0",
+        "pkg:pypi/idna@3.20",
+        "pkg:pypi/jsonschema-specifications@2025.9.1",
+        "pkg:pypi/jsonschema@4.26.0",
+        "pkg:pypi/klayout@0.30.12",
+        "pkg:pypi/pydantic-core@2.46.5",
+        "pkg:pypi/pydantic@2.13.5",
+        "pkg:pypi/pyinstaller@6.22.3",
+        "pkg:pypi/python-dotenv@1.2.3",
+        "pkg:pypi/pyyaml@6.0.3",
+        "pkg:pypi/referencing@0.37.0",
+        "pkg:pypi/rpds-py@2026.6.3",
+        "pkg:pypi/starlette@1.6.0",
+        "pkg:pypi/typing-extensions@4.16.0",
+        "pkg:pypi/typing-inspection@0.4.4",
+        "pkg:pypi/uvicorn@0.53.0",
+        "pkg:pypi/watchfiles@1.3.0",
+        "pkg:pypi/websockets@17.1"
+      ],
+      "ref": "pkg:pypi/nanomuckd@0.5.0rc6"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/pydantic-core@2.46.5"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/pydantic@2.13.5"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/pyinstaller@6.22.3"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/python-dotenv@1.2.3"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/pyyaml@6.0.3"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/referencing@0.37.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/rpds-py@2026.6.3"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/starlette@1.6.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/typing-extensions@4.16.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/typing-inspection@0.4.4"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/uvicorn@0.53.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/watchfiles@1.3.0"
+    },
+    {
+      "dependsOn": [],
+      "ref": "pkg:pypi/websockets@17.1"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "bom-ref": "pkg:pypi/nanomuckd@0.5.0rc6",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "name": "nanomuckd",
+      "purl": "pkg:pypi/nanomuckd@0.5.0rc6",
+      "type": "application",
+      "version": "0.5.0rc6"
+    },
+    "properties": [
+      {
+        "name": "nanomuck:bundle-source",
+        "value": "environment"
+      },
+      {
+        "name": "nanomuck:python-version",
+        "value": "3.13.15"
+      },
+      {
+        "name": "nanomuck:target-platform",
+        "value": "win32"
+      },
+      {
+        "name": "nanomuck:unattributed-files",
+        "value": "0"
+      }
+    ],
+    "tools": {
+      "components": [
+        {
+          "name": "bundle_sbom.py",
+          "type": "application",
+          "version": "1"
+        }
+      ]
+    }
+  },
+  "serialNumber": "urn:uuid:04c9d134-b767-56dd-8d14-f2a1f91e0f31",
+  "specVersion": "1.5",
+  "version": 1
+}

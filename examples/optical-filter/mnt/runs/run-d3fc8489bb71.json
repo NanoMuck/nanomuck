@@ -1,0 +1,335 @@
+{
+  "schemaVersion": 1,
+  "id": "run-d3fc8489bb71",
+  "title": "Example run (made up for this lesson)",
+  "samples": [
+    "glass-1",
+    "silicon-test-1"
+  ],
+  "processName": "Quarter-wave mirror for 633 nm, 11 films",
+  "processRevision": "1.0.0",
+  "processDigest": "6989eb9fede60cf2bc834dfdc5eb99b84c900924cbd82d36ebfb691f498b7c52",
+  "createdAt": "2026-12-19T04:49:27+00:00",
+  "rows": [
+    {
+      "number": 1,
+      "stepId": "s1",
+      "title": "Clean the glass",
+      "kind": "clean",
+      "side": "front",
+      "equipment": "wet-bench",
+      "planned": {},
+      "actual": {},
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": "Ask the lab for the recipe. Dust of a few hundred nanometres is as thick as several of these films.",
+      "labWarnings": []
+    },
+    {
+      "number": 2,
+      "stepId": "s2",
+      "title": "Film 1: silicon nitride 79.1 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "si3n4",
+        "thicknessNm": 79.1,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 144,
+        "thickness_nm": 80.7
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": "1.6 nm too thick",
+      "photos": [],
+      "note": "A quarter of the wavelength in the film: 633 nm / (4 · 2.0). The index 2.0 is a teaching value.",
+      "labWarnings": []
+    },
+    {
+      "number": 3,
+      "stepId": "s3",
+      "title": "Film 2: silicon dioxide 108.6 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "sio2",
+        "thicknessNm": 108.6,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 123,
+        "thickness_nm": 108.6
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": "633 nm / (4 · 1.457). The index 1.457 is from Malitson (1965), see Materials.",
+      "labWarnings": []
+    },
+    {
+      "number": 4,
+      "stepId": "s4",
+      "title": "Film 3: silicon nitride 79.1 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "si3n4",
+        "thicknessNm": 79.1,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 144,
+        "thickness_nm": 80.7
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 5,
+      "stepId": "s5",
+      "title": "Film 4: silicon dioxide 108.6 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "sio2",
+        "thicknessNm": 108.6,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 123,
+        "thickness_nm": 108.6
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 6,
+      "stepId": "s6",
+      "title": "Film 5: silicon nitride 79.1 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "si3n4",
+        "thicknessNm": 79.1,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 144,
+        "thickness_nm": 80.7
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 7,
+      "stepId": "s7",
+      "title": "Film 6: silicon dioxide 108.6 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "sio2",
+        "thicknessNm": 108.6,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 123,
+        "thickness_nm": 108.6
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 8,
+      "stepId": "s8",
+      "title": "Film 7: silicon nitride 79.1 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "si3n4",
+        "thicknessNm": 79.1,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 144,
+        "thickness_nm": 80.7
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 9,
+      "stepId": "s9",
+      "title": "Film 8: silicon dioxide 108.6 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "sio2",
+        "thicknessNm": 108.6,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 123,
+        "thickness_nm": 108.6
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 10,
+      "stepId": "s10",
+      "title": "Film 9: silicon nitride 79.1 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "si3n4",
+        "thicknessNm": 79.1,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 144,
+        "thickness_nm": 80.7
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 11,
+      "stepId": "s11",
+      "title": "Film 10: silicon dioxide 108.6 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "sio2",
+        "thicknessNm": 108.6,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 123,
+        "thickness_nm": 108.6
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 12,
+      "stepId": "s12",
+      "title": "Film 11: silicon nitride 79.1 nm",
+      "kind": "deposit",
+      "side": "front",
+      "equipment": "pecvd",
+      "planned": {
+        "material": "si3n4",
+        "thicknessNm": 79.1,
+        "mode": "directional"
+      },
+      "actual": {
+        "time_s": 144,
+        "thickness_nm": 80.7
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": null,
+      "labWarnings": []
+    },
+    {
+      "number": 13,
+      "stepId": "s13",
+      "title": "Measure the film thicknesses",
+      "kind": "inspect",
+      "side": "front",
+      "equipment": "ellipsometer",
+      "planned": {},
+      "actual": {
+        "mean_nm": 80.7,
+        "readings": 12
+      },
+      "operator": "example",
+      "date": null,
+      "status": "done",
+      "deviation": null,
+      "photos": [],
+      "note": "An ellipsometer measures thin films with light. Measure on the silicon test wafer that lay beside the glass.",
+      "labWarnings": []
+    },
+    {
+      "number": 14,
+      "stepId": "s14",
+      "title": "Measure the reflection from 450 to 900 nm",
+      "kind": "inspect",
+      "side": "front",
+      "equipment": "spectrophotometer",
+      "planned": {},
+      "actual": {},
+      "operator": null,
+      "date": null,
+      "status": "pending",
+      "deviation": null,
+      "photos": [],
+      "note": "Compare the curve with the calculated one.",
+      "labWarnings": []
+    }
+  ],
+  "fabricationApproved": false,
+  "scope": "A record of what was planned and what was done. The lab approves runs, not this card."
+}

@@ -1,0 +1,21 @@
+$timescale 1ns $end
+$scope module top $end
+$var logic 1 ! s_logic $end
+$var bit 8 " s_bit $end
+$var int 32 # s_int $end
+$var shortint 16 $ s_shortint $end
+$var longint 64 % s_longint $end
+$var byte 8 & s_byte $end
+$var shortreal 32 ' s_shortreal $end
+$var integer 32 ( s_integer $end
+$upscope $end
+$enddefinitions $end
+#0
+1!
+b1001 "
+b1001 #
+b1001 $
+b1001 %
+b1001 &
+r0.25 '
+b1001 (

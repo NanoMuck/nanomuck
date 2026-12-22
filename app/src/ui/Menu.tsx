@@ -1,0 +1,178 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { layerProps } from "./util";
+import "./ui.css";
+
+/**
+ * One row of a menu. Toggles are `check` rows (role menuitemcheckbox); headings are visual only. A `submenu` row opens its entries in
+ * place of the list (with a Back row on top); it is how one button holds File, Panels and Help without a second popup. A disabled row
+ * may say why in `reason`: it is the row's tooltip and its accessible description.
+ */
+export type MenuEntry =
+  | { kind?: "item"; id: string; label: string; onSelect: () => void; disabled?: boolean; shortcut?: string; reason?: string }
+  | { kind: "check"; id: string; label: string; checked: boolean; onSelect: () => void; disabled?: boolean; shortcut?: string; reason?: string; /** One of a row of colour swatches (the stylesheet draws it; the label stays its name). Left and Right move along the row. */ swatch?: number }
+  | { kind: "submenu"; id: string; label: string; entries: MenuEntry[]; disabled?: boolean; reason?: string }
+  | { kind: "separator"; id: string }
+  | { kind: "heading"; id: string; label: string };
+
+type Submenu = Extract<MenuEntry, { kind: "submenu" }>;
+type Actionable = Exclude<MenuEntry, { kind: "separator" | "heading" }>;
+const actionable = (entry: MenuEntry): entry is Actionable => entry.kind !== "separator" && entry.kind !== "heading";
+
+export type MenuDismiss = "escape" | "tab" | "select";
+const BACK_ID = "menu-back";
+
+/**
+ * The list of a menu: roving tabindex (one item is tabbable, the others are reached with the arrow keys),
+ * Home and End, Escape. Disabled rows are skipped. The caller decides where it is shown and what dismissing does.
+ * With `back`, the list opens a level below another: its first row goes back, ArrowLeft too.
+ */
+export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu, back, className, id, beforeSelect }: {
+  entries: MenuEntry[]; label: string; start?: "first" | "last"; onDismiss: (reason: MenuDismiss) => void;
+  /** A submenu row was chosen (Enter, click or ArrowRight). The list itself stays as it is. */
+  onSubmenu?: (entry: Submenu) => void;
+  /** The way back to the level above: a first row, and ArrowLeft. */
+  back?: { label: string; onBack: () => void };
+  className?: string; id?: string;
+  /** Runs just before the action of a chosen row, while the list is still shown. */
+  beforeSelect?: () => void;
+}) {
+  const rows: MenuEntry[] = back ? [{ id: BACK_ID, label: `‹ ${back.label}`, onSelect: back.onBack }, ...entries] : entries;
+  const enabled = rows.flatMap((entry, index) => actionable(entry) && !entry.disabled ? [index] : []);
+  const items = useRef(new Map<number, HTMLButtonElement>());
+  const [current, setCurrent] = useState(() => (start === "last" ? enabled.at(-1) : (back ? enabled[1] : undefined) ?? enabled[0]) ?? -1);
+  useEffect(() => { items.current.get(current)?.focus(); }, []); // first focus only
+  const move = (to: number | undefined) => { if (to === undefined) return; setCurrent(to); items.current.get(to)?.focus(); };
+  const typed = useRef({ text: "", timer: 0 });
+  useEffect(() => () => window.clearTimeout(typed.current.timer), []);
+  /** Typeahead: a letter jumps to the next row that starts with it; more letters within 700 ms narrow the prefix. */
+  const typeahead = (char: string) => {
+    const state = typed.current;
+    window.clearTimeout(state.timer);
+    state.text += char.toLowerCase();
+    state.timer = window.setTimeout(() => { state.text = ""; }, 700);
+    const count = enabled.length;
+    const prefix = [...state.text].every(letter => letter === state.text[0]) ? state.text[0]! : state.text; // "ss" cycles the rows starting with s
+    const first = enabled.indexOf(current) + (prefix.length === 1 ? 1 : 0);
+    const order = enabled.map((_, step) => enabled[(((first + step) % count) + count) % count]!);
+    move(order.find(index => (rows[index] as Actionable).label.toLowerCase().startsWith(prefix)));
+  };
+  const choose = (entry: Actionable) => {
+    if (entry.disabled) return;
+    if (entry.kind === "submenu") { onSubmenu?.(entry); return; }
+    if (entry.id !== BACK_ID) beforeSelect?.();
+    entry.onSelect();
+    if (entry.id === BACK_ID) return; // going back keeps the menu open
+    onDismiss("select");
+  };
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const at = enabled.indexOf(current);
+    const count = enabled.length;
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onDismiss("escape"); return; }
+    if (event.key === "Tab") { onDismiss("tab"); return; }
+    const inSwatches = (row: MenuEntry | undefined) => row?.kind === "check" && row.swatch !== undefined;
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && inSwatches(rows[current])) {
+      const to = enabled[at + (event.key === "ArrowRight" ? 1 : -1)];
+      event.preventDefault();
+      if (to !== undefined && inSwatches(rows[to])) move(to);
+      return;
+    }
+    if (event.key === "ArrowLeft" && back) { event.preventDefault(); back.onBack(); return; }
+    if (event.key === "ArrowRight") {
+      const row = rows[current];
+      if (row && row.kind === "submenu" && !row.disabled) { event.preventDefault(); onSubmenu?.(row); }
+      return;
+    }
+    if (!count) return;
+    if (event.key === "ArrowDown") { event.preventDefault(); move(enabled[(at + 1) % count]); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); move(enabled[(at - 1 + count) % count]); }
+    else if (event.key === "Home") { event.preventDefault(); move(enabled[0]); }
+    else if (event.key === "End") { event.preventDefault(); move(enabled.at(-1)); }
+    else if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) typeahead(event.key);
+  };
+  return <div role="menu" id={id} aria-label={label} className={`ui-menu-list${className ? ` ${className}` : ""}`} onKeyDown={onKeyDown}>
+    {rows.map((entry, index) => {
+      if (entry.kind === "separator") return <div key={entry.id} role="separator" className="ui-menu-sep" />;
+      if (entry.kind === "heading") return <div key={entry.id} aria-hidden="true" className="ui-menu-heading">{entry.label}</div>;
+      const toggle = entry.kind === "check";
+      const sub = entry.kind === "submenu";
+      const shortcut = sub ? undefined : entry.shortcut;
+      const why = entry.disabled ? entry.reason : undefined;
+      return <button key={entry.id} type="button" role={toggle ? "menuitemcheckbox" : "menuitem"}
+        aria-checked={toggle ? entry.checked : undefined} aria-disabled={entry.disabled ? true : undefined} aria-haspopup={sub ? "menu" : undefined}
+        aria-keyshortcuts={shortcut} aria-description={why} title={why ?? (toggle && entry.swatch !== undefined ? entry.label : undefined)} tabIndex={index === current ? 0 : -1} className="ui-menu-item" data-back={entry.id === BACK_ID ? "" : undefined}
+        data-swatch={toggle ? entry.swatch : undefined}
+        ref={node => { if (node) items.current.set(index, node); else items.current.delete(index); }}
+        onFocus={() => setCurrent(index)}
+        onClick={() => choose(entry)}>
+        <span className="ui-menu-mark" aria-hidden="true">{toggle && entry.checked ? "✓" : ""}</span>
+        <span className="ui-menu-label">{entry.label}</span>
+        {shortcut && <kbd className="ui-menu-keys">{shortcut}</kbd>}
+        {sub && <span className="ui-menu-keys" aria-hidden="true">›</span>}
+      </button>;
+    })}
+  </div>;
+}
+
+/**
+ * A button that opens a menu. Enter, Space and ArrowDown open it on the first item, ArrowUp on the last;
+ * Escape closes it and returns focus to the button; choosing an item closes it and returns focus to the button
+ * unless the action moved focus somewhere else. A submenu row replaces the list with its own (Escape or the Back row returns).
+ */
+export function Menu({ label, trigger, entries, align = "end", triggerClassName, testId }: {
+  label: string; trigger: ReactNode; entries: MenuEntry[]; align?: "start" | "end"; triggerClassName?: string; testId?: string;
+}) {
+  const [open, setOpen] = useState<"first" | "last" | null>(null);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  /** The submenus entered, outermost first (by id, so the list below follows the live entries). */
+  const [path, setPath] = useState<string[]>([]);
+  const menuId = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const openAt = (start: "first" | "last") => { setAnchor(button.current?.getBoundingClientRect() ?? null); setPath([]); setOpen(start); };
+  const close = () => { setOpen(null); setPath([]); };
+  const dismiss = (reason: MenuDismiss) => {
+    if (reason === "escape" && path.length) { setPath(previous => previous.slice(0, -1)); return; }
+    close();
+    if (reason === "escape") button.current?.focus();
+    else if (reason === "tab") button.current?.focus(); // the browser then moves on from the button, not from the removed menu
+    else if (reason === "select") queueMicrotask(() => { const active = document.activeElement; if (!active || active === document.body) button.current?.focus(); });
+  };
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      const target = event.target as Element | null;
+      if (button.current?.contains(target) || target?.closest?.(".ui-menu-pop")) return;
+      close();
+    };
+    document.addEventListener("pointerdown", outside, true);
+    window.addEventListener("resize", close);
+    return () => { document.removeEventListener("pointerdown", outside, true); window.removeEventListener("resize", close); };
+  }, [open]);
+  // The entries on screen: follow the path through the live entries; a submenu that has gone leaves the menu at its parent.
+  let levels: { label: string; entries: MenuEntry[] }[] = [{ label, entries }];
+  for (const id of path) {
+    const parent = levels[levels.length - 1]!;
+    const next = parent.entries.find((entry): entry is Submenu => entry.kind === "submenu" && entry.id === id);
+    if (!next) break;
+    levels = [...levels, { label: next.label, entries: next.entries }];
+  }
+  const shown = levels[levels.length - 1]!;
+  const above = levels[levels.length - 2];
+  const top = (anchor?.bottom ?? 0) + 4;
+  return <>
+    <button ref={button} type="button" className={`ui-menu-trigger${triggerClassName ? ` ${triggerClassName}` : ""}`} aria-haspopup="menu" aria-expanded={open !== null} aria-controls={open ? menuId : undefined}
+      aria-label={label} data-testid={testId} onClick={() => open ? close() : openAt("first")}
+      onKeyDown={event => {
+        if (event.key === "ArrowDown") { event.preventDefault(); openAt("first"); }
+        else if (event.key === "ArrowUp") { event.preventDefault(); openAt("last"); }
+      }}>{trigger}</button>
+    {open && createPortal(
+      <div className="ui-menu-pop" {...layerProps} style={{ top, maxHeight: `calc(100vh - ${top + 8}px)`, ...(align === "end" ? { right: Math.max(8, window.innerWidth - (anchor?.right ?? 0)) } : { left: Math.max(8, anchor?.left ?? 0) }) }}>
+        {/* The focus goes back to the button before the action runs: a dialog that the action opens then returns it there, not to a row that is gone. */}
+        <MenuList key={path.join("/") || "root"} id={menuId} entries={shown.entries} label={shown.label} start={path.length ? "first" : open} onDismiss={dismiss}
+          beforeSelect={() => button.current?.focus()}
+          onSubmenu={entry => setPath(previous => [...previous, entry.id])}
+          back={above ? { label: above.label, onBack: () => setPath(previous => previous.slice(0, -1)) } : undefined} />
+      </div>, document.body)}
+  </>;
+}

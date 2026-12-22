@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 1,
+  "description": "The licence policy that scripts/sbom/check_bundle_vs_sbom.py enforces. 'decisions' records, for every component under a copyleft licence (GPL, LGPL, AGPL, MPL, EPL, EUPL, CC-BY-SA, CDDL, CPL families), what NanoMuck does about it: ship-with-source-offer (the component is in an installer, with its licence text and an offer of its source), separate-process (it is provisioned or run as its own program and is not in any installer) or replace (it is to be removed). The gate fails for a copyleft component that has no decision here. A decision is an engineering record of what the build does, not a legal conclusion: counselReview says whether counsel has accepted it, and every entry is 'pending'; docs/THIRD_PARTY.md lists the open questions. 'licenceOverrides' replaces a licence that package metadata gets wrong or does not state, with the evidence read. 'embeddedThirdParty' describes code that sits inside a bundled package and that no package metadata lists (a DLL a wheel carries for itself, a vendored library): it is added to the SBOM under its parent and judged like any other component; an entry without a licence fails the gate. 'notShipped' lists packages that must not be in the service program, with patterns for the names of their files and modules as they are packed: the gate and scripts/sbom/licence_zip.py, which the installer build runs, refuse a program that holds one.",
+  "decisions": [
+    {
+      "component": "klayout",
+      "ecosystem": "pypi",
+      "versions": ["0.30.*"],
+      "licence": "GPL-3.0-or-later",
+      "decision": "ship-with-source-offer",
+      "rationale": "What the build does today, not a legal conclusion. The daemon imports klayout.db at module level in gds_view, microfabrication_coupon, microfabrication_coupon_project and microfabrication_device (app.py imports two of them, so it loads whenever the daemon starts) and inside a function in microfab_fem.problem, so this GPL-3.0-or-later code runs inside the daemon's process, and PyInstaller packs it into the one-file nanomuckd.exe that the installer ships. It therefore ships with its licence text and an offer of corresponding source. Whether that makes the whole daemon executable (which also holds Apache-2.0, MIT and BSD code) subject to the GPL, and whether the offer is enough, are questions 1 and 2 for counsel in docs/THIRD_PARTY.md. A new minor version of the package needs a new decision: the version pattern stops at 0.30.",
+      "alternatives": [
+        "separate-process: leave the klayout Python package out of the daemon and run KLayout's own program from the provisioned runtime for the GDS viewer and the microfabrication exports (engineering work: five daemon modules use klayout.db directly; chip/finishing.py already runs its KLayout scripts inside the runtime)",
+        "replace: a permissively licensed GDS reader and writer for the viewer and the exports (engineering work, and the output must be shown identical)"
+      ],
+      "licenceTexts": ["THIRD_PARTY/licenses/klayout-0.30.12-GPL-3.0-or-later.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "pyinstaller",
+      "ecosystem": "pypi",
+      "versions": ["6.*"],
+      "licence": "GPL-2.0-or-later WITH Bootloader-exception",
+      "decision": "ship-with-source-offer",
+      "rationale": "Every executable PyInstaller builds embeds its bootloader (runw.exe here) and loader files (PyInstaller/loader). COPYING.txt of PyInstaller gives unlimited permission to link or embed them into combinations with other programs and to distribute those combinations without restriction coming from them; the GPL still applies to the files themselves. So the licence text accompanies the executable and the source is PyInstaller's own, unmodified, at the version in the SBOM. The runtime hooks that come with it are Apache-2.0 (same file).",
+      "licenceTexts": ["THIRD_PARTY/licenses/pyinstaller-6.22.3-COPYING.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "nsis-lzma-module",
+      "ecosystem": "installer",
+      "versions": ["3.*"],
+      "licence": "CPL-1.0",
+      "decision": "ship-with-source-offer",
+      "rationale": "The installer is built with NSIS 3.11 and LZMA compression, so the decompression code of NSIS's LZMA module (Common Public License 1.0) is in the installer and the uninstaller. NSIS's COPYING says its authors expressly permit linking to that module without subjecting the linking code to the CPL; modifications to the module itself stay under it. NanoMuck does not modify NSIS. The licence text is in COPYING; the source is NSIS 3.11's own.",
+      "licenceTexts": ["THIRD_PARTY/licenses/nsis-3.11-COPYING.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "cssparser",
+      "ecosystem": "cargo",
+      "versions": ["0.36.*"],
+      "licence": "MPL-2.0",
+      "decision": "ship-with-source-offer",
+      "rationale": "A Rust crate of the Tauri shell, MPL-2.0 (file-level copyleft). It is used unmodified as published on crates.io, so its Source Code Form is the crate archive at the version and SHA-256 that Cargo.lock and the shell SBOM record. The licence text is the MPL-2.0 text.",
+      "licenceTexts": ["THIRD_PARTY/licenses/mpl-2.0-cssparser-0.36.0-LICENSE.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "cssparser-macros",
+      "ecosystem": "cargo",
+      "versions": ["0.6.*"],
+      "licence": "MPL-2.0",
+      "decision": "ship-with-source-offer",
+      "rationale": "A Rust crate of the Tauri shell, MPL-2.0, used unmodified as published on crates.io: the crate archive recorded by Cargo.lock is its Source Code Form.",
+      "licenceTexts": ["THIRD_PARTY/licenses/mpl-2.0-cssparser-0.36.0-LICENSE.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "dtoa-short",
+      "ecosystem": "cargo",
+      "versions": ["0.3.*"],
+      "licence": "MPL-2.0",
+      "decision": "ship-with-source-offer",
+      "rationale": "A Rust crate of the Tauri shell, MPL-2.0, used unmodified as published on crates.io: the crate archive recorded by Cargo.lock is its Source Code Form.",
+      "licenceTexts": ["THIRD_PARTY/licenses/mpl-2.0-cssparser-0.36.0-LICENSE.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "option-ext",
+      "ecosystem": "cargo",
+      "versions": ["0.2.*"],
+      "licence": "MPL-2.0",
+      "decision": "ship-with-source-offer",
+      "rationale": "A Rust crate of the Tauri shell, MPL-2.0, used unmodified as published on crates.io: the crate archive recorded by Cargo.lock is its Source Code Form.",
+      "licenceTexts": ["THIRD_PARTY/licenses/mpl-2.0-cssparser-0.36.0-LICENSE.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "selectors",
+      "ecosystem": "cargo",
+      "versions": ["0.36.*"],
+      "licence": "MPL-2.0",
+      "decision": "ship-with-source-offer",
+      "rationale": "A Rust crate of the Tauri shell, MPL-2.0 by its Cargo.toml, used unmodified as published on crates.io. Its package ships no licence file, so the MPL-2.0 text of its sibling servo crate cssparser stands in for it; this is a gap in the upstream package, recorded here.",
+      "licenceTexts": ["THIRD_PARTY/licenses/mpl-2.0-cssparser-0.36.0-LICENSE.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "iverilog",
+      "ecosystem": "provisioned",
+      "licence": "GPL-2.0-or-later AND LGPL-2.0-or-later AND MIT AND BSD-2-Clause",
+      "decision": "separate-process",
+      "rationale": "Installed from the Ubuntu archive by runtime/windows/provision-eda.sh into the user's runtime and run as its own program. No installer contains it and NanoMuck does not redistribute it.",
+      "counselReview": "pending"
+    },
+    {
+      "component": "klayout",
+      "ecosystem": "provisioned",
+      "licence": "GPL-3.0-or-later",
+      "decision": "separate-process",
+      "rationale": "The KLayout program that runtime/windows/provision-eda.sh builds from the LibreLane flake into the user's runtime, run as its own program. No installer contains it and NanoMuck does not redistribute it. This is not the klayout Python package that the daemon executable bundles (see the pypi decision above).",
+      "counselReview": "pending"
+    },
+    {
+      "component": "xschem",
+      "ecosystem": "provisioned",
+      "licence": "GPL-2.0-or-later",
+      "decision": "separate-process",
+      "rationale": "Built into the user's runtime from the CACE flake and run as its own program. No installer contains it and NanoMuck does not redistribute it.",
+      "counselReview": "pending"
+    },
+    {
+      "component": "netgen",
+      "ecosystem": "provisioned",
+      "licence": "NOASSERTION (NOTICE says GPL-style)",
+      "decision": "separate-process",
+      "rationale": "Built into the user's runtime from the LibreLane flake and run as its own program. No installer contains it and NanoMuck does not redistribute it. Its licence is not established (no licence file in the provisioned output).",
+      "counselReview": "pending"
+    },
+    {
+      "component": "openvaf-reloaded",
+      "ecosystem": "provisioned",
+      "licence": "NOASSERTION (NOTICE says GPL-3.0)",
+      "decision": "separate-process",
+      "rationale": "Optional download by runtime/linux/install-pdk-nodes.sh (release tarball with a pinned SHA-256), run as a separate compiler that builds the OSDI models; not linked into any NanoMuck program and not in any installer.",
+      "counselReview": "pending"
+    },
+    {
+      "component": "ubuntu-gui-helper-packages",
+      "ecosystem": "provisioned",
+      "licence": "NOASSERTION (mixed: GPL, LGPL, MPL, EPL, CC-BY-SA and permissive, per Debian copyright files)",
+      "decision": "separate-process",
+      "rationale": "Ubuntu archive packages that runtime/windows/provision-eda.sh installs into the user's runtime to host the embedded tool windows. They run as their own programs. No installer contains them and NanoMuck does not redistribute them.",
+      "counselReview": "pending"
+    }
+  ],
+  "licenceOverrides": [
+    {
+      "component": "pyinstaller-hooks-contrib",
+      "ecosystem": "pypi",
+      "versions": ["2026.*"],
+      "licence": "Apache-2.0",
+      "whenOnly": ["_pyinstaller_hooks_contrib/rthooks/*"],
+      "evidence": "THIRD_PARTY/licenses/pyinstaller-hooks-contrib-2026.7-LICENSE.txt, section 'Runtime hooks': the files in _pyinstaller_hooks_contrib/rthooks are bundled with complete PyInstaller executables and are licensed under Apache-2.0; every other file of the package (the standard hooks) is GPL-2.0-or-later and runs at build time only. The package metadata lists both licences as classifiers. The override holds only while every file of this package in the bundle is under rthooks/ (the builds up to 0.5.0-rc.3 packed one, pyi_rth_cryptography_openssl.py; without pywebview, which brought cryptography, the bundle holds no file of this package); any other file switches it off and the GPL reading returns."
+    }
+  ],
+  "notShipped": [
+    {
+      "component": "pywebview",
+      "parts": ["webview", "webview.*", "webview/*", "*Microsoft.Web.WebView2*", "*WebView2Loader.dll"],
+      "reason": "pywebview carries Microsoft WebView2 SDK files whose terms nobody has read. The service has no window of its own; the desktop shell is the window."
+    },
+    {
+      "component": "pythonnet",
+      "parts": ["pythonnet", "pythonnet.*", "pythonnet/*", "clr", "clr.*", "*Python.Runtime.dll"],
+      "reason": "pythonnet carries Microsoft .NET assemblies whose terms nobody has read. Only pywebview used it."
+    },
+    {
+      "component": "clr-loader",
+      "parts": ["clr_loader", "clr_loader.*", "clr_loader/*", "*ClrLoader.dll"],
+      "reason": "clr-loader starts the .NET runtime for pythonnet. Nothing in the service uses it."
+    },
+    {
+      "component": "web-interface",
+      "parts": ["nanomuckd/resources/ui", "nanomuckd/resources/ui/*"],
+      "reason": "The web interface belongs in the window (nanomuck.exe). In the service program it would put Graphviz (EPL-2.0) into a program that is under the GPL because of KLayout."
+    }
+  ],
+  "embeddedThirdParty": [
+    {
+      "component": "pthreads-win32",
+      "version": "2.9.1",
+      "parent": "klayout",
+      "files": ["klayout/pthreadVCE2.dll", "klayout/pthreadVCE2.pdb"],
+      "licence": "LGPL-2.1-only",
+      "declared": "LGPL (version resource of pthreadVCE2.dll)",
+      "status": "verified",
+      "evidence": "The version resource of klayout/pthreadVCE2.dll in the klayout 0.30.12 wheel reads ProductName 'POSIX Threads for Windows LPGL', ProductVersion 2.9.1.0, CompanyName 'Open Source Software community LGPL', Comments 'http://sourceware.org/pthreads-win32/'; klayout/_tl.cp313-win_amd64.dll imports it. The wheel holds no licence text for it. The licence is in COPYING and COPYING.LIB of the 2.9.1 source archive, read on 2026-12-19: the GNU Lesser General Public License, version 2.1 (the headers of the source files say version 2 or any later version; 2.1 is what both allow; copies: THIRD_PARTY/licenses/pthreads-win32-2.9.1-COPYING.txt and -COPYING.LIB.txt).",
+      "decision": "ship-with-source-offer",
+      "rationale": "klayout's _tl module loads the DLL as a separate file (dynamic linking), the arrangement LGPL-2.1 section 6 allows. Inside a one-file executable the user cannot replace it without unpacking the archive and rebuilding it; whether that meets the right to relink is a question for counsel. The offer covers its source.",
+      "licenceTexts": ["THIRD_PARTY/licenses/pthreads-win32-2.9.1-COPYING.txt", "THIRD_PARTY/licenses/pthreads-win32-2.9.1-COPYING.LIB.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "libcurl",
+      "version": "7.61.0-DEV",
+      "parent": "klayout",
+      "files": ["klayout/libcurl.dll", "klayout/curl.exe"],
+      "licence": "curl",
+      "status": "stated",
+      "evidence": "The version resource of klayout/libcurl.dll and klayout/curl.exe reads 'The curl library' 7.61.0-DEV, copyright 1996 - 2018 Daniel Stenberg. The wheel holds no licence text for it; the curl licence (a permissive, MIT-style licence) is the project's published one, not read here. The release is from 2018: its security status is not part of this inventory."
+    },
+    {
+      "component": "expat",
+      "version": "2.2.6",
+      "parent": "klayout",
+      "files": ["klayout/expat.dll"],
+      "licence": "MIT",
+      "status": "stated",
+      "evidence": "klayout/expat.dll has no version resource; the string 'expat_2.2.6' is in the binary. Expat is published under the MIT licence; the wheel holds no licence text for it and none was read."
+    },
+    {
+      "component": "libpng",
+      "version": "1.6.37",
+      "parent": "klayout",
+      "files": ["klayout/libpng16.dll", "klayout/png*.exe"],
+      "licence": "libpng-2.0",
+      "status": "stated",
+      "evidence": "The string 'libpng version 1.6.37' is in klayout/libpng16.dll and in the test programs the wheel also carries (pngtest.exe, pngfix.exe and others). libpng 1.6.37 is published under the PNG Reference Library licence; the wheel holds no licence text for it and none was read."
+    },
+    {
+      "component": "zlib",
+      "version": "1.2.11",
+      "parent": "klayout",
+      "files": ["klayout/zlib*"],
+      "licence": "Zlib",
+      "status": "stated",
+      "evidence": "The version resource of klayout/zlib1.dll reads 'zlib data compression library' 1.2.11, copyright 1995-2017 Jean-loup Gailly & Mark Adler. zlib is published under the zlib licence; the wheel holds no licence text for it and none was read."
+    },
+    {
+      "component": "autocommand",
+      "version": "2.2.2",
+      "parent": "setuptools",
+      "files": ["setuptools/_vendor/autocommand/*"],
+      "licence": "LGPL-3.0-only",
+      "status": "verified",
+      "evidence": "setuptools 84.0.0 vendors autocommand 2.2.2 with its own dist-info: METADATA says 'License: LGPLv3' and its LICENSE is the GNU Lesser General Public License version 3 (THIRD_PARTY/licenses/autocommand-2.2.2-LICENSE.txt, copied from that file). It is not in the current bundle: PyInstaller's analysis of the daemon does not pack it. This entry exists so that a build whose analysis does pack it is not passed silently.",
+      "decision": "ship-with-source-offer",
+      "rationale": "Applies only if a build packs it. LGPL-3.0 library code, unmodified; the licence text and the offer accompany the executable, and the source is autocommand 2.2.2's own.",
+      "licenceTexts": ["THIRD_PARTY/licenses/autocommand-2.2.2-LICENSE.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "boringssl",
+      "version": null,
+      "parent": "ring",
+      "files": ["crypto/*", "include/*", "pregenerated/*"],
+      "licence": "Apache-2.0 AND ISC",
+      "status": "verified",
+      "evidence": "ring 0.17.14 (the TLS crypto behind the updater plugin's HTTPS client). Its LICENSE says: 'See LICENSE-BoringSSL for code that was sourced from BoringSSL under the Apache 2.0 license. Some code that was sourced from BoringSSL under the ISC license. In each case, the license info is at the top of the file.' The headers agree: a scan of the crate's text files found the Apache-2.0 notice in 75 files and the ISC notice in 169 (ring's own files are ISC), and no OpenSSL-licence or SSLeay-licence text (searched for 'OpenSSL license', 'SSLeay' and 'advertising materials': no match), so there is no advertising clause. LICENSE-BoringSSL is the Apache-2.0 text plus the Go and Chromium licences of BoringSSL's test and build support code, which that file says is not compiled into what is distributed. ring's Cargo.toml says 'Apache-2.0 AND ISC'. Copies: THIRD_PARTY/licenses/ring-0.17.14-LICENSE.txt, -LICENSE-BoringSSL.txt, -LICENSE-other-bits.txt.",
+      "rationale": "Permissive (Apache-2.0, ISC), no copyleft and no advertising clause, so no source offer is needed. The licence texts that ring's LICENSE points at are shipped in THIRD_PARTY/licenses and NOTICE names the composition, because the crate's own licence file is only an index to them."
+    },
+    {
+      "component": "fiat-crypto",
+      "version": null,
+      "parent": "ring",
+      "files": ["third_party/fiat/*"],
+      "licence": "Apache-2.0",
+      "status": "verified",
+      "evidence": "ring 0.17.14, third_party/fiat/LICENSE (copy: THIRD_PARTY/licenses/ring-0.17.14-third_party-fiat-LICENSE.txt): 'The Apache License, Version 2.0 (Apache-2.0)', copyright 2015-2020 the fiat-crypto authors, with the standard licence notice. It covers the generated field-arithmetic headers (Curve25519 and P-256: curve25519_32.h, curve25519_64.h, p256_32.h, p256_64.h and the MSVC variants) that ring compiles into its C part.",
+      "rationale": "Permissive (Apache-2.0): no source offer. The notice file is shipped in THIRD_PARTY/licenses because the licence-file collector of scripts/sbom does not read nested directories of a crate."
+    },
+    {
+      "component": "once_cell",
+      "version": null,
+      "parent": "ring",
+      "files": ["src/polyfill/once_cell/*"],
+      "licence": "MIT OR Apache-2.0",
+      "status": "verified",
+      "evidence": "ring 0.17.14, LICENSE: 'See src/polyfill/once_cell/LICENSE-APACHE and src/polyfill/once_cell/LICENSE-MIT for the license to code that was sourced from the once_cell project.' Both files are in the crate (copies: THIRD_PARTY/licenses/ring-0.17.14-once_cell-LICENSE-APACHE.txt and -LICENSE-MIT.txt). The folder holds race.rs, the 'race' flavour of OnceCell. Separately, src/polyfill/slice.rs opens with an MIT permission notice that names no copyright holder; ring's LICENSE does not mention it and Cargo.toml does not list MIT. It is permissive, and it is recorded here rather than hidden.",
+      "rationale": "Permissive (MIT OR Apache-2.0): no source offer. Both texts ship in THIRD_PARTY/licenses because ring's LICENSE names them and the collector does not read nested directories."
+    },
+    {
+      "component": "rust-crypto",
+      "version": null,
+      "parent": "minisign-verify",
+      "files": ["src/crypto/*"],
+      "licence": "MIT",
+      "declared": "labelled 'ISC' in the file, but the text is the MIT permission notice",
+      "status": "verified",
+      "evidence": "minisign-verify 0.2.5, LICENSE (copy: THIRD_PARTY/licenses/minisign-verify-0.2.5-LICENSE.txt): after Frank Denis's MIT notice it says 'Code in the src/crypto folder is derived from the rust-crypto project ... Original ISC license follows', then a permission notice that reads 'to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies' (the MIT wording) for 'Copyright (c) 2006-2009 Graydon Hoare, Copyright (c) 2009-2013 Mozilla Foundation'. src/crypto in the crate holds blake2b.rs, cryptoutil.rs, curve25519.rs, ed25519.rs, mod.rs and sha512.rs. The Tauri updater plugin uses the crate to check update signatures.",
+      "rationale": "Permissive (MIT): no source offer. The second copyright and permission notice must stay with copies, so the whole LICENSE file ships in THIRD_PARTY/licenses and NOTICE names it."
+    },
+    {
+      "component": "graphviz",
+      "version": "16.0.0",
+      "parent": "@viz-js/viz",
+      "files": ["lib/backend.js", "dist/*"],
+      "licence": "EPL-2.0",
+      "status": "stated",
+      "evidence": "@viz-js/viz 3.30.0 is a 'WebAssembly build of Graphviz' (package.json); lib/metadata.js says graphvizVersion 16.0.0 and lib/provenance.json records the build inputs, graphviz-16.0.0.tar.gz (SHA-256 36a1de1aaf5a2023b14f95170a5f8f0b12522d1c305b517fc261966597050749) and expat-2.8.4.tar.gz (SHA-256 b8ece2437692dad44d851c4532723390a5a330990007706be9c8d2b90d294f36). The package has no licence file; its 'MIT' is the wrapper's. The built interface contains it: app/src/components/SynthesisSchematic.tsx imports the package, and app/dist/assets/viz-*.js holds 'graphvizVersion' and '16.0.0'. The LICENSE file of release 16.0.0 was read on the project's site on 2026-12-19 (https://gitlab.com/graphviz/graphviz/-/raw/16.0.0/LICENSE, through a tool that summarises pages, not as a byte copy): it is the Eclipse Public License, version 2.0, and its Exhibit A names no secondary licence. The status stays 'stated' because the npm package itself holds no such text.",
+      "decision": "ship-with-source-offer",
+      "rationale": "What the build does, not a legal conclusion. The web interface draws synthesis schematics with this code, so the Vite bundle that the window (nanomuck.exe) carries holds Graphviz compiled to WebAssembly by the @viz-js/viz project; NanoMuck does not change it. The EPL-2.0 text ships with the installer, and the source is the archive that the package's own build record names: SOURCES.json pins it, and the release tool refuses a release folder without it. The licence text is copied out of that archive. The service program, which is under the GPL because of klayout, does not hold the interface. Whether this meets the EPL-2.0 is for counsel (docs/THIRD_PARTY.md, question 11).",
+      "licenceTexts": ["THIRD_PARTY/licenses/graphviz-16.0.0-LICENSE.txt"],
+      "sourceOffer": "THIRD_PARTY/SOURCE_OFFER.txt",
+      "counselReview": "pending"
+    },
+    {
+      "component": "expat",
+      "version": "2.8.4",
+      "parent": "@viz-js/viz",
+      "files": ["lib/backend.js", "dist/*"],
+      "licence": "MIT",
+      "status": "stated",
+      "evidence": "@viz-js/viz lib/provenance.json lists expat-2.8.4.tar.gz (SHA-256 b8ece2437692dad44d851c4532723390a5a330990007706be9c8d2b90d294f36) among the inputs of the WebAssembly build. The package holds no licence text for it; COPYING of the expat-2.8.4 source archive is the MIT licence (copy: THIRD_PARTY/licenses/expat-2.8.4-COPYING.txt).",
+      "rationale": "Permissive (MIT): no source offer. Its text ships in THIRD_PARTY/licenses."
+    }
+  ]
+}

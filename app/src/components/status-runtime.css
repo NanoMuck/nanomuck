@@ -1,0 +1,11 @@
+/* The runtime item of the status bar. Semantic tokens only: they exist in all three themes. */
+.statusbar .status-runtime, .statusbar .status-retry { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--h-ctl); padding: 0 var(--sp-2); border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.statusbar .status-runtime:hover, .statusbar .status-retry:hover { background: var(--panel-3); color: var(--text); }
+.statusbar .status-runtime:focus-visible, .statusbar .status-retry:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.status-runtime-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.status-runtime[data-tone="ready"] .status-runtime-dot { background: var(--ok); }
+.status-runtime[data-tone="working"] .status-runtime-dot { background: var(--info); }
+.status-runtime[data-tone="attention"] .status-runtime-dot { background: var(--warn); }
+.status-runtime[data-tone="blocked"] .status-runtime-dot { background: var(--danger); }
+.statusbar .status-retry { border: 1px solid var(--border-control); border-radius: var(--r-box); height: var(--h-ctl); }
+.status-runtime-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

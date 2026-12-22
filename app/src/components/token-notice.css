@@ -1,0 +1,6 @@
+/* The notice for a window that has no access token, or whose token the service refused (SEC-2,
+   docs/LOCAL_TRUST.md). Colours are theme tokens defined for every theme in styles.css; no raw colours
+   here. The state is the heading and the sentence, never colour alone. */
+.tn-notice { position: fixed; z-index: 40; top: 52px; left: 50%; box-sizing: border-box; width: min(720px, calc(100% - 32px)); transform: translateX(-50%); padding: var(--sp-2) var(--sp-4); border: 1px solid var(--danger-line); border-left-width: 4px; border-radius: var(--r-box); background: var(--danger-bg); color: var(--text); font-size: var(--fs-body); line-height: 1.45; }
+.tn-notice strong { display: block; font-size: var(--fs-body); font-weight: 650; }
+.tn-notice p { margin: var(--sp-1) 0 0; overflow-wrap: anywhere; }

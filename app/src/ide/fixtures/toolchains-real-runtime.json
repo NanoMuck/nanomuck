@@ -1,0 +1,511 @@
+{
+  "manifests": [
+    {
+      "id": "lts-2026.1-candidate",
+      "channel": "lts",
+      "status": "candidate",
+      "title": "lts-2026.1-candidate: LibreLane 3.0.14 on sky130A",
+      "createdAt": "2026-11-23T17:23:01Z",
+      "manifestSha256": "2dc343f0c98f92965528d5ebfe6a4edde4a522f7792472f0c5976c7ca8adce1e",
+      "file": "lts-candidate.json",
+      "platforms": [
+        "windows-x64"
+      ],
+      "runtime": {
+        "platform": "wsl2",
+        "base": "Ubuntu-24.04",
+        "generation": 1
+      },
+      "supersedes": null,
+      "tools": [
+        {
+          "id": "verilator",
+          "version": "5.020",
+          "external": false,
+          "verified": true,
+          "reportedRevision": null,
+          "source": {
+            "kind": "apt",
+            "url": "http://archive.ubuntu.com/ubuntu/pool/universe/v/verilator/verilator_5.020-1_amd64.deb",
+            "ref": "5.020-1",
+            "revision": null,
+            "digest": "bb74ca8c32c73eb903ee91da64c8b58cfbe095c229967a95782108afb67bb3ca"
+          },
+          "evidence": [
+            "rtl-to-gds-counter"
+          ]
+        },
+        {
+          "id": "librelane",
+          "version": "3.0.14",
+          "external": false,
+          "verified": true,
+          "reportedRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "source": {
+            "kind": "nix-flake",
+            "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "ref": "3.0.14",
+            "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "digest": null,
+            "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63",
+            "inputs": [
+              {
+                "name": "ciel",
+                "revision": "afcb23d368614ffa1e7e96584ed33f839c71c576",
+                "narHash": "sha256-AWbkHL0zO3tD0mE3dZIcj8mVND7o3imTxOpEfOtlRDI="
+              },
+              {
+                "name": "devshell",
+                "revision": "255a2b1725a20d060f566e4755dbf571bbbb5f76",
+                "narHash": "sha256-460jc0+CZfyaO8+w8JNtlClB2n4ui1RbHfPTLkpwhU8="
+              },
+              {
+                "name": "flake-compat",
+                "revision": "ff81ac966bb2cae68946d5ed5fc4994f96d0ffec",
+                "narHash": "sha256-NeCCThCEP3eCl2l/+27kNNK7QrwZB1IJCrXfrbv5oqU="
+              },
+              {
+                "name": "nix-eda",
+                "revision": "8f990fb77529c09e540e453cd836af9930ec58db",
+                "narHash": "sha256-nSKBMGP8/ZC7qB3Lzd+FwM8REqOxlh8wpYDf2hlK6Gg="
+              },
+              {
+                "name": "nixpkgs",
+                "revision": "b3aad468604d3e488d627c0b43984eb60e75e782",
+                "narHash": "sha256-eplAP+rorKKd0gNjV3rA6+0WMzb1X1i16F5m5pASnjA="
+              }
+            ]
+          },
+          "evidence": [
+            "rtl-to-gds-counter"
+          ]
+        },
+        {
+          "id": "yosys",
+          "version": "0.62",
+          "external": false,
+          "verified": true,
+          "reportedRevision": "7326bb7d6641500ecb285c291a54a662cb1e76cf",
+          "source": {
+            "kind": "nix-flake",
+            "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "ref": "3.0.14",
+            "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "digest": null,
+            "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+          },
+          "evidence": [
+            "rtl-to-gds-counter"
+          ]
+        },
+        {
+          "id": "openroad",
+          "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+          "external": false,
+          "verified": true,
+          "reportedRevision": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+          "source": {
+            "kind": "nix-flake",
+            "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "ref": "3.0.14",
+            "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "digest": null,
+            "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+          },
+          "evidence": [
+            "rtl-to-gds-counter"
+          ]
+        },
+        {
+          "id": "klayout",
+          "version": "0.30.7",
+          "external": false,
+          "verified": true,
+          "reportedRevision": null,
+          "source": {
+            "kind": "nix-flake",
+            "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "ref": "3.0.14",
+            "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "digest": null,
+            "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+          },
+          "evidence": [
+            "rtl-to-gds-counter"
+          ]
+        },
+        {
+          "id": "magic",
+          "version": "8.3.623",
+          "external": false,
+          "verified": true,
+          "reportedRevision": null,
+          "source": {
+            "kind": "nix-flake",
+            "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "ref": "3.0.14",
+            "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "digest": null,
+            "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+          },
+          "evidence": [
+            "rtl-to-gds-counter"
+          ]
+        },
+        {
+          "id": "netgen",
+          "version": "1.5.316",
+          "external": false,
+          "verified": true,
+          "reportedRevision": null,
+          "source": {
+            "kind": "nix-flake",
+            "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "ref": "3.0.14",
+            "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+            "digest": null,
+            "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+          },
+          "evidence": [
+            "rtl-to-gds-counter"
+          ]
+        }
+      ],
+      "pdks": [
+        {
+          "name": "sky130A",
+          "version": "open_pdks 8afc8346a57f",
+          "revision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+          "source": {
+            "kind": "ciel",
+            "url": "https://fossi-foundation.github.io/ciel-releases",
+            "ref": "sky130",
+            "revision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+            "digest": null
+          },
+          "evidence": [
+            "rtl-to-gds-counter"
+          ],
+          "notes": null
+        }
+      ],
+      "evidence": [
+        {
+          "id": "rtl-to-gds-counter",
+          "kind": "verification-run",
+          "class": "S",
+          "description": "scripts/verify_rtl_to_gds.py, example counter, 2026-11-23, daemon 0.4.0-alpha.5: 24 of 24 checks passed (simulation, LibreLane build, accepted GDS, restart, 1 ns failure and recovery). Source evidence on one developer machine.",
+          "path": "docs/evidence/rtl-to-gds-counter.json",
+          "url": null,
+          "sha256": "3c578cd0d5c70ac16dd49522333e0dd39e19a9e4484849201126b543c6540c1b",
+          "hashing": "lf-normalized"
+        }
+      ],
+      "compatibility": [
+        "Evidence class S only: scripts/verify_rtl_to_gds.py, example counter, 2026-11-23, daemon 0.4.0-alpha.5: 24 of 24 checks passed (simulation, LibreLane build, accepted GDS, restart, 1 ns failure and recovery). Source evidence on one developer machine. It is not a clean-machine or independent-tester result.",
+        "runtime/windows/provision-eda.sh pins LibreLane by the tag 3.0.14, which is mutable; this manifest pins the commit f24e0ea5db2260719e9a0c7d51d07db74a87fa23 the tag resolves to on the machine it was made from.",
+        "Verilator is installed from the Ubuntu archive at whatever version apt chose; provision-eda.sh does not pin it (audit item INS-6). The manifest records the installed version and the archive's SHA-256 of that package.",
+        "Only sky130A is covered. The pins of other nodes in daemon/nanomuckd/pdks.py have no bundle-level evidence.",
+        "Defined for the managed WSL2 runtime; native Linux provisioning does not exist yet (checklist item LIN-3). xschem, ngspice and CACE are provisioned by the same script but are not part of this bundle."
+      ]
+    }
+  ],
+  "invalid": [],
+  "installed": {
+    "available": true,
+    "reason": null,
+    "platform": "wsl2",
+    "base": "Ubuntu-24.04",
+    "generation": 1,
+    "tools": {
+      "klayout": {
+        "version": "0.30.7",
+        "reportedRevision": null,
+        "raw": "KLayout 0.30.7",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "librelane": {
+        "version": "3.0.14",
+        "reportedRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "raw": "LibreLane v3.0.14",
+        "via": "checkout",
+        "dirty": false,
+        "external": false
+      },
+      "magic": {
+        "version": "8.3.623",
+        "reportedRevision": null,
+        "raw": "8.3.623",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "netgen": {
+        "version": "1.5.316",
+        "reportedRevision": null,
+        "raw": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "openroad": {
+        "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "reportedRevision": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "raw": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "verilator": {
+        "version": "5.020",
+        "reportedRevision": null,
+        "raw": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      },
+      "yosys": {
+        "version": "0.62",
+        "reportedRevision": "7326bb7d6641500ecb285c291a54a662cb1e76cf",
+        "raw": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+        "via": "version-output",
+        "dirty": false,
+        "external": false
+      }
+    },
+    "pdks": {
+      "sky130A": [
+        "8afc8346a57fe1ab7934ba5a6056ea8b43078e71"
+      ]
+    },
+    "detectedAt": "2026-11-23T22:07:52Z",
+    "cached": false
+  },
+  "matches": [
+    {
+      "bundleId": "lts-2026.1-candidate",
+      "exact": true,
+      "matched": 11,
+      "total": 11,
+      "differences": []
+    }
+  ],
+  "match": {
+    "bundleId": "lts-2026.1-candidate",
+    "exact": true
+  },
+  "default": {
+    "id": "lts-2026.1-candidate",
+    "channel": "lts",
+    "status": "candidate",
+    "title": "lts-2026.1-candidate: LibreLane 3.0.14 on sky130A",
+    "createdAt": "2026-11-23T17:23:01Z",
+    "manifestSha256": "2dc343f0c98f92965528d5ebfe6a4edde4a522f7792472f0c5976c7ca8adce1e",
+    "file": "lts-candidate.json",
+    "platforms": [
+      "windows-x64"
+    ],
+    "runtime": {
+      "platform": "wsl2",
+      "base": "Ubuntu-24.04",
+      "generation": 1
+    },
+    "supersedes": null,
+    "tools": [
+      {
+        "id": "verilator",
+        "version": "5.020",
+        "external": false,
+        "verified": true,
+        "reportedRevision": null,
+        "source": {
+          "kind": "apt",
+          "url": "http://archive.ubuntu.com/ubuntu/pool/universe/v/verilator/verilator_5.020-1_amd64.deb",
+          "ref": "5.020-1",
+          "revision": null,
+          "digest": "bb74ca8c32c73eb903ee91da64c8b58cfbe095c229967a95782108afb67bb3ca"
+        },
+        "evidence": [
+          "rtl-to-gds-counter"
+        ]
+      },
+      {
+        "id": "librelane",
+        "version": "3.0.14",
+        "external": false,
+        "verified": true,
+        "reportedRevision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+        "source": {
+          "kind": "nix-flake",
+          "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "ref": "3.0.14",
+          "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "digest": null,
+          "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63",
+          "inputs": [
+            {
+              "name": "ciel",
+              "revision": "afcb23d368614ffa1e7e96584ed33f839c71c576",
+              "narHash": "sha256-AWbkHL0zO3tD0mE3dZIcj8mVND7o3imTxOpEfOtlRDI="
+            },
+            {
+              "name": "devshell",
+              "revision": "255a2b1725a20d060f566e4755dbf571bbbb5f76",
+              "narHash": "sha256-460jc0+CZfyaO8+w8JNtlClB2n4ui1RbHfPTLkpwhU8="
+            },
+            {
+              "name": "flake-compat",
+              "revision": "ff81ac966bb2cae68946d5ed5fc4994f96d0ffec",
+              "narHash": "sha256-NeCCThCEP3eCl2l/+27kNNK7QrwZB1IJCrXfrbv5oqU="
+            },
+            {
+              "name": "nix-eda",
+              "revision": "8f990fb77529c09e540e453cd836af9930ec58db",
+              "narHash": "sha256-nSKBMGP8/ZC7qB3Lzd+FwM8REqOxlh8wpYDf2hlK6Gg="
+            },
+            {
+              "name": "nixpkgs",
+              "revision": "b3aad468604d3e488d627c0b43984eb60e75e782",
+              "narHash": "sha256-eplAP+rorKKd0gNjV3rA6+0WMzb1X1i16F5m5pASnjA="
+            }
+          ]
+        },
+        "evidence": [
+          "rtl-to-gds-counter"
+        ]
+      },
+      {
+        "id": "yosys",
+        "version": "0.62",
+        "external": false,
+        "verified": true,
+        "reportedRevision": "7326bb7d6641500ecb285c291a54a662cb1e76cf",
+        "source": {
+          "kind": "nix-flake",
+          "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "ref": "3.0.14",
+          "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "digest": null,
+          "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+        },
+        "evidence": [
+          "rtl-to-gds-counter"
+        ]
+      },
+      {
+        "id": "openroad",
+        "version": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "external": false,
+        "verified": true,
+        "reportedRevision": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+        "source": {
+          "kind": "nix-flake",
+          "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "ref": "3.0.14",
+          "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "digest": null,
+          "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+        },
+        "evidence": [
+          "rtl-to-gds-counter"
+        ]
+      },
+      {
+        "id": "klayout",
+        "version": "0.30.7",
+        "external": false,
+        "verified": true,
+        "reportedRevision": null,
+        "source": {
+          "kind": "nix-flake",
+          "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "ref": "3.0.14",
+          "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "digest": null,
+          "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+        },
+        "evidence": [
+          "rtl-to-gds-counter"
+        ]
+      },
+      {
+        "id": "magic",
+        "version": "8.3.623",
+        "external": false,
+        "verified": true,
+        "reportedRevision": null,
+        "source": {
+          "kind": "nix-flake",
+          "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "ref": "3.0.14",
+          "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "digest": null,
+          "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+        },
+        "evidence": [
+          "rtl-to-gds-counter"
+        ]
+      },
+      {
+        "id": "netgen",
+        "version": "1.5.316",
+        "external": false,
+        "verified": true,
+        "reportedRevision": null,
+        "source": {
+          "kind": "nix-flake",
+          "url": "github:librelane/librelane/f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "ref": "3.0.14",
+          "revision": "f24e0ea5db2260719e9a0c7d51d07db74a87fa23",
+          "digest": null,
+          "lockSha256": "d51c00582aa02c7054438390687df430530eef4ebbfa4ce08d9448972e41ea63"
+        },
+        "evidence": [
+          "rtl-to-gds-counter"
+        ]
+      }
+    ],
+    "pdks": [
+      {
+        "name": "sky130A",
+        "version": "open_pdks 8afc8346a57f",
+        "revision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+        "source": {
+          "kind": "ciel",
+          "url": "https://fossi-foundation.github.io/ciel-releases",
+          "ref": "sky130",
+          "revision": "8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
+          "digest": null
+        },
+        "evidence": [
+          "rtl-to-gds-counter"
+        ],
+        "notes": null
+      }
+    ],
+    "evidence": [
+      {
+        "id": "rtl-to-gds-counter",
+        "kind": "verification-run",
+        "class": "S",
+        "description": "scripts/verify_rtl_to_gds.py, example counter, 2026-11-23, daemon 0.4.0-alpha.5: 24 of 24 checks passed (simulation, LibreLane build, accepted GDS, restart, 1 ns failure and recovery). Source evidence on one developer machine.",
+        "path": "docs/evidence/rtl-to-gds-counter.json",
+        "url": null,
+        "sha256": "3c578cd0d5c70ac16dd49522333e0dd39e19a9e4484849201126b543c6540c1b",
+        "hashing": "lf-normalized"
+      }
+    ],
+    "compatibility": [
+      "Evidence class S only: scripts/verify_rtl_to_gds.py, example counter, 2026-11-23, daemon 0.4.0-alpha.5: 24 of 24 checks passed (simulation, LibreLane build, accepted GDS, restart, 1 ns failure and recovery). Source evidence on one developer machine. It is not a clean-machine or independent-tester result.",
+      "runtime/windows/provision-eda.sh pins LibreLane by the tag 3.0.14, which is mutable; this manifest pins the commit f24e0ea5db2260719e9a0c7d51d07db74a87fa23 the tag resolves to on the machine it was made from.",
+      "Verilator is installed from the Ubuntu archive at whatever version apt chose; provision-eda.sh does not pin it (audit item INS-6). The manifest records the installed version and the archive's SHA-256 of that package.",
+      "Only sky130A is covered. The pins of other nodes in daemon/nanomuckd/pdks.py have no bundle-level evidence.",
+      "Defined for the managed WSL2 runtime; native Linux provisioning does not exist yet (checklist item LIN-3). xschem, ngspice and CACE are provisioned by the same script but are not part of this bundle."
+    ]
+  },
+  "directories": [
+    "toolchains"
+  ]
+}

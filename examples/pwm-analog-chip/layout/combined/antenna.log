@@ -1,0 +1,63 @@
+
+Magic 8.3 revision 684 - Compiled on Wed Sep 30 13:55:59 CEST 2026.
+Starting magic under Tcl interpreter
+Using the terminal as the console.
+WARNING: RLIMIT_NOFILE is above 1024 and Tcl_Version<9 this may cause runtime issues [rlim_cur=10240]
+Using NULL graphics device.
+Processing system .magicrc file
+Switching to WIRING tool.
+Switching to NETLIST tool.
+Switching to PICK tool.
+Switching to BOX tool.
+Sourcing design .magicrc for technology sky130A ...
+2 Magic internal units = 1 Lambda
+Input style sky130(): scaleFactor=2, multiplier=2
+The following types are not handled by extraction and will be treated as non-electrical types:
+    ubm 
+Scaled tech values by 2 / 1 to match internal grid scaling
+Loading sky130A Device Generator Menu ...
+Loading "layout/check_protected.tcl" from command line.
+Warning: Calma reading is not undoable!  I hope that's OK.
+Library written using GDS-II Release 6.0
+Library name modified to make legal cell name syntax.
+Library name: protected
+Reading "sky130_fd_sc_hd__decap_3".
+Reading "sky130_fd_sc_hd__tapvpwrvgnd_1".
+Reading "sky130_fd_sc_hd__fill_1".
+Reading "sky130_fd_sc_hd__fill_2".
+Reading "sky130_fd_sc_hd__clkdlybuf4s25_1".
+Reading "sky130_fd_sc_hd__dfrtp_2".
+Reading "sky130_fd_sc_hd__inv_2".
+Reading "sky130_fd_sc_hd__dlygate4sd3_1".
+Reading "sky130_fd_sc_hd__clkbuf_16".
+Reading "sky130_fd_sc_hd__xor2_2".
+Reading "sky130_fd_sc_hd__and2b_2".
+Reading "sky130_fd_sc_hd__nand2b_2".
+Reading "sky130_fd_sc_hd__and3_2".
+Reading "sky130_fd_sc_hd__nor2_2".
+Reading "sky130_fd_sc_hd__a21o_2".
+Reading "sky130_fd_sc_hd__a21oi_2".
+Reading "sky130_fd_sc_hd__a41oi_2".
+Reading "pwm_antenna_diode".
+Reading "pwm4".
+Reading "pwm_bias_res".
+Reading "pwm_filter_res".
+Reading "pwm_filter_cap".
+Reading "sky130_ota".
+Reading "tt_um_siliconbench_pwm".
+DRC style is now "drc(full)"
+Loading DRC CIF style.
+PROTECTED_DRC 0
+No errors found.
+PROTECTED_DRC_DETAILS 
+Extracting protected_flat into protected_flat.ext:
+Processing protected_flat
+protected_flat: 3227 warnings
+Total of 3227 warnings.
+exttospice finished.
+Reading extract file.
+Building flattened netlist.
+Running antenna checks.
+   100 gates analyzed.
+antennacheck finished.
+PROTECTED_ANTENNA 0

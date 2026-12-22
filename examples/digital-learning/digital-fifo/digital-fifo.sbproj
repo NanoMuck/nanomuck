@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "name": "FIFO Lab",
+  "description": "A queue for four bytes, with a bench, a proof of its control block and a chip build.",
+  "design": {
+    "top": "digital_fifo",
+    "sources": [
+      "src/digital_fifo.sv",
+      "src/fifo_ctrl.sv",
+      "src/fifo_next.sv"
+    ],
+    "testbenches": [
+      "tb/digital_fifo_tb.sv"
+    ]
+  },
+  "simulation": {
+    "engine": "verilator",
+    "top": "digital_fifo_tb",
+    "trace": true
+  },
+  "asic": {
+    "flow": "librelane",
+    "pdk": "sky130A",
+    "scl": "sky130_fd_sc_hd",
+    "sdc": "constraints/digital_fifo.sdc",
+    "dieArea": [0, 0, 150, 150],
+    "clock": {
+      "port": "clk",
+      "periodNs": 10
+    }
+  },
+  "digitalVerification": {
+    "formal": {
+      "sources": [
+        "src/fifo_next.sv",
+        "src/fifo_ctrl.sv",
+        "formal/fifo_assert.sv"
+      ],
+      "top": "fifo_assert",
+      "depth": 8,
+      "mode": "induction"
+    },
+    "equivalence": {
+      "referenceSources": [
+        "reference/fifo_level.sv"
+      ],
+      "referenceTop": "fifo_level",
+      "candidateSources": [
+        "src/fifo_next.sv"
+      ],
+      "candidateTop": "fifo_next"
+    }
+  }
+}

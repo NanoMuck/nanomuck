@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "name": "SKY130 Inverter Layout",
+  "description": "A foundry-backed CMOS inverter layout for Magic DRC, extraction, and Netgen LVS.",
+  "layout": {
+    "engine": "magic",
+    "source": "layout/sky130_inv.mag",
+    "cell": "sky130_inv",
+    "pdk": "sky130A",
+    "postLayout": {
+      "bench": "tb/inverter.cir",
+      "corner": "tt",
+      "rcThresholdMilliohms": 0,
+      "analysis": {
+        "step": "2p",
+        "stop": "12n",
+        "signals": ["v(A)", "v(Y)"]
+      }
+    },
+    "reference": {
+      "library": "sky130_fd_sc_hd",
+      "cell": "sky130_fd_sc_hd__inv_1"
+    }
+  }
+}

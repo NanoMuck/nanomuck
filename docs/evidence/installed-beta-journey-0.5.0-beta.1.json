@@ -1,0 +1,776 @@
+{
+  "schemaVersion": 1,
+  "ledger": {
+    "testCase": "installed-beta-journey-0.5.0-beta.1",
+    "title": "0.5.0-beta.1 on the development PC: the upgrade from 0.4.0-alpha.5 and the first-chip journey (installed build, not a clean machine, not signed)",
+    "appBuild": {
+      "version": "0.5.0-beta.1",
+      "revision": "41c49dc",
+      "dirty": false
+    },
+    "platform": {
+      "os": "Windows 11",
+      "build": "26300",
+      "edition": "Home Single Language",
+      "wsl": true
+    }
+  },
+  "title": "0.5.0-beta.1 installed on the development PC: the alpha-to-beta upgrade and the first-chip journey",
+  "recordedOn": "2026-11-24",
+  "release": "0.5.0-beta.1",
+  "installer": {
+    "name": "SiliconBench_0.5.0-beta.1_x64-setup.exe",
+    "bytes": 52723044,
+    "sha256": "e6a2e511553296d8e4573bee00e928fbaca19b4916c2c8cd2b2e4e1cd9dd7aa5",
+    "authenticode": "NotSigned"
+  },
+  "tipCommit": "41c49dc2f20477ba36c862077dd68cee4362cdb0",
+  "verificationBranch": "wip/first-run-evidence",
+  "branchCommits": [
+    {
+      "commit": "560ef0a",
+      "what": "New project form: the folder example showed two backslashes, now one (cosmetic, one line in app/src/App.tsx)"
+    },
+    {
+      "commit": "632f055",
+      "what": "Installer hook: move a still-running uninstall.exe out of the install folder after an in-place uninstall (compiled, not run)"
+    },
+    {
+      "commit": "f1dc4f0",
+      "what": "scripts/smoke-installed-gui.mjs (installed-window smoke test over CDP or against a service) and --daemon-exe/--profile for scripts/verify_rtl_to_gds.py"
+    },
+    {
+      "commit": "cb14491",
+      "what": "Installer config: no startMenuFolder (WSLg removes the shortcut from the folder it manages for the distribution) (not run in a real install)"
+    }
+  ],
+  "branchCommitsNote": "None of these is in the tested installer (revision 41c49dc); each changes the shell, the UI or the installer and needs the candidate to be rebuilt.",
+  "environment": {
+    "class": "development PC",
+    "description": "One Windows 11 Home Single Language PC (build 26300, x64) that had built the software and already had the managed WSL2 runtime. NOT a clean machine, no independent tester, nothing signed.",
+    "cleanMachine": false,
+    "independentTester": false,
+    "signed": false
+  },
+  "evidenceClasses": {
+    "A": "The installed beta as the owner installed, used and uninstalled it (interactive installer, 09:38 to 10:06); inspected by us read-only (files, registry, hashes, a screenshot, saved run records).",
+    "B": "The siliconbenchd.exe of the installed beta (extracted from the installer, byte-identical to the installed file) on a spare port with an isolated profile, with the packaged user interface in headless Chromium. Not the desktop window.",
+    "C": "The packaged daemon smoke tests of the packaging phase (no install).",
+    "D": "The 0.4.0-alpha.5 daemon extracted from the alpha.5 installer, used to make alpha-format saved results.",
+    "S": "From source."
+  },
+  "checks": [
+    {
+      "id": "X-01",
+      "what": "The 16 files inside the beta installer are byte-identical to the files found installed on this PC (installer sha256 e6a2e511..7aa5)",
+      "result": "PASS",
+      "class": "A+C: files found installed by the owner's install, compared with the installer's 7-Zip extraction",
+      "evidence": [
+        "<work>/rc-evidence/x-installer-vs-installed.json",
+        "<work>/rc-evidence/beta1-baseline.json"
+      ],
+      "notes": "The only installed files that are not in the installer are the two state files (runtime-setup.json, runtime-generation.json), which still equal their pre-upgrade hashes.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-02",
+      "what": "The new Rust shell creates a window and starts the service in the installed app",
+      "result": "PASS",
+      "class": "A: the owner's installed app, observed read-only (processes, health, one window screenshot); not driven",
+      "evidence": [
+        "<work>/rc-evidence/beta1-window-as-found.png",
+        "<work>/rc-evidence/beta1-baseline.json"
+      ],
+      "notes": "09:57-10:04: siliconbench.exe had a window titled SiliconBench (badge 0.5.0-beta.1, project open, runtime-ready tile), started its service (launcher + service, port 8765, health 0.5.0-beta.1 41c49dc) and the owner ran the RTL to GDS pipeline through it. No fallback shell is needed.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-03",
+      "what": "First screen: title, version 0.5.0-beta.1, status bar 'siliconbenchd 0.5.0-beta.1 . 41c49dc', no build-mismatch badge, no connection-refused or loading screen, no Setup banner when all five parts are ready",
+      "result": "PASS",
+      "class": "B: installed-daemon copy (sha256 ae2e5c28..399b) on a copy of this PC's two state files + bundled UI in headless Chromium (not the desktop window)",
+      "evidence": [
+        "<work>/rc-evidence/x-first-screen-pc-state/smoke-gui-first-screen.json"
+      ],
+      "notes": "14 passed, 0 failed (the earlier 13/1 run had a comparison bug of the script, fixed).",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-04",
+      "what": "The readiness panel says exactly what the service's readiness says for this PC (five parts Ready, 'Ready to build'); Verify not clicked",
+      "result": "PASS",
+      "class": "B",
+      "evidence": [
+        "<work>/rc-evidence/x-first-screen-pc-state/smoke-gui-first-screen.json"
+      ],
+      "notes": "window app/daemon/runtime/tools/pdk = service app/daemon/runtime/tools/pdk.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-05",
+      "what": "Settings > Updates exists, says plainly that a browser window has no updater, and no error shows in the status bar",
+      "result": "PASS",
+      "class": "B",
+      "evidence": [
+        "<work>/rc-evidence/x-first-screen-pc-state/smoke-gui-first-screen.json"
+      ],
+      "notes": "Browser wording: 'Updates are made by the SiliconBench desktop app. This window is running in a browser, which has no updater, so nothing is checked here.'",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-06",
+      "what": "Settings > Updates in the DESKTOP window says the build has no update key and does not look for updates",
+      "result": "NOT RUN",
+      "class": "none (needs the installed window)",
+      "evidence": [
+        "src-tauri/src/updates.rs NOT_CONFIGURED_KEY"
+      ],
+      "notes": "Source says: 'This build has no update signing key yet, so it cannot verify an update and does not look for one. Developer and alpha builds are updated by installing the newest build by hand.' Not seen in a window.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-07",
+      "what": "Diagnostics and repair opens read-only ('Nothing to repair', no fix run, bundle only previewed)",
+      "result": "PASS",
+      "class": "B",
+      "evidence": [
+        "<work>/rc-evidence/x-first-screen-pc-state/smoke-gui-first-screen.json"
+      ],
+      "notes": "",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-08",
+      "what": "Counter project created from the start screen; Simulate runs; the waveform opens (6 signals over 2.66 us); the job succeeded and kept counter.vcd",
+      "result": "PASS",
+      "class": "B",
+      "evidence": [
+        "<work>/rc-evidence/x-journey/smoke-gui-journey.json"
+      ],
+      "notes": "Project <work>/upgrade-test/beta-counter.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-09",
+      "what": "RTL to GDS from the pipeline tile: all eleven stages ran; build checks 'Accepted, needs review' (13 passed, 2 review), target precheck not applicable, external acceptance not established; tool and PDK versions shown",
+      "result": "PASS",
+      "class": "B",
+      "evidence": [
+        "<work>/rc-evidence/x-journey/smoke-gui-journey.json",
+        "<work>/rc-evidence/x-journey/journey-state.json"
+      ],
+      "notes": "Run pl-813522926b0a took 1 min 2 s. 'review' stages: inputs (no project SDC, LibreLane defaults) and rtl_checks (clock-domain notes); the other nine passed. LibreLane v3.0.14, Yosys 0.62, OpenROAD dcf36133a, KLayout 0.30.7, Magic 8.3.623, Netgen 1.5.316, sky130A open_pdks 8afc8346a57f.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-10",
+      "what": "The real layout opens in the viewer: counter.gds (339,734 bytes), canvas drawn, 31 layers with the PDK's names, zoom changes the view",
+      "result": "PASS",
+      "class": "B",
+      "evidence": [
+        "<work>/rc-evidence/x-journey/smoke-gui-journey.json"
+      ],
+      "notes": "46,488 distinct colours on the canvas; zoom 0.25 -> 0.17 um per pixel.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-11",
+      "what": "Close the window, restart the service, start a new window: the last project reopens by itself, the saved run shows the same eleven stages, outcomes and GDS checksum, and no job is started by inspecting it",
+      "result": "PASS",
+      "class": "B (a window closed and reopened on the same web profile; the service restarted: job list empty before the project reopened)",
+      "evidence": [
+        "<work>/rc-evidence/x-journey/smoke-gui-reopen.json"
+      ],
+      "notes": "GDS sha256 505958af.. before and after; jobs 3 -> 3; run list unchanged. Not the desktop shell: closing the real app completely is NOT RUN.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-12",
+      "what": "Same journey through the packaged service's API including the deliberate 1 ns timing failure: 24 of 24 checks (accepted run, restart, failure names the step, quotes LibreLane, offers the clock-period fix, other outcomes untouched, earlier run marked stale, failure reopens after a restart)",
+      "result": "PASS",
+      "class": "B-API: installed-daemon copy, started with its output on NUL as the shell starts it",
+      "evidence": [
+        "<work>/rc-evidence/x-packaged-rtl-to-gds.json",
+        "<work>/rc-evidence/x-packaged-rtl-to-gds-attempt1-race.json"
+      ],
+      "notes": "The first attempt failed once with HTTP 400 / WinError 3 while polling the failing build as it ended (finding F3); the second attempt passed with 0 transient errors.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-13",
+      "what": "First run, empty profile, distribution exists: all five parts Ready and no banner; Runtime setup reads 'Installed, Not Verified'; Verify (isolated profile) passes and the record turns 'Ready ... all 10 tools answered'",
+      "result": "PASS",
+      "class": "B on an empty profile (closest available evidence; not a PC without WSL)",
+      "evidence": [
+        "<work>/rc-evidence/x-first-run-verified/smoke-gui-first-run.json"
+      ],
+      "notes": "The brief expected a banner for 'installed, not verified'; the product shows no banner when the tools answer, and says it in Runtime setup. Setup record written only in the throwaway profile.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-14",
+      "what": "First run on a PC without the Linux environment (distribution name that does not exist): banner 'Blocked: Linux runtime (WSL2) ... Set up the runtime'; the PC check reads seven facts; Review plan shows the exact wsl.exe commands; nothing installed, no setup record written",
+      "result": "PASS",
+      "class": "B (emulated with SILICONBENCH_WSL_DISTRO; not a clean PC)",
+      "evidence": [
+        "<work>/rc-evidence/x-first-run-nodistro/smoke-gui-first-run.json"
+      ],
+      "notes": "PC check on this PC: Windows 11 Home Single Language build 26300, WSL 3.0.5.0; summary 'Setup can start. Worth a look: memory.'",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-15",
+      "what": "The CDP connection path of scripts/smoke-installed-gui.mjs works",
+      "result": "PASS",
+      "class": "B (Chromium with a DevTools port; WebView2 speaks the same protocol)",
+      "evidence": [
+        "<work>/rc-evidence/x-cdp-mechanics/smoke-gui-first-screen.json"
+      ],
+      "notes": "14 passed. To use it on the installed window: start siliconbench.exe with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333 (and WEBVIEW2_USER_DATA_FOLDER on a throwaway folder for a fresh web profile), then node scripts/smoke-installed-gui.mjs --mode first-screen --cdp http://127.0.0.1:9333 --expect-version 0.5.0-beta.1.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-16",
+      "what": "Every check inside the installed desktop window, closing the real app completely, the service staying after close",
+      "result": "NOT RUN",
+      "class": "none",
+      "evidence": [],
+      "notes": "The owner uninstalled the beta at 10:06; no installer may be run here. The script is ready.",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "X-17",
+      "what": "Runtime setup from zero, WSL install and reboot, a second Windows user, a proxy, a full disk, a PC without WSL",
+      "result": "NOT RUN",
+      "class": "none (needs a clean machine)",
+      "evidence": [],
+      "notes": "",
+      "thread": "X",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A1",
+      "what": "The beta installer was installed per user on the development PC: the Uninstall key says 0.5.0-beta.1, the install folder holds the installer's 15 files, uninstall.exe and the user's two state files, nothing else",
+      "result": "PASS",
+      "class": "A: installed app used by the owner (the owner's own interactive install at 09:38, desktop shortcut and launch from the Finish page); inspected read-only by us; development PC",
+      "evidence": [
+        "<work>/rc-evidence/beta1-baseline.json"
+      ],
+      "notes": "We did not run the installer: the owner had already installed and was using the beta when this verification started. The owner ran a Downloads copy of the same installer (sha256 e6a2e511..7aa5).",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A2",
+      "what": "Every installed file equals the file inside the installer, and the 13 legal files equal their sources in the tip",
+      "result": "PASS",
+      "class": "A (read-only byte comparison against a 7-Zip extraction of the installer); development PC",
+      "evidence": [
+        "<work>/rc-evidence/beta1-baseline.json"
+      ],
+      "notes": "15 of 15 files equal (siliconbench.exe 1a7fd83e.., siliconbenchd.exe ae2e5c28.. = the built daemon); NOTICE.txt, LICENSE.txt, THIRD_PARTY/SOURCE_OFFER.txt and 10 licence texts equal their sources; the installed uninstall.exe equals the uninstaller inside the installer. Not signed (Authenticode NotSigned on all three executables).",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A3",
+      "what": "The alpha-to-beta upgrade kept the user's runtime-setup.json and runtime-generation.json byte for byte",
+      "result": "PASS",
+      "class": "A: the owner's upgrade of the installed 0.4.0-alpha.5; hashes recorded before the upgrade (06:50) compared read-only after the install, after the owner's use, and after the owner's uninstall; development PC",
+      "evidence": [
+        "<work>/rc-evidence/beta1-baseline.json",
+        "<work>/rc-evidence/beta1-after-owner-uninstall.json"
+      ],
+      "notes": "runtime-setup.json 39cd7bacb876105b3813439233c3ffbda9fb60df12cf4900634ffbb432b1b1f5 (58,950 B), runtime-generation.json 6ccb8d3d72108085dbed8883fc0ec7a1fc94cb44cb86a249e6a476d75533d04f. The before value is a recorded value, not a pre/post measurement made by us.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A4",
+      "what": "The installer's hook stopped the old 0.4.0-alpha.5 service and the new service took its port",
+      "result": "PASS",
+      "class": "A (inferred from process facts at 10:00, not watched live); development PC",
+      "evidence": [
+        "<work>/rc-evidence/beta1-baseline.json"
+      ],
+      "notes": "PID 18384 (alpha.5 service, started 2026-11-23 11:04) was gone; the beta service (launcher 67500, service 52992, started 09:38:25-26 by siliconbench.exe 77652) held 127.0.0.1:8765 and answered siliconbenchd 0.5.0-beta.1 revision 41c49dc.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A5",
+      "what": "The new Rust shell created a window and started the packaged service in the installed app; the managed WSL runtime survived the upgrade and the owner ran RTL to GDS through it",
+      "result": "PASS",
+      "class": "A (screenshot of the owner's open window, read-only, plus the saved run records); development PC",
+      "evidence": [
+        "<work>/rc-evidence/beta1-window-as-found.png",
+        "<work>/rc-evidence/owner-run-look.json"
+      ],
+      "notes": "Window title 'SiliconBench', badge 0.5.0-beta.1, project 'beta Counter Lab', ASIC flow tile 'Runtime ready: LibreLane and sky130A/sky130_fd_sc_hd are ready', a docked terminal in the SiliconBench runtime. The fallback shell was not needed. Not seen by us: the first seconds after launch.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A6",
+      "what": "The owner's own first-chip run in the installed beta (<owner-test-projects>/beta Counter Lab, pipeline pl-3be8f96fffa5, 09:42 to 09:44): eleven stages ran, three separate outcomes, tool and PDK versions recorded, a real GDS whose checksum matches the record and that the layout service can read",
+      "result": "PASS",
+      "class": "A for the run (made by the owner in the installed app); read back by us through a daemon copy over the original path, GET requests only; development PC",
+      "evidence": [
+        "<work>/rc-evidence/owner-run-look.json"
+      ],
+      "notes": "Stages: inputs and rtl_checks 'review', the other nine passed. Outcomes: build = review (checks passed, items to review), target = not applicable, external = not established. Tools: Verilator 5.020, LibreLane 3.0.14, Yosys 0.62, OpenROAD dcf36133a, environment 'unpinned: default bundle lts-2026.1-candidate'. GDS sha256 687542da9b836f6b0395283e027cdf6f6b77f7338e21741f32eeafcc5137b8af, 31 layers with the process's names. The owner's project (1080 files) was hashed before and after our look: no file changed. Not seen by us: the layout opened in the owner's window, the restart and reopen.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A7",
+      "what": "A Start Menu shortcut exists after an install and stays after the managed runtime starts",
+      "result": "FAIL",
+      "class": "A (read-only inspection after the owner's interactive install, and the same absence with alpha.5 installed) plus a measurement with harmless test shortcuts; development PC",
+      "evidence": [
+        "<work>/rc-evidence/beta1-baseline.json",
+        "<work>/rc-evidence/wslg-shortcut-test.json",
+        "<work>/rc-evidence/wslg-shortcut-test2.json",
+        "commit cb14491 on wip/first-run-evidence (src-tauri/tauri.conf.json, tests/daemon/test_packaging.py)"
+      ],
+      "notes": "Only the Desktop shortcut (Finish-page checkbox) existed; Programs/SiliconBench held only the two WSLg shortcuts, and the packaging phase had seen the same with alpha.5 installed. CAUSE MEASURED: the installer's Start Menu folder SiliconBench is also the folder WSLg manages for the distribution named SiliconBench. A test SiliconBench.lnk (target notepad.exe) put in that folder was removed within seconds of the stopped distribution starting, while WSLg rewrote its own two shortcuts; a test shortcut in Programs/ itself and one in Programs/SiliconBench IDE/ survived the same sync (all test files removed afterwards). So every tester who has run Runtime setup loses the Start Menu shortcut the next time the distribution starts; the Desktop shortcut stays. Fix committed (cb14491): startMenuFolder removed from tauri.conf.json (shortcut goes to Programs/), plus a source test. NOT run in a real install (no installer may be run here): needs a rebuild and one install on a machine where that is allowed; it changes the installer, so it is not part of the tested candidate. Not tested: that an install with the new setting creates the shortcut (the Tauri default path).",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A8",
+      "what": "Uninstall keeps the user's data: after the owner's uninstall the registry key, the desktop shortcut, the application files and the processes are gone; the setup record, projects and the WSL distribution are untouched",
+      "result": "PASS",
+      "class": "A (the owner's own uninstall at about 10:06 through the installer's maintenance page; read-only inspection afterwards); development PC",
+      "evidence": [
+        "<work>/rc-evidence/beta1-after-owner-uninstall.json"
+      ],
+      "notes": "runtime-setup.json and runtime-generation.json byte-identical to the recorded values; the <owner-test-projects> projects intact; WSL distribution 'SiliconBench' present (v2). Leftovers: uninstall.exe (see Y-A9) and the two WSLg shortcuts, which are not SiliconBench's.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-A9",
+      "what": "The uninstaller removes itself",
+      "result": "FAIL",
+      "class": "A (observed) plus S (cause from the generated installer script, the NSIS manual and a measurement on a copy of ping.exe); development PC",
+      "evidence": [
+        "<work>/rc-evidence/beta1-after-owner-uninstall.json",
+        "commit 632f055 on wip/first-run-evidence (src-tauri/windows/hooks.nsh, tests/daemon/test_packaging.py)"
+      ],
+      "notes": "Low severity: an 82,626 B uninstall.exe stays in %LOCALAPPDATA%/SiliconBench; it is byte-identical to the uninstaller inside the installer and has no registry entry. Cause: UserAssist shows the owner ran the installer twice (last 10:06:13); its 'Already installed' page uninstalls with uninstall.exe _?=<folder>, which runs the uninstaller in place (NSIS manual 3.2.2), a running program cannot be deleted, and the template deletes it nowhere else (Windows Settings, Apps starts a copy from %TEMP% and does delete it). Fix prepared (NSIS_HOOK_POSTUNINSTALL moves the file to %TEMP% and tries RMDir): compiles with makensis, source test passes, NOT run in a real uninstall; it changes the installer, so it is not part of the tested candidate.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-D1",
+      "what": "Alpha-format saved results were made by the real 0.4.0-alpha.5 daemon (extracted from the alpha.5 installer, sha256 bdddde77..) in an isolated profile: a Verilator simulation and two LibreLane ASIC builds of the Counter",
+      "result": "PASS",
+      "class": "D: alpha daemon from the old installer, port 8851, isolated LOCALAPPDATA and settings; development PC",
+      "evidence": [
+        "<work>/upgrade-test/alpha-results.json"
+      ],
+      "notes": "sim-0c9ff220d5db succeeded; asic-b2a508c070b9 FAILED with the alpha.5 adapter crash ('Internal error in the flow adapter: RuntimeError: coroutine raised StopIteration', no GDS: the known alpha.5 stage-id bug, which is what an alpha.5 user got for the Counter); asic-7967ff8c0890 stopped at Magic.StreamOut and succeeded (counter.gds and reports). The alpha binaries in the install folder had already been replaced, so they could not be copied from there.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-B1",
+      "what": "The alpha-made project opens in the beta service without being rewritten; every saved run is listed; logs, reports, waveform and GDS open; the pipeline view handles runs that have no pipeline manifest and says what it cannot confirm; the run environment reads 'unrecorded'; the lock state is 'unpinned' with a pin offer",
+      "result": "PASS",
+      "class": "B: the installed beta's siliconbenchd.exe extracted from the installer (sha256 ae2e5c28..), on port 8852 with an isolated profile and a COPY of this PC's two state files; the alpha project came from class D; development PC",
+      "evidence": [
+        "<work>/rc-evidence/upgrade-safety-api.json",
+        "<work>/rc-evidence/upgrade-safety-hash-after-ui.json"
+      ],
+      "notes": "31 of 31 API checks. The 909 files of the alpha project were byte-identical after open and reads. The partial alpha build reads 'incomplete', build checks 'not run, a partial run is never judged'; the crashed one reads 'failed' with the physical stage failed and seven stages 'not confirmed', never 'passed'.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-B2",
+      "what": "The same in the packaged user interface: Results, Run review, the RTL to GDS pipeline view and the GDS viewer open the alpha runs",
+      "result": "PASS",
+      "class": "B: the packaged UI served by the installed beta daemon copy (8852), headless Chromium; NOT the desktop window; development PC",
+      "evidence": [
+        "<work>/rc-evidence/upgrade-safety-ui/result.json",
+        "<work>/rc-evidence/upgrade-safety-ui/"
+      ],
+      "notes": "22 of 22 checks, screenshots 01 to 07. Opening a saved waveform made one cache file (.siliconbench/runs/sim-0c9ff220d5db/counter.view.vcd, written by daemon/siliconbenchd/waveforms.py, as the alpha did); nothing else changed. The only POST was /api/v1/projects/open; no run was started.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-B3",
+      "what": "The migration offer: the lock state of an alpha project is 'unpinned'; pinning is explicit and writes siliconbench.lock.json and nothing else",
+      "result": "PASS",
+      "class": "B (on a COPY of the alpha project, removed afterwards); development PC",
+      "evidence": [
+        "<work>/rc-evidence/upgrade-safety-pin-and-readiness.json"
+      ],
+      "notes": "7 of 7 checks. There is no screen for the project lock in this beta (the lock is built as an engine and an API): the offer is reachable only through the API.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-B4",
+      "what": "The beta reads this PC's managed WSL runtime as ready (five parts, live probes) and the setup record the upgrade left as 'ready'",
+      "result": "PASS",
+      "class": "B (daemon copy on a COPY of the two state files; the distribution itself is the real one); development PC",
+      "evidence": [
+        "<work>/rc-evidence/upgrade-safety-pin-and-readiness.json"
+      ],
+      "notes": "Ready comes from the live probes, not from the record.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-B5",
+      "what": "Closing the window leaves the background service (and any build) running, as the release notes say",
+      "result": "PASS",
+      "class": "B: mechanism test on a daemon copy plus reading src-tauri/src/lib.rs; NOT observed with the installed window; development PC",
+      "evidence": [
+        "src-tauri/src/lib.rs stop_daemon (Child::kill on the launcher only; the process-tree kill is only for the token mode, which is off)"
+      ],
+      "notes": "The packaged service is two processes (a PyInstaller launcher and the service). Terminating only the launcher, which is what the shell does on exit, left the service process alive and answering /api/v1/health 3 s later. The next launch of the app attaches to that service (the shell only checks that something listens on 8765). It is also why the installer's hook has to stop the service before an upgrade or an uninstall (the owner's install did stop the alpha.5 service).",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-B6",
+      "what": "A project copied or moved to another folder keeps its run history",
+      "result": "FAIL",
+      "class": "B (observed with a read-only copy of the owner's test project); development PC",
+      "evidence": [
+        "<work>/rc-evidence/owner-project-readonly-copy.json"
+      ],
+      "notes": "Finding, not a regression: pipeline.py load_jobs and the manifest reader only accept records whose projectRoot equals the project's root, so the copy at <work>/verify-y/owner-copy listed no run although all files were copied. A user who moves a project folder sees no saved runs in the UI (the files are still there). Portable bundles are the supported way to move a project.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-N1",
+      "what": "The alpha-to-beta upgrade done by us with the installer on this PC (backup, silent /S run, in-place overwrite, old service stopped by the hook)",
+      "result": "NOT RUN",
+      "class": "-",
+      "evidence": [],
+      "notes": "The owner had already installed the beta over the alpha at 09:38 and later uninstalled it; the coordinator forbade running any installer here. What the upgrade did is verified retrospectively (Y-A1 to Y-A5). Not verified: the silent (/S) path, the Start Menu shortcut of an install with defaults, an upgrade over a running window.",
+      "thread": "Y",
+      "environment": "development PC"
+    },
+    {
+      "id": "Y-N2",
+      "what": "Any check on a clean machine, on a PC without WSL, or by a second Windows user",
+      "result": "NOT RUN",
+      "class": "-",
+      "evidence": [],
+      "notes": "No clean machine exists; every check above ran on the development PC, which already had the managed runtime.",
+      "thread": "Y",
+      "environment": "development PC"
+    }
+  ],
+  "summary": {
+    "PASS": 27,
+    "NOT RUN": 5,
+    "FAIL": 3
+  },
+  "findings": [
+    {
+      "id": "F1",
+      "title": "The installed app never writes the service log that the guides tell people to attach",
+      "severity": "medium (support), not a blocker",
+      "status": "open",
+      "detail": "src-tauri/src/lib.rs start_daemon starts siliconbenchd.exe with stdin, stdout and stderr on the null device. daemon/siliconbenchd/__main__.py configure_windowless_stdio() only creates %LOCALAPPDATA%/SiliconBench/logs/siliconbenchd.log when sys.stdout is None, but with NUL handles Python has valid streams, so no log exists. Reproduced with the real siliconbenchd.exe started on NUL (<work>/verify-x/profile-nul: no file written at all) and seen on the owner's 28-minute install (no logs folder). ALPHA_TESTER_GUIDE.md, TROUBLESHOOTING.md (line 35), ROLLBACK_AND_RECOVERY.md (line 89) and user-guide/FIRST_RUN.md (line 242) say the log exists in the installed app. Options: (a) say in those four documents that the installed app keeps no service log yet; (b) Rust: open the log file and pass it as the child's stdout and stderr; (c) Python: also treat a NUL stdout (character device, not a tty, Windows) as missing. Any code fix needs log rotation (an idle UI polls the service every few seconds) and a rebuilt installer, so it is not in the tested revision. Run records and job logs are unaffected: a failed BUILD stays debuggable."
+    },
+    {
+      "id": "F2",
+      "title": "The New project form shows the folder example with two backslashes instead of one",
+      "severity": "cosmetic",
+      "status": "fixed on branch wip/first-run-evidence, commit 560ef0a (one line in app/src/App.tsx); not in the installer that was tested",
+      "detail": "JSX attribute strings are not escape-processed. Seen on the first screen of the bundled UI (<work>/rc-evidence/x-first-screen-pc-state/fs-01-start-screen.png). Ships only with a rebuilt UI."
+    },
+    {
+      "id": "F3",
+      "title": "Reading the record of a build at the instant it ends can answer HTTP 400 with a raw WinError 3",
+      "severity": "low (rare, transient)",
+      "status": "open; recorded, not fixed",
+      "detail": "Seen once: GET /api/v1/pipelines/<id> for a failing Counter build (1 ns clock), polled every 3 s, answered 400 with '[WinError 3] The system cannot find the path specified: ////wsl.localhost//SiliconBench//tmp//siliconbench-flow-asic-...//runs//asic-...//72-checker-setupviolations' (<work>/rc-evidence/x-packaged-rtl-to-gds-attempt1-race.json). The runtime's scratch folder of a build that is going is read (pipeline.py read_steps / _step_artifacts call iterdir on it) and the folder is removed when the build ends; the OSError is turned into HTTP 400 by the route. Not reproduced in 6 further failing builds polled every second (0 errors in 292 polls, <work>/rc-evidence/x-race-probe.json) or in the journey runs. Effect in the window: a one-off 'Could not read the run record' alert with a Retry button at the end of a build. Smallest fix: ask once more in get_pipeline (and job_steps) when FileNotFoundError is raised for a build that was going; or catch OSError around the two iterdir calls."
+    },
+    {
+      "id": "F4",
+      "title": "Settings > Updates shows 'Release channel: LTS. A tested set of tools that the maintainers promoted' on an unsigned beta",
+      "severity": "low (wording)",
+      "status": "open",
+      "detail": "Seen in the bundled UI (Updates section). Nothing is signed or promoted in this release and no bundle can read 'tested' (TOOLCHAIN_PINNING.md), so the sentence over-claims for 0.5.0-beta.1. The desktop wording for the placeholder key is 'Developer and alpha builds are updated by installing the newest build by hand' (updates.rs), also silent about betas."
+    },
+    {
+      "id": "F5",
+      "title": "Expectation versus product: no Setup banner for a distribution that exists but is not verified",
+      "severity": "information",
+      "status": "not a defect",
+      "detail": "With an empty profile and the real distribution all five parts read Ready (the tools answer), so there is no banner; Runtime setup says 'Installed, Not Verified' with a Verify button, and Verify records 'ready'. The owner's brief expected a banner."
+    },
+    {
+      "id": "Y-F1",
+      "title": "uninstall.exe stays in the install folder after an uninstall through the installer's maintenance page",
+      "severity": "low (cosmetic, harmless, no registry entry)",
+      "status": "cause known; fix prepared on the branch (632f055), compiled, not run; not part of the tested candidate",
+      "detail": "The installer's 'Already installed' page starts the uninstaller with _?=<folder>, which stops NSIS from copying it to %TEMP% (NSIS manual 3.2.2); it runs in place, a running program cannot be deleted, and the Tauri template deletes it nowhere else. Windows Settings, Apps starts a copy from %TEMP% and removes it (per the NSIS manual; not tested here)."
+    },
+    {
+      "id": "Y-F2",
+      "title": "The installer's Start Menu shortcut is removed by WSLg once the runtime has started",
+      "severity": "medium for first-run (the Desktop shortcut is optional on the Finish page)",
+      "status": "cause measured; fix committed on the branch (cb14491), not run in a real install; not part of the tested candidate",
+      "detail": "The installer's Start Menu folder SiliconBench is also the folder WSLg uses for the distribution named SiliconBench. A test SiliconBench.lnk in that folder disappeared when the stopped distribution started; test shortcuts in Programs/ and in Programs/SiliconBench IDE/ survived. Seen on the PC: no app shortcut with alpha.5 installed, none after the owner's beta install. Workaround until the fix ships: start the app from the Desktop shortcut or %LOCALAPPDATA%/SiliconBench/siliconbench.exe."
+    },
+    {
+      "id": "Y-F3",
+      "title": "A project copied or moved to another folder shows no saved runs",
+      "severity": "low",
+      "status": "by design (records must name the project's own root); document it",
+      "detail": "pipeline.py load_jobs and the manifest reader accept only records whose projectRoot equals the project's root. Portable bundles are the supported way to move a project."
+    },
+    {
+      "id": "Y-F4",
+      "title": "Showing a waveform writes a compact copy (<name>.view.vcd) beside the saved VCD",
+      "severity": "informational",
+      "status": "same in alpha.5; not a regression",
+      "detail": "waveforms.py compacted(). The saved VCD and every other file of a run are untouched; a hash of a run folder taken before and after viewing differs by this one file."
+    },
+    {
+      "id": "Y-F5",
+      "title": "The 0.4.0-alpha.5 ASIC flow crashes at its last step for the Counter (known; fixed in the beta)",
+      "severity": "informational for the upgrade",
+      "status": "an alpha.5 user's Counter builds are saved as failed with no GDS; the beta shows them as Failed with seven stages 'Not confirmed' and does not call them passed",
+      "detail": "adapters/librelane.py of 02aed21 maps Misc.ReportManufacturability to the stage id 'gdsii', which is not in its stage list: 'Internal error in the flow adapter: RuntimeError: coroutine raised StopIteration'."
+    },
+    {
+      "id": "Y-F6",
+      "title": "No screen for the project lock in this beta",
+      "severity": "informational",
+      "status": "known (TC-3 built as engine and API only)",
+      "detail": "The migration offer ('Pin this project to lts-2026.1-candidate') exists in GET /api/v1/projects/lock only."
+    }
+  ],
+  "shellVerdict": "The new Rust shell works on this PC: the owner's installed 0.5.0-beta.1 opened a window titled SiliconBench (version badge, project open, runtime-ready tile), started its service as a child (launcher + service on 8765, health 0.5.0-beta.1 41c49dc) and ran the RTL to GDS pipeline successfully (class A, observed read-only, development PC). No fallback shell is needed. Not seen: a window of the shell driven by a script (the owner uninstalled at 10:06).",
+  "notVerified": [
+    "Anything that needs the installed desktop window: title bar and status in the real window, Settings > Updates with the placeholder key, the Diagnostics tile in the window, closing the app completely and the service staying. The CDP script scripts/smoke-installed-gui.mjs is ready (see X-15).",
+    "A clean machine: runtime setup from zero, WSL install and reboot, a second Windows user, a proxy, a full disk, a PC without WSL (X-14 emulates the missing distribution only).",
+    "The Windows-Settings uninstall route and an uninstall followed by a reinstall (no installer may be run here).",
+    "An alpha-to-beta upgrade run by us with the installer (silent /S, backup, hook, in-place overwrite): the owner had already upgraded and later uninstalled, and no installer may be run on this PC without the owner",
+    "Installing an older build over a newer one (the restore path to alpha.5)",
+    "Anything on a clean machine, on a PC without WSL, behind a proxy, after a reboot, or by a second Windows user",
+    "The first seconds of the installed window after launch, and the layout and a restart-and-reopen inside the owner's own window",
+    "That an install with the new Start Menu setting (no folder) creates Programs/SiliconBench.lnk, and that an interactive install shows no Start Menu folder page (needs an installer run on a machine where that is allowed)"
+  ],
+  "evidenceFiles": [
+    {
+      "name": "beta1-after-owner-uninstall.json",
+      "bytes": 5941,
+      "sha256": "690fd36a85badedf8542f0eddecd03c00a40e8938797dfa8798f7a7e4918ec86"
+    },
+    {
+      "name": "beta1-baseline.json",
+      "bytes": 17061,
+      "sha256": "0fdf4749c727e2a1f5dd1b3c459a730cb917074d31c9743eaef7645b6e732013"
+    },
+    {
+      "name": "final-state.json",
+      "bytes": 1629,
+      "sha256": "3816692c98ec4449f3a71998844bde313f7d823362989a6853bb59e5f668eeff"
+    },
+    {
+      "name": "owner-project-readonly-copy.json",
+      "bytes": 323,
+      "sha256": "80fcc38e10e80acbf50fef8398d18389f731a043c3e28d0c2c526f7828a7cdb7"
+    },
+    {
+      "name": "owner-run-look.json",
+      "bytes": 253407,
+      "sha256": "c12006e83002ba83f6464bbfb5199cc691d0b615de284817518efdd79cbe0d62"
+    },
+    {
+      "name": "packaged-health-20261124-064120.json",
+      "bytes": 417,
+      "sha256": "6734b8f8dc1ed39d203bd1d78aac525bf50ad0c8028ea56dfce0e5661442c7b9"
+    },
+    {
+      "name": "packaged-health-20261124-064317.json",
+      "bytes": 417,
+      "sha256": "3d2535d3b2fbda6107a4cf8400892c24b029f36b45197325c116b91b2c699337"
+    },
+    {
+      "name": "packaged-inference-lab-20261124-064120.json",
+      "bytes": 7938,
+      "sha256": "2c09c155fa21fa1bec1d81ae96d76435fad6c800f76cdad74b605fc07959a060"
+    },
+    {
+      "name": "packaged-inference-lab-20261124-064317.json",
+      "bytes": 7938,
+      "sha256": "2c09c155fa21fa1bec1d81ae96d76435fad6c800f76cdad74b605fc07959a060"
+    },
+    {
+      "name": "packaged-readiness-20261124-064120.json",
+      "bytes": 3209,
+      "sha256": "2f3bc7b15ee0dea5eee0c3ccb3d933d805c475c3d11498b819a944037ca187b1"
+    },
+    {
+      "name": "packaged-readiness-20261124-064317.json",
+      "bytes": 3209,
+      "sha256": "4572060dd6d9265c11676ba5ca2aa8c24c1c754b2f5c74b15f6a383e8b4281a3"
+    },
+    {
+      "name": "packaged-smoke-summary-20261124-064120.json",
+      "bytes": 28579,
+      "sha256": "3f563f94fc5d8cab74c425ff534b54ace4d3bd0b1ee5bf36841b4ccfd29b793b"
+    },
+    {
+      "name": "packaged-smoke-summary-20261124-064317.json",
+      "bytes": 29360,
+      "sha256": "c98ff32b345b9dae6f6b8bec843a1b2c9ce371eff48a5a36f80be5f02bd6d8fe"
+    },
+    {
+      "name": "packaged-toolchains-20261124-064120.json",
+      "bytes": 13397,
+      "sha256": "57941bedc552d79a3d46920b7f21ddaf09cb8079e9a82aa256e005ec93ba8b44"
+    },
+    {
+      "name": "packaged-toolchains-20261124-064317.json",
+      "bytes": 13397,
+      "sha256": "5386122915262e86c58c86c297b2b6793c89e85de1c629164b3bd8b84f3eefb6"
+    },
+    {
+      "name": "ui-rehearsal-20261124-064611/readiness-with-this-pcs-setup-state.json",
+      "bytes": 3140,
+      "sha256": "148fa73804ed806acec6cc02872b75559d5250e1df97a981a4cfdaa7d30d6122"
+    },
+    {
+      "name": "ui-rehearsal-20261124-064611/rehearsal.json",
+      "bytes": 3535,
+      "sha256": "274513b640c24c6e9092b669d70a9a6159c40d003a6eb4583cbbf4351a78e6be"
+    },
+    {
+      "name": "upgrade-safety-api.json",
+      "bytes": 468636,
+      "sha256": "5e73d9fcc0b1162a7e0eed7ffa4c9d9d1e84e78a4dee91bdb925a2413714731a"
+    },
+    {
+      "name": "upgrade-safety-hash-after-ui.json",
+      "bytes": 959,
+      "sha256": "d8ac5bd373c21ea5819485c856c95256fba0d15267a4f04920494d1958d1c60b"
+    },
+    {
+      "name": "upgrade-safety-pin-and-readiness.json",
+      "bytes": 2518,
+      "sha256": "1ec21a77ee5bedb1a30092b3a4b389aae507c7b009f6038f646c42ec24a1d21c"
+    },
+    {
+      "name": "upgrade-safety-ui/result.json",
+      "bytes": 16721,
+      "sha256": "57b02c8ab7cc1f3559cd25fbddebe8310b203c96017ea813d05068d66d64dc85"
+    },
+    {
+      "name": "wslg-shortcut-test.json",
+      "bytes": 1058,
+      "sha256": "23d8db690213ef64686da262e032080807f07334ed52fe436abb2121c48dee03"
+    },
+    {
+      "name": "wslg-shortcut-test2.json",
+      "bytes": 1116,
+      "sha256": "296e0cfb27817fa59ed3cffb994cfc4bc89c0514ea16fe5243d1fe05c4021cec"
+    },
+    {
+      "name": "x-cdp-mechanics/smoke-gui-first-screen.json",
+      "bytes": 13832,
+      "sha256": "5b2d7df868ca6756eef346ea44ba57a92e040b801855873ca6e748f76692755e"
+    },
+    {
+      "name": "x-first-run-nodistro/smoke-gui-first-run.json",
+      "bytes": 17385,
+      "sha256": "a17458ada3c038c0cd7ee28dd6269199b1bc127d8d97f0d107f7cbbde4c5380d"
+    },
+    {
+      "name": "x-first-run-verified/smoke-gui-first-run.json",
+      "bytes": 14507,
+      "sha256": "4bcf757898325305aa59ba289c64549b4315630406d0274dff9f5f8fd874a0ba"
+    },
+    {
+      "name": "x-first-screen-pc-state/smoke-gui-first-screen.json",
+      "bytes": 14106,
+      "sha256": "76cb7749ea9684f9563bb07470773d1815f4ee2b55e1359ac7c40e6162473820"
+    },
+    {
+      "name": "x-installer-vs-installed.json",
+      "bytes": 5146,
+      "sha256": "773e7429a9a3092afbaa63e3ee731d5099ebef221bd5a6d8a875ff36591d60ac"
+    },
+    {
+      "name": "x-journey-attempt1/smoke-gui-journey.json",
+      "bytes": 2645,
+      "sha256": "45e5afd9c2cdc3d1332daf8360e5ec99d5af424bc9400af4279ddf43c4e2ceb4"
+    },
+    {
+      "name": "x-journey-run1/journey-state.json",
+      "bytes": 3401,
+      "sha256": "4ee1fc9a6e47dff0a29b74ac49c54e6ed79974d1b6952c5a9cc9026189d92076"
+    },
+    {
+      "name": "x-journey-run1/smoke-gui-journey.json",
+      "bytes": 13640,
+      "sha256": "710dd6c34dc689a561ce2f2d8207542f1a103edc730f779b4c14be38c3d46e18"
+    },
+    {
+      "name": "x-journey-run1/smoke-gui-reopen.json",
+      "bytes": 6945,
+      "sha256": "5f31cd09195c4ca769852b746c1795921a5a17c49ad1c7c2c45d80cdf5624126"
+    },
+    {
+      "name": "x-journey/journey-state.json",
+      "bytes": 3401,
+      "sha256": "7f673d7803946252b250795a8c65a5fbc49320de4f9cb2838eb950b678b25ea5"
+    },
+    {
+      "name": "x-journey/smoke-gui-journey.json",
+      "bytes": 14003,
+      "sha256": "36a5c32f711c6127b8e3fd421ae2e9b9585e3909d7a91c85a0443b2505937831"
+    },
+    {
+      "name": "x-journey/smoke-gui-reopen.json",
+      "bytes": 6948,
+      "sha256": "850a7776d8c4d7928df218e5d8b1acefdcac7c2271c3d6113457b4a2f8bdcc64"
+    },
+    {
+      "name": "x-packaged-rtl-to-gds-attempt1-race.json",
+      "bytes": 9244,
+      "sha256": "bc771d4e1c8ce05fb573ef27b8d895c529f60b255cf78416d9dbb8ba11b49562"
+    },
+    {
+      "name": "x-packaged-rtl-to-gds.json",
+      "bytes": 11286,
+      "sha256": "e9dd1019e32925467e74064797e16f30aeaac500cc45333cb693afc3d01be06b"
+    },
+    {
+      "name": "x-race-probe.json",
+      "bytes": 1254,
+      "sha256": "daece213810cb9044edad80c5277aad2853ec1926308ead8694af044a3a00ba7"
+    }
+  ],
+  "evidenceFilesNote": "The evidence files live in the verification workspace and are not committed (they hold screenshots and full run records); their SHA-256 values are listed so that they can be matched if they are kept."
+}

@@ -1,0 +1,13 @@
+/* A compact engineering shell. Scoped overrides preserve each tool's own UI. */
+.app-shell .welcome-actions { flex-wrap: wrap; }
+.app-shell .welcome-actions button { white-space: nowrap; }
+.app-shell .welcome-learning-entry { margin-top: var(--sp-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.app-shell .welcome-learning {
+  color: var(--text); background: var(--panel); border: 1px solid var(--accent);
+  border-radius: var(--r-box); padding: var(--sp-2) var(--sp-4); min-height: 40px;
+  font: inherit; font-size: var(--fs-body); line-height: 1.4; text-align: left; cursor: pointer;
+}
+.app-shell .welcome-learning:hover { background: var(--bg); }
+.app-shell .welcome-learning:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.app-shell .welcome-learning-entry small { color: var(--text); font-size: var(--fs-caption); line-height: 1.5; }
+.app-shell .file-tree button { min-width: 0; }

@@ -1,0 +1,2599 @@
+{
+  "date": "2026-11-23",
+  "script": "scripts/verify_inference_lab.py",
+  "example": "inference-mac (created from the template through POST /api/v1/projects)",
+  "command": "python scripts/verify_inference_lab.py --workdir <local> --port 8813 --evidence docs/evidence/inference-lab-accelerator.json",
+  "host": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.15"
+  },
+  "skipped": [],
+  "checks": [
+    {
+      "check": "1. the project is created from the inference-mac template through the product",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. the lab descriptor is present with no errors and no warnings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. stages are mac, qmac, mv_accel",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. six presets",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. two scripts (vectors, verify-model)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. the project starts at stage 1 (the original MAC)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. nothing is verified before any run",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. the live check refuses SB_LANES=5 and names the rule",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. apply refuses SB_LANES=5 with a 400 that names the parameter",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. a refused apply writes nothing",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "1. stage 1 (the original MAC bench) still passes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: apply writes the preset's values, the design top and the bench",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the earlier result is not presented as verified for the new settings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the summary reports the applied parameter set",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2. apply refuses a stale view of the project and writes nothing",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the vectors script succeeds in the managed runtime",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the reference report is for the applied parameters, with its recorded hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the summary says the reference belongs to the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: host Python 3.13.15 writes exactly the same four files as the managed runtime's Python (Python 3.12.3)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the accelerator's part of the generated files (stage-3 vectors, weight ROM, expected counts) equals the template's shipped files byte for byte",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: running the vectors script a second time changes no file (byte-identical)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the Verilator simulation job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the bench left sb-result.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: mismatches 0 and the parameters match",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the bench was compiled with the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: cycles per inference 37 = ROWS*(COLS/LANES)+1 = 37",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: load cycles 0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: total cycles = load + vectors * (COLS + 1 + cycles)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the reference report predicts the same cycles",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: vectors and images equal the reference's",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: overflow and saturation counters equal the expected events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the RTL classifies the 24 images exactly like the quantised reference",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: the summary says verified, for this job and this parameter set, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: apply writes the preset's values, the design top and the bench",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the earlier result is not presented as verified for the new settings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the summary reports the applied parameter set",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the vectors script succeeds in the managed runtime",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the reference report is for the applied parameters, with its recorded hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the summary says the reference belongs to the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: host Python 3.13.15 writes exactly the same four files as the managed runtime's Python (Python 3.12.3)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the Verilator simulation job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the bench left sb-result.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: mismatches 0 and the parameters match",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the bench was compiled with the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: cycles per inference 37 = ROWS*(COLS/LANES)+1 = 37",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: load cycles 0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: total cycles = load + vectors * (COLS + 1 + cycles)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the reference report predicts the same cycles",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: vectors and images equal the reference's",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: overflow and saturation counters equal the expected events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the RTL classifies the 24 images exactly like the quantised reference",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the summary says verified, for this job and this parameter set, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.narrow: the Yosys generic estimate runs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: apply writes the preset's values, the design top and the bench",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the earlier result is not presented as verified for the new settings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the summary reports the applied parameter set",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the vectors script succeeds in the managed runtime",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the reference report is for the applied parameters, with its recorded hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the summary says the reference belongs to the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: host Python 3.13.15 writes exactly the same four files as the managed runtime's Python (Python 3.12.3)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the Verilator simulation job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the bench left sb-result.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: mismatches 0 and the parameters match",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the bench was compiled with the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: cycles per inference 145 = ROWS*(COLS/LANES)+1 = 145",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: load cycles 0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: total cycles = load + vectors * (COLS + 1 + cycles)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the reference report predicts the same cycles",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: vectors and images equal the reference's",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: overflow and saturation counters equal the expected events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the RTL classifies the 24 images exactly like the quantised reference",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the summary says verified, for this job and this parameter set, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.serial: the Yosys generic estimate runs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: apply writes the preset's values, the design top and the bench",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the earlier result is not presented as verified for the new settings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the summary reports the applied parameter set",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the vectors script succeeds in the managed runtime",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the reference report is for the applied parameters, with its recorded hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the summary says the reference belongs to the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: host Python 3.13.15 writes exactly the same four files as the managed runtime's Python (Python 3.12.3)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the Verilator simulation job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the bench left sb-result.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: mismatches 0 and the parameters match",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the bench was compiled with the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: cycles per inference 37 = ROWS*(COLS/LANES)+1 = 37",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: load cycles 144",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: total cycles = load + vectors * (COLS + 1 + cycles)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the reference report predicts the same cycles",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: vectors and images equal the reference's",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: overflow and saturation counters equal the expected events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the RTL classifies the 24 images exactly like the quantised reference",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the summary says verified, for this job and this parameter set, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.weight-ram: the Yosys generic estimate runs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: apply writes the preset's values, the design top and the bench",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the earlier result is not presented as verified for the new settings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the summary reports the applied parameter set",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the vectors script succeeds in the managed runtime",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the reference report is for the applied parameters, with its recorded hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the summary says the reference belongs to the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: host Python 3.13.15 writes exactly the same four files as the managed runtime's Python (Python 3.12.3)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the Verilator simulation job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the bench left sb-result.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: mismatches 0 and the parameters match",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the bench was compiled with the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: cycles per inference 37 = ROWS*(COLS/LANES)+1 = 37",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: load cycles 0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: total cycles = load + vectors * (COLS + 1 + cycles)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the reference report predicts the same cycles",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: vectors and images equal the reference's",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: overflow and saturation counters equal the expected events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the RTL classifies the 24 images exactly like the quantised reference",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the stress preset overflows the accumulator and saturates outputs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the summary says verified, for this job and this parameter set, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.stress: the Yosys generic estimate runs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: apply writes the preset's values, the design top and the bench",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the earlier result is not presented as verified for the new settings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the summary reports the applied parameter set",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the vectors script succeeds in the managed runtime",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the reference report is for the applied parameters, with its recorded hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the summary says the reference belongs to the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: host Python 3.13.15 writes exactly the same four files as the managed runtime's Python (Python 3.12.3)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the Verilator simulation job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the bench left sb-result.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: mismatches 0 and the parameters match",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the bench was compiled with the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: cycles per inference 13 = ROWS*(COLS/LANES)+1 = 13",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: load cycles 0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: total cycles = load + vectors * (COLS + 1 + cycles)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the reference report predicts the same cycles",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: vectors and images equal the reference's",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: overflow and saturation counters equal the expected events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the RTL classifies the 24 images exactly like the quantised reference",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the summary says verified, for this job and this parameter set, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.wide: the Yosys generic estimate runs",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: apply writes stage 2's six parameters, the top qmac and the bench qmac_tb, and removes the accelerator-only parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: the vectors script succeeds in the managed runtime",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: the reference report is for stage 2 and its recorded hashes match the files",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: host Python 3.13.15 writes exactly the same four files as the managed runtime's Python",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: the Verilator simulation job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: mismatches 0, the parameters match and the bench is qmac_tb",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: 26 streams, 267 terms and 300 cycles as documented, equal to the report's prediction",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: overflow and saturation counters equal the expected events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.qmac: the summary says verified for stage 2, this job and these parameters, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): apply writes the preset's values, the design top and the bench",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the earlier result is not presented as verified for the new settings",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the summary reports the applied parameter set",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the vectors script succeeds in the managed runtime",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the reference report is for the applied parameters, with its recorded hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the summary says the reference belongs to the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): host Python 3.13.15 writes exactly the same four files as the managed runtime's Python (Python 3.12.3)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the Verilator simulation job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the bench left sb-result.json",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): mismatches 0 and the parameters match",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the bench was compiled with the applied parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): cycles per inference 37 = ROWS*(COLS/LANES)+1 = 37",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): load cycles 0",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): total cycles = load + vectors * (COLS + 1 + cycles)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the reference report predicts the same cycles",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): vectors and images equal the reference's",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): overflow and saturation counters equal the expected events",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the RTL classifies the 24 images exactly like the quantised reference",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline (restored): the summary says verified, for this job and this parameter set, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "2.baseline: applying it again (after the other presets and stage 2) reproduces the files and numbers exactly",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.generic: the Yosys job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.generic: cells and an estimate scope are recorded",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.generic: provenance has tool, version, command, defines, include folders and source hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.generic: the recorded source hashes are those of the files on disk",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.ice40: the Yosys job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.ice40: cells and an estimate scope are recorded",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.ice40: provenance has tool, version, command, defines, include folders and source hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.ice40: the recorded source hashes are those of the files on disk",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.xc7: the Yosys job succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.xc7: cells and an estimate scope are recorded",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.xc7: provenance has tool, version, command, defines, include folders and source hashes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3.xc7: the recorded source hashes are those of the files on disk",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "3. the summary lists the three estimates as estimates, not stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: exactly one generated file changed on disk",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the earlier passing run is marked stale and not verified",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the project overview also calls that run stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the simulation FAILS",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: sb-result.json shows mismatches >= 1 and a first mismatch",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the first mismatch is the changed constant",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the log has the FAIL line and exactly one SB_RESULT line before $fatal",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the summary says failed (not verified) and names the first mismatch",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: re-running the vectors script succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the script restores every generated file byte for byte",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the script manifest records the file going from the changed bytes back",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: before the new simulation nothing is presented as verified",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the simulation passes again",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.expected-constant: the summary says verified again, fresh, for the same parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: exactly one generated file changed on disk",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the earlier passing run is marked stale and not verified",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the project overview also calls that run stale",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the simulation FAILS",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: sb-result.json shows mismatches >= 1 and a first mismatch",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the first mismatch is an accumulator of row 0 (the changed weight's row)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the log has the FAIL line and exactly one SB_RESULT line before $fatal",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the summary says failed (not verified) and names the first mismatch",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: re-running the vectors script succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the script restores every generated file byte for byte",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the script manifest records the file going from the changed bytes back",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: before the new simulation nothing is presented as verified",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the simulation passes again",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "4.rom-weight: the summary says verified again, fresh, for the same parameters",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: the pipeline finished and succeeded",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: the simulation stage ran and passed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: every build stage ran",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: build checks accepted (passed, or accepted with items to review)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: no shuttle target, so the precheck is not applicable",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: external acceptance is never inferred",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: exact tool and PDK versions are recorded with the run",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: artifacts belong to their stages",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: a real GDS exists",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: LibreLane resolved the applied parameters as defines, the design top and the clock",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: the layout is read back with the PDK's layer names, top mv_accel",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: shapes are readable from the final GDS",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: the lab summary says the build checks accepted this run (and only that)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "5: the lab shows LibreLane's own cell count and area for SKY130A",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "6. the handoff ZIP is written inside the project, its checksum is reported",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "6. the ZIP carries the sources, the project file, the guide and the manifest",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "6. the manifest hashes equal the files in the ZIP and the files in the project",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "6. the handoff says it is not a tapeout certificate (readyForTapeout false)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "6. the ZIP says no FPGA flow ran: its guide and its platform table state that there is no FPGA build, place-and-route or board integration",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "6. the handoff states that FPGA place and route and timing are 'not performed'",
+      "passed": false,
+      "detail": "the ZIP's guide and manifest say: [\"# FPGA-to-ASIC handoff\", \"1. Re-run the existing FPGA reference tests and record expected outputs/latency.\", \"3. Replace FPGA-only PLLs, DSPs, RAM primitives and board I/O with explicit ASIC\", \"4. Compare FPGA and ASIC-core output vectors. Add formal/equivalence checks where\", \"constraints. SiliconBench does not yet build/program FPGA boards or run Vivado,\", \"Quartus, nextpnr or VHDL flows. Use those tools separately for board validation.\"] ; wording present: {'not performed': False, 'place and route': False, 'timing': True}"
+    },
+    {
+      "check": "6. the lab summary labels FPGA place and route and timing closure 'not performed'",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "7. the lab summary is unchanged after a restart (same verified rows, results, resources and ASIC block)",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "7. the pipeline run is listed again",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "7. the pipeline record is unchanged: stages, outcomes, GDS checksum, tool versions",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "7. the failed negative-control jobs are still listed, as failed",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "check": "7. every job recorded in this run has the same status and artifacts after a restart",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "observations": [
+    {
+      "id": "baseline-preset-vs-shipped-files",
+      "text": "after the baseline preset the vectors script writes generated/vectors.svh, generated/expected_counts.svh, generated/reference-report.json differently from the template's shipped files, but only in the stage-2 (qmac) section: the preset writes SB_ACC_BITS=20 and an explicit accumulator width also reaches the stage-2 vectors (its own default is 24), so SB_GEN_Q_ACC_BITS goes 24 -> 20 and SB_EXP_Q_OVF 0 -> 13. The accelerator's part is identical."
+    },
+    {
+      "id": "summary-row-detail",
+      "text": "after the failing expected-constant run the 'verified' row for the simulation says 'The latest simulation failed: Simulation failed with exit code 134': it does not name the mismatch; the first mismatch is in simulation.result.first_mismatch only"
+    },
+    {
+      "id": "summary-row-detail",
+      "text": "after the failing rom-weight run the 'verified' row for the simulation says 'The latest simulation failed: Simulation failed with exit code 134': it does not name the mismatch; the first mismatch is in simulation.result.first_mismatch only"
+    },
+    {
+      "id": "asic-setup-fails-at-unjudged-corners",
+      "text": "accepted, yet setup slack is negative at 3 corner(s) that LibreLane's default policy for this PDK does not judge (*tt* only): worst -4.79 ns at max_ss_100C_1v60 while the judged corners are met (worst 9.30 ns). The lab's summary row for the ASIC says: \"LibreLane finished and the build checks accepted it (area 115736.0 um^2, worst setup slack -4.793676702379952 ns): build checks only, not a tapeout or signoff certification.\""
+    },
+    {
+      "id": "asic-summary-area-is-the-filled-core",
+      "text": "the lab summary's ASIC area (115736.0 um^2) is the instance area after filler insertion, which equals the core area; the standard cells themselves cover 74732.9 um^2 and the synthesised netlist 57993.12 um^2"
+    },
+    {
+      "id": "asic-review-items",
+      "text": "accepted with items to review: Max slew (1473 core pin(s) exceed the limit at 7 corner(s) (max_ff_n40C_1v95, max_ss_100C_1v60, max_tt_025C_1v80, min_ss_100C_1v60...); Max capacitance (1 core pin(s) exceed the limit at 2 corner(s) (max_ss_100C_1v60, nom_ss_100C_1v60); worst fanout672/X 0.101 pF.); Setup timing (Met at checked corners ['*tt*'] (worst 9.297 ns); 3 unchecked corner(s) violate, worst -4.794 ns at max_ss_100C_1v60.); Timing constraints (OpenSTA check_setup) (Complete, but generic: no project SDC, so LibreLane's defaults apply (clock clk at 25 ns; every input and output delayed...)"
+    },
+    {
+      "id": "asic-no-constraints",
+      "text": "the project has no constraints file, so the 'inputs' stage is a review item: Timing constraints (OpenSTA check_setup): Complete, but generic: no project SDC, so LibreLane's defaults apply (clock clk at 25 ns; every input and output delayed by 20 % of the period; 0.25 ns uncert..."
+    },
+    {
+      "id": "handoff-vendor-ip-false-positives",
+      "text": "the portability scan inside the handoff flags 196 lines of the lab's own files as 'Possible FPGA-specific primitive/IP' (SB_ACC_BITS, SB_CHECK_COMMON, SB_COLS, SB_DATA_BITS, SB_EXP_ACC, SB_EXP_CLASS...): its vendor pattern treats every SB_ name (the iCE40 primitive prefix) as a primitive, and every lab parameter starts with SB_"
+    }
+  ],
+  "daemon": {
+    "version": "0.4.0-alpha.5",
+    "revision": "02aed21"
+  },
+  "lab": {
+    "present": true,
+    "stages": [
+      "mac",
+      "qmac",
+      "mv_accel"
+    ],
+    "presets": [
+      "baseline",
+      "narrow",
+      "wide",
+      "serial",
+      "stress",
+      "weight-ram"
+    ],
+    "scripts": [
+      "vectors",
+      "verify-model"
+    ],
+    "labSha256": "e8d9584c3c9237478c36b8cffc447928db67a94b782aca699afee11c88cddf32",
+    "parameters": 10,
+    "rules": [
+      "lanes-divide-cols",
+      "acc-holds-a-product"
+    ],
+    "summaryBeforeAnyRun": {
+      "verifiedRows": {
+        "simulation": "not_performed",
+        "synthesis-generic": "not_performed",
+        "synthesis-ice40": "not_performed",
+        "synthesis-xc7": "not_performed",
+        "asic": "not_performed",
+        "fpga": "not_performed",
+        "silicon": "not_performed"
+      }
+    },
+    "stage1Simulation": {
+      "job": "sim-81b3316821ff",
+      "status": "succeeded",
+      "seconds": 6.0
+    }
+  },
+  "stage2": {
+    "stage": "qmac",
+    "values": {
+      "SB_DATA_BITS": 8,
+      "SB_ACC_BITS": 24,
+      "SB_SHIFT": 9,
+      "SB_ROUND": 1,
+      "SB_SAT": 1,
+      "SB_OUT_BITS": 8
+    },
+    "simulationJob": "sim-ab65e3a55323",
+    "simulationSeconds": 15.7,
+    "vectorsJob": "script-f0c6a407d680",
+    "streams": 26,
+    "terms": 267,
+    "totalCycles": 300,
+    "ovf": 0,
+    "sat": 8,
+    "expectedOvf": 0,
+    "expectedSat": 8,
+    "mismatches": 0,
+    "summary": {
+      "verifiedRow": {
+        "target": "simulation",
+        "status": "verified",
+        "detail": "Verilator: 26 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+      },
+      "stale": false
+    }
+  },
+  "presets": [
+    {
+      "preset": "baseline",
+      "run": "first",
+      "values": {
+        "SB_DATA_BITS": 8,
+        "SB_ACC_BITS": 20,
+        "SB_LANES": 4,
+        "SB_SHIFT": 9,
+        "SB_ROUND": 1,
+        "SB_SAT": 1,
+        "SB_OUT_BITS": 8,
+        "SB_WEIGHT_MEM": 0
+      },
+      "simulationJob": "sim-74862c412b93",
+      "simulationSeconds": 6.3,
+      "vectorsJob": "script-572b4c3e580a",
+      "vectorsSeconds": 0.5,
+      "runtimePython": "Python 3.12.3",
+      "hostPython": "3.13.15",
+      "hostBytesEqualRuntimeBytes": true,
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "vectors": 44,
+      "images": 24,
+      "cyclesPerInference": 37,
+      "predictedCyclesPerInference": 37,
+      "loadCycles": 0,
+      "totalCycles": 3256,
+      "ovf": 0,
+      "sat": 19,
+      "expectedOvf": 0,
+      "expectedSat": 19,
+      "rtlAccuracy": {
+        "correct": 23,
+        "total": 24
+      },
+      "referenceAccuracy": {
+        "float": {
+          "correct": 23,
+          "total": 24
+        },
+        "quantised": {
+          "correct": 23,
+          "total": 24
+        }
+      },
+      "summary": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false,
+        "paramsMatch": true
+      },
+      "generatedSha256": {
+        "generated/vectors.svh": "e0098502e0e16d93051a29b8e382f1dcc074d177424ed3bdf063ef85e4f6ed8c",
+        "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+        "generated/expected_counts.svh": "dff4233eed1af4a2f744525a100d98f9d34247a252b3172065afe3e0f28433bd",
+        "generated/reference-report.json": "db83cbfb0d4a4f80e542817ead7ee2a8d91eade1f6fe0793d7d1978608bbf589"
+      },
+      "generatedChangedByScript": [
+        "generated/expected_counts.svh",
+        "generated/reference-report.json",
+        "generated/vectors.svh"
+      ]
+    },
+    {
+      "preset": "narrow",
+      "run": "first",
+      "values": {
+        "SB_DATA_BITS": 4,
+        "SB_ACC_BITS": 12,
+        "SB_LANES": 4,
+        "SB_SHIFT": 2,
+        "SB_ROUND": 1,
+        "SB_SAT": 1,
+        "SB_OUT_BITS": 8,
+        "SB_WEIGHT_MEM": 0
+      },
+      "simulationJob": "sim-7146ff0ad80e",
+      "simulationSeconds": 6.1,
+      "vectorsJob": "script-2920fc1e972d",
+      "vectorsSeconds": 0.4,
+      "runtimePython": "Python 3.12.3",
+      "hostPython": "3.13.15",
+      "hostBytesEqualRuntimeBytes": true,
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "vectors": 44,
+      "images": 24,
+      "cyclesPerInference": 37,
+      "predictedCyclesPerInference": 37,
+      "loadCycles": 0,
+      "totalCycles": 3256,
+      "ovf": 0,
+      "sat": 9,
+      "expectedOvf": 0,
+      "expectedSat": 9,
+      "rtlAccuracy": {
+        "correct": 24,
+        "total": 24
+      },
+      "referenceAccuracy": {
+        "float": {
+          "correct": 23,
+          "total": 24
+        },
+        "quantised": {
+          "correct": 24,
+          "total": 24
+        }
+      },
+      "summary": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false,
+        "paramsMatch": true
+      },
+      "generatedSha256": {
+        "generated/vectors.svh": "f638689410c39dbe5b489950c42bec409ba591295752d4fc01eb92d644734ecd",
+        "generated/weights.svh": "58bd0ff3c172bf704af155392703f0b9950892f8ec7174a9f092157f24872562",
+        "generated/expected_counts.svh": "70cd8d548d6c256012b3bebf23089b415260be447a0bcd18eb2a64d9f89b6642",
+        "generated/reference-report.json": "692ba4e9cd8b0d3ea20493a72d7dc250540dcb3001a236e71f610fa249d1ed8c"
+      },
+      "generatedChangedByScript": [
+        "generated/expected_counts.svh",
+        "generated/reference-report.json",
+        "generated/vectors.svh",
+        "generated/weights.svh"
+      ],
+      "genericCells": 3446,
+      "genericFlipFlops": 303
+    },
+    {
+      "preset": "serial",
+      "run": "first",
+      "values": {
+        "SB_DATA_BITS": 8,
+        "SB_ACC_BITS": 20,
+        "SB_LANES": 1,
+        "SB_SHIFT": 9,
+        "SB_ROUND": 1,
+        "SB_SAT": 1,
+        "SB_OUT_BITS": 8,
+        "SB_WEIGHT_MEM": 0
+      },
+      "simulationJob": "sim-30fd089cb757",
+      "simulationSeconds": 6.4,
+      "vectorsJob": "script-5821fb7c6496",
+      "vectorsSeconds": 0.6,
+      "runtimePython": "Python 3.12.3",
+      "hostPython": "3.13.15",
+      "hostBytesEqualRuntimeBytes": true,
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "vectors": 44,
+      "images": 24,
+      "cyclesPerInference": 145,
+      "predictedCyclesPerInference": 145,
+      "loadCycles": 0,
+      "totalCycles": 8008,
+      "ovf": 0,
+      "sat": 19,
+      "expectedOvf": 0,
+      "expectedSat": 19,
+      "rtlAccuracy": {
+        "correct": 23,
+        "total": 24
+      },
+      "referenceAccuracy": {
+        "float": {
+          "correct": 23,
+          "total": 24
+        },
+        "quantised": {
+          "correct": 23,
+          "total": 24
+        }
+      },
+      "summary": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false,
+        "paramsMatch": true
+      },
+      "generatedSha256": {
+        "generated/vectors.svh": "7c6fb4fef9dc593a7134525d6670a09f964bf63ee24a823c4b43baa807b21f40",
+        "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+        "generated/expected_counts.svh": "dff4233eed1af4a2f744525a100d98f9d34247a252b3172065afe3e0f28433bd",
+        "generated/reference-report.json": "6b0638b78ca4ee23f052c0dd511926ef6d47bee3826d034dcf1977964b878f65"
+      },
+      "generatedChangedByScript": [
+        "generated/expected_counts.svh",
+        "generated/reference-report.json",
+        "generated/vectors.svh",
+        "generated/weights.svh"
+      ],
+      "genericCells": 3115,
+      "genericFlipFlops": 493
+    },
+    {
+      "preset": "weight-ram",
+      "run": "first",
+      "values": {
+        "SB_DATA_BITS": 8,
+        "SB_ACC_BITS": 20,
+        "SB_LANES": 4,
+        "SB_SHIFT": 9,
+        "SB_ROUND": 1,
+        "SB_SAT": 1,
+        "SB_OUT_BITS": 8,
+        "SB_WEIGHT_MEM": 1
+      },
+      "simulationJob": "sim-fa7ab1b82996",
+      "simulationSeconds": 6.0,
+      "vectorsJob": "script-d211d5ad1be1",
+      "vectorsSeconds": 0.4,
+      "runtimePython": "Python 3.12.3",
+      "hostPython": "3.13.15",
+      "hostBytesEqualRuntimeBytes": true,
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "vectors": 44,
+      "images": 24,
+      "cyclesPerInference": 37,
+      "predictedCyclesPerInference": 37,
+      "loadCycles": 144,
+      "totalCycles": 3400,
+      "ovf": 0,
+      "sat": 19,
+      "expectedOvf": 0,
+      "expectedSat": 19,
+      "rtlAccuracy": {
+        "correct": 23,
+        "total": 24
+      },
+      "referenceAccuracy": {
+        "float": {
+          "correct": 23,
+          "total": 24
+        },
+        "quantised": {
+          "correct": 23,
+          "total": 24
+        }
+      },
+      "summary": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false,
+        "paramsMatch": true
+      },
+      "generatedSha256": {
+        "generated/vectors.svh": "fcd27f4f0f63c8f884e3e545ce49a9f6d0ff2e7c5410f41b7ed7567e85d38bf7",
+        "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+        "generated/expected_counts.svh": "dff4233eed1af4a2f744525a100d98f9d34247a252b3172065afe3e0f28433bd",
+        "generated/reference-report.json": "f50dfff04097add03c4d79049e01b0c3d2c110802d4aa966a4b66aa35cf8dfd9"
+      },
+      "generatedChangedByScript": [
+        "generated/reference-report.json",
+        "generated/vectors.svh"
+      ],
+      "genericCells": 11112,
+      "genericFlipFlops": 1643
+    },
+    {
+      "preset": "stress",
+      "run": "first",
+      "values": {
+        "SB_DATA_BITS": 8,
+        "SB_ACC_BITS": 16,
+        "SB_LANES": 4,
+        "SB_SHIFT": 4,
+        "SB_ROUND": 2,
+        "SB_SAT": 1,
+        "SB_OUT_BITS": 8,
+        "SB_WEIGHT_MEM": 0
+      },
+      "simulationJob": "sim-57c607fbd4f9",
+      "simulationSeconds": 6.7,
+      "vectorsJob": "script-70f569c19412",
+      "vectorsSeconds": 0.4,
+      "runtimePython": "Python 3.12.3",
+      "hostPython": "3.13.15",
+      "hostBytesEqualRuntimeBytes": true,
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "vectors": 42,
+      "images": 24,
+      "cyclesPerInference": 37,
+      "predictedCyclesPerInference": 37,
+      "loadCycles": 0,
+      "totalCycles": 3108,
+      "ovf": 170,
+      "sat": 146,
+      "expectedOvf": 170,
+      "expectedSat": 146,
+      "rtlAccuracy": {
+        "correct": 22,
+        "total": 24
+      },
+      "referenceAccuracy": {
+        "float": {
+          "correct": 23,
+          "total": 24
+        },
+        "quantised": {
+          "correct": 22,
+          "total": 24
+        }
+      },
+      "summary": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 42 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false,
+        "paramsMatch": true
+      },
+      "generatedSha256": {
+        "generated/vectors.svh": "5f1fdf3d8d5729e07dd565a029e9d7a9dea3fba71d562d66363508b0637c9dcf",
+        "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+        "generated/expected_counts.svh": "4172b0973a1f043b9b6edef73d5f9a7cfae81dfdb365de6652ad19abe3b8a38c",
+        "generated/reference-report.json": "292789c0c078ac5e63f92d21fda7fbdfc3d9d49c10ba36037a802b29f89891bc"
+      },
+      "generatedChangedByScript": [
+        "generated/expected_counts.svh",
+        "generated/reference-report.json",
+        "generated/vectors.svh"
+      ],
+      "genericCells": 6329,
+      "genericFlipFlops": 471
+    },
+    {
+      "preset": "wide",
+      "run": "first",
+      "values": {
+        "SB_DATA_BITS": 12,
+        "SB_ACC_BITS": 28,
+        "SB_LANES": 12,
+        "SB_SHIFT": 14,
+        "SB_ROUND": 1,
+        "SB_SAT": 1,
+        "SB_OUT_BITS": 12,
+        "SB_WEIGHT_MEM": 0
+      },
+      "simulationJob": "sim-65b6e4426adc",
+      "simulationSeconds": 8.7,
+      "vectorsJob": "script-a796cb78c2ed",
+      "vectorsSeconds": 0.8,
+      "runtimePython": "Python 3.12.3",
+      "hostPython": "3.13.15",
+      "hostBytesEqualRuntimeBytes": true,
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "vectors": 44,
+      "images": 24,
+      "cyclesPerInference": 13,
+      "predictedCyclesPerInference": 13,
+      "loadCycles": 0,
+      "totalCycles": 2200,
+      "ovf": 0,
+      "sat": 10,
+      "expectedOvf": 0,
+      "expectedSat": 10,
+      "rtlAccuracy": {
+        "correct": 23,
+        "total": 24
+      },
+      "referenceAccuracy": {
+        "float": {
+          "correct": 23,
+          "total": 24
+        },
+        "quantised": {
+          "correct": 23,
+          "total": 24
+        }
+      },
+      "summary": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false,
+        "paramsMatch": true
+      },
+      "generatedSha256": {
+        "generated/vectors.svh": "a9656294f4567a8944b03663aa82611d42037fc27866e5163c53f979ff6e55cd",
+        "generated/weights.svh": "5f782c5e55830af2be7d7b0106cf7aa4d32dad54224e6e13ef24e9b159af61a2",
+        "generated/expected_counts.svh": "3ed0409f31f9ce2141172ad9f686ee26f06e290d50cdc3f4e8c7d5ea8aa47455",
+        "generated/reference-report.json": "42fb63de900599dfcfcbc704c8da56b7d0c5c40f20a72acd35a3420d92bae917"
+      },
+      "generatedChangedByScript": [
+        "generated/expected_counts.svh",
+        "generated/reference-report.json",
+        "generated/vectors.svh",
+        "generated/weights.svh"
+      ],
+      "genericCells": 18629,
+      "genericFlipFlops": 689
+    },
+    {
+      "preset": "baseline",
+      "run": "restored",
+      "values": {
+        "SB_DATA_BITS": 8,
+        "SB_ACC_BITS": 20,
+        "SB_LANES": 4,
+        "SB_SHIFT": 9,
+        "SB_ROUND": 1,
+        "SB_SAT": 1,
+        "SB_OUT_BITS": 8,
+        "SB_WEIGHT_MEM": 0
+      },
+      "simulationJob": "sim-839a76b2ac0b",
+      "simulationSeconds": 6.1,
+      "vectorsJob": "script-7a691e97177a",
+      "vectorsSeconds": 0.5,
+      "runtimePython": "Python 3.12.3",
+      "hostPython": "3.13.15",
+      "hostBytesEqualRuntimeBytes": true,
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "vectors": 44,
+      "images": 24,
+      "cyclesPerInference": 37,
+      "predictedCyclesPerInference": 37,
+      "loadCycles": 0,
+      "totalCycles": 3256,
+      "ovf": 0,
+      "sat": 19,
+      "expectedOvf": 0,
+      "expectedSat": 19,
+      "rtlAccuracy": {
+        "correct": 23,
+        "total": 24
+      },
+      "referenceAccuracy": {
+        "float": {
+          "correct": 23,
+          "total": 24
+        },
+        "quantised": {
+          "correct": 23,
+          "total": 24
+        }
+      },
+      "summary": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false,
+        "paramsMatch": true
+      },
+      "generatedSha256": {
+        "generated/vectors.svh": "e0098502e0e16d93051a29b8e382f1dcc074d177424ed3bdf063ef85e4f6ed8c",
+        "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+        "generated/expected_counts.svh": "dff4233eed1af4a2f744525a100d98f9d34247a252b3172065afe3e0f28433bd",
+        "generated/reference-report.json": "db83cbfb0d4a4f80e542817ead7ee2a8d91eade1f6fe0793d7d1978608bbf589"
+      },
+      "generatedChangedByScript": [
+        "generated/expected_counts.svh",
+        "generated/reference-report.json",
+        "generated/vectors.svh"
+      ]
+    }
+  ],
+  "synthesis": {
+    "generic": {
+      "job": "synth-b18593da1942",
+      "seconds": 1.5,
+      "cells": 6642,
+      "byType": {
+        "$_ANDNOT_": 1319,
+        "$_AND_": 81,
+        "$_DFFE_PP_": 288,
+        "$_DFF_P_": 8,
+        "$_MUX_": 1964,
+        "$_NAND_": 94,
+        "$_NOR_": 263,
+        "$_NOT_": 460,
+        "$_ORNOT_": 324,
+        "$_OR_": 689,
+        "$_SDFFE_PN0N_": 1,
+        "$_SDFFE_PN0P_": 186,
+        "$_SDFF_PN0_": 7,
+        "$_SDFF_PP0_": 1,
+        "$_XNOR_": 332,
+        "$_XOR_": 624,
+        "$scopeinfo": 1
+      },
+      "summary": {
+        "logicCells": 6150,
+        "flipFlops": 491,
+        "carryCells": 0,
+        "memoryCells": 0,
+        "dspCells": 0,
+        "otherCells": 1,
+        "logicKind": "gates"
+      },
+      "synthesis": "synth -flatten -top mv_accel",
+      "mapping": "technology-independent gate cells ($_AND_, $_DFF_*, ...)",
+      "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+      "command": "read_verilog -sv -Isrc -Igenerated -DSB_ACC_BITS=20 -DSB_COLS=36 -DSB_DATA_BITS=8 -DSB_LANES=4 -DSB_OUT_BITS=8 -DSB_ROUND=1 -DSB_ROWS=4 -DSB_SAT=1 -DSB_SHIFT=9 -DSB_WEIGHT_MEM=0 \"src/inference_mac.sv\" \"src/sb_requant.sv\" \"src/qmac.sv\" \"src/mv_accel.sv\"\nhierarchy -check -top mv_accel\nsynth -flatten -top mv_accel\ntee -q -o \".siliconbench/runs/synth-b18593da1942/stat.json\" stat -json\n",
+      "defines": {
+        "SB_ACC_BITS": "20",
+        "SB_COLS": "36",
+        "SB_DATA_BITS": "8",
+        "SB_LANES": "4",
+        "SB_OUT_BITS": "8",
+        "SB_ROUND": "1",
+        "SB_ROWS": "4",
+        "SB_SAT": "1",
+        "SB_SHIFT": "9",
+        "SB_WEIGHT_MEM": "0"
+      },
+      "sourceHashes": {
+        "generated/expected_counts.svh": "dff4233eed1af4a2f744525a100d98f9d34247a252b3172065afe3e0f28433bd",
+        "generated/reference-report.json": "db83cbfb0d4a4f80e542817ead7ee2a8d91eade1f6fe0793d7d1978608bbf589",
+        "generated/vectors.svh": "e0098502e0e16d93051a29b8e382f1dcc074d177424ed3bdf063ef85e4f6ed8c",
+        "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+        "model/weights.json": "2a8a29487698498b4909591415338616464ab5bfc5cd3a22a154a55f9a434674",
+        "src/inference_mac.sv": "93d2b47056b454aaec4ecba4c4d3d3c3595377bb1328aeba79f9bde1686fc394",
+        "src/mv_accel.sv": "3515c686f4631354b5b079292eb21877a51a9dc51bccdc7a62d607289edfa56b",
+        "src/qmac.sv": "c8d5a269298c2f37b467de5974883ec35cf22016105808ae2a1177998100a32e",
+        "src/sb_params.svh": "256c549264c3777d755f7088440694ae053675ae06c1db55a59e07d8d610bee6",
+        "src/sb_requant.sv": "88b3fcc2cc70d6df2d3e9248f00464493af8d4ed6663a9539da07bb6564973c8"
+      },
+      "ranAt": "2026-11-23T22:33:07.538230+00:00",
+      "notIncluded": "Yosys technology mapping only: no placement, no routing and no timing analysis are included, and no vendor tool ran. FPGA numbers are LUT-mapping estimates that say nothing about fit, timing closure or board bring-up; generic numbers count technology-independent gates."
+    },
+    "ice40": {
+      "job": "synth-c37cf60b7fa9",
+      "seconds": 10.0,
+      "cells": 3542,
+      "byType": {
+        "$scopeinfo": 1,
+        "SB_CARRY": 131,
+        "SB_DFFE": 288,
+        "SB_DFFESR": 187,
+        "SB_DFFSR": 8,
+        "SB_LUT4": 2926,
+        "SB_RAM40_4K": 1
+      },
+      "summary": {
+        "logicCells": 2926,
+        "flipFlops": 483,
+        "carryCells": 131,
+        "memoryCells": 1,
+        "dspCells": 0,
+        "otherCells": 1,
+        "logicKind": "LUTs"
+      },
+      "synthesis": "synth_ice40 -top mv_accel",
+      "mapping": "Lattice iCE40 HX cells (SB_LUT4, SB_CARRY, SB_DFF*, SB_RAM40_4K)",
+      "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+      "command": "read_verilog -sv -Isrc -Igenerated -DSB_ACC_BITS=20 -DSB_COLS=36 -DSB_DATA_BITS=8 -DSB_LANES=4 -DSB_OUT_BITS=8 -DSB_ROUND=1 -DSB_ROWS=4 -DSB_SAT=1 -DSB_SHIFT=9 -DSB_WEIGHT_MEM=0 \"src/inference_mac.sv\" \"src/sb_requant.sv\" \"src/qmac.sv\" \"src/mv_accel.sv\"\nhierarchy -check -top mv_accel\nsynth_ice40 -top mv_accel\ntee -q -o \".siliconbench/runs/synth-c37cf60b7fa9/stat.json\" stat -json\n",
+      "defines": {
+        "SB_ACC_BITS": "20",
+        "SB_COLS": "36",
+        "SB_DATA_BITS": "8",
+        "SB_LANES": "4",
+        "SB_OUT_BITS": "8",
+        "SB_ROUND": "1",
+        "SB_ROWS": "4",
+        "SB_SAT": "1",
+        "SB_SHIFT": "9",
+        "SB_WEIGHT_MEM": "0"
+      },
+      "sourceHashes": {
+        "generated/expected_counts.svh": "dff4233eed1af4a2f744525a100d98f9d34247a252b3172065afe3e0f28433bd",
+        "generated/reference-report.json": "db83cbfb0d4a4f80e542817ead7ee2a8d91eade1f6fe0793d7d1978608bbf589",
+        "generated/vectors.svh": "e0098502e0e16d93051a29b8e382f1dcc074d177424ed3bdf063ef85e4f6ed8c",
+        "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+        "model/weights.json": "2a8a29487698498b4909591415338616464ab5bfc5cd3a22a154a55f9a434674",
+        "src/inference_mac.sv": "93d2b47056b454aaec4ecba4c4d3d3c3595377bb1328aeba79f9bde1686fc394",
+        "src/mv_accel.sv": "3515c686f4631354b5b079292eb21877a51a9dc51bccdc7a62d607289edfa56b",
+        "src/qmac.sv": "c8d5a269298c2f37b467de5974883ec35cf22016105808ae2a1177998100a32e",
+        "src/sb_params.svh": "256c549264c3777d755f7088440694ae053675ae06c1db55a59e07d8d610bee6",
+        "src/sb_requant.sv": "88b3fcc2cc70d6df2d3e9248f00464493af8d4ed6663a9539da07bb6564973c8"
+      },
+      "ranAt": "2026-11-23T22:33:09.417380+00:00",
+      "notIncluded": "Yosys technology mapping only: no placement, no routing and no timing analysis are included, and no vendor tool ran. FPGA numbers are LUT-mapping estimates that say nothing about fit, timing closure or board bring-up; generic numbers count technology-independent gates."
+    },
+    "xc7": {
+      "job": "synth-303c36206ea9",
+      "seconds": 4.2,
+      "cells": 1746,
+      "byType": {
+        "$scopeinfo": 1,
+        "CARRY4": 56,
+        "DSP48E1": 4,
+        "FDRE": 203,
+        "INV": 195,
+        "LUT1": 66,
+        "LUT2": 130,
+        "LUT3": 146,
+        "LUT4": 85,
+        "LUT5": 197,
+        "LUT6": 386,
+        "MUXF7": 204,
+        "MUXF8": 61,
+        "RAM64M": 12
+      },
+      "summary": {
+        "logicCells": 1205,
+        "flipFlops": 203,
+        "carryCells": 56,
+        "memoryCells": 12,
+        "dspCells": 4,
+        "otherCells": 266,
+        "logicKind": "LUTs"
+      },
+      "synthesis": "synth_xilinx -family xc7 -flatten -noiopad -noclkbuf -top mv_accel",
+      "mapping": "Xilinx 7-series cells (LUT1-6, FD*, CARRY4, RAMB*, DSP48E1), I/O and clock buffers not inserted",
+      "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+      "command": "read_verilog -sv -Isrc -Igenerated -DSB_ACC_BITS=20 -DSB_COLS=36 -DSB_DATA_BITS=8 -DSB_LANES=4 -DSB_OUT_BITS=8 -DSB_ROUND=1 -DSB_ROWS=4 -DSB_SAT=1 -DSB_SHIFT=9 -DSB_WEIGHT_MEM=0 \"src/inference_mac.sv\" \"src/sb_requant.sv\" \"src/qmac.sv\" \"src/mv_accel.sv\"\nhierarchy -check -top mv_accel\nsynth_xilinx -family xc7 -flatten -noiopad -noclkbuf -top mv_accel\ntee -q -o \".siliconbench/runs/synth-303c36206ea9/stat.json\" stat -json\n",
+      "defines": {
+        "SB_ACC_BITS": "20",
+        "SB_COLS": "36",
+        "SB_DATA_BITS": "8",
+        "SB_LANES": "4",
+        "SB_OUT_BITS": "8",
+        "SB_ROUND": "1",
+        "SB_ROWS": "4",
+        "SB_SAT": "1",
+        "SB_SHIFT": "9",
+        "SB_WEIGHT_MEM": "0"
+      },
+      "sourceHashes": {
+        "generated/expected_counts.svh": "dff4233eed1af4a2f744525a100d98f9d34247a252b3172065afe3e0f28433bd",
+        "generated/reference-report.json": "db83cbfb0d4a4f80e542817ead7ee2a8d91eade1f6fe0793d7d1978608bbf589",
+        "generated/vectors.svh": "e0098502e0e16d93051a29b8e382f1dcc074d177424ed3bdf063ef85e4f6ed8c",
+        "generated/weights.svh": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+        "model/weights.json": "2a8a29487698498b4909591415338616464ab5bfc5cd3a22a154a55f9a434674",
+        "src/inference_mac.sv": "93d2b47056b454aaec4ecba4c4d3d3c3595377bb1328aeba79f9bde1686fc394",
+        "src/mv_accel.sv": "3515c686f4631354b5b079292eb21877a51a9dc51bccdc7a62d607289edfa56b",
+        "src/qmac.sv": "c8d5a269298c2f37b467de5974883ec35cf22016105808ae2a1177998100a32e",
+        "src/sb_params.svh": "256c549264c3777d755f7088440694ae053675ae06c1db55a59e07d8d610bee6",
+        "src/sb_requant.sv": "88b3fcc2cc70d6df2d3e9248f00464493af8d4ed6663a9539da07bb6564973c8"
+      },
+      "ranAt": "2026-11-23T22:33:20.153994+00:00",
+      "notIncluded": "Yosys technology mapping only: no placement, no routing and no timing analysis are included, and no vendor tool ran. FPGA numbers are LUT-mapping estimates that say nothing about fit, timing closure or board bring-up; generic numbers count technology-independent gates."
+    }
+  },
+  "negativeControl": {
+    "expectedConstant": {
+      "file": "generated/expected_counts.svh",
+      "change": {
+        "constant": "SB_EXP_MV_SAT",
+        "from": 19,
+        "to": 20
+      },
+      "mutatedSha256": "1c903155b108ec8395d501b9377d1cbf9d0f28d3653e351b9d376b9cf333afe3",
+      "originalSha256": "dff4233eed1af4a2f744525a100d98f9d34247a252b3172065afe3e0f28433bd",
+      "passingJobBefore": "sim-839a76b2ac0b",
+      "failingJob": "sim-92a0339cbdfe",
+      "failingStatus": "failed",
+      "failingError": "Simulation failed with exit code 134",
+      "mismatches": 1,
+      "firstMismatch": {
+        "vector": -1,
+        "field": "sat_count",
+        "expected": 20,
+        "actual": 19
+      },
+      "summaryAfterEdit": {
+        "stale": true,
+        "reason": "design files changed since"
+      },
+      "summaryAfterFailure": {
+        "status": "failed",
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "not_performed",
+          "detail": "The latest simulation failed: Simulation failed with exit code 134"
+        }
+      },
+      "fixScriptJob": "script-90451f07e40c",
+      "bytesRestored": true,
+      "passingJobAfter": "sim-fe9635d72a39",
+      "summaryAfterFix": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false
+      }
+    },
+    "romWeight": {
+      "file": "generated/weights.svh",
+      "change": {
+        "constant": "weight[0]",
+        "from": 3,
+        "to": 4
+      },
+      "mutatedSha256": "83b1eb1a85330dde674717983d4604406bc58a41afc1813f667eb022d7ce106a",
+      "originalSha256": "5d01359e0dfb94bef160cd55e1a2871c5e014e877cacaa1576ade98b46e556c4",
+      "passingJobBefore": "sim-fe9635d72a39",
+      "failingJob": "sim-0e818f5ef630",
+      "failingStatus": "failed",
+      "failingError": "Simulation failed with exit code 134",
+      "mismatches": 48,
+      "firstMismatch": {
+        "vector": 0,
+        "field": "acc[0]",
+        "expected": 8584,
+        "actual": 8562
+      },
+      "summaryAfterEdit": {
+        "stale": true,
+        "reason": "design files changed since"
+      },
+      "summaryAfterFailure": {
+        "status": "failed",
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "not_performed",
+          "detail": "The latest simulation failed: Simulation failed with exit code 134"
+        }
+      },
+      "fixScriptJob": "script-60319db9eeed",
+      "bytesRestored": true,
+      "passingJobAfter": "sim-751ca77eb2db",
+      "summaryAfterFix": {
+        "verifiedRow": {
+          "target": "simulation",
+          "status": "verified",
+          "detail": "Verilator: 44 vectors, 0 mismatches against the Python reference, for the recorded parameters (RTL simulation only)."
+        },
+        "stale": false
+      }
+    }
+  },
+  "asic": {
+    "scope": "LibreLane build checks only: not a shuttle precheck, not signoff, not external acceptance",
+    "wallSeconds": 991.2,
+    "label": "shipped settings, first run",
+    "pipeline": "pl-11e2767d7101",
+    "status": "review",
+    "manifestStatus": "succeeded",
+    "manifestError": null,
+    "jobs": {
+      "simulation": "sim-7b6bcf8fecc0",
+      "build": "asic-34e231b1c78e"
+    },
+    "buildSeconds": 978.3,
+    "stages": {
+      "inputs": {
+        "state": "review",
+        "seconds": null,
+        "detail": "Timing constraints (OpenSTA check_setup): Complete, but generic: no project SDC, so LibreLane's defaults apply (clock clk at 25 ns; every input and output delayed by 20 % of the period; 0.25 ns uncertainty; 33.442 fF output load). Add asic.sdc with the real interface timing if the chip talks to othe...",
+        "metrics": {
+          "clock": 25
+        },
+        "checks": {
+          "constraints": "review"
+        }
+      },
+      "simulation": {
+        "state": "passed",
+        "seconds": null,
+        "detail": "The testbench finished without a failure.",
+        "metrics": {},
+        "checks": {}
+      },
+      "rtl_checks": {
+        "state": "passed",
+        "seconds": 1.428,
+        "detail": "4 step(s) completed.",
+        "metrics": {
+          "design__lint_error__count": 0,
+          "design__lint_warning__count": 446,
+          "design__inferred_latch__count": 0
+        },
+        "checks": {
+          "cdc": "passed"
+        }
+      },
+      "synthesis": {
+        "state": "passed",
+        "seconds": 10.217,
+        "detail": "5 step(s) completed.",
+        "metrics": {
+          "design__instance__count": 5138,
+          "design__instance__area": 57993.12,
+          "design__instance_unmapped__count": 0
+        },
+        "checks": {}
+      },
+      "floorplan": {
+        "state": "passed",
+        "seconds": 11.092,
+        "detail": "12 step(s) completed.",
+        "metrics": {
+          "design__die__area": 127395,
+          "design__core__area": 115736,
+          "design__instance__utilization": 0.51893
+        },
+        "checks": {
+          "power_grid": "passed"
+        }
+      },
+      "placement": {
+        "state": "passed",
+        "seconds": 15.274,
+        "detail": "11 step(s) completed.",
+        "metrics": {
+          "design__instance__count": 7569,
+          "design__instance__utilization": 0.581708,
+          "design__instance__displacement__max": 0
+        },
+        "checks": {}
+      },
+      "cts": {
+        "state": "passed",
+        "seconds": 702.463,
+        "detail": "4 step(s) completed.",
+        "metrics": {
+          "clock__skew__worst_setup": 0.306486,
+          "design__instance__count__class:clock_buffer": 81
+        },
+        "checks": {}
+      },
+      "routing": {
+        "state": "passed",
+        "seconds": 119.541,
+        "detail": "18 step(s) completed.",
+        "metrics": {
+          "route__wirelength": 228521,
+          "global_route__wirelength": 336243,
+          "route__drc_errors": 0,
+          "route__antenna_violation__count": 0
+        },
+        "checks": {
+          "route_drc": "passed",
+          "antenna": "passed"
+        }
+      },
+      "timing": {
+        "state": "review",
+        "seconds": 11.251,
+        "detail": "Max slew: 1473 core pin(s) exceed the limit at 7 corner(s) (max_ff_n40C_1v95, max_ss_100C_1v60, max_tt_025C_1v80, min_ss_100C_1v60, ...); worst _6141_/S 1.59 ns, _6215_/B1 1.59 ns, _6127_/A 1.59 ns, _6832_/S 1.59 ns, _6128_/A1 1.59 ns.",
+        "metrics": {
+          "timing__setup__ws": -4.793676702379952,
+          "timing__hold__ws": 0.09132189707366296,
+          "power__total": 0.04984063655138016
+        },
+        "checks": {
+          "max_slew": "review",
+          "max_cap": "review",
+          "setup": "review",
+          "hold": "passed",
+          "ir_drop": "passed"
+        }
+      },
+      "physical": {
+        "state": "passed",
+        "seconds": 86.957,
+        "detail": "14 step(s) completed.",
+        "metrics": {
+          "magic__drc_error__count": 0,
+          "klayout__drc_error__count": 0,
+          "design__lvs_error__count": 0,
+          "design__xor_difference__count": 0
+        },
+        "checks": {
+          "xor": "passed",
+          "magic_drc": "passed",
+          "klayout_drc": "passed",
+          "illegal_overlap": "passed",
+          "lvs": "passed"
+        }
+      },
+      "gds": {
+        "state": "passed",
+        "seconds": 0.001,
+        "detail": "1 step(s) completed.",
+        "metrics": {
+          "design__instance__count__stdcell": 8203,
+          "design__die__area": 127395
+        },
+        "checks": {}
+      }
+    },
+    "outcomes": {
+      "build": {
+        "state": "review",
+        "detail": "Accepted: every required check recorded a passing result; 4 item(s) need your review."
+      },
+      "target": {
+        "state": "not_applicable",
+        "detail": "The project declares no shuttle target, so no target precheck applies. The build checks are the only automated gate."
+      },
+      "external": {
+        "state": "not_established",
+        "detail": "Not established. A passing build and precheck are not an acceptance. Record the operator's decision here once you have it."
+      }
+    },
+    "tools": {
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "librelane": "LibreLane v3.0.14",
+      "toolchain": "unpinned: default bundle lts-2026.1-candidate",
+      "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+      "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "klayout": "KLayout 0.30.7",
+      "magic": "8.3.623",
+      "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+      "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+    },
+    "technology": {
+      "pdk": "sky130A",
+      "scl": "sky130_fd_sc_hd",
+      "flow": "librelane",
+      "title": "SkyWater SKY130",
+      "recordedPdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+    },
+    "gds": {
+      "name": "mv_accel.gds",
+      "bytes": 12440528,
+      "sha256": "d71a3356e94953ab01c97765992639be3f15b8dfab478aa91d9772b8cf5ddfeb"
+    },
+    "jobMetrics": {
+      "wns": -4.793676702379952,
+      "tns": -211.97066391005683,
+      "areaUm2": 115736.0,
+      "cellCount": 20791,
+      "utilizationPercent": 0.645719,
+      "wirelengthUm": 228521.0,
+      "drcCount": 0
+    },
+    "buildChecks": [
+      {
+        "id": "route_drc",
+        "label": "Routing DRC",
+        "status": "passed",
+        "required": true,
+        "value": 0.0,
+        "detail": "0 findings."
+      },
+      {
+        "id": "power_grid",
+        "label": "Power-grid connectivity",
+        "status": "passed",
+        "required": true,
+        "value": 0.0,
+        "detail": "0 findings."
+      },
+      {
+        "id": "xor",
+        "label": "GDS XOR (Magic vs KLayout stream-out)",
+        "status": "passed",
+        "required": true,
+        "value": 0.0,
+        "detail": "0 findings."
+      },
+      {
+        "id": "magic_drc",
+        "label": "Magic DRC",
+        "status": "passed",
+        "required": true,
+        "value": 0.0,
+        "detail": "0 findings."
+      },
+      {
+        "id": "klayout_drc",
+        "label": "KLayout DRC",
+        "status": "passed",
+        "required": true,
+        "value": 0.0,
+        "detail": "0 findings."
+      },
+      {
+        "id": "illegal_overlap",
+        "label": "Illegal overlaps",
+        "status": "passed",
+        "required": true,
+        "value": 0.0,
+        "detail": "0 findings."
+      },
+      {
+        "id": "lvs",
+        "label": "LVS",
+        "status": "passed",
+        "required": true,
+        "value": 0.0,
+        "detail": "0 findings."
+      },
+      {
+        "id": "antenna",
+        "label": "Antenna",
+        "status": "passed",
+        "required": false,
+        "value": 0.0,
+        "detail": "0 findings."
+      },
+      {
+        "id": "max_slew",
+        "label": "Max slew",
+        "status": "review",
+        "required": false,
+        "value": 1473.0,
+        "detail": "1473 core pin(s) exceed the limit at 7 corner(s) (max_ff_n40C_1v95, max_ss_100C_1v60, max_tt_025C_1v80, min_ss_100C_1v60, ...); worst _6141_/S 1.59 ns, _6215_/B1 1.59 ns, _6127_/A 1.59 ns, _6832_/S 1.59 ns, _6128_/A1 1.59 ns."
+      },
+      {
+        "id": "max_cap",
+        "label": "Max capacitance",
+        "status": "review",
+        "required": false,
+        "value": 1.0,
+        "detail": "1 core pin(s) exceed the limit at 2 corner(s) (max_ss_100C_1v60, nom_ss_100C_1v60); worst fanout672/X 0.101 pF."
+      },
+      {
+        "id": "setup",
+        "label": "Setup timing",
+        "status": "review",
+        "required": true,
+        "value": 9.296634836201576,
+        "detail": "Met at checked corners ['*tt*'] (worst 9.297 ns); 3 unchecked corner(s) violate, worst -4.794 ns at max_ss_100C_1v60."
+      },
+      {
+        "id": "hold",
+        "label": "Hold timing",
+        "status": "passed",
+        "required": true,
+        "value": 0.09132189707366296,
+        "detail": "Worst hold slack 0.091 ns at min_ff_n40C_1v95."
+      },
+      {
+        "id": "constraints",
+        "label": "Timing constraints (OpenSTA check_setup)",
+        "status": "review",
+        "required": true,
+        "value": null,
+        "detail": "Complete, but generic: no project SDC, so LibreLane's defaults apply (clock clk at 25 ns; every input and output delayed by 20 % of the period; 0.25 ns uncertainty; 33.442 fF output load). Add asic.sdc with the real interface timing if the chip talks to other ..."
+      },
+      {
+        "id": "ir_drop",
+        "label": "Static IR drop (power integrity)",
+        "status": "passed",
+        "required": true,
+        "value": 0.0144,
+        "detail": "Worst static drop 14.4 mV of 1.8044 V (0.80 %); budget 5 % (review) / 10 % (fail). Static, vectorless, nominal corner; dynamic drop and electromigration are not analysed."
+      },
+      {
+        "id": "cdc",
+        "label": "Clock domains and resets (structural CDC)",
+        "status": "passed",
+        "required": true,
+        "value": null,
+        "detail": "13 register(s) in 1 clock domain(s) (clk)."
+      }
+    ],
+    "accepted": true,
+    "acceptancePolicy": "Accepted only when every required check recorded a result that meets LibreLane's default policy. Disabled, skipped or unrecorded checks block acceptance; user ERROR_ON_* overrides do not.",
+    "config": {
+      "DESIGN_NAME": "mv_accel",
+      "CLOCK_PORT": "clk",
+      "CLOCK_PERIOD": 25,
+      "PDK": "sky130A",
+      "STD_CELL_LIBRARY": "sky130_fd_sc_hd",
+      "VERILOG_FILES": [
+        "dir::src/inference_mac.sv",
+        "dir::src/sb_requant.sv",
+        "dir::src/qmac.sv",
+        "dir::src/mv_accel.sv"
+      ],
+      "VERILOG_INCLUDE_DIRS": [
+        "dir::src",
+        "dir::generated"
+      ],
+      "SYNTH_DEFINES": [
+        "SB_DATA_BITS=8",
+        "SB_ACC_BITS=20",
+        "SB_LANES=4",
+        "SB_ROWS=4",
+        "SB_COLS=36",
+        "SB_SHIFT=9",
+        "SB_ROUND=1",
+        "SB_SAT=1",
+        "SB_OUT_BITS=8",
+        "SB_WEIGHT_MEM=0"
+      ]
+    },
+    "resolvedByLibreLane": {
+      "DESIGN_NAME": "mv_accel",
+      "VERILOG_DEFINES": [
+        "SB_DATA_BITS=8",
+        "SB_ACC_BITS=20",
+        "SB_LANES=4",
+        "SB_ROWS=4",
+        "SB_COLS=36",
+        "SB_SHIFT=9",
+        "SB_ROUND=1",
+        "SB_SAT=1",
+        "SB_OUT_BITS=8",
+        "SB_WEIGHT_MEM=0"
+      ],
+      "CLOCK_PORT": "clk",
+      "CLOCK_PERIOD": 25,
+      "PDK": "sky130A",
+      "STD_CELL_LIBRARY": "sky130_fd_sc_hd",
+      "FP_SIZING": "relative",
+      "FP_CORE_UTIL": 50,
+      "DIE_AREA": null,
+      "PL_TARGET_DENSITY_PCT": null,
+      "TIMING_VIOLATION_CORNERS": [
+        "*tt*"
+      ],
+      "SETUP_VIOLATION_CORNERS": null
+    },
+    "slackByCorner": {
+      "setupByCorner": {
+        "nom_tt_025C_1v80": 9.593876187258658,
+        "nom_ss_100C_1v60": -4.271891405974266,
+        "nom_ff_n40C_1v95": 15.05262801454703,
+        "min_tt_025C_1v80": 9.866364005058621,
+        "min_ss_100C_1v60": -3.7879993547383597,
+        "min_ff_n40C_1v95": 15.191013321677472,
+        "max_tt_025C_1v80": 9.296634836201576,
+        "max_ss_100C_1v60": -4.793676702379952,
+        "max_ff_n40C_1v95": 14.915313850621041
+      },
+      "holdByCorner": {
+        "nom_tt_025C_1v80": 0.2675763020224156,
+        "nom_ss_100C_1v60": 0.7550131844539019,
+        "nom_ff_n40C_1v95": 0.0940250681704712,
+        "min_tt_025C_1v80": 0.2637018456015016,
+        "min_ss_100C_1v60": 0.7482410458567641,
+        "min_ff_n40C_1v95": 0.09132189707366296,
+        "max_tt_025C_1v80": 0.272680219455571,
+        "max_ss_100C_1v60": 0.764297979871434,
+        "max_ff_n40C_1v95": 0.09782852582695242
+      },
+      "judgedWildcards": [
+        "*tt*"
+      ],
+      "judgedSetupByCorner": {
+        "nom_tt_025C_1v80": 9.593876187258658,
+        "min_tt_025C_1v80": 9.866364005058621,
+        "max_tt_025C_1v80": 9.296634836201576
+      },
+      "judgedWorstSetup": 9.296634836201576
+    },
+    "finalMetrics": {
+      "design__die__area": 127395,
+      "design__core__area": 115736,
+      "design__die__bbox": "0.0 0.0 351.605 362.325",
+      "design__instance__area": 115736,
+      "design__instance__area__stdcell": 74732.9,
+      "design__instance__count": 20791,
+      "design__instance__count__stdcell": 8203,
+      "design__instance__utilization__stdcell": 0.645719,
+      "design__io": 185,
+      "route__wirelength": 228521,
+      "route__vias": 50021,
+      "clock__skew__worst_setup": 0.3080965569873609,
+      "clock__skew__worst_hold": -0.3699648470073771,
+      "timing__setup__ws": -4.793676702379952,
+      "timing__setup__tns": -211.97066391005683,
+      "timing__setup_vio__count": 212,
+      "timing__hold__ws": 0.09132189707366296,
+      "timing__hold_vio__count": 0,
+      "design__max_slew_violation__count": 1473,
+      "design__max_cap_violation__count": 1,
+      "design__max_fanout_violation__count": 8,
+      "power__total": 0.04984063655138016,
+      "power__internal__total": 0.02007938176393509,
+      "power__switching__total": 0.02976113371551037,
+      "power__leakage__total": 1.1830340440610598e-07,
+      "route__drc_errors": 0,
+      "magic__drc_error__count": 0,
+      "klayout__drc_error__count": 0,
+      "design__lvs_error__count": 0,
+      "design__xor_difference__count": 0,
+      "route__antenna_violation__count": 0,
+      "ir__drop__worst": 0.0144,
+      "design__lint_error__count": 0,
+      "design__lint_warning__count": 446,
+      "design__inferred_latch__count": 0,
+      "flow__errors__count": 0,
+      "flow__warnings__count": 1
+    },
+    "layout": {
+      "top": "mv_accel",
+      "bboxUm": [
+        0.0,
+        0.0,
+        351.605,
+        362.325
+      ],
+      "layers": 32,
+      "shapes": 120000,
+      "truncated": true
+    },
+    "labSummary": {
+      "asic": {
+        "jobId": "asic-34e231b1c78e",
+        "status": "succeeded",
+        "accepted": true,
+        "areaUm2": 115736.0,
+        "wns": -4.793676702379952,
+        "cellCount": 20791,
+        "stale": false,
+        "staleReason": null,
+        "error": null
+      },
+      "row": {
+        "target": "asic",
+        "status": "verified",
+        "detail": "LibreLane finished and the build checks accepted it (area 115736.0 um^2, worst setup slack -4.793676702379952 ns): build checks only, not a tapeout or signoff certification."
+      },
+      "synthesisStat": [
+        {
+          "target": "sky130A",
+          "jobId": "asic-34e231b1c78e",
+          "status": "succeeded",
+          "stale": false,
+          "staleReason": null,
+          "top": "mv_accel",
+          "cells": 5138,
+          "summary": null,
+          "areaUm2": 57993.12,
+          "error": null
+        }
+      ]
+    },
+    "pipelineId": "pl-11e2767d7101",
+    "acceptedWithShippedSettings": true
+  },
+  "handoff": {
+    "path": "handoff-f0221e88cd18.zip",
+    "sha256": "b1d17fbbacda71229fd8e2eced07118cf317e6f0dad8b0d668c062f23600d283",
+    "files": 14,
+    "readyForTapeout": false,
+    "zipEntries": [
+      "SILICONBENCH-HANDOFF.md",
+      "generated/expected_counts.svh",
+      "generated/reference-report.json",
+      "generated/vectors.svh",
+      "generated/weights.svh",
+      "lab.sbproj",
+      "model/weights.json",
+      "siliconbench-handoff-manifest.json",
+      "src/inference_mac.sv",
+      "src/mv_accel.sv",
+      "src/qmac.sv",
+      "src/sb_params.svh",
+      "src/sb_requant.sv",
+      "tb/inference_mac_tb.sv",
+      "tb/mv_accel_tb.sv",
+      "tb/qmac_tb.sv"
+    ],
+    "reviewStatus": "needs-review",
+    "findingCounts": {
+      "blocker/vendor-ip": 196,
+      "warning/coverage": 1,
+      "warning/licenses": 1
+    },
+    "wordingInZip": {
+      "not performed": false,
+      "place and route": false,
+      "timing": true
+    },
+    "guideStatesNoFpgaFlow": true,
+    "guideSentence": "SiliconBench does not yet build/program FPGA boards or run Vivado, Quartus, nextpnr or VHDL flows.",
+    "labSummaryFpgaRow": {
+      "target": "fpga",
+      "status": "not_performed",
+      "detail": "FPGA place and route, timing closure and board bring-up are not performed: there is no Vivado, Quartus or nextpnr integration. FPGA figures above are Yosys estimates."
+    }
+  },
+  "restart": {
+    "daemonStarts": 2,
+    "summaryUnchanged": true,
+    "verifiedRows": {
+      "simulation": "verified",
+      "synthesis-generic": "estimate",
+      "synthesis-ice40": "estimate",
+      "synthesis-xc7": "estimate",
+      "asic": "verified",
+      "fpga": "not_performed",
+      "silicon": "not_performed"
+    },
+    "pipelineUnchanged": true,
+    "pipelineRecordIdentical": true,
+    "gdsSha256": "d71a3356e94953ab01c97765992639be3f15b8dfab478aa91d9772b8cf5ddfeb",
+    "failedNegativeControlJobs": [
+      "sim-0e818f5ef630",
+      "sim-92a0339cbdfe"
+    ],
+    "jobsChecked": 34
+  },
+  "versions": {
+    "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+    "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+    "runtimePython": "Python 3.12.3",
+    "toolsFromPipeline": {
+      "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+      "librelane": "LibreLane v3.0.14",
+      "toolchain": "unpinned: default bundle lts-2026.1-candidate",
+      "yosys": "Yosys 0.62 (git sha1 7326bb7d6641500ecb285c291a54a662cb1e76cf, clang++ 21.1.2 -fPIC -O3)",
+      "openroad": "dcf36133a369abc8f3c5e5738cd4d82e4903c0e0",
+      "klayout": "KLayout 0.30.7",
+      "magic": "8.3.623",
+      "netgen": "Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+      "pdk": "sky130A open_pdks 8afc8346a57f (matches the LibreLane pin)"
+    }
+  },
+  "result": "failed",
+  "failedChecks": [
+    "6. the handoff states that FPGA place and route and timing are 'not performed'"
+  ],
+  "durationSeconds": 1160,
+  "checksPassed": 229,
+  "checksRun": 230
+}

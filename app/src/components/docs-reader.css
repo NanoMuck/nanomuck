@@ -1,0 +1,13 @@
+/* The documentation reader (components/DocsReader.tsx): a Markdown page inside the kit's dialog, which scrolls it. */
+.docs-reader { flex: none; }
+.docs-reader:focus { outline: none; }
+.docs-reader:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.docs-reader-where { position: sticky; top: calc(-1 * var(--sp-2)); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin: 0; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); background: var(--panel-3); color: var(--muted); font-size: var(--fs-caption); }
+.docs-reader .markdown-view { height: auto; max-width: none; overflow: visible; padding: 0; overflow-wrap: break-word; }
+.docs-reader .markdown-view :is(h1, h2, h3, h4) { scroll-margin-top: 48px; }
+.docs-reader .markdown-view :not(pre) > code { background: var(--panel-2); }
+.docs-reader .markdown-view table { display: block; max-width: 100%; overflow-x: auto; }
+.docs-reader .markdown-view th { background: var(--panel-2); }
+.docs-reader .docs-link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.docs-reader .docs-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.docs-reader .docs-elsewhere { color: var(--muted); }

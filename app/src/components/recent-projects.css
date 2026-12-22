@@ -1,0 +1,10 @@
+.recent-projects { margin-top: var(--sp-5); max-width: 580px; }
+.recent-projects h2 { margin: 0 0 var(--sp-2); color: var(--text); font-size: var(--fs-body); }
+.recent-projects ul { display: grid; gap: var(--sp-1); max-height: 208px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.recent-projects button { display: flex; align-items: flex-start; gap: var(--sp-2); width: 100%; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); color: var(--text); background: var(--panel); font: inherit; text-align: left; cursor: pointer; }
+.recent-projects button:hover { border-color: var(--accent); }
+.recent-projects button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.recent-projects button > span { display: grid; min-width: 0; }
+.recent-projects b, .recent-projects small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-projects small { color: var(--muted); font-size: var(--fs-caption); }
+.recent-projects .recent-running { color: var(--info); }

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "name": "SKY130 Op-Amp",
+  "description": "A six-transistor amplifier in SKY130: schematic, 45 conditions, random parts, layout and the circuit read back from the layout.",
+  "analog": {
+    "engine": "ngspice", "schematic": "schematic/follower.sch", "netlist": "tb/monte_carlo.cir", "pdk": "sky130A", "corner": "tt",
+    "analysis": { "type": "transient", "step": "20p", "stop": "110n", "signals": ["v(VINP)", "v(VOUT)", "v(IREF)"] },
+    "checks": [
+      { "name": "Output follows the high input", "signal": "v(VOUT)", "at": "59n", "minimum": 0.97, "maximum": 1.03 },
+      { "name": "Output follows the low input", "signal": "v(VOUT)", "at": "109n", "minimum": 0.87, "maximum": 0.93 },
+      { "name": "Bias voltage", "signal": "v(IREF)", "at": "109n", "minimum": 0.6, "maximum": 0.95 }
+    ]
+  },
+  "characterization": { "datasheet": "cace/sky130_ota.yaml", "source": "schematic" },
+  "monteCarlo": {
+    "samples": 25, "seed": 20260930, "variation": "mismatch",
+    "measurements": [ { "name": "output_final", "signal": "v(VOUT)", "statistic": "final", "minimum": 0.87, "maximum": 0.93 } ]
+  },
+  "layout": {
+    "engine": "magic",
+    "source": "layout/sky130_ota.mag",
+    "cell": "sky130_ota",
+    "pdk": "sky130A",
+    "reference": {
+      "spice": "reference/sky130_ota.spice",
+      "cell": "sky130_ota"
+    },
+    "postLayout": {
+      "bench": "tb/follower.cir",
+      "corner": "tt",
+      "rcThresholdMilliohms": 0,
+      "analysis": {
+        "step": "20p",
+        "stop": "110n",
+        "signals": ["v(VINP)", "v(VOUT)", "v(IREF)"]
+      },
+      "checks": [
+        { "name": "Output follows the high input", "signal": "v(VOUT)", "at": "59n", "minimum": 0.97, "maximum": 1.03 },
+        { "name": "Output follows the low input", "signal": "v(VOUT)", "at": "109n", "minimum": 0.87, "maximum": 0.93 },
+        { "name": "Bias voltage", "signal": "v(IREF)", "at": "109n", "minimum": 0.6, "maximum": 0.95 }
+      ]
+    }
+  }
+}

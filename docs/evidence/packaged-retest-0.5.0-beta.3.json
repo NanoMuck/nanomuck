@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "ledger": {
+    "testCase": "packaged-retest-0.5.0-beta.3",
+    "title": "0.5.0-beta.3: the installer unpacked and retested without installing it (no managed runtime or its tools, no desktop window, not a clean machine, not signed)",
+    "appBuild": {
+      "version": "0.5.0-beta.3",
+      "revision": "3ca639a",
+      "dirty": false
+    },
+    "platform": {
+      "os": "Windows 11",
+      "build": "26300",
+      "edition": "Home Single Language",
+      "wsl": false
+    }
+  },
+  "title": "0.5.0-beta.3 on the development PC: the build, the unpacked installer and the release folder",
+  "recordedOn": "2026-11-30",
+  "date": "2026-11-30",
+  "release": "0.5.0-beta.3",
+  "result": "failed",
+  "resultNote": "16 of 17 checks passed. V-14, the search for the developer's personal data, found the same files as in 0.5.0-beta.2 (see blockers). The result covers only these checks: what was not run is listed under notVerified.",
+  "blockers": [
+    "Personal data of the developer (Windows account name and local project path) in examples/pwm-analog-chip/layout/combined/core-em-native.log, density.log and fullchip-pvt.json: packed into siliconbenchd.exe, so in the installer and in every project made from the PWM analog chip template, and in the source archive of the release folder.",
+    "The source archive also holds docs/CLAUDE_HANDOFF.md, with the account path and an e-mail address.",
+    "Neither the installer, the release folder nor the source archive goes to anyone but the owner until the owner has decided how to remove this data, or to accept it. The same files, with the same match counts, are in 0.5.0-beta.2."
+  ],
+  "buildCommit": "3ca639ab88bd009a2a771624ef7b7a5d824039b8",
+  "installer": {
+    "name": "SiliconBench_0.5.0-beta.3_x64-setup.exe",
+    "bytes": 53326796,
+    "sha256": "4b3269a694f550521472c5feec648246d3e28a966ddccb7516774184534f4376",
+    "authenticode": "NotSigned"
+  },
+  "environment": "Development PC. WSL distribution name set to one that does not exist, private profiles, ports 8960 to 8999, builds offline. No installer or uninstaller was run, the desktop app was not started, nothing ran in a Linux distribution: no Nix, simulator or build tool ran (only the KLayout package inside the service, for the smoke test's microfabrication exports).",
+  "evidenceClasses": {
+    "S": "From source: the worktree at the build commit (gates, build, the window's interface served by the service from source, the search of the added lines)",
+    "P": "The packaged programs inspected as files after unpacking the installer with 7-Zip; nothing run",
+    "B": "The installer unpacked with 7-Zip, never installed: its service on a spare port with a private profile, the packaged interface in headless Chromium; no managed runtime and none of its tools",
+    "R": "The release tool and read-only checks of what it wrote"
+  },
+  "checks": [
+    {"id": "V-01", "class": "S", "passed": true, "check": "Gates on 3ca639a: ruff daemon tests scripts clean; pytest 2836 passed, 101 skipped, 0 failed; TypeScript clean; themes check; vitest 236 files, 3650 passed; vite build, revision not dirty"},
+    {"id": "V-02", "class": "S", "passed": true, "check": "Playwright whole suite, serial, with the stand-in service where a ready runtime is needed: 163 passed, 7 skipped by the specs, 0 failed"},
+    {"id": "V-03", "class": "S", "passed": true, "check": "cargo check and cargo test --release, offline and locked: 41 passed, 1 ignored"},
+    {"id": "V-04", "class": "S", "passed": true, "check": "Release build from the clean commit, offline: manifest revision 3ca639a, release mode, NotSigned, no updater artifacts, tree clean afterwards"},
+    {"id": "V-05", "class": "P", "passed": true, "check": "Installer unpacked (31 files, the same names as 0.5.0-beta.2): the service byte for byte the build output; the shell differs only in Tauri's 3-byte package-type marker; installer, programs and uninstaller NotSigned"},
+    {"id": "V-06", "class": "B", "passed": true, "check": "Packaged-service smoke 20 of 20, including scripts/smoke-installed.ps1 (64 ok lines: version and revision, 22 templates, targets, nodes, microfabrication exports, readiness blocked without a runtime, trust boundary, 21 installed legal files equal their sources)"},
+    {"id": "V-07", "class": "B", "passed": true, "check": "First screen of the packaged interface in headless Chromium: 15 pass, 2 notes, no console error, no failed request, revision 3ca639a shown and reported; every browser request went to the private port"},
+    {"id": "V-08", "class": "P", "passed": true, "check": "Packaged contents (21 of 21): project modules and data from the release worktree only, 586 data files equal tracked sources, templates and targets complete, nothing test-only (no browser-test stand-in or fixture), runtime scripts without carriage returns; 95 packaged evidence files of the PWM example match"},
+    {"id": "V-09", "class": "P", "passed": true, "check": "Both interface builds equal fresh rebuilds of the commit and carry 3ca639a; the shell holds the content security policy, the version and the asset names of the window's interface build"},
+    {"id": "V-10", "class": "S", "passed": true, "check": "First screen of the window's interface build, served by the service from source, in headless Chromium: 15 pass, 2 notes"},
+    {"id": "V-11", "class": "S", "passed": true, "check": "The npm packages used equal package-lock.json (156 compared, no mismatch); the four SBOM component lists equal 0.5.0-beta.2's"},
+    {"id": "V-12", "class": "R", "passed": true, "check": "Release folder complete: 16 files, licence gate passed with 0 findings and 29 warnings, readiness audit passed, 15 of 15 SHA-256 values verified twice; installer copy equal to the build output; release notes and tester guide equal to the build commit"},
+    {"id": "V-13", "class": "P", "passed": true, "check": "Byte search: the shell (build output and unpacked) holds plugin:window|destroy and plugin:webview|set_webview_zoom once each (whether the window closes or zooms was not tried)"},
+    {"id": "V-14", "class": "P", "passed": false, "check": "No developer personal data in what is handed out: found in 3 PWM example files in the service and the source archive, and in docs/CLAUDE_HANDOFF.md in the source archive (the same files and counts as 0.5.0-beta.2)"},
+    {"id": "V-15", "class": "B", "passed": true, "check": "Copied project on the unpacked service, with saved run records written as fixtures and no tool: 12 of 12 (runs count in their own folder; the copy lists them as earlier runs, counts none and serves their files as data; a re-check from the copy is refused and rewrites nothing; a second folder with the same run ids serves its own files)"},
+    {"id": "V-16", "class": "R", "passed": true, "check": "The source archive's comment is the build commit and its 2151 files equal the commit's files (line endings aside), none missing or extra"},
+    {"id": "V-17", "class": "S", "passed": true, "check": "Search of the lines added from 144b1e6 to 3ca639a for key, token or password literals: no match"}
+  ],
+  "summary": {"PASS": 16, "FAIL": 1},
+  "notVerified": [
+    "Installing this installer, upgrading over 0.5.0-beta.2, uninstalling, the silent /S install",
+    "Anything in the desktop (WebView2) window",
+    "Any simulator or build tool, or the managed WSL runtime: tool detection, LibreLane variables, chip planner, Xschem preview, the offline Nix reads in either setting, the setup step that keeps tool environments, a simulation, an RTL to GDSII build",
+    "A real hardened-block build and chip assembly with the new block-record rule: tested from source with fixture records only",
+    "On Linux, what the 0.5.0-beta.2 security fix changed in the terminal (sb-help, sb-ps, sb-where) and in the Step Inspector's eject and re-run commands",
+    "The Earlier runs section clicked in the packaged interface or the desktop window (no browser test of the suite covers it), and a project or records written by 0.5.0-beta.2 opened by this service",
+    "Waveform viewer timings on this build",
+    "A clean machine, a second user, runtime setup from zero, SmartScreen and Defender",
+    "Code signing, hosted CI, independent testers, npm audit (needs the network)"
+  ],
+  "evidenceFiles": [
+    {"file": "<beta3>/logs/gates-3ca639a/summary.txt", "sha256": "9414d26099ad1940b53e073d30d6a0774220ec26ec8c0380a842e54f07e6611b"},
+    {"file": "<beta3>/logs/build-3ca639a/summary.txt", "sha256": "202e2a40034fc87bf3f2a6a14cf8ed6608098c9aedfc142d6e1dd81127120546"},
+    {"file": "<beta3>/evidence/3ca639a/r1-extraction.json", "sha256": "e0bb38263b4fd43c67e3208d8d773e82ca7d6172c511b99b25eea142033f7079"},
+    {"file": "<beta3>/evidence/3ca639a/smoke/packaged-smoke-summary-20261130-170430.json", "sha256": "6ac8538cb3e860f1f202f2c1d839627c053e084337f508c751de0aa41bfe6c17"},
+    {"file": "<beta3>/evidence/3ca639a/smoke/packaged-smoke-installed-ps1-20261130-170430.txt", "sha256": "31d38fabf368d183edc019f486bcc099fff8e96fd68d3522c3296fcb17ba9602"},
+    {"file": "<beta3>/evidence/3ca639a/first-screen/smoke-gui-first-screen.json", "sha256": "a2a22fbf6f48fdf89a79abf11e5bf31e1eab37fc20e9b37d66932f0933b12186"},
+    {"file": "<beta3>/evidence/3ca639a/first-screen/browser-requests-20261130-170455.txt", "sha256": "372adef54af3fdeb695cc57afa21e44c452939955646bb3258445e61a4972abc"},
+    {"file": "<beta3>/evidence/3ca639a/window-interface-first-screen/smoke-gui-first-screen.json", "sha256": "81c315b2a7aa24bc1f7ae2dd8e145a1d73ccacd80e1a9717872f87916838367e"},
+    {"file": "<beta3>/evidence/3ca639a/window-interface-first-screen/browser-requests-20261130-170605.txt", "sha256": "fa734a8a80271369cbcee67b1b0a7d57cf790b24182d1f1aa86630da3fba3dd9"},
+    {"file": "<beta3>/evidence/3ca639a/package-check.json", "sha256": "faf1c806792bdba5ca14261f2435fd66b1684808d8b2813f84ba727fd60d10ab"},
+    {"file": "<beta3>/evidence/3ca639a/check-packaged-evidence.txt", "sha256": "a458ee1e9566587dce6e2d709f2b0f8324e6249a1ec5ee5840d3fb699efa4cc0"},
+    {"file": "<beta3>/evidence/3ca639a/deps-npm.json", "sha256": "6c46947aa2aba7510776bbb6d4f609ef1955d907f6414bb171f2e3074f4fdd36"},
+    {"file": "<beta3>/evidence/3ca639a/shell-commands.json", "sha256": "a621acc2ecf9ce8daf65ca7f95c5c5fb410609c118643d094bae7ce82d609aa3"},
+    {"file": "<beta3>/evidence/3ca639a/moved-folder-check.json", "sha256": "37019f1b2962771ce2d78e615df32ff2feb849a74d31e4dc7e42d6b5493b7378"},
+    {"file": "<release folder>/SHA256SUMS.txt", "sha256": "d8c6853657eca4740457ed21b95f7b31caa9020b2d866cdb6ea59048468e0fd2"},
+    {"file": "<beta3>/evidence/3ca639a/release-folder-check.json", "sha256": "b5190aa49695e6bb401deed031875c2439f15ef00833f5d335463d04a0fabaa2"},
+    {"file": "<beta3>/evidence/3ca639a/personal-data-scan.json", "sha256": "d49ccbb6d4d94fe10577f18b290482da2235bbe0972166931602096450e47744"},
+    {"file": "<beta3>/evidence/3ca639a/diff-credential-scan.txt", "sha256": "886021fecc6e1c1f188b3f4804da2ead518b31742afc19619924aaaec802c60a"}
+  ],
+  "evidenceFilesNote": "The evidence files are in the build workspace, not in the repository; <beta3> is that workspace's beta.3 folder."
+}

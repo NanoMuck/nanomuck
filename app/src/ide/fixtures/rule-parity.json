@@ -1,0 +1,2402 @@
+[
+{
+"expr": "B // 4 % 4 >> 8 > (-29) // B << 8",
+"values": {
+"A": 17,
+"B": 34,
+"C": 7
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(C * C % C + 22 << (A % 13))",
+"values": {
+"A": 33,
+"B": 18,
+"C": 9
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "2 < C + -False != 19",
+"values": {
+"A": 9,
+"B": 23,
+"C": 24
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(C // 32 * B) <= -C % 39",
+"values": {
+"A": 31,
+"B": 20,
+"C": 3
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(26 // A >> 1) > (False // A) << (8 % 13)",
+"values": {
+"A": 2,
+"B": 3,
+"C": 36
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(B // 12 + (A % 29)) <= A <= ((A >> 0) * C - A)",
+"values": {
+"A": 34,
+"B": 35,
+"C": 28
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((-(29 + 3)) << 5)",
+"values": {
+"A": 14,
+"B": 17,
+"C": 32
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "30 != (A % B) >> 0",
+"values": {
+"A": 20,
+"B": 32,
+"C": 3
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(7 + A) + C >> 1",
+"values": {
+"A": 7,
+"B": 12,
+"C": 9
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(-C) - True << 12",
+"values": {
+"A": 6,
+"B": 20,
+"C": 26
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "18 != (C * (False // B))",
+"values": {
+"A": 27,
+"B": 37,
+"C": 40
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "15 // A << (True % 13) % (B % 27)",
+"values": {
+"A": 3,
+"B": 24,
+"C": 13
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "B < -15 * -C",
+"values": {
+"A": 35,
+"B": 27,
+"C": 26
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "C * A >> 5 << (0 % A // 23 % 13)",
+"values": {
+"A": 10,
+"B": 18,
+"C": 8
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not (B < (-B * (C >> (False % 13))))",
+"values": {
+"A": 11,
+"B": 40,
+"C": 8
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "32 << (13 << 0 % 13) >= ((1 - B) - -4)",
+"values": {
+"A": 29,
+"B": 12,
+"C": 7
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not (C > 18)",
+"values": {
+"A": 13,
+"B": 12,
+"C": 0
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(31 // 39 + (B << (16 % 13))) >= 8 or ((34 // C) + 9 - C) == ((0 % C) - (0 % 35))",
+"values": {
+"A": 15,
+"B": 13,
+"C": 20
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not (C >= 6 + (13 // 37) and (15 >> 0 // C) <= 30 // -B)",
+"values": {
+"A": 39,
+"B": 2,
+"C": 25
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(-(B + B) + 5 << (C % 13) << (B % 13))",
+"values": {
+"A": 37,
+"B": 16,
+"C": 8
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not 28 < (29 // -B)",
+"values": {
+"A": 18,
+"B": 13,
+"C": 18
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((C - 32) << 3) >= (-B)",
+"values": {
+"A": 11,
+"B": 22,
+"C": 33
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(9 % C * (14 >> 3)) <= B > C",
+"values": {
+"A": 12,
+"B": 34,
+"C": 4
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(-0 + -C) != B",
+"values": {
+"A": 0,
+"B": 19,
+"C": 3
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "C",
+"values": {
+"A": 35,
+"B": 14,
+"C": 19
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(C + 34)",
+"values": {
+"A": 7,
+"B": 4,
+"C": 38
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "0 <= 4 % 9 + (24 << (C % 13))",
+"values": {
+"A": 1,
+"B": 23,
+"C": 39
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "-(36 % C) < -(-35) or not (35 % A >> ((13 * C) % 13)) > 18 + 30 * C",
+"values": {
+"A": 33,
+"B": 15,
+"C": 28
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not A - 18 > (-False << 3) or ((8 + 1) % B // 35) >= (-(3 // 9)) and -A % B <= 31 == B",
+"values": {
+"A": 9,
+"B": 34,
+"C": 31
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(13 % A) >> 0 * (B - 33 + B)",
+"values": {
+"A": 3,
+"B": 27,
+"C": 6
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(A << (2 % 13))",
+"values": {
+"A": 36,
+"B": 14,
+"C": 32
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(-(A + A) << 2)",
+"values": {
+"A": 10,
+"B": 39,
+"C": 37
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(A // C // 24 >> 8) >= (C // B) >> 8",
+"values": {
+"A": 33,
+"B": 2,
+"C": 5
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "False >= False",
+"values": {
+"A": 28,
+"B": 24,
+"C": 30
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "33",
+"values": {
+"A": 17,
+"B": 22,
+"C": 32
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "False != (B << 5) // C",
+"values": {
+"A": 36,
+"B": 3,
+"C": 38
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((A + C << (37 % 13)) // B << (C % 13) - 5 // 33)",
+"values": {
+"A": 38,
+"B": 23,
+"C": 8
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(B > ((C - 22) * (B >> 0)) or (34 - 16 // 16) > -(A << (A % 13)) == 22 // -C != A)",
+"values": {
+"A": 28,
+"B": 25,
+"C": 16
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "A << (3 // 2 % 13) << (-23 * B * A % 13)",
+"values": {
+"A": 37,
+"B": 26,
+"C": 5
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "A + C",
+"values": {
+"A": 15,
+"B": 17,
+"C": 38
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not C + A << (4 >> 0 % 13) != (2 // True << ((19 % 15) % 13)) <= -B // A",
+"values": {
+"A": 33,
+"B": 6,
+"C": 40
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not ((C // 5) * (21 - 10) > C + A << 5)",
+"values": {
+"A": 23,
+"B": 26,
+"C": 28
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "True + -(-False)",
+"values": {
+"A": 17,
+"B": 24,
+"C": 28
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "A",
+"values": {
+"A": 10,
+"B": 34,
+"C": 23
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((22 << 3) * C // 31 + 4)",
+"values": {
+"A": 40,
+"B": 37,
+"C": 18
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "C >> (C // B % 13) > -A",
+"values": {
+"A": 4,
+"B": 11,
+"C": 37
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((B << (11 % 13)) + -A >> 0)",
+"values": {
+"A": 11,
+"B": 22,
+"C": 40
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((True // C) + 33 + 26) << (A % 13)",
+"values": {
+"A": 11,
+"B": 2,
+"C": 14
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "37 < B << 12",
+"values": {
+"A": 2,
+"B": 27,
+"C": 9
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(24 + B // A) <= (B >> (33 % 13)) + 31",
+"values": {
+"A": 27,
+"B": 16,
+"C": 17
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "B // -True",
+"values": {
+"A": 37,
+"B": 35,
+"C": 31
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "13 < --A",
+"values": {
+"A": 23,
+"B": 11,
+"C": 3
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "B + (23 * B << 12)",
+"values": {
+"A": 36,
+"B": 1,
+"C": 29
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not (C >> 0) << 8 <= (2 << 3) >> ((-A) % 13) > 33 << ((B % A) % 13) > (7 << 65)",
+"values": {
+"A": 26,
+"B": 32,
+"C": 33
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "21 > -(38 % A)",
+"values": {
+"A": 26,
+"B": 35,
+"C": 5
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "A >> 2 <= False < 39 << 3 - (False << (C % 13))",
+"values": {
+"A": 1,
+"B": 6,
+"C": 32
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not -15 <= (A * (-A)) < (B * C >> 3)",
+"values": {
+"A": 27,
+"B": 11,
+"C": 34
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((27 // 7 * 7 << 1) + (B >> 8 << 1))",
+"values": {
+"A": 2,
+"B": 24,
+"C": 2
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "0 <= 35 // B * 34 // B",
+"values": {
+"A": 14,
+"B": 5,
+"C": 21
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "4",
+"values": {
+"A": 18,
+"B": 9,
+"C": 15
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(24 * 6 >> 2 // (B << (33 % 13) // 12))",
+"values": {
+"A": 16,
+"B": 6,
+"C": 3
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(21 % B << 12) <= 18 + 13",
+"values": {
+"A": 27,
+"B": 21,
+"C": 14
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "15",
+"values": {
+"A": 15,
+"B": 16,
+"C": 11
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((39 << 2) // 37 + ((A % True) * (A * 29)))",
+"values": {
+"A": 5,
+"B": 33,
+"C": 13
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(C + B * 30 >> (A % 13))",
+"values": {
+"A": 28,
+"B": 5,
+"C": 28
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(-A // B % ((-B) << 1))",
+"values": {
+"A": 27,
+"B": 12,
+"C": 3
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "9 - 35 % (A - B) % A",
+"values": {
+"A": 25,
+"B": 20,
+"C": 30
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(0 << 1 * (C - B)) + 9",
+"values": {
+"A": 5,
+"B": 8,
+"C": 19
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "A > -6 << (-35 % 13)",
+"values": {
+"A": 5,
+"B": 0,
+"C": 1
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "-15 + (-A)",
+"values": {
+"A": 15,
+"B": 0,
+"C": 10
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(-(2 // 27)) + 16",
+"values": {
+"A": 2,
+"B": 30,
+"C": 29
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "True < 27 >= True",
+"values": {
+"A": 40,
+"B": 12,
+"C": 2
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(A - B << 2) != (3 // 2 % C >> (B % 13))",
+"values": {
+"A": 36,
+"B": 39,
+"C": 40
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(22 * (B + 5) << (True % 13))",
+"values": {
+"A": 1,
+"B": 8,
+"C": 29
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "((14 - B) // (False - A)) != 31 >= (11 + 26) >> (A << 2 % 13)",
+"values": {
+"A": 12,
+"B": 18,
+"C": 4
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "17 + C + 8 >> 3 != False",
+"values": {
+"A": 2,
+"B": 1,
+"C": 29
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "A - A * 17 >> (12 % 13)",
+"values": {
+"A": 16,
+"B": 11,
+"C": 1
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "not ((False >> 2 + 10) <= -(17 >> (B % 13)) != C // C * A)",
+"values": {
+"A": 30,
+"B": 17,
+"C": 11
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "29 >= ((10 // 21) * B // A)",
+"values": {
+"A": 23,
+"B": 14,
+"C": 5
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "A << ((-(A - C)) % 13)",
+"values": {
+"A": 32,
+"B": 0,
+"C": 27
+},
+"holds": true,
+"reason": null
+},
+{
+"expr": "(A <= (-B) << 8 > 9 or 3 % B >> (A % 13) != ((A << 0) * (3 + 35)) <= 19 != 32)",
+"values": {
+"A": 25,
+"B": 34,
+"C": 33
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(26 // A >> 1) > (False // A) << (8 % 13)",
+"values": {
+"A": 33,
+"B": 21,
+"C": 5
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(B // 12 + (A % 29)) <= A <= ((A >> 0) * C - A)",
+"values": {
+"A": 8,
+"B": 28,
+"C": 24
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(B * (C >> (25 % 13))) >= 23 >= 2 >> 5 << 8",
+"values": {
+"A": 34,
+"B": 15,
+"C": 32
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(27 - 24 * 17) > (14 * (36 << 2)) >= (-(A << (A % 13))) != (-A >> (-11 % 13))",
+"values": {
+"A": 21,
+"B": 11,
+"C": 32
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "2 >> (A % 13)",
+"values": {
+"A": 10,
+"B": 37,
+"C": 14
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "15 // A << (True % 13) % (B % 27)",
+"values": {
+"A": 24,
+"B": 15,
+"C": 38
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "B < -15 * -C",
+"values": {
+"A": 0,
+"B": 20,
+"C": 0
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(-B - 32 // A) < B - (25 << (15 % 13))",
+"values": {
+"A": 1,
+"B": 18,
+"C": 24
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "21 <= ((A * 31) * (23 << (C % 13))) <= (True - C) % B + False != -C % B",
+"values": {
+"A": 36,
+"B": 15,
+"C": 2
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "((B // 15) * 8) > B * 29",
+"values": {
+"A": 35,
+"B": 23,
+"C": 10
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "B > (B << 1) * C - A",
+"values": {
+"A": 10,
+"B": 38,
+"C": 28
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not (C > 18)",
+"values": {
+"A": 33,
+"B": 21,
+"C": 27
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "--17 * (A % True)",
+"values": {
+"A": 15,
+"B": 16,
+"C": 31
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "((B >> (2 % 13)) * -10) >= True << 8 >> (True % A % 13)",
+"values": {
+"A": 7,
+"B": 37,
+"C": 12
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(-A) > 5",
+"values": {
+"A": 30,
+"B": 13,
+"C": 37
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "B != --B < (39 << 5)",
+"values": {
+"A": 15,
+"B": 6,
+"C": 3
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "12 <= C % 29 * True < 35 < -(8 << 12)",
+"values": {
+"A": 8,
+"B": 28,
+"C": 35
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(not 28 != (-A - 27) <= 5 and False - B // B > (28 << 2 % 5 // C))",
+"values": {
+"A": 35,
+"B": 16,
+"C": 33
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(A << (36 % 13)) >> 0 < (B % A) << 1",
+"values": {
+"A": 13,
+"B": 2,
+"C": 22
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "C * False << 0 == (-A) * (30 << 8)",
+"values": {
+"A": 37,
+"B": 0,
+"C": 40
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "((C - 32) << 3) >= (-B)",
+"values": {
+"A": 3,
+"B": 31,
+"C": 19
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "18 <= (B // A // -28)",
+"values": {
+"A": 8,
+"B": 24,
+"C": 8
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(9 % C * (14 >> 3)) <= B > C",
+"values": {
+"A": 4,
+"B": 12,
+"C": 27
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "C == -B",
+"values": {
+"A": 29,
+"B": 27,
+"C": 25
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not A >> (False << 8 % 13) == A",
+"values": {
+"A": 32,
+"B": 14,
+"C": 6
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "C",
+"values": {
+"A": 36,
+"B": 12,
+"C": 0
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(A << 3) - 5 % 6 == ((-False) // 39)",
+"values": {
+"A": 8,
+"B": 22,
+"C": 22
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "-True >= 12",
+"values": {
+"A": 1,
+"B": 20,
+"C": 13
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not A - 18 > (-False << 3) or ((8 + 1) % B // 35) >= (-(3 // 9)) and -A % B <= 31 == B",
+"values": {
+"A": 38,
+"B": 39,
+"C": 26
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(37 * 25 << 2 >> 12)",
+"values": {
+"A": 26,
+"B": 31,
+"C": 30
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(B >> (B % 13))",
+"values": {
+"A": 8,
+"B": 35,
+"C": 8
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "--A <= ((6 >> 8) // (19 << (14 % 13)))",
+"values": {
+"A": 5,
+"B": 22,
+"C": 27
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(B > ((C - 22) * (B >> 0)) or (34 - 16 // 16) > -(A << (A % 13)) == 22 // -C != A)",
+"values": {
+"A": 19,
+"B": 10,
+"C": 37
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(False + -(B >> (A % 13)))",
+"values": {
+"A": 32,
+"B": 30,
+"C": 12
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "-9 // 6 == 28 < (3 // A - True // B)",
+"values": {
+"A": 11,
+"B": 32,
+"C": 8
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not (B + A) + True << 0 != (-A * -B)",
+"values": {
+"A": 3,
+"B": 0,
+"C": 10
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(-B + A >= C and B % -True >= 39) or not ((--1) >= (--22)) and -B <= B < A",
+"values": {
+"A": 15,
+"B": 24,
+"C": 29
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not (A >> 8) * -11 != 19 % (30 + A)",
+"values": {
+"A": 36,
+"B": 37,
+"C": 34
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(A >> 2 % C) == ((A // True) - A)",
+"values": {
+"A": 10,
+"B": 30,
+"C": 9
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "((32 % B // C) % 11 >> 8 // (28 << 3))",
+"values": {
+"A": 12,
+"B": 10,
+"C": 18
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "B <= -B >= (True >> 0)",
+"values": {
+"A": 14,
+"B": 38,
+"C": 10
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "-8 >> (1 % 13) >= ((-34) >> (A % 13)) > ((-C) // True - B) == 22 and 19 < ((A + 29) << 0)",
+"values": {
+"A": 39,
+"B": 21,
+"C": 18
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "6 < ((-32) >> 3)",
+"values": {
+"A": 12,
+"B": 2,
+"C": 37
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(-A << 5) == (-3 // 20)",
+"values": {
+"A": 19,
+"B": 30,
+"C": 19
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(--13 > (False >> 8 >> 1) > A << 12 and not (35 < ((B << 3) // (A * A)) < (-7)))",
+"values": {
+"A": 38,
+"B": 34,
+"C": 29
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "13 < --A",
+"values": {
+"A": 9,
+"B": 35,
+"C": 31
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(7 + 35) <= 0 > (C - B) >> 3 <= B // 4 + 35",
+"values": {
+"A": 39,
+"B": 12,
+"C": 24
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(-3 > B << 12 - (C % 22) and C >= (-False // (11 * 24)))",
+"values": {
+"A": 28,
+"B": 9,
+"C": 3
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "A >> 2 <= False < 39 << 3 - (False << (C % 13))",
+"values": {
+"A": 29,
+"B": 35,
+"C": 40
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "False > 38 <= (A << (15 % 13)) < 2",
+"values": {
+"A": 36,
+"B": 36,
+"C": 14
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "3 > B << 2 + A",
+"values": {
+"A": 18,
+"B": 32,
+"C": 14
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(13 % True >> ((9 * 2) % 13) >> 5)",
+"values": {
+"A": 30,
+"B": 9,
+"C": 29
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(21 % B << 12) <= 18 + 13",
+"values": {
+"A": 13,
+"B": 23,
+"C": 16
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "1 != (8 + False * False) < -C % B == (-B % A)",
+"values": {
+"A": 37,
+"B": 4,
+"C": 3
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "9 - 35 % (A - B) % A",
+"values": {
+"A": 26,
+"B": 0,
+"C": 18
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "C << 1 <= (B >> 5) // (24 // 17)",
+"values": {
+"A": 38,
+"B": 29,
+"C": 25
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "-(21 // 9) == 36 >> (B % 13) + 36",
+"values": {
+"A": 9,
+"B": 36,
+"C": 31
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "19 != A < C >> 8 - -25",
+"values": {
+"A": 4,
+"B": 40,
+"C": 0
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(-10) == B % B >> 8",
+"values": {
+"A": 31,
+"B": 36,
+"C": 25
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not (33 >> 5) <= -23 <= 6 and -B >= 6 <= (26 >> 0) % A",
+"values": {
+"A": 38,
+"B": 22,
+"C": 35
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "31 < 2",
+"values": {
+"A": 36,
+"B": 29,
+"C": 4
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "C < B - B << (28 >> 8 % 13)",
+"values": {
+"A": 13,
+"B": 27,
+"C": 20
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "27 << (B % 13) < ((13 // 33) << ((A % A) % 13)) or 30 // (34 * B) == (True - B) + B > 38",
+"values": {
+"A": 28,
+"B": 29,
+"C": 31
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "2 - (15 % 25) < (-(36 << 5)) > -17 > 31 >> 12 // (17 // 29)",
+"values": {
+"A": 6,
+"B": 19,
+"C": 34
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not ((False >> 2 + 10) <= -(17 >> (B % 13)) != C // C * A)",
+"values": {
+"A": 14,
+"B": 34,
+"C": 38
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "B != (39 % 35) << (C % 13) == (B << 2) < C // 27 % (C % 0)",
+"values": {
+"A": 27,
+"B": 16,
+"C": 11
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "-12 + 15 == A - (B // 17) < (31 - 20) * B + 15",
+"values": {
+"A": 12,
+"B": 16,
+"C": 2
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "-23 % B // A >= ((16 << 1) // (35 >> 0)) >= 21 << 2 << (25 % 14 % 13) == 34",
+"values": {
+"A": 34,
+"B": 30,
+"C": 27
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not (15 // 4 + B % B > (B >> 12 % 25 % B))",
+"values": {
+"A": 5,
+"B": 37,
+"C": 9
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(-22 >> (30 % 13) < -(-A) < (5 + 23 + (B % 30)) >= 14 or False % 6 << (14 % 13) == A)",
+"values": {
+"A": 35,
+"B": 2,
+"C": 8
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "((10 // 22) % C * ((29 + B) + (False // B)))",
+"values": {
+"A": 33,
+"B": 34,
+"C": 8
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not ((False // B) << 2) >= -(A << 3) != -(B * B) or C <= -(7 >> (B % 13))",
+"values": {
+"A": 9,
+"B": 39,
+"C": 19
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "((-A) * True % ((-16) >> 12))",
+"values": {
+"A": 28,
+"B": 25,
+"C": 28
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "B < ((A // 8) // 39 + A)",
+"values": {
+"A": 6,
+"B": 11,
+"C": 20
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(25 - B // B) >> 5",
+"values": {
+"A": 4,
+"B": 35,
+"C": 22
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "not (not (30 == -A))",
+"values": {
+"A": 11,
+"B": 11,
+"C": 38
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "32 < ((B - False) // (C - True))",
+"values": {
+"A": 27,
+"B": 23,
+"C": 36
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "(29 << (2 % 13) >> 5) <= (6 % A >> (A // C % 13)) == (1 % (B + B))",
+"values": {
+"A": 23,
+"B": 11,
+"C": 37
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "10 >= A",
+"values": {
+"A": 32,
+"B": 19,
+"C": 16
+},
+"holds": false,
+"reason": null
+},
+{
+"expr": "B // 4 % 4 >> 8 > (-29) // B << 8",
+"values": {
+"A": 28,
+"B": 0,
+"C": 3
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(18 - (9 >> -1)) <= 19",
+"values": {
+"A": 5,
+"B": 6,
+"C": 26
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "23 > ((B // False) + (A // False))",
+"values": {
+"A": 19,
+"B": 10,
+"C": 6
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "-C % (False // B) < (0 % A << (B >> 65 % 13))",
+"values": {
+"A": 14,
+"B": 11,
+"C": 5
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "(-C - False) // ((20 // 2) // B % A)",
+"values": {
+"A": 1,
+"B": 28,
+"C": 36
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(((39 * C) - -27) % ((True % False) // (25 % 36)))",
+"values": {
+"A": 15,
+"B": 37,
+"C": 38
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "not ((35 * C) - 6 != True >> 65)",
+"values": {
+"A": 40,
+"B": 10,
+"C": 29
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(20 << -1 + 39 // False << 0)",
+"values": {
+"A": 21,
+"B": 13,
+"C": 16
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(-B) != ((34 - C) % (-0)) <= 34 < C",
+"values": {
+"A": 2,
+"B": 39,
+"C": 14
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "30 != (A % B) >> 0",
+"values": {
+"A": 0,
+"B": 0,
+"C": 4
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "((True % 40) << -1) == (C * (A % A))",
+"values": {
+"A": 10,
+"B": 7,
+"C": 25
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "((B >> (2 % 13)) * -10) >= True << 8 >> (True % A % 13)",
+"values": {
+"A": 0,
+"B": 19,
+"C": 40
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "((14 - C >> 65) // (37 - (C // 11)))",
+"values": {
+"A": 24,
+"B": 7,
+"C": 35
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "((40 << (14 % 13)) << -1) <= (15 + C << 0)",
+"values": {
+"A": 16,
+"B": 20,
+"C": 12
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(36 << 65) << (C - 4 % 13) < -(14 - 8) > 18 << 12",
+"values": {
+"A": 17,
+"B": 28,
+"C": 5
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(11 == (-False << 3) or (3 * 39) < B >> (B % 13) // (15 // C))",
+"values": {
+"A": 19,
+"B": 30,
+"C": 26
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(C >> (39 % 13) % (A >> 65)) <= ((25 % A) + (A >> 12))",
+"values": {
+"A": 12,
+"B": 16,
+"C": 26
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "not 28 < (29 // -B)",
+"values": {
+"A": 4,
+"B": 0,
+"C": 24
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "-C >> 0 <= (C % True) * (12 << (C % 13)) == (A % B) << ((30 >> 65) % 13)",
+"values": {
+"A": 33,
+"B": 22,
+"C": 39
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "37 % False // C + 27 >= B <= (-C << 3) != A // 20 * A // B",
+"values": {
+"A": 11,
+"B": 17,
+"C": 6
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "C != B == ((17 - True) << (True % 13)) <= 39 or C // A << 5 <= (B << 3 >> 65)",
+"values": {
+"A": 27,
+"B": 9,
+"C": 7
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(A * B // False) > 24 != 17 % 20 >> (True % 13)",
+"values": {
+"A": 18,
+"B": 27,
+"C": 7
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(3 >> 65) + 9 << (12 % 13) // 22 << 1 << (12 % 13)",
+"values": {
+"A": 39,
+"B": 24,
+"C": 20
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(C << 65 >= (4 - 30) - 32 - 12 and not (18 == True)) and (-(C << 0)) != False",
+"values": {
+"A": 17,
+"B": 2,
+"C": 11
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "-(36 % C) < -(-35) or not (35 % A >> ((13 * C) % 13)) > 18 + 30 * C",
+"values": {
+"A": 5,
+"B": 3,
+"C": 0
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "(True << -1) == (True - 14 % C)",
+"values": {
+"A": 4,
+"B": 24,
+"C": 33
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(-C % (18 // False)) == ((C - 18) + 16 % True) < ((37 * 14) + (33 // C))",
+"values": {
+"A": 6,
+"B": 22,
+"C": 0
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "((True // A) // (A // 31) >> -1)",
+"values": {
+"A": 32,
+"B": 7,
+"C": 26
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(39 % 18) // (B % 2) << 65",
+"values": {
+"A": 14,
+"B": 16,
+"C": 2
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "((C >> 3 // 7 - 23) <= (9 // B % (C // 33)) or ((-C) // (-21)) < C < 5)",
+"values": {
+"A": 34,
+"B": 15,
+"C": 17
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(-(39 << 65)) < -(False << 12) < C // C // (A << 2)",
+"values": {
+"A": 28,
+"B": 39,
+"C": 10
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "((40 * C) + 4 // (-B + B << 2))",
+"values": {
+"A": 11,
+"B": 26,
+"C": 20
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "((39 - 37) << 8) <= ((29 // C) // (B >> 8)) > 0 // 0 // 1",
+"values": {
+"A": 0,
+"B": 9,
+"C": 12
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(C >> -1 >> 2)",
+"values": {
+"A": 1,
+"B": 39,
+"C": 38
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(1 % C) * B // False != -22 << (2 % 13) == -(A * 20) > C - A >> 8",
+"values": {
+"A": 15,
+"B": 24,
+"C": 35
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "B - 28 >> 0 <= ((B >> 0) // (C * False))",
+"values": {
+"A": 24,
+"B": 21,
+"C": 38
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(((A << (A % 13)) << ((A >> 65) % 13)) - (33 - B) << (B % 13))",
+"values": {
+"A": 34,
+"B": 33,
+"C": 6
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(A >> ((9 * A) % 13)) > 22 * (28 // False) != ((32 // A) << 65) != (-A * 34 >> -1)",
+"values": {
+"A": 22,
+"B": 15,
+"C": 0
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "not not (B >= (A << (34 % 13) + 5) or B - B != B != (A << (False % 13) % (4 // 10)) < --A)",
+"values": {
+"A": 3,
+"B": 38,
+"C": 17
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "(-3 > B << 12 - (C % 22) and C >= (-False // (11 * 24)))",
+"values": {
+"A": 5,
+"B": 27,
+"C": 21
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "B > (B + True) << ((1 << 65) % 13)",
+"values": {
+"A": 23,
+"B": 20,
+"C": 36
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "-A <= 5 >> 65 > ((C << 0) // (-15))",
+"values": {
+"A": 34,
+"B": 9,
+"C": 19
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(B >> (A % 13) * 38) <= (False << (34 % 13) % C)",
+"values": {
+"A": 6,
+"B": 30,
+"C": 32
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "C >> 5 * (A - 38) > ((C >> (C % 13)) - 27 << 2)",
+"values": {
+"A": 30,
+"B": 6,
+"C": 17
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(0 << 1 * (C - B)) + 9",
+"values": {
+"A": 22,
+"B": 19,
+"C": 15
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "not (0 * C - 31) == B << (3 % 13) - 4",
+"values": {
+"A": 11,
+"B": 21,
+"C": 25
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(26 << (B % 13) * (38 << 65)) != -A",
+"values": {
+"A": 32,
+"B": 5,
+"C": 40
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(B % 0) % (4 + 19) < -A > B == 9 << 5",
+"values": {
+"A": 1,
+"B": 31,
+"C": 25
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "((14 - B) // (False - A)) != 31 >= (11 + 26) >> (A << 2 % 13)",
+"values": {
+"A": 37,
+"B": 31,
+"C": 40
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "not (6 < (C // B) << -1)",
+"values": {
+"A": 13,
+"B": 15,
+"C": 3
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "27 << (B % 13) < ((13 // 33) << ((A % A) % 13)) or 30 // (34 * B) == (True - B) + B > 38",
+"values": {
+"A": 12,
+"B": 0,
+"C": 21
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(-B) // (C * A) - 38 // 0",
+"values": {
+"A": 20,
+"B": 10,
+"C": 28
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "(B << (25 % 13)) >> -1 <= ((14 << 12) >> -1)",
+"values": {
+"A": 17,
+"B": 9,
+"C": 24
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "-C - 27 >> -1",
+"values": {
+"A": 27,
+"B": 10,
+"C": 10
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "not (not ((C + B % (A % C)) != 13 >> 65))",
+"values": {
+"A": 38,
+"B": 30,
+"C": 34
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(-9 // 39 + B == True >> 12 - A or (B - 12 - 27) >= C)",
+"values": {
+"A": 25,
+"B": 3,
+"C": 31
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "not ((-(A // B)) != 38 >> (A % 13) >> 65 > C >> 3 // 36 - False == ((-True) - (-22)))",
+"values": {
+"A": 10,
+"B": 27,
+"C": 25
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "30 + 12 % A % ((True + 17) % (21 % A))",
+"values": {
+"A": 7,
+"B": 38,
+"C": 4
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "(A * 9 >> 5) == 8 >> -1",
+"values": {
+"A": 6,
+"B": 14,
+"C": 22
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(((38 << 2) << -1) >> 0)",
+"values": {
+"A": 2,
+"B": 34,
+"C": 31
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(20 << 2 + -27)",
+"values": {
+"A": 5,
+"B": 4,
+"C": 6
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "True // B % (5 >> 3) > A > A // 16 * (26 * 22) > (False - 29 % (28 << 5))",
+"values": {
+"A": 27,
+"B": 15,
+"C": 15
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "((3 % B // -5) >> ((29 - A) * (39 >> 65) % 13))",
+"values": {
+"A": 26,
+"B": 15,
+"C": 16
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(((A - 40) - 26) + (C % 1 + True % False))",
+"values": {
+"A": 6,
+"B": 24,
+"C": 22
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "C - B < 21 - A >> -1",
+"values": {
+"A": 38,
+"B": 8,
+"C": 29
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "not ((C * A << (21 // B % 13)) != ((False << 65) // -False))",
+"values": {
+"A": 9,
+"B": 13,
+"C": 30
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(C // (34 - A) == 4 or C >= (28 % False << 65))",
+"values": {
+"A": 32,
+"B": 29,
+"C": 36
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "(A - 38 >> ((8 >> (4 % 13)) % 13)) != 10 >> (True % 13) % (C - B)",
+"values": {
+"A": 38,
+"B": 18,
+"C": 4
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "9 - 25 % (B >> (C % 13)) == -(C // A)",
+"values": {
+"A": 15,
+"B": 31,
+"C": 20
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "(C << (B * 32 - (8 << (C % 13)) % 13))",
+"values": {
+"A": 0,
+"B": 17,
+"C": 24
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "(C << 12 * 40 >> (C % 13)) >> (B // 38 - A % 13)",
+"values": {
+"A": 16,
+"B": 20,
+"C": 4
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "-(16 + C) != (B * A) + (A % False) != (B // 19)",
+"values": {
+"A": 38,
+"B": 29,
+"C": 7
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "-((27 - 33) >> ((19 // C) % 13))",
+"values": {
+"A": 8,
+"B": 35,
+"C": 0
+},
+"holds": false,
+"reason": "cannot be evaluated (integer division or modulo by zero)"
+},
+{
+"expr": "4 % False * 7 % 14 < (40 >> (7 % 13) - A) == ((16 << 3) >> -1)",
+"values": {
+"A": 30,
+"B": 28,
+"C": 25
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "(True >> (A % 13) >> ((29 % False) % 13) >> ((B % (B * C)) % 13))",
+"values": {
+"A": 12,
+"B": 1,
+"C": 15
+},
+"holds": false,
+"reason": "cannot be evaluated (integer modulo by zero)"
+},
+{
+"expr": "8 >> (B % 13) % B - 30 > (B >> 3 << 5)",
+"values": {
+"A": 6,
+"B": 39,
+"C": 22
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "not not ((37 % 8 + 10) != ((C >> 2) >> 65) == 39 and C % C * (B >> -1) != C)",
+"values": {
+"A": 9,
+"B": 40,
+"C": 18
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "B * (28 // 5) > B << 65 == -20 > (24 << (40 % 13) << 0)",
+"values": {
+"A": 5,
+"B": 32,
+"C": 17
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "A // C % (True >> 65) <= A << 0 >> 3 != (A % C) + 0 << (9 % 13)",
+"values": {
+"A": 14,
+"B": 31,
+"C": 12
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+},
+{
+"expr": "not (14 << 3 * 8 >> -1 >= (33 % True >> 8))",
+"values": {
+"A": 30,
+"B": 16,
+"C": 20
+},
+"holds": false,
+"reason": "cannot be evaluated (shift distance must be between 0 and 64)"
+}
+]

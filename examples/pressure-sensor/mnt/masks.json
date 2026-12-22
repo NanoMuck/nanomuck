@@ -1,0 +1,699 @@
+{
+  "schemaVersion": 1,
+  "id": "pressure-sensor-masks",
+  "name": "Pressure sensor, five masks",
+  "revision": "1.0.0",
+  "field": {
+    "widthUm": 4000,
+    "heightUm": 4000
+  },
+  "alignmentToleranceUm": {
+    "value": 2,
+    "status": "assumed",
+    "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+  },
+  "layers": [
+    {
+      "id": "piezoresistors",
+      "name": "Piezoresistors",
+      "gdsLayer": 1,
+      "datatype": 0,
+      "polarity": "as-drawn",
+      "biasUm": 0.0,
+      "scale": 1.0
+    },
+    {
+      "id": "contacts",
+      "name": "Contact holes",
+      "gdsLayer": 2,
+      "datatype": 0,
+      "polarity": "as-drawn",
+      "biasUm": 0.0,
+      "scale": 1.0
+    },
+    {
+      "id": "metal",
+      "name": "Metal",
+      "gdsLayer": 3,
+      "datatype": 0,
+      "polarity": "as-drawn",
+      "biasUm": 0.0,
+      "scale": 1.0
+    },
+    {
+      "id": "pad-opening",
+      "name": "Openings over the bond pads",
+      "gdsLayer": 4,
+      "datatype": 0,
+      "polarity": "as-drawn",
+      "biasUm": 0.0,
+      "scale": 1.0
+    },
+    {
+      "id": "membrane-window",
+      "name": "Membrane window (back)",
+      "gdsLayer": 5,
+      "datatype": 0,
+      "polarity": "as-drawn",
+      "biasUm": 0.0,
+      "scale": 1.0
+    },
+    {
+      "id": "drawing-help",
+      "name": "Membrane outline and names (a drawing help, not a mask)",
+      "gdsLayer": 10,
+      "datatype": 0,
+      "polarity": "as-drawn",
+      "biasUm": 0.0,
+      "scale": 1.0
+    }
+  ],
+  "devices": [
+    {
+      "id": "membrane",
+      "type": "membrane",
+      "x": 1142.911,
+      "y": 1142.911,
+      "params": {
+        "membraneUm": 1000,
+        "waferUm": 525,
+        "membraneThicknessUm": 20
+      },
+      "layers": {
+        "front": "drawing-help",
+        "back": "membrane-window"
+      }
+    },
+    {
+      "id": "bridge",
+      "type": "piezoresistor-bridge",
+      "x": 1500,
+      "y": 1500,
+      "params": {
+        "membraneUm": 1000,
+        "resistorLengthUm": 60,
+        "resistorWidthUm": 10,
+        "padUm": 20
+      },
+      "layers": {
+        "film": "piezoresistors",
+        "contact": "contacts",
+        "metal": "metal"
+      }
+    },
+    {
+      "id": "pad-vdd",
+      "type": "contact-pad",
+      "x": 700,
+      "y": 1925,
+      "params": {
+        "padUm": 150,
+        "openingInsetUm": 5
+      },
+      "layers": {
+        "metal": "metal",
+        "opening": "pad-opening"
+      }
+    },
+    {
+      "id": "pad-out2",
+      "type": "contact-pad",
+      "x": 3150,
+      "y": 2485,
+      "params": {
+        "padUm": 150,
+        "openingInsetUm": 5
+      },
+      "layers": {
+        "metal": "metal",
+        "opening": "pad-opening"
+      }
+    },
+    {
+      "id": "pad-out1",
+      "type": "contact-pad",
+      "x": 700,
+      "y": 1365,
+      "params": {
+        "padUm": 150,
+        "openingInsetUm": 5
+      },
+      "layers": {
+        "metal": "metal",
+        "opening": "pad-opening"
+      }
+    },
+    {
+      "id": "pad-gnd",
+      "type": "contact-pad",
+      "x": 3150,
+      "y": 1925,
+      "params": {
+        "padUm": 150,
+        "openingInsetUm": 5
+      },
+      "layers": {
+        "metal": "metal",
+        "opening": "pad-opening"
+      }
+    },
+    {
+      "id": "align-metal",
+      "type": "alignment-cross",
+      "x": 500,
+      "y": 3500,
+      "params": {
+        "sizeUm": 200,
+        "barUm": 10,
+        "gapUm": 5
+      },
+      "layers": {
+        "mark-a": "piezoresistors",
+        "mark-b": "metal"
+      }
+    },
+    {
+      "id": "align-back",
+      "type": "alignment-cross",
+      "x": 3500,
+      "y": 3500,
+      "params": {
+        "sizeUm": 200,
+        "barUm": 20,
+        "gapUm": 10
+      },
+      "layers": {
+        "mark-a": "piezoresistors",
+        "mark-b": "membrane-window"
+      }
+    },
+    {
+      "id": "vernier-metal",
+      "type": "vernier",
+      "x": 1000,
+      "y": 3500,
+      "params": {
+        "lines": 11,
+        "pitchUm": 12,
+        "vernierStepUm": 0.5,
+        "lineLengthUm": 40,
+        "lineWidthUm": 6
+      },
+      "layers": {
+        "scale-a": "piezoresistors",
+        "scale-b": "metal"
+      }
+    },
+    {
+      "id": "text-vdd",
+      "type": "label",
+      "x": 700,
+      "y": 2095,
+      "params": {
+        "text": "VDD",
+        "heightUm": 60
+      },
+      "layers": {
+        "text": "drawing-help"
+      }
+    },
+    {
+      "id": "text-out2",
+      "type": "label",
+      "x": 3150,
+      "y": 2655,
+      "params": {
+        "text": "OUT2",
+        "heightUm": 60
+      },
+      "layers": {
+        "text": "drawing-help"
+      }
+    },
+    {
+      "id": "text-out1",
+      "type": "label",
+      "x": 700,
+      "y": 1535,
+      "params": {
+        "text": "OUT1",
+        "heightUm": 60
+      },
+      "layers": {
+        "text": "drawing-help"
+      }
+    },
+    {
+      "id": "text-gnd",
+      "type": "label",
+      "x": 3150,
+      "y": 2095,
+      "params": {
+        "text": "GND",
+        "heightUm": 60
+      },
+      "layers": {
+        "text": "drawing-help"
+      }
+    }
+  ],
+  "drawn": [
+    {
+      "layer": "metal",
+      "polygons": [
+        [
+          [
+            845,
+            1990
+          ],
+          [
+            1500,
+            1990
+          ],
+          [
+            1500,
+            2010
+          ],
+          [
+            845,
+            2010
+          ]
+        ],
+        [
+          [
+            1480,
+            2000
+          ],
+          [
+            1500,
+            2000
+          ],
+          [
+            1500,
+            2570
+          ],
+          [
+            1480,
+            2570
+          ]
+        ],
+        [
+          [
+            1480,
+            2550
+          ],
+          [
+            1970,
+            2550
+          ],
+          [
+            1970,
+            2570
+          ],
+          [
+            1480,
+            2570
+          ]
+        ],
+        [
+          [
+            1950,
+            2490
+          ],
+          [
+            1970,
+            2490
+          ],
+          [
+            1970,
+            2570
+          ],
+          [
+            1950,
+            2570
+          ]
+        ],
+        [
+          [
+            2030,
+            2490
+          ],
+          [
+            2050,
+            2490
+          ],
+          [
+            2050,
+            2570
+          ],
+          [
+            2030,
+            2570
+          ]
+        ],
+        [
+          [
+            2030,
+            2550
+          ],
+          [
+            3155,
+            2550
+          ],
+          [
+            3155,
+            2570
+          ],
+          [
+            2030,
+            2570
+          ]
+        ],
+        [
+          [
+            2420,
+            2000
+          ],
+          [
+            2440,
+            2000
+          ],
+          [
+            2440,
+            2570
+          ],
+          [
+            2420,
+            2570
+          ]
+        ],
+        [
+          [
+            1560,
+            1430
+          ],
+          [
+            1580,
+            1430
+          ],
+          [
+            1580,
+            2000
+          ],
+          [
+            1560,
+            2000
+          ]
+        ],
+        [
+          [
+            845,
+            1430
+          ],
+          [
+            1970,
+            1430
+          ],
+          [
+            1970,
+            1450
+          ],
+          [
+            845,
+            1450
+          ]
+        ],
+        [
+          [
+            1950,
+            1430
+          ],
+          [
+            1970,
+            1430
+          ],
+          [
+            1970,
+            1510
+          ],
+          [
+            1950,
+            1510
+          ]
+        ],
+        [
+          [
+            2500,
+            1990
+          ],
+          [
+            3155,
+            1990
+          ],
+          [
+            3155,
+            2010
+          ],
+          [
+            2500,
+            2010
+          ]
+        ],
+        [
+          [
+            2500,
+            1430
+          ],
+          [
+            2520,
+            1430
+          ],
+          [
+            2520,
+            2000
+          ],
+          [
+            2500,
+            2000
+          ]
+        ],
+        [
+          [
+            2030,
+            1430
+          ],
+          [
+            2520,
+            1430
+          ],
+          [
+            2520,
+            1450
+          ],
+          [
+            2030,
+            1450
+          ]
+        ],
+        [
+          [
+            2030,
+            1430
+          ],
+          [
+            2050,
+            1430
+          ],
+          [
+            2050,
+            1510
+          ],
+          [
+            2030,
+            1510
+          ]
+        ]
+      ]
+    },
+    {
+      "layer": "piezoresistors",
+      "polygons": [
+        [
+          [
+            1950,
+            3450
+          ],
+          [
+            2050,
+            3450
+          ],
+          [
+            2050,
+            3550
+          ],
+          [
+            1950,
+            3550
+          ]
+        ]
+      ]
+    },
+    {
+      "layer": "contacts",
+      "polygons": [
+        [
+          [
+            1960,
+            3460
+          ],
+          [
+            2040,
+            3460
+          ],
+          [
+            2040,
+            3540
+          ],
+          [
+            1960,
+            3540
+          ]
+        ]
+      ]
+    },
+    {
+      "layer": "metal",
+      "polygons": [
+        [
+          [
+            1950,
+            3450
+          ],
+          [
+            2050,
+            3450
+          ],
+          [
+            2050,
+            3550
+          ],
+          [
+            1950,
+            3550
+          ]
+        ]
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "resistor-width",
+      "kind": "width",
+      "layer": "piezoresistors",
+      "value": {
+        "value": 5,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    },
+    {
+      "id": "resistor-gap",
+      "kind": "space",
+      "layer": "piezoresistors",
+      "value": {
+        "value": 5,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    },
+    {
+      "id": "contact-width",
+      "kind": "width",
+      "layer": "contacts",
+      "value": {
+        "value": 5,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    },
+    {
+      "id": "metal-width",
+      "kind": "width",
+      "layer": "metal",
+      "value": {
+        "value": 5,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    },
+    {
+      "id": "metal-gap",
+      "kind": "space",
+      "layer": "metal",
+      "value": {
+        "value": 5,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    },
+    {
+      "id": "contact-in-resistor",
+      "kind": "enclosure",
+      "layer": "piezoresistors",
+      "other": "contacts",
+      "value": {
+        "value": 2,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      },
+      "includeAlignment": true
+    },
+    {
+      "id": "contact-under-metal",
+      "kind": "enclosure",
+      "layer": "metal",
+      "other": "contacts",
+      "value": {
+        "value": 2,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      },
+      "includeAlignment": true
+    },
+    {
+      "id": "opening-on-pad",
+      "kind": "enclosure",
+      "layer": "metal",
+      "other": "pad-opening",
+      "value": {
+        "value": 2,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      },
+      "includeAlignment": true
+    },
+    {
+      "id": "pad-off-the-pit",
+      "kind": "separation",
+      "layer": "pad-opening",
+      "other": "membrane-window",
+      "value": {
+        "value": 200,
+        "status": "assumed",
+        "source": "Teaching value, made up for this lesson. Ask your lab for its own value."
+      }
+    }
+  ],
+  "wafer": {
+    "diameterMm": 100,
+    "edgeExclusionMm": 5,
+    "dieWidthUm": 4000,
+    "dieHeightUm": 4000,
+    "streetUm": 100,
+    "flatLengthMm": 32.5
+  },
+  "writer": {
+    "tool": null,
+    "note": "Ask the mask shop which file format and which polarity it wants, also for the back-side mask."
+  }
+}

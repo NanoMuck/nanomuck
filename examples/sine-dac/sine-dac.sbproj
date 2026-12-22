@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "name": "Sine DAC Lab",
+  "description": "A 4-bit sine generator in Verilog drives a resistor ladder with SKY130 transistors. 21 voltages are checked.",
+  "design": { "top": "sine_dac4", "sources": ["src/sine_dac4.sv"], "testbenches": ["tb/sine_dac4_tb.sv"] },
+  "simulation": { "engine": "verilator", "top": "sine_dac4_tb", "trace": true },
+  "asic": { "flow": "librelane", "pdk": "sky130A", "scl": "sky130_fd_sc_hd", "sdc": "constraints/sine_dac4.sdc", "dieArea": [0, 0, 100, 100], "clock": {"port": "clk", "periodNs": 10} },
+  "analog": {
+    "engine": "ngspice",
+    "netlist": "analog/sine_dac.cir",
+    "pdk": "sky130A",
+    "corner": "tt",
+    "analysis": { "type": "transient", "step": "0.5n", "stop": "3.22u", "signals": ["v(OUT)", "v(B3N)", "v(B2N)", "v(B1N)", "v(B0N)"] },
+    "checks": [
+      { "name": "Ramp, code 0", "signal": "v(OUT)", "at": "110n", "minimum": -0.05625, "maximum": 0.05625 },
+      { "name": "Ramp, code 1", "signal": "v(OUT)", "at": "210n", "minimum": 0.05625, "maximum": 0.16875 },
+      { "name": "Ramp, code 2", "signal": "v(OUT)", "at": "310n", "minimum": 0.16875, "maximum": 0.28125 },
+      { "name": "Ramp, code 3", "signal": "v(OUT)", "at": "410n", "minimum": 0.28125, "maximum": 0.39375 },
+      { "name": "Ramp, code 4", "signal": "v(OUT)", "at": "510n", "minimum": 0.39375, "maximum": 0.50625 },
+      { "name": "Ramp, code 5", "signal": "v(OUT)", "at": "610n", "minimum": 0.50625, "maximum": 0.61875 },
+      { "name": "Ramp, code 6", "signal": "v(OUT)", "at": "710n", "minimum": 0.61875, "maximum": 0.73125 },
+      { "name": "Ramp, code 7", "signal": "v(OUT)", "at": "810n", "minimum": 0.73125, "maximum": 0.84375 },
+      { "name": "Ramp, code 8", "signal": "v(OUT)", "at": "910n", "minimum": 0.84375, "maximum": 0.95625 },
+      { "name": "Ramp, code 9", "signal": "v(OUT)", "at": "1010n", "minimum": 0.95625, "maximum": 1.06875 },
+      { "name": "Ramp, code 10", "signal": "v(OUT)", "at": "1110n", "minimum": 1.06875, "maximum": 1.18125 },
+      { "name": "Ramp, code 11", "signal": "v(OUT)", "at": "1210n", "minimum": 1.18125, "maximum": 1.29375 },
+      { "name": "Ramp, code 12", "signal": "v(OUT)", "at": "1310n", "minimum": 1.29375, "maximum": 1.40625 },
+      { "name": "Ramp, code 13", "signal": "v(OUT)", "at": "1410n", "minimum": 1.40625, "maximum": 1.51875 },
+      { "name": "Ramp, code 14", "signal": "v(OUT)", "at": "1510n", "minimum": 1.51875, "maximum": 1.63125 },
+      { "name": "Ramp, code 15", "signal": "v(OUT)", "at": "1610n", "minimum": 1.63125, "maximum": 1.74375 },
+      { "name": "Sine step 0, code 8", "signal": "v(OUT)", "at": "1710n", "minimum": 0.84375, "maximum": 0.95625 },
+      { "name": "Sine step 2, code 13", "signal": "v(OUT)", "at": "1910n", "minimum": 1.40625, "maximum": 1.51875 },
+      { "name": "Sine step 4, code 15", "signal": "v(OUT)", "at": "2110n", "minimum": 1.63125, "maximum": 1.74375 },
+      { "name": "Sine step 8, code 8", "signal": "v(OUT)", "at": "2510n", "minimum": 0.84375, "maximum": 0.95625 },
+      { "name": "Sine step 12, code 0", "signal": "v(OUT)", "at": "2910n", "minimum": -0.05625, "maximum": 0.05625 }
+    ]
+  },
+  "monteCarlo": {
+    "samples": 25,
+    "seed": 20260930,
+    "variation": "mismatch",
+    "measurements": [
+      { "name": "last_value_code_5", "signal": "v(OUT)", "statistic": "final", "minimum": 0.50625, "maximum": 0.61875 },
+      { "name": "highest_value_code_15", "signal": "v(OUT)", "statistic": "maximum", "minimum": 1.63125, "maximum": 1.74375 }
+    ]
+  },
+  "layout": {
+    "engine": "magic",
+    "source": "layout/sine_dac_ladder.mag",
+    "cell": "sine_dac_ladder",
+    "pdk": "sky130A",
+    "reference": { "spice": "reference/sine_dac_ladder.spice", "cell": "sine_dac_ladder" },
+    "postLayout": {
+      "bench": "tb/postlayout_dac.cir",
+      "corner": "tt",
+      "rcThresholdMilliohms": 0,
+      "analysis": { "step": "0.5n", "stop": "3.22u", "signals": ["v(OUT)", "v(B3N)", "v(B2N)", "v(B1N)", "v(B0N)"] },
+      "checks": [
+        { "name": "Ramp, code 0", "signal": "v(OUT)", "at": "110n", "minimum": -0.05625, "maximum": 0.05625 },
+        { "name": "Ramp, code 1", "signal": "v(OUT)", "at": "210n", "minimum": 0.05625, "maximum": 0.16875 },
+        { "name": "Ramp, code 2", "signal": "v(OUT)", "at": "310n", "minimum": 0.16875, "maximum": 0.28125 },
+        { "name": "Ramp, code 3", "signal": "v(OUT)", "at": "410n", "minimum": 0.28125, "maximum": 0.39375 },
+        { "name": "Ramp, code 4", "signal": "v(OUT)", "at": "510n", "minimum": 0.39375, "maximum": 0.50625 },
+        { "name": "Ramp, code 5", "signal": "v(OUT)", "at": "610n", "minimum": 0.50625, "maximum": 0.61875 },
+        { "name": "Ramp, code 6", "signal": "v(OUT)", "at": "710n", "minimum": 0.61875, "maximum": 0.73125 },
+        { "name": "Ramp, code 7", "signal": "v(OUT)", "at": "810n", "minimum": 0.73125, "maximum": 0.84375 },
+        { "name": "Ramp, code 8", "signal": "v(OUT)", "at": "910n", "minimum": 0.84375, "maximum": 0.95625 },
+        { "name": "Ramp, code 9", "signal": "v(OUT)", "at": "1010n", "minimum": 0.95625, "maximum": 1.06875 },
+        { "name": "Ramp, code 10", "signal": "v(OUT)", "at": "1110n", "minimum": 1.06875, "maximum": 1.18125 },
+        { "name": "Ramp, code 11", "signal": "v(OUT)", "at": "1210n", "minimum": 1.18125, "maximum": 1.29375 },
+        { "name": "Ramp, code 12", "signal": "v(OUT)", "at": "1310n", "minimum": 1.29375, "maximum": 1.40625 },
+        { "name": "Ramp, code 13", "signal": "v(OUT)", "at": "1410n", "minimum": 1.40625, "maximum": 1.51875 },
+        { "name": "Ramp, code 14", "signal": "v(OUT)", "at": "1510n", "minimum": 1.51875, "maximum": 1.63125 },
+        { "name": "Ramp, code 15", "signal": "v(OUT)", "at": "1610n", "minimum": 1.63125, "maximum": 1.74375 },
+        { "name": "Sine step 0, code 8", "signal": "v(OUT)", "at": "1710n", "minimum": 0.84375, "maximum": 0.95625 },
+        { "name": "Sine step 2, code 13", "signal": "v(OUT)", "at": "1910n", "minimum": 1.40625, "maximum": 1.51875 },
+        { "name": "Sine step 4, code 15", "signal": "v(OUT)", "at": "2110n", "minimum": 1.63125, "maximum": 1.74375 },
+        { "name": "Sine step 8, code 8", "signal": "v(OUT)", "at": "2510n", "minimum": 0.84375, "maximum": 0.95625 },
+        { "name": "Sine step 12, code 0", "signal": "v(OUT)", "at": "2910n", "minimum": -0.05625, "maximum": 0.05625 }
+      ]
+    }
+  }
+}

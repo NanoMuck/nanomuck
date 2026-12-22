@@ -1,0 +1,246 @@
+{
+  "simulator": "ngspice-42 : Circuit level simulation program",
+  "pdkRevision": "0536d02d875c8f67dd7cca3902ac457e62f20005",
+  "sourceSha256": "41aab78931ac3d987cbda877c2b36eb8cb213cf29ffda7f7b13d3008d8357b10",
+  "scope": "Run the flattened extracted transistor circuit with its actual PWM logic.",
+  "status": "completed",
+  "corner": "ss",
+  "temperatureC": 125.0,
+  "voltageV": 1.95,
+  "stopS": 5.9999999999999995e-05,
+  "padResistanceOhm": 500,
+  "padCapacitanceF": 5e-12,
+  "samples": 30924,
+  "pwmMinV": 0.0130606705,
+  "pwmMaxV": 1.96285198,
+  "pwmRisingTimesS": [
+    1.70220328e-06,
+    3.30220286e-06,
+    4.90220266e-06,
+    6.50220257e-06,
+    8.1022025e-06,
+    9.70220247e-06,
+    1.13022025e-05,
+    1.29022025e-05,
+    1.45022025e-05,
+    1.61022025e-05,
+    1.77021492e-05,
+    1.93022025e-05,
+    2.09021492e-05,
+    2.25022025e-05,
+    2.41021492e-05,
+    2.57022025e-05,
+    2.73022025e-05,
+    2.89022025e-05,
+    3.05022025e-05,
+    3.21022025e-05,
+    3.37022025e-05,
+    3.53022025e-05,
+    3.69022025e-05,
+    3.85022025e-05,
+    4.01022025e-05,
+    4.17022025e-05,
+    4.33022025e-05,
+    4.49022025e-05,
+    4.65022025e-05,
+    4.81022025e-05,
+    4.97022025e-05,
+    5.13022025e-05,
+    5.29022025e-05,
+    5.45022025e-05,
+    5.61022025e-05,
+    5.77022025e-05,
+    5.93022025e-05
+  ],
+  "waveform": "layout/combined/pvt/ss-125C-1.95V.csv",
+  "readyForTapeout": false,
+  "instrumentationVersion": 2,
+  "analogDevices": [
+    {
+      "instance": "X108",
+      "model": "sky130_fd_pr__nfet_01v8",
+      "terminals": {
+        "d": "a_23550_5600.t2",
+        "g": "ua[0].t1",
+        "s": "ua[0].t2",
+        "b": "VGND.t5091"
+      }
+    },
+    {
+      "instance": "X343",
+      "model": "sky130_fd_pr__pfet_01v8",
+      "terminals": {
+        "d": "VDPWR.t4980",
+        "g": "a_23392_5600.t0",
+        "s": "a_23392_5600.t1",
+        "b": "VDPWR.t4979"
+      }
+    },
+    {
+      "instance": "X1273",
+      "model": "sky130_fd_pr__nfet_01v8",
+      "terminals": {
+        "d": "VGND.t5040",
+        "g": "a_25450_2712.t1",
+        "s": "a_25450_2712.t2",
+        "b": "VGND.t5039"
+      }
+    },
+    {
+      "instance": "X1499",
+      "model": "sky130_fd_pr__nfet_01v8",
+      "terminals": {
+        "d": "a_23550_5600.t1",
+        "g": "ua[1].t4",
+        "s": "a_23392_5600.t2",
+        "b": "VGND.t5078"
+      }
+    },
+    {
+      "instance": "X2650",
+      "model": "sky130_fd_pr__nfet_01v8",
+      "terminals": {
+        "d": "VGND.t5074",
+        "g": "a_25450_2712.t3",
+        "s": "a_23550_5600.t0",
+        "b": "VGND.t5073"
+      }
+    },
+    {
+      "instance": "X2756",
+      "model": "sky130_fd_pr__pfet_01v8",
+      "terminals": {
+        "d": "VDPWR.t4761",
+        "g": "a_23392_5600.t3",
+        "s": "ua[0].t0",
+        "b": "VDPWR.t4760"
+      }
+    }
+  ],
+  "settlingReview": {
+    "criterion": "Three consecutive PWM periods differ by <= 1 mV in mean/min/max",
+    "periods": [
+      {
+        "outputMeanV": 0.9720768085118814,
+        "outputMinV": 0.830105344,
+        "outputMaxV": 1.11647209,
+        "supplyMeanA": 2.494511807672907e-05,
+        "supplyPeakA": 0.000594362755
+      },
+      {
+        "outputMeanV": 0.9720768086488711,
+        "outputMinV": 0.830105344,
+        "outputMaxV": 1.11647209,
+        "supplyMeanA": 2.4945118078975714e-05,
+        "supplyPeakA": 0.000594362755
+      },
+      {
+        "outputMeanV": 0.9720768086822107,
+        "outputMinV": 0.830105344,
+        "outputMaxV": 1.11647209,
+        "supplyMeanA": 2.4945118075241065e-05,
+        "supplyPeakA": 0.000594362755
+      }
+    ],
+    "maximumChangeV": 1.369897528746833e-10,
+    "passed": true,
+    "scope": "Only this simulated PVT condition; not reliability or shuttle acceptance"
+  },
+  "waveformSha256": "b535add5e529ff1d81a2771ddca8f608136ce374263e81241f727219f59e6352",
+  "electricalReview": {
+    "status": "reviewed",
+    "limits": {
+      "gateDifferentialV": 1.95,
+      "drainDifferentialV": 1.95,
+      "bodyMinimumV": -1.95,
+      "nmosNormalizedBodyMaximumV": 0.3,
+      "pmosNormalizedBodyMaximumV": 0.1,
+      "analogPadCurrentA": 0.004
+    },
+    "analogDevices": [
+      {
+        "instance": "X108",
+        "model": "sky130_fd_pr__nfet_01v8",
+        "maximumGateDifferentialV": 0.8677364289999999,
+        "maximumDrainDifferentialV": 0.8672139600000001,
+        "normalizedBodyMinV": -1.816850569218,
+        "normalizedBodyMaxV": -0.829486007866,
+        "normalizedBodyMaximumAllowedV": 0.3,
+        "passed": true
+      },
+      {
+        "instance": "X343",
+        "model": "sky130_fd_pr__pfet_01v8",
+        "maximumGateDifferentialV": 0.951154776,
+        "maximumDrainDifferentialV": 0.9508405959999999,
+        "normalizedBodyMinV": -0.9511554659999999,
+        "normalizedBodyMaxV": -0.88328568,
+        "normalizedBodyMaximumAllowedV": 0.1,
+        "passed": true
+      },
+      {
+        "instance": "X1273",
+        "model": "sky130_fd_pr__nfet_01v8",
+        "maximumGateDifferentialV": 0.73517397166,
+        "maximumDrainDifferentialV": 0.73440219466,
+        "normalizedBodyMinV": -0.735170512625,
+        "normalizedBodyMaxV": -0.7348304385950001,
+        "normalizedBodyMaximumAllowedV": 0.3,
+        "passed": true
+      },
+      {
+        "instance": "X1499",
+        "model": "sky130_fd_pr__nfet_01v8",
+        "maximumGateDifferentialV": 0.9874025869999999,
+        "maximumDrainDifferentialV": 0.936112736,
+        "normalizedBodyMinV": -1.0659034404180001,
+        "normalizedBodyMaxV": -0.996596046488,
+        "normalizedBodyMaximumAllowedV": 0.3,
+        "passed": true
+      },
+      {
+        "instance": "X2650",
+        "model": "sky130_fd_pr__nfet_01v8",
+        "maximumGateDifferentialV": 0.73534405449,
+        "maximumDrainDifferentialV": 0.96112969422,
+        "normalizedBodyMinV": -0.9619670713730001,
+        "normalizedBodyMaxV": -0.128398919146,
+        "normalizedBodyMaximumAllowedV": 0.3,
+        "passed": true
+      },
+      {
+        "instance": "X2756",
+        "model": "sky130_fd_pr__pfet_01v8",
+        "maximumGateDifferentialV": 0.951149945,
+        "maximumDrainDifferentialV": 1.119369483,
+        "normalizedBodyMinV": -1.119577033,
+        "normalizedBodyMaxV": -0.13113107000000013,
+        "normalizedBodyMaximumAllowedV": 0.1,
+        "passed": true
+      }
+    ],
+    "analogPadCurrents": {
+      "ua0PeakA": 3.433039999999998e-06,
+      "ua1PeakA": 4.619539999999756e-06
+    },
+    "passed": true,
+    "sources": [
+      "https://github.com/google/skywater-pdk/blob/main/docs/rules/device-details.rst",
+      "https://tinytapeout.com/specs/analog/"
+    ],
+    "scope": "Six analog MOS terminal voltages and both pad branch currents at recorded steps",
+    "excluded": [
+      "Digital-cell internal voltage stress",
+      "Lifetime/aging",
+      "Electromigration/current-density signoff",
+      "ESD/latch-up qualification",
+      "Shuttle PDN and package extraction"
+    ]
+  },
+  "functionalChecks": {
+    "logicLow": true,
+    "logicHigh": true,
+    "pwmPeriodWithinOnePercent": true
+  },
+  "casePassed": true
+}

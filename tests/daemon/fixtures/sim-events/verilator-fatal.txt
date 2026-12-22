@@ -1,0 +1,6 @@
+$ verilator --binary --timing --assert --top-module counter_tb -o sim-counter_tb --trace rtl/counter.sv tb/counter_tb.sv
+$ /tmp/nanomuck-sim-1-obj/sim-counter_tb
+[55000] %Fatal: counter_tb.sv:22: Assertion failed in TOP.counter_tb: count mismatch at cycle 3: got 2
+%Error: tb/counter_tb.sv:22: Verilog $stop
+Aborting...
+[nanomuck] Simulation failed with exit code 134

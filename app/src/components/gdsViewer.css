@@ -1,0 +1,55 @@
+/* In-IDE GDS layout viewer. Theme tokens only (defined for every theme in styles.css); no raw colours.
+   The drawing surface is dark in every theme on purpose: PDK layer colours are chosen for a dark
+   background. The light themes map their dark text token onto the surface, and their light background
+   token onto the canvas ink (cell outlines and names), so the drawing stays readable there too. */
+
+.gds-viewer { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; overflow: auto; background: var(--bg); color: var(--text); font-size: var(--fs-caption); }
+.gds-viewer > * { flex-shrink: 0; }
+.gds-viewer :is(button, input) { font: inherit; }
+
+/* Toolbar */
+.gds-viewer button { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); line-height: 1.3; cursor: pointer; }
+.gds-viewer button:hover:not(:disabled) { border-color: var(--info-line); }
+.gds-viewer button:disabled { opacity: 0.5; cursor: not-allowed; }
+.gds-viewer button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.gds-viewer .gds-native { border-color: var(--accent); }
+.gds-viewer :is(button, input, canvas):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Drawing surface */
+.gds-viewer > .gds-body { flex: 1 1 0; min-height: 120px; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); }
+.gds-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+:root:is([data-theme="light"], [data-theme="soft"]) .gds-stage { background: var(--text); }
+.gds-stage:only-child { grid-area: 1 / 1 / -1 / -1; }
+.gds-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; color: var(--text); cursor: grab; touch-action: none; user-select: none; }
+:root:is([data-theme="light"], [data-theme="soft"]) .gds-canvas { color: var(--on-accent); }
+.gds-canvas[data-dragging="true"] { cursor: grabbing; }
+.gds-viewer .gds-canvas:focus-visible { outline-offset: -3px; }
+/* The scale bar: the line below and the two ends are as wide as its text says. A ground of its own keeps it readable over shapes of any colour. */
+.gds-scale { position: absolute; bottom: var(--sp-3); left: var(--sp-3); box-sizing: border-box; padding-bottom: 1px; border: 2px solid currentColor; border-top: 0; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.3; text-align: center; white-space: nowrap; pointer-events: none; }
+:root:is([data-theme="light"], [data-theme="soft"]) .gds-scale { background: var(--text); color: var(--on-accent); }
+.gds-overlay { position: absolute; left: 50%; top: 50%; max-width: 80%; padding: var(--sp-2) var(--sp-4); transform: translate(-50%, -50%); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); color: var(--text); text-align: center; pointer-events: none; }
+.gds-alert { position: absolute; z-index: 2; top: 12px; right: 12px; left: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--danger-line); border-radius: var(--r-box); background: var(--danger-bg); color: var(--text); box-shadow: var(--elev-1); }
+.gds-alert span { overflow-wrap: anywhere; }
+
+/* Layer panel */
+.gds-presets { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 var(--sp-2); }
+.gds-viewer .gds-presets button { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-caption); }
+.gds-filter { margin: 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); }
+.gds-layer-list { flex: 1 1 auto; min-height: 6rem; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.gds-layer label { display: grid; grid-template-columns: auto 14px minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); cursor: pointer; }
+.gds-layer label:hover { background: var(--panel-2); }
+.gds-swatch { width: 14px; height: 14px; border: 1px solid var(--border-control); border-radius: var(--r-box); forced-color-adjust: none; }
+.gds-layer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gds-layer-key, .gds-layer-count { color: var(--muted); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.gds-layer-count { min-width: 5ch; text-align: right; }
+.gds-empty { margin: 0; padding: var(--sp-1) var(--sp-2); color: var(--muted); }
+.gds-provenance { margin: 0; padding: var(--sp-2) var(--sp-2); border-top: 1px solid var(--border); color: var(--muted); font-size: var(--fs-caption); line-height: 1.4; }
+
+/* Hint and status */
+.gds-hint { display: flex; align-items: center; gap: var(--sp-2); margin: 0; padding: var(--sp-1) var(--sp-3); border-top: 1px solid var(--border); color: var(--muted); font-size: var(--fs-caption); }
+.gds-status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-4); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-variant-numeric: tabular-nums; }
+.gds-warn { padding: 2px var(--sp-2); border-left: 3px solid var(--warn-line); background: var(--warn-bg); color: var(--text); font-weight: 600; }
+/* The pointer readout changes on every mouse move: it owns its row and never wraps, so the bar keeps its height and the canvas is not resized under the pointer. */
+.gds-status .gds-pointer { flex: 1 0 100%; min-width: 0; min-height: 1.45em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gds-status .gds-updating { min-width: 9ch; }
+

@@ -1,0 +1,6 @@
+{
+  "status": 400,
+  "body": {
+    "detail": "Cannot apply stage mv_accel: SB_LANES: 5 is not one of 1, 2, 4, 6, 12"
+  }
+}

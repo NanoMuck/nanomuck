@@ -1,0 +1,17 @@
+{
+  "ok": false,
+  "errors": [
+    {
+      "path": "SB_LANES",
+      "message": "5 is not one of 1, 2, 4, 6, 12"
+    }
+  ],
+  "values": {
+    "SB_DATA_BITS": 8,
+    "SB_ACC_BITS": 20,
+    "SB_LANES": 5,
+    "SB_COLS": 36,
+    "SB_SHIFT": 6,
+    "SB_SAT": 1
+  }
+}

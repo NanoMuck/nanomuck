@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "description": "Fixture rules for the parts of the fake executable that are not Python distributions.",
+  "components": [
+    {
+      "id": "cpython",
+      "name": "cpython",
+      "type": "platform",
+      "versionSource": "toc-python-version",
+      "licence": "PSF-2.0",
+      "licenceStatus": "verified-from-file",
+      "evidence": "fixture",
+      "patterns": ["python3.dll", "python3?.dll", "python3??.dll", "python3???.dll"]
+    },
+    {
+      "id": "microsoft-vc-runtime",
+      "name": "microsoft-vc-runtime",
+      "type": "library",
+      "licence": "LicenseRef-Microsoft-Distributable-Code",
+      "licenceStatus": "stated",
+      "evidence": "fixture",
+      "patterns": ["vcruntime140*.dll"]
+    }
+  ]
+}

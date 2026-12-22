@@ -1,0 +1,51 @@
+{
+  "shuttle": "ttihp27a",
+  "pdk": "ihp-sg13cmos5l",
+  "librelane": "3.1.0rc1",
+  "pdkVersion": "IHP-Open-PDK e73adb4045731ddec21634146d536380057f6a26",
+  "sources": {
+    "template": {
+      "repository": "https://github.com/TinyTapeout/ttihp-verilog-template",
+      "commit": "3b87b05b738e62103995470f655c4d218d6407fb",
+      "license": "Apache-2.0"
+    },
+    "support": {
+      "repository": "https://github.com/TinyTapeout/tt-support-tools",
+      "commit": "a329b99ef7e38e8c7953c06e2a02fb94bf67dbdd",
+      "license": "Apache-2.0"
+    }
+  },
+  "files": {
+    "template/.github/workflows/docs.yaml": "f1f1703d81122536924bdf7f02bd13a42f9b785f3bf4bdbe74deab36df9e44e7",
+    "template/.github/workflows/fpga.yaml": "191bdd40e22a607525ab1d43cda1a35ebbd28d5fe1327771c437921c4cfbc83d",
+    "template/.github/workflows/gds.yaml": "5f66a75e8c02f8a17065b7ef2d5390d2b48a3dea9fcb2e790179a79d82f9325d",
+    "template/.github/workflows/test.yaml": "fdd55b40e7bf565da6ad813dcdc334893b2deb51e4755aec2ec8dcc425f8b55e",
+    "template/.gitignore": "2604093bf2d60943f1fd178db7bcb89a188c53a61260659db4b583fa88c92287",
+    "template/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "template/README.md": "d1a8071bb26fcbdd935c981e886f07058c994b6887e2eabd362ac275f8535b34",
+    "template/docs/info.md": "5136c8e93ed18107c6524a964cfe46f72282f02b6c6b83790e35ffad7a873b8a",
+    "template/info.yaml": "183c4b9bc7dde9f0ee335f61e5654664f2cb5ba6df204eeff2cbdbac750c1d2e",
+    "template/src/config.json": "7766d605c208be88c9ba61d41f406fd404b10168397f4160a637f2b9905574a5",
+    "template/src/project.v": "743b565c95299d3f7a7a36fbecf62573b495f52b96118d4db2e0656a24c35ef8",
+    "template/test/Makefile": "0fcb3f116a3a279f4b59697da4315d2f7f6d674ea57164bbe4bb9b30b82ad673",
+    "template/test/README.md": "725c04fcc2293d2ac2b3bdca4faad1125a424ee7fcebc8fd66276d87bf30a6e6",
+    "template/test/requirements.txt": "c1ba8e1b931e68c3ff600bb849f20975435fedbb7e5f83932095a05d2dca1372",
+    "template/test/tb.gtkw": "aad62770ad1b98dc6151569c325fdb6101e5fd74e3412e2a0ccb7fbab08c4ba6",
+    "template/test/tb.v": "43d5f6500930f530753274855e7e0c7678f39b5e47ca3615657a5fb03a43eeda",
+    "template/test/test.py": "f75fe7a019ec0666b2705f7962b3a4ce5e4697d7ce18c31e27a1b9e95be66833",
+    "support/LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "support/tech/ihp-sg13cmos5l/tile_sizes.yaml": "cb3a515ca37c5d3275ae73adce94dd197232068ba0ece368d28a9a5641b00601",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_1x1_pgvdd.def": "de99d06c15fb1362bf9dcd0c8e53299d92851027e95d2c075ae3391704d7e0c1",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_1x2_pgvdd.def": "255feefc136ef4ac5b8c48eb1cef635aa41a960822a036acfc02a3a8e94f7bf7",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_2x2_pgvdd.def": "b823a2c21d2fb04d53ca875226631904dc7a5d994560b763780203b07ae4ef01",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_3x2_pgvdd.def": "528d63c4db3fb5ce4d73dfc2eac269ec2d4582e5ea038f862287804c4522b0a3",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_3x4_pgvdd.def": "258f88b78afbf3b4103b6dc342bf3ebcfafcfd6d741b6dc15482acc12f71fa89",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_4x2_pgvdd.def": "73668d9694e6836a936560ef163a4d43ddbc7fe8fbbe4793d86405349626dfd9",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_4x4_pgvdd.def": "bc399dac5fa07be5dfccafb57effc9e8cc90a4028388596d3d192055ca1fd4d7",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_5x4_pgvdd.def": "8dfebe3afcc32375ca2953fac527883e6d34b46852aace606f57f2c65f9e94ff",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_6x2_pgvdd.def": "4612f495a07188df60e14b6fec938d5356f485f6e07a62374e56f0a5ab2ff7bf",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_6x4_pgvdd.def": "b46d9a0ee8352160e48dbc8312f092f985629061df736c7f46d58686535a76f4",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_8x2_pgvdd.def": "2d0596eb4329e3ee1c1a5625f0617dfaf55d28433fd81d77aa103176d144fec1",
+    "support/tech/ihp-sg13cmos5l/def/tt_block_8x4_pgvdd.def": "64b52f2150f699edc7fb500c2f486a51eca66fd91d3efb7347200bd2cf83a2ee"
+  }
+}

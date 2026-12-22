@@ -1,0 +1,13 @@
+$timescale 1ns $end
+$scope module a $end
+$scope module b $end
+$var wire 1 ! x $end
+$upscope $end
+$upscope $end
+$upscope $end
+$scope module c $end
+$var wire 1 " y $end
+$enddefinitions $end
+#0
+1!
+0"

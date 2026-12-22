@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "name": "SKY130 CMOS Inverter",
+  "description": "A transistor-level SKY130A inverter using native Xschem symbols and foundry ngspice models.",
+  "analog": {
+    "engine": "ngspice",
+    "pdk": "sky130A",
+    "corner": "tt",
+    "schematic": "schematic/sky130_cmos_inverter.sch",
+    "analysis": {
+      "type": "transient",
+      "step": "10p",
+      "stop": "8n",
+      "signals": ["v(in)", "v(out)"]
+    }
+  }
+}

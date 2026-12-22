@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "name": "Portable inference MAC",
+  "description": "Signed fixed-point streaming dot-product building block; not a trained character recognition engine. Read README.md. Stages 2 and 3 add the quantised inference lab: a parameterised MAC and a small matrix-vector accelerator with a bit-exact Python reference (see GUIDE.md).",
+  "design": {
+    "top": "inference_mac",
+    "sources": ["src/inference_mac.sv", "src/sb_requant.sv", "src/qmac.sv", "src/mv_accel.sv"],
+    "testbenches": ["tb/inference_mac_tb.sv", "tb/qmac_tb.sv", "tb/mv_accel_tb.sv"],
+    "includeDirs": ["src", "generated"],
+    "dependencies": [
+      "generated/vectors.svh",
+      "generated/weights.svh",
+      "generated/expected_counts.svh",
+      "generated/reference-report.json",
+      "model/weights.json"
+    ]
+  },
+  "simulation": {"engine": "verilator", "top": "inference_mac_tb", "trace": true},
+  "asic": {"flow": "librelane", "pdk": "sky130A", "scl": "sky130_fd_sc_hd", "sdc": "constraints/inference_mac.sdc", "clock": {"port": "clk", "periodNs": 25}}
+}

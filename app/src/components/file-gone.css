@@ -1,0 +1,8 @@
+.file-gone { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-size: var(--fs-body); }
+.file-gone > span { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.file-gone > button { height: var(--h-ctl); padding: 0 var(--sp-3); border: 1px solid var(--border-control); border-radius: 4px; background: transparent; color: inherit; }
+.file-gone > button:hover { background: var(--panel-3); }
+.file-gone > button:disabled { color: var(--text-disabled); }
+/* The strip takes its height from the editor below it: the tile does not begin to scroll. */
+.tile-content:has(> .file-gone) { display: flex; flex-direction: column; overflow: hidden; }
+.tile-content:has(> .file-gone) > .editor-wrap { flex: 1; height: auto; min-height: 0; }

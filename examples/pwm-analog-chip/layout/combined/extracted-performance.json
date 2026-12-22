@@ -1,0 +1,104 @@
+{
+  "simulator": "ngspice-42 : Circuit level simulation program",
+  "pdkRevision": "0536d02d875c8f67dd7cca3902ac457e62f20005",
+  "status": "completed",
+  "scope": "Characterize actual top-layout capacitances, not an ideal RC schematic.\n\nDigital macro internals are separately verified. PWM drive here is an ideal\ntest stimulus at the core's 10MHz/16 frequency; this is not transistor cosim\nor a full distributed-RC/power-grid signoff certificate.\n",
+  "sourceSha256": "b566d11724934024d5a0351a3eec786b6af63f1061bf091aaff7cac62a374e20",
+  "supplyV": 1.8,
+  "loadF": 1e-13,
+  "pwmPeriodS": 1.6e-06,
+  "parasitics": "Native capacitance and coupling >0.1fF; macro overlap adjustment disabled for explicit digital black box; not distributed resistance",
+  "corners": [
+    {
+      "corner": "tt",
+      "temperatureC": -40,
+      "outputMeanV": 0.8978272756358697,
+      "outputRippleV": 0.52204738,
+      "supplyMeanA": 1.2478510444489684e-05,
+      "waveform": "layout/combined/characterization/tt--40.csv",
+      "samples": 6833,
+      "waveformSha256": "1b1d46a9ac50e5652d2befcc376ffbf25c00fde0b3a646fea586565fec162d1e"
+    },
+    {
+      "corner": "tt",
+      "temperatureC": 27,
+      "outputMeanV": 0.8991106528734542,
+      "outputRippleV": 0.510673985,
+      "supplyMeanA": 1.3013209469071964e-05,
+      "waveform": "layout/combined/characterization/tt-27.csv",
+      "samples": 6833,
+      "waveformSha256": "9103a2b58815ac0aeda47ec5b7d89c9d1a7095992590a5a767e3e9bc28e9048c"
+    },
+    {
+      "corner": "tt",
+      "temperatureC": 125,
+      "outputMeanV": 0.9013857877596468,
+      "outputRippleV": 0.4832008969999999,
+      "supplyMeanA": 1.3222000601834613e-05,
+      "waveform": "layout/combined/characterization/tt-125.csv",
+      "samples": 6833,
+      "waveformSha256": "b5dd6131ab9128762f4078a5d46c50efd5e3e0939390e4810fdfb9ab1d85ec63"
+    },
+    {
+      "corner": "ss",
+      "temperatureC": -40,
+      "outputMeanV": 0.8977826251381831,
+      "outputRippleV": 0.5189618830000001,
+      "supplyMeanA": 1.1820985921215334e-05,
+      "waveform": "layout/combined/characterization/ss--40.csv",
+      "samples": 6833,
+      "waveformSha256": "e27b3cdc7b7f40a4b322d72f4f5838a538070b3426b71c926758276842a32333"
+    },
+    {
+      "corner": "ss",
+      "temperatureC": 27,
+      "outputMeanV": 0.898853978188996,
+      "outputRippleV": 0.509611257,
+      "supplyMeanA": 1.2346509171402347e-05,
+      "waveform": "layout/combined/characterization/ss-27.csv",
+      "samples": 6833,
+      "waveformSha256": "ed3ca7d59f002e7fccdf39aebb0bd6c8dd51fd5093e670c370b795be5cc93d73"
+    },
+    {
+      "corner": "ss",
+      "temperatureC": 125,
+      "outputMeanV": 0.9008487526573037,
+      "outputRippleV": 0.482830145,
+      "supplyMeanA": 1.2593547416814972e-05,
+      "waveform": "layout/combined/characterization/ss-125.csv",
+      "samples": 6833,
+      "waveformSha256": "b044bb878bce2364b5479816ee42b6ca07a90ed2b84e13b640944b404e8ed351"
+    },
+    {
+      "corner": "ff",
+      "temperatureC": -40,
+      "outputMeanV": 0.8979402597448893,
+      "outputRippleV": 0.5236648599999999,
+      "supplyMeanA": 1.3132470631319164e-05,
+      "waveform": "layout/combined/characterization/ff--40.csv",
+      "samples": 6833,
+      "waveformSha256": "518ea0671cb07ac8ba22621132598ebf6840560b85891b5e0e4c87d9a67703c5"
+    },
+    {
+      "corner": "ff",
+      "temperatureC": 27,
+      "outputMeanV": 0.8994226064488601,
+      "outputRippleV": 0.511027155,
+      "supplyMeanA": 1.3652441200923314e-05,
+      "waveform": "layout/combined/characterization/ff-27.csv",
+      "samples": 6833,
+      "waveformSha256": "b6a156e5e3ea11980bd3c025b010c93f1945fe90ba6dd7d41914eb0dc0d7b223"
+    },
+    {
+      "corner": "ff",
+      "temperatureC": 125,
+      "outputMeanV": 0.9019930972295325,
+      "outputRippleV": 0.48329158000000005,
+      "supplyMeanA": 1.3804952929072953e-05,
+      "waveform": "layout/combined/characterization/ff-125.csv",
+      "samples": 6833,
+      "waveformSha256": "cc2e27e20aaa611000875411d6ece1b5c637295e9e00569e658e469fc903fbb9"
+    }
+  ],
+  "readyForTapeout": false
+}

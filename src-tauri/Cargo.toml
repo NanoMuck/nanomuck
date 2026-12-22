@@ -1,0 +1,41 @@
+[package]
+name = "nanomuck"
+version = "0.5.0-rc.6"
+description = "Open-source hardware design workbench"
+authors = ["NanoMuck contributors"]
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+name = "nanomuck_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+# Per-launch access token (SEC-2/SEC-4, docs/LOCAL_TRUST.md, src/launch_trust.rs). Both are already in
+# the lock as dependencies of tauri (getrandom 0.3.4, sha2 0.10.9), so nothing new is downloaded or
+# compiled: getrandom is the operating system's random source for the token, sha2 is the SHA-256 of the
+# keyed proof (HMAC) the service gives to show it holds the token.
+getrandom = "0.3"
+sha2 = "0.10"
+# In-app updates (checklist UPD-1). Pinned to one exact release: 2.12.0 is the newest that works with
+# the tauri 2.11.x this project is locked to (2.13 and later need tauri 2.12). The window has no
+# JavaScript updater package: it asks the commands in src/updates.rs (docs/UPDATES.md).
+tauri-plugin-updater = "=2.12.0"
+# tauri::generate_context! writes the `plugins` object of tauri.conf.json (the updater's key and
+# address) into the build as serde_json values, so the crate must name serde_json. Already in the
+# lock at this version (it is tauri's own dependency); pinned to it, nothing new is downloaded.
+serde_json = "=1.0.151"
+
+[features]
+# `cargo test --features updater-fixture-tests` also runs the real updater plugin against a fixture
+# server (src/updates.rs, mod plugin_behaviour; docs/UPDATES.md says how to run it on Windows). It is off
+# by default: tauri's mock runtime makes a Windows test executable import TaskDialogIndirect from
+# comctl32 v6, which a plain `cargo test` executable (no manifest) cannot start with, and it would stop
+# every other test of this crate from running. Nothing new is downloaded: it is one more feature of
+# the tauri package above.
+updater-fixture-tests = ["tauri/test"]

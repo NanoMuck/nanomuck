@@ -1,0 +1,319 @@
+{
+ "date": "2026-11-29T23:54:15.519Z",
+ "commit": "92c5735",
+ "engine": "msedge",
+ "parts": [
+  "unit",
+  "browser"
+ ],
+ "machine": {
+  "cpu": "Intel(R) Core(TM) Ultra 9 275HX",
+  "threads": 24,
+  "memoryGiB": 15.4
+ },
+ "versions": {
+  "playwrightChromium": {
+   "version": "141.0.7390.37",
+   "deviceMemory": 8,
+   "hardwareConcurrency": 24
+  },
+  "installedEdge": {
+   "version": "158.0.4370.45",
+   "deviceMemory": 16,
+   "hardwareConcurrency": 24
+  },
+  "installedWebView2": [
+   "158.0.4370.33",
+   "158.0.4370.45"
+  ]
+ },
+ "big": {
+  "exit": 0,
+  "file": "chip-synthetic.vcd",
+  "route": "chunks",
+  "defaultBudgetLimit": {
+   "state": "limit",
+   "error": null,
+   "headerMs": 18.400000005960464,
+   "doneMs": null,
+   "firstByteMs": 8,
+   "longTasks": [],
+   "maxInflight": 5505024,
+   "changes": null,
+   "modelBytes": null,
+   "bytes": null,
+   "declared": 1760,
+   "limit": {
+    "reason": "model-budget",
+    "projected": 1288514914,
+    "budget": 1073741824
+   },
+   "times": {
+    "state": 0.9000000059604645,
+    "header": 26.400000005960464,
+    "progress": 29,
+    "limit": 29.600000001490116
+   },
+   "limitAfterHeaderMs": 3.1999999955296516,
+   "rss": {
+    "peakMiB": 94,
+    "processes": 2,
+    "all": "browser:140MiB,crashpad-handler:10MiB,gpu-process:120MiB,utility:43MiB,utility:20MiB,renderer:32MiB,renderer:94MiB"
+   }
+  },
+  "subsetSignals": {
+   "chosen": 88,
+   "declared": 1760
+  },
+  "subset5Percent": {
+   "state": "done",
+   "error": null,
+   "headerMs": 15.5,
+   "doneMs": 16369,
+   "firstByteMs": 8.899999998509884,
+   "longTasks": [],
+   "maxInflight": 8388608,
+   "changes": 6584540,
+   "modelBytes": 89624480,
+   "bytes": 2327502374,
+   "declared": 1760,
+   "limit": null,
+   "times": {
+    "state": 0.8999999985098839,
+    "header": 24.5,
+    "progress": 28.600000001490116,
+    "done": 16369
+   },
+   "rss": {
+    "peakMiB": 424,
+    "processes": 2,
+    "all": "browser:155MiB,crashpad-handler:10MiB,gpu-process:120MiB,utility:44MiB,utility:20MiB,renderer:32MiB,renderer:424MiB,utility:19MiB,utility:31MiB"
+   }
+  },
+  "fullModel": {
+   "state": "done",
+   "error": null,
+   "headerMs": 17.600000001490116,
+   "doneMs": 23413.19999999553,
+   "firstByteMs": 9,
+   "longTasks": [],
+   "maxInflight": 8388608,
+   "changes": 126570099,
+   "modelBytes": 1629036306,
+   "bytes": 2327502374,
+   "declared": 1760,
+   "limit": null,
+   "times": {
+    "state": 0.8999999985098839,
+    "header": 26.69999999552965,
+    "progress": 29.899999998509884,
+    "done": 23413.19999999553
+   },
+   "rss": {
+    "peakMiB": 2093,
+    "processes": 2,
+    "all": "browser:155MiB,crashpad-handler:10MiB,gpu-process:119MiB,utility:44MiB,utility:20MiB,renderer:33MiB,renderer:2093MiB,utility:19MiB"
+   },
+   "bytesPerChange": 12.870625201928616,
+   "peakOverModel": 1.347219555461522
+  },
+  "commit": "92c5735"
+ },
+ "unit": {
+  "exit": 0,
+  "records": [
+   {
+    "id": "B10",
+    "defaultDocument": 72,
+    "withEverythingOpen": 740,
+    "markerRows": 100,
+    "addedByTable": 668
+   },
+   {
+    "id": "B18-search",
+    "changes": 1000000,
+    "comparisons": 1000000,
+    "searchMs": 5.5,
+    "countMs": 5.7
+   },
+   {
+    "id": "B18-edge",
+    "changes": 10000000,
+    "probes": "24,23,23,23",
+    "bound": 50,
+    "ms": 0.35
+   },
+   {
+    "id": "B12",
+    "rows": 100,
+    "changesPerRow": 10000000,
+    "worstProbesPerRow": 24,
+    "bound": 50,
+    "ms": 5.35
+   }
+  ],
+  "printed": []
+ },
+ "browser": {
+  "exit": 0,
+  "tests": [
+   {
+    "title": "W5a-A6: a 1 M x 6 file keeps a one-sample spike visible zoomed out; first paint within 1.0 s and interaction within one frame (B11)",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "69 MiB: parse 391.4 ms, first frame 24.2 ms, navigation to painted 845 ms; draw p95 8.7 ms, worst by kind {\"ctrl+wheel\":6.8,\"pan drag\":5.7,\"keys\":9.1,\"cursor\":7.9}"
+    ],
+    "printed": [
+     "B11 69 MiB: parse 391.4 ms, first frame 24.2 ms, navigation to painted 845 ms; draw p95 8.7 ms, worst by kind {\"ctrl+wheel\":6.8,\"pan drag\":5.7,\"keys\":9.1,\"cursor\":7.9}"
+    ]
+   },
+   {
+    "title": "W3c-A1 S-BEG step 1: the manifest's default rows are drawn at once, fitted, with values and one cursor at the first change",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "W3c-A1: rows drawn 65 ms after the click (250 ms, gate 750); B1 41 ms after the response ended (150 ms, gate 450)"
+    ],
+    "printed": [
+     "W3c-A1: rows drawn 65 ms after the click (250 ms, gate 750); B1 41 ms after the response ended (150 ms, gate 450)"
+    ]
+   },
+   {
+    "title": "W6-A5 the PNG starts with the PNG signature at the expected size, in the palette, within 1 s at 1920 x 1080",
+    "status": "passed",
+    "retries": 0,
+    "measured": [],
+    "printed": [
+     "B15: PNG 2500 x 356 in 232 ms (1,000 ms, gate 3,000)"
+    ]
+   },
+   {
+    "title": "W6-A5 CSV of 1,000,000 lines within 3 s, and Too many rows to export above it",
+    "status": "passed",
+    "retries": 0,
+    "measured": [],
+    "printed": [
+     "B15: CSV of 1,000,000 lines in 286 ms (3,000 ms, gate 9,000)"
+    ]
+   },
+   {
+    "title": "W2-A7: an 18 MB file shows its tree within 250 ms of the first byte (B2) and loads without a main-thread task over 50 ms (B7)",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "18 MB: header 15 ms after the first byte, done 157 ms, long tasks []"
+    ],
+    "printed": []
+   },
+   {
+    "title": "W2-A7: a 186 MB file shows its tree within 250 ms of the first byte (B2), with no long main-thread task (B7) and a bounded window",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "186 MB: header 20 ms, done 1130 ms, long tasks [], max in flight 8388608"
+    ],
+    "printed": []
+   },
+   {
+    "title": "W2-A7: a cancel with a full credit window stops within 100 ms (B8)",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "cancel with 7733248 bytes in flight (most 7733248): 5.70 ms"
+    ],
+    "printed": []
+   },
+   {
+    "title": "W2-A7: a 200,000-signal header shows its tree and filters within budget with no long task (B20)",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "200,000 signals: header 100 ms, filter 3.3 ms (11 hits), long tasks []"
+    ],
+    "printed": []
+   },
+   {
+    "title": "W8-A3 B9: 30 rows pan, zoom and step within the frame counters; the times are recorded",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "metrics {\"B9.rowsDrawn\":24,\"B9.changes\":30000030,\"B9.loadMs\":3247,\"B9.drawMedianMs\":1.9,\"B9.drawP95Ms\":21.4,\"B9.frameP95Ms\":4.3,\"B10.elements\":144}"
+    ],
+    "printed": [
+     "B9 {\"B9.rowsDrawn\":24,\"B9.changes\":30000030,\"B9.loadMs\":3247,\"B9.drawMedianMs\":1.9,\"B9.drawP95Ms\":21.4,\"B9.frameP95Ms\":4.3,\"B10.elements\":144}"
+    ]
+   },
+   {
+    "title": "W8-A3 B9b: 30 bus rows with distinct values pan, zoom and step within the frame counters; the times are recorded",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "metrics {\"B9b.rowsDrawn\":24,\"B9b.changes\":300030,\"B9b.loadMs\":147,\"B9b.drawMedianMs\":1.1,\"B9b.drawP95Ms\":1.7,\"B9b.frameP95Ms\":4.3,\"B10.elements\":216}"
+    ],
+    "printed": [
+     "B9b {\"B9b.rowsDrawn\":24,\"B9b.changes\":300030,\"B9b.loadMs\":147,\"B9b.drawMedianMs\":1.1,\"B9b.drawP95Ms\":1.7,\"B9b.frameP95Ms\":4.3,\"B10.elements\":216}"
+    ]
+   },
+   {
+    "title": "W6-A4 a re-run with changed data reloads in place with ghost rows and '2 rows missing' within 1.2 x the first load",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "B17: first load 73 ms, reload 68 ms (1.2 x, gate 3.6 x)"
+    ],
+    "printed": [
+     "B17: first load 73 ms, reload 68 ms (1.2 x, gate 3.6 x)"
+    ]
+   },
+   {
+    "title": "W3a-A6: both canvases redraw within 100 ms of a theme change (B14, 3x margin) in one frame, with the new --wave-* values on the pixels",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "B14 theme change to redrawn canvases (budget 100 ms, gate 300 ms): light 0.8 ms, contrast 0.7 ms, dark 1.2 ms, light 0.8 ms"
+    ],
+    "printed": []
+   },
+   {
+    "title": "W3a-B9: 30 rows of 1 M changes at 2,000 px stay within the probe bound per column and the draw median budget (3x margin)",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "B9 30 scalar rows x 1 M changes, 2,000 px, 120 frames of pan and zoom: query and issue median 4.90 ms, p95 9.20 ms, max 11.50 ms; rAF cadence median 4.2 ms, p95 8.4 ms, max 12.6 ms; probes per column at most 18.0"
+    ],
+    "printed": []
+   },
+   {
+    "title": "W3a-B9b: 30 bus rows with distinct values draw at most 1,500 labels a frame and stay within the draw median budget (3x margin)",
+    "status": "passed",
+    "retries": 0,
+    "measured": [
+     "B9b 30 bus rows, 3,000 px, 120 frames of panning: labels per frame at most 1500; query and issue median 3.20 ms, p95 4.70 ms, max 17.80 ms; rAF cadence median 4.2 ms, p95 12.4 ms, max 287.4 ms"
+    ],
+    "printed": []
+   }
+  ]
+ },
+ "metrics": {
+  "B18-search.searchMs": 5.5,
+  "B18-search.countMs": 5.7,
+  "B18-edge.ms": 0.35,
+  "B12.ms": 5.35,
+  "B9.rowsDrawn": 24,
+  "B9.changes": 30000030,
+  "B9.loadMs": 3247,
+  "B9.drawMedianMs": 1.9,
+  "B9.drawP95Ms": 21.4,
+  "B9.frameP95Ms": 4.3,
+  "B10.elements": 216,
+  "B9b.rowsDrawn": 24,
+  "B9b.changes": 300030,
+  "B9b.loadMs": 147,
+  "B9b.drawMedianMs": 1.1,
+  "B9b.drawP95Ms": 1.7,
+  "B9b.frameP95Ms": 4.3,
+  "B5.subset5Percent.doneMs": 16369,
+  "B5.fullModel.doneMs": 23413.19999999553
+ }
+}

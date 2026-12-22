@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "description": "Parts of nanomuckd.exe that are not Python distributions: the interpreter and the DLLs that travel with it. scripts/sbom/bundle_sbom.py assigns a bundled file to a component here when its file name matches a pattern and no installed distribution owns it. licenceStatus says how the licence was established: 'verified-from-file' means the licence text or notice was read in a file on the build machine (named in evidence); 'stated' means it is the upstream project's published licence, not read from the binary itself. A bundled file that matches no rule and no distribution makes the gate fail (unattributed-bundle-file): add a rule only after reading what the file is.",
+  "components": [
+    {
+      "id": "cpython",
+      "name": "cpython",
+      "type": "platform",
+      "versionSource": "toc-python-version",
+      "licence": "PSF-2.0",
+      "licenceStatus": "verified-from-file",
+      "evidence": "LICENSE.txt in the Python 3.13 installation that built the executable, section B (Python Software Foundation License Version 2); the same file carries the notices of bzip2 and libffi and the Microsoft Distributable Code conditions of the Windows build. Copy: THIRD_PARTY/licenses/cpython-3.13.15-LICENSE.txt",
+      "patterns": ["python3.dll", "python3?.dll", "python3??.dll", "python3???.dll"]
+    },
+    {
+      "id": "openssl",
+      "name": "openssl",
+      "type": "library",
+      "licence": "Apache-2.0",
+      "licenceStatus": "stated",
+      "evidence": "libcrypto-3.dll and libssl-3.dll ship with the Windows build of CPython. Their version resources, read on the build machine, say 'The OpenSSL Toolkit' 3.0.21 from 'The OpenSSL Project'. OpenSSL 3.x is published under Apache-2.0 (the upstream's licence, not read from the DLLs). The LICENSE.txt of that Python ends with an unlabelled Apache License 2.0 text, which is consistent with this but does not name OpenSSL.",
+      "patterns": ["libcrypto-*.dll", "libssl-*.dll"]
+    },
+    {
+      "id": "libffi",
+      "name": "libffi",
+      "type": "library",
+      "licence": "MIT",
+      "licenceStatus": "verified-from-file",
+      "evidence": "The LICENSE.txt of the Python that built the executable reproduces the libffi copyright notice and an MIT-style permission notice.",
+      "patterns": ["libffi-*.dll"]
+    },
+    {
+      "id": "microsoft-vc-runtime",
+      "name": "microsoft-vc-runtime",
+      "type": "library",
+      "licence": "LicenseRef-Microsoft-Distributable-Code",
+      "licenceStatus": "stated",
+      "evidence": "Visual C++ runtime and Universal CRT DLLs. They are not open source: the LICENSE.txt of the Python that built the executable ('Additional Conditions for this Windows binary build') says they are Microsoft Distributable Code, redistributable only under Microsoft's restrictions, which include requiring recipients to accept terms that protect that code. The licence text itself is Microsoft's and is not in this repository.",
+      "patterns": [
+        "vcruntime140*.dll",
+        "msvcp140*.dll",
+        "concrt140*.dll",
+        "vcomp140*.dll",
+        "ucrtbase*.dll",
+        "api-ms-win-*.dll"
+      ]
+    }
+  ]
+}

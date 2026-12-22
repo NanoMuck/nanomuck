@@ -1,0 +1,7 @@
+* Follower bench for the circuit that Magic read from the layout: the output goes back to VINM.
+* The input steps between 0.9 V and 1.0 V. Each level lasts long enough for the output to settle.
+VDD VDD 0 1.8
+IREF VDD IREF 10u
+VINP VINP 0 PULSE(0.9 1.0 10n 20p 20p 50n 200n)
+CLOAD VOUT 0 100f
+XAMP VINP VOUT VOUT VDD 0 IREF sky130_ota

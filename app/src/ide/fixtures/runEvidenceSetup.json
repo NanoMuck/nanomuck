@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "readOnly": true,
+  "runId": "asic-c1ns00000001",
+  "runName": "Counter · ASIC build (1 ns clock)",
+  "jobStatus": "failed",
+  "finding": {
+    "kind": "step",
+    "id": "72-checker-setupviolations",
+    "label": "Setup timing",
+    "status": "failed"
+  },
+  "check": "setup",
+  "stage": "timing",
+  "stageLabel": "Timing & power analysis",
+  "step": {
+    "directory": "72-checker-setupviolations",
+    "id": "Checker.SetupViolations",
+    "name": "checker setupviolations",
+    "state": "failed"
+  },
+  "tool": "LibreLane",
+  "message": "Setup violations found in the following corners:\n* max_ff_n40C_1v95\n* max_ss_100C_1v60\n* min_ff_n40C_1v95\n* min_ss_100C_1v60\n* nom_ff_n40C_1v95\n* nom_ss_100C_1v60",
+  "messageNote": null,
+  "hint": "Lengthen the clock period, enable post-route repair (Key parameters: RUN_POST_GRT_RESIZER_TIMING), or shorten the critical path shown in the step's max.rpt.",
+  "report": {
+    "path": ".wafersmith/runs/asic-c1ns00000001/design/runs/asic-c1ns00000001/55-openroad-stapostpnr/max_ss_100C_1v60/max.rpt",
+    "name": "max.rpt",
+    "inRun": "55-openroad-stapostpnr/max_ss_100C_1v60/max.rpt",
+    "step": "55-openroad-stapostpnr",
+    "bytes": 3150,
+    "exists": true,
+    "mediaType": "text/plain",
+    "tool": "OpenROAD",
+    "note": null
+  },
+  "line": {
+    "number": 43,
+    "text": "-2.787961   slack (VIOLATED)",
+    "confidence": "exact",
+    "reason": null,
+    "how": "The line with slack -2.787961 ns: it equals the worst setup slack the STA step recorded for corner max_ss_100C_1v60."
+  },
+  "source": null,
+  "constraint": {
+    "kind": "clock",
+    "source": "sdc",
+    "file": ".wafersmith/runs/asic-c1ns00000001/design/constraints/counter.sdc",
+    "line": 7,
+    "text": "create_clock -name clk -period 1 [get_ports clk]",
+    "periodNs": 1.0
+  },
+  "constraintRelevant": true,
+  "alsoFailed": [
+    {
+      "kind": "step",
+      "id": "73-checker-holdviolations",
+      "label": "Hold timing"
+    }
+  ]
+}
