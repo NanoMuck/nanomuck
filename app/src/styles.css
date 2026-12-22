@@ -876,6 +876,10 @@
 html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
+/* A button without a class and without a rule of its place: the browser's own grey box looks as if it were switched off. */
+:where(button:not([class])) { padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); cursor: pointer; }
+:where(button:not([class]):hover:not(:disabled)) { border-color: var(--accent); }
+:where(button:not([class]):disabled) { opacity: 0.55; cursor: not-allowed; }
 /* The type scale for elements the browser sizes itself (docs/UI_DESIGN_V2.md section 3). */
 body { font-size: var(--fs-body); }
 h1 { font-size: var(--fs-display); }
@@ -969,6 +973,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .flow-clock input { width: 84px; } .die-grid input { width: 62px; }
 .flow-clock input, .die-grid input { padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); outline: none; background: var(--bg); color: var(--text); font: var(--fs-caption) var(--font-mono); }
 .flow-sizing { display: flex; align-items: flex-start; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-caption); }
+.flow-sized { margin: 0; color: var(--muted); font-size: var(--fs-caption); }
 .flow-sizing input { margin: 2px 0 0; accent-color: var(--accent); }
 .flow-sizing span { display: flex; flex-direction: column; gap: var(--sp-1); }
 .flow-sizing small { color: var(--muted); font-size: var(--fs-caption); }
@@ -1298,6 +1303,10 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .experiment-table th, .experiment-table td { padding: var(--sp-2) var(--sp-2); border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; white-space: nowrap; }
 .experiment-table th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-weight: 600; cursor: help; }
 .project-settings .experiment-table small { display: block; color: var(--muted); font-size: var(--fs-caption); font-weight: normal; }
+.experiment-table[aria-label="Comparison"] :is(th, td):first-child { position: sticky; left: 0; background: var(--panel-3); border-right: 1px solid var(--border); } /* the name of the run stays when the numbers are moved */
+.experiment-table[aria-label="Comparison"] th:first-child { z-index: 1; background: var(--panel-2); }
+.experiment-table[aria-label="Comparison"] tr:hover td:first-child { background: var(--panel-2); }
+.experiment-table[aria-label="Comparison"] tr.selected td:first-child { background: var(--accent-bg); }
 .experiment-table td.metric { text-align: right; }
 .project-settings .experiment-table td.metric small.delta { color: var(--muted); }
 .experiment-table td.unavailable { color: var(--muted); font-style: italic; }
@@ -1624,6 +1633,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .key-param label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .key-param label small { color: var(--muted); white-space: normal; }
 .key-param.own code { color: var(--warn); }
+.key-param.named { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-box); }
 .key-param-value { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .key-param-value input[type=number], .key-param-value input:not([type]), .key-param-value select { width: 110px; }
 .key-param-value small { color: var(--muted); }

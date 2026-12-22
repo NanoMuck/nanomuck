@@ -265,7 +265,7 @@ export function PlotPane(props: PlotPaneProps) {
 
   return (
     <div
-      ref={wrap} className="wave-pane wave-plot" data-mode={state.mode}
+      ref={wrap} data-own-zoom="" className="wave-pane wave-plot" data-mode={state.mode}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { drag.current = null; setBox(null); }}
       onDoubleClick={(event) => { if (pointOf(wrap.current!, event.nativeEvent).x >= GUTTER) store.dispatch(analogActions.autoscale(true)); }}

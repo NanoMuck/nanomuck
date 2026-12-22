@@ -495,3 +495,189 @@ def test_layout_is_cached_until_the_file_changes(tmp_path: Path) -> None:
     make_gds(gds)
     gds.write_bytes(gds.read_bytes() + b"\0\0")  # a different size: not the cached layout
     assert gds_view._load(gds) is not first  # noqa: SLF001
+
+
+def make_big_chip(path: Path) -> Path:
+    """Shapes of every size in cells that are placed very often: 250,000 small ones on the first
+    layer, a texted second one, and a third with the large metal. Too many to scan for each view."""
+    layout = db.Layout()
+    layout.dbu = 0.001
+    um = lambda value: round(value / layout.dbu)  # noqa: E731
+    top, tile, strap = (layout.create_cell(name) for name in ("CHIP", "tile", "strap"))
+    small, label, metal = (layout.layer(n, 0) for n in (1, 2, 80))
+    for n in range(5):
+        tile.shapes(small).insert(db.Box(um(n), 0, um(n + 0.4), um(0.4)))
+    tile.shapes(label).insert(db.Text("a", db.Trans(0, 0)))
+    top.insert(db.CellInstArray(tile.cell_index(), db.Trans(), db.Vector(um(10), 0),
+                                db.Vector(0, um(10)), 100, 100))
+    for n in range(8):
+        strap.shapes(metal).insert(db.Box(0, um(n * 10), um(2 ** n), um(n * 10 + 1)))
+    strap.shapes(metal).insert(db.Polygon([db.Point(0, um(90)), db.Point(um(20), um(90)),
+                                           db.Point(0, um(99))]))
+    top.insert(db.CellInstArray(strap.cell_index(), db.Trans(), db.Vector(um(200), 0),
+                                db.Vector(0, um(100)), 5, 10))
+    layout.write(str(path))
+    return path
+
+
+def stores(chip: Path) -> list:
+    known = gds_view._known(gds_view._load(chip))  # noqa: SLF001
+    return [value for key, value in known.items() if key[0] == "far"]
+
+
+def shown(answer: dict) -> dict:
+    return {layer["key"]: (sorted(layer["boxes"]), sorted(layer["polygons"]))
+            for layer in answer["layers"] if layer["boxes"] or layer["polygons"]}
+
+
+@pytest.mark.parametrize(("box", "small", "most"), [
+    ((-10, -10, 1010, 1010), 1.3, 500), ((-10, -10, 1010, 1010), 1.3, 90),
+    ((100, 100, 480, 420), 0.7, 120), ((100, 100, 480, 420), 0.1, 200),
+    ((100, 100, 300, 300), 0.1, 3000), ((2, 2, 30, 30), 0.05, 5000),
+    ((-10, -10, 1010, 1010), 200.0, 50)])
+def test_the_larger_shapes_kept_by_size_give_the_same_picture(
+        tmp_path: Path, monkeypatch, box: tuple, small: float, most: int) -> None:
+    chip = make_big_chip(tmp_path / "chip.gds")
+    scanned = gds_view.window(chip, box, min_size_um=small, max_shapes=most)
+    monkeypatch.setattr(gds_view, "FAR_FROM", 1000)
+    gds_view._cache.clear()  # noqa: SLF001
+    kept = gds_view.window(chip, box, min_size_um=small, max_shapes=most)
+    assert any(far.visited for far in stores(chip))
+    assert shown(kept) == shown(scanned)
+    for name in ("shapes", "truncated", "limit", "drawnSizeUm", "minSizeUm"):
+        assert kept[name] == scanned[name], name
+    if kept["drawnSizeUm"] is None:  # nothing else is missing: the small ones are counted
+        assert ({layer["key"]: layer["skippedSmall"] for layer in kept["layers"]}
+                == {layer["key"]: layer["skippedSmall"] for layer in scanned["layers"]})
+
+
+def test_a_view_of_a_big_chip_does_not_look_for_its_large_shapes_again(
+        tmp_path: Path, monkeypatch) -> None:
+    """Every turn of the mouse wheel looked through the whole chip: 4.6 s each time for a chip of
+    19 million shapes."""
+    monkeypatch.setattr(gds_view, "FAR_FROM", 1000)
+    chip = make_big_chip(tmp_path / "chip.gds")
+    first = gds_view.window(chip, (-10, -10, 1010, 1010), min_size_um=1.3, max_shapes=90)
+    monkeypatch.setattr(gds_view, "_coarse", None)  # neither a scan of the cells
+    monkeypatch.setattr(gds_view._Far, "add", None)  # nor another search  # noqa: SLF001
+    again = gds_view.window(chip, (-10, -10, 1010, 1010), min_size_um=1.3, max_shapes=90)
+    assert shown(again) == shown(first) and again["drawnSizeUm"] == first["drawnSizeUm"] is not None
+    nearer = gds_view.window(chip, (0, 0, 700, 700), min_size_um=1.3, max_shapes=90)
+    assert 0 < nearer["shapes"] <= 90 and len(stores(chip)) == 1  # the smaller ones are not needed
+
+
+def test_a_changed_file_is_sorted_again(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(gds_view, "FAR_FROM", 1000)
+    chip = make_big_chip(tmp_path / "chip.gds")
+    assert gds_view.window(chip, (-10, -10, 1010, 1010), min_size_um=1.3)["shapes"] > 5
+    layout = db.Layout()
+    top = layout.create_cell("NEW")
+    top.shapes(layout.layer(80, 0)).insert(db.Box(0, 0, 500_000, 1000))
+    layout.write(str(chip))
+    answer = gds_view.window(chip, (-10, -10, 1010, 1010), min_size_um=1.3)
+    assert shown(answer) == {"80/0": ([[0.0, 0.0, 500.0, 1.0]], [])}
+
+
+@pytest.mark.parametrize("name", ["FAR_VISITED", "FAR_SHAPES"])
+def test_the_search_for_large_shapes_is_bounded_before_it_begins(
+        tmp_path: Path, monkeypatch, name: str) -> None:
+    """A small file can say 2**40 shapes, so what the search will look at is counted first. With
+    less room only larger shapes are kept, and the picture is the same."""
+    chip = make_big_chip(tmp_path / "chip.gds")
+    box, asked = (-10, -10, 1010, 1010), {"min_size_um": 1.3, "max_shapes": 90}
+    scanned = gds_view.window(chip, box, **asked)
+    monkeypatch.setattr(gds_view, "FAR_FROM", 1000)
+    monkeypatch.setattr(gds_view, name, 460)
+    gds_view._cache.clear()  # noqa: SLF001
+    assert shown(gds_view.window(chip, box, **asked)) == shown(scanned)
+    assert stores(chip) and all(far.visited <= gds_view.FAR_VISITED
+                                and sum(far.kept) <= gds_view.FAR_SHAPES for far in stores(chip))
+    monkeypatch.setattr(gds_view, name, 1)  # no room at all: the cells are scanned as before
+    gds_view._cache.clear()  # noqa: SLF001
+    assert shown(gds_view.window(chip, box, **asked)) == shown(scanned)
+
+
+def test_the_search_for_large_shapes_ends_when_nobody_waits(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(gds_view, "FAR_FROM", 1000)
+    monkeypatch.setattr(gds_view, "CHECK_EVERY", 8)
+    chip = make_big_chip(tmp_path / "chip.gds")
+    box, asked = (-10, -10, 1010, 1010), {"min_size_um": 1.3, "max_shapes": 500}
+
+    class Leaves(threading.Event):
+        asked = 0
+
+        def is_set(self) -> bool:
+            self.asked += 1
+            return self.asked > 5
+
+    with pytest.raises(gds_view.GdsAbandoned):
+        gds_view.window(chip, box, stop=Leaves(), **asked)
+    again = gds_view.window(chip, box, **asked)  # nothing half done is left behind
+    gds_view._cache.clear()  # noqa: SLF001
+    assert shown(gds_view.window(chip, box, **asked)) == shown(again) and again["shapes"] > 100
+
+
+def test_the_count_of_the_smaller_shapes_ends_when_nobody_waits_and_at_a_limit(
+        tmp_path: Path, monkeypatch) -> None:
+    """The number is a note beside the picture. In a large array it took two minutes, also for a
+    window that had been closed."""
+    monkeypatch.setattr(gds_view, "FAR_FROM", 1000)
+    monkeypatch.setattr(gds_view, "CHECK_EVERY", 8)
+    chip = make_big_chip(tmp_path / "chip.gds")
+    box, asked = (100, 100, 900, 900), {"min_size_um": 1.0, "max_shapes": 20_000}
+    gds_view.window(chip, box, **asked)
+    stop, searches, last = threading.Event(), [], None
+
+    def watched(search):
+        def one(*args, **options):
+            found = search(*args, **options)
+            searches.append(search)
+            if len(searches) == last:
+                stop.set()
+            return found
+        return one
+
+    monkeypatch.setattr(gds_view._Far, "view", watched(gds_view._Far.view))  # noqa: SLF001
+    monkeypatch.setattr(gds_view, "_coarse", watched(gds_view._coarse))  # noqa: SLF001
+    whole = gds_view.window(chip, box, **asked)
+    small = {layer["key"]: layer["skippedSmall"] for layer in whole["layers"]}
+    assert whole["drawnSizeUm"] is None and small["1/0"] > 30_000
+    assert not any("skippedMore" in layer for layer in whole["layers"])
+    last = len(searches)
+    searches.clear()  # the window leaves when only the count is left
+    with pytest.raises(gds_view.GdsAbandoned):
+        gds_view.window(chip, box, stop=stop, **asked)
+    monkeypatch.setattr(gds_view, "SMALL_EACH", 700)
+    monkeypatch.setattr(gds_view, "SMALL_COUNTED", 1000)
+    some = gds_view.window(chip, box, **asked)
+    assert shown(some) == shown(whole) and some["truncated"] is False
+    [first] = [layer for layer in some["layers"] if layer["key"] == "1/0"]
+    assert (first["skippedSmall"], first["skippedMore"]) == (1000, True)
+    # The layers after it have a share of their own: none of them only says "at least 1".
+    assert all(layer["skippedSmall"] in (700, small[layer["key"]]) for layer in some["layers"]
+               if layer is not first)
+
+
+async def test_the_nearer_views_of_a_big_chip_are_prepared_while_the_first_is_looked_at(
+        tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(gds_view, "FAR_FROM", 1000)
+    chip = make_big_chip(tmp_path / "chip.gds")
+    box, asked = (-10, -10, 1010, 1010), {"min_size_um": 1.3, "max_shapes": 90}
+    await gds_view.window_async(chip, box, **asked)
+    assert len(stores(chip)) == 1
+    await gds_view._preparing[chip]  # noqa: SLF001
+    assert not gds_view._preparing and len(stores(chip)) == 2  # noqa: SLF001
+    monkeypatch.setattr(gds_view._Far, "add", None)  # noqa: SLF001
+    near = await gds_view.window_async(
+        chip, (100, 100, 480, 420), min_size_um=0.7, max_shapes=120)
+    assert near["shapes"] > 0
+    await gds_view._preparing[chip]  # nothing is left to do  # noqa: SLF001
+
+
+async def test_preparing_ends_quietly_when_the_file_is_gone(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(gds_view, "FAR_FROM", 1000)
+    chip = make_big_chip(tmp_path / "chip.gds")
+    await gds_view.window_async(chip, (-10, -10, 1010, 1010), min_size_um=1.3, max_shapes=90)
+    chip.unlink()
+    await gds_view._preparing[chip]  # noqa: SLF001
+    assert not gds_view._preparing  # noqa: SLF001

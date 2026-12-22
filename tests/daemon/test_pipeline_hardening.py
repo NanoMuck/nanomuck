@@ -363,6 +363,27 @@ def test_a_running_build_with_a_hold_fault_is_not_green(tmp_path: Path) -> None:
     assert stage_map(again)["timing"]["state"] == "failed"
 
 
+def test_a_stopped_build_keeps_the_faults_it_had_found(tmp_path: Path) -> None:
+    """Its finished steps are in the project. A step that ended is no good result by itself."""
+    projects, project, scratch, path = early_hold_fault(tmp_path)
+    run = Path(project.root) / ".wafersmith" / "runs" / GOING / "design" / "runs" / GOING
+    shutil.move(str(next(scratch.rglob("*-openroad-stapostpnr")).parent), str(run))
+    # LibreLane went on after this checker had found something: only its state is not there.
+    (next(run.glob("*-checker-trdrc")) / "state_out.json").unlink()
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")),
+                                "status": "cancelled"}), encoding="utf-8")
+    set_stage_statuses(path, {"drc_lvs": "warning"})
+    record = build_pipeline(project, projects, live_job_ids=set(), scratch_root=scratch)
+    stages = stage_map(record)
+    assert stages["timing"]["state"] == "failed"
+    assert stages["timing"]["detail"].startswith("Hold timing: 9 paths change too early")
+    assert stages["routing"]["state"] == "failed"
+    assert "did not finish" in stages["routing"]["detail"]
+    assert stages["physical"]["state"] == "cancelled"
+    assert record["outcomes"][0]["state"] == "cancelled" and record["status"] == "failed"
+    assert json.loads(path.read_text(encoding="utf-8")).get("buildEvidence") is None
+
+
 @pytest.mark.parametrize("change", [
     {"runOptions": {"toStep": "KLayout.DRC"}}, {"runOptions": {"block": "cpu"}},
     {"experiment": "exp-0123456789"}])
@@ -374,6 +395,45 @@ def test_no_early_word_for_blocks_and_partial_runs(tmp_path: Path, change: dict)
     assert pipeline.early_findings(job, live) == []
     rows = overview(project, projects, owned=lambda: {GOING}, scratch_root=lambda: scratch)
     assert not [row for row in rows["problems"] if row["id"].startswith("early-")]
+
+
+def test_the_overview_keeps_the_fault_of_a_build_that_was_stopped(tmp_path: Path) -> None:
+    projects, project, scratch, path = early_hold_fault(tmp_path)
+    run = Path(project.root) / ".wafersmith" / "runs" / GOING / "design" / "runs" / GOING
+    shutil.move(str(next(scratch.rglob("*-openroad-stapostpnr")).parent), str(run))
+    job = {**json.loads(path.read_text(encoding="utf-8")), "status": "cancelled"}
+    path.write_text(json.dumps(job), encoding="utf-8")
+
+    def rows() -> list[dict]:
+        shown = overview(project, projects, owned=set, scratch_root=None)["problems"]
+        return [row for row in shown if row["id"].startswith("early-")]
+
+    [row] = rows()
+    assert (row["id"], row["severity"], row["scope"]) == (f"early-{GOING}-hold", "error", "current")
+    assert row["message"].startswith(
+        "Hold timing had failed when this build was stopped: 9 paths change too early")
+    assert "goes on" not in row["message"] and row["hint"] and row["step"]
+    # With other files it is only a note, and a newer build speaks for itself.
+    source = Path(project.root) / project.descriptor["design"]["sources"][0]
+    text = source.read_text(encoding="utf-8")
+    source.write_text(text + "// repaired\n", encoding="utf-8")
+    assert [(row["severity"], row["scope"]) for row in rows()] == [("info", "historical")]
+    source.write_text(text, encoding="utf-8")
+    newer = write_job(projects, project, "asic-eeeeeeeeeeee", status="succeeded")
+    late = {**json.loads(newer.read_text(encoding="utf-8")), "createdAt": "2099-01-01T00:00:00Z",
+            "startedAt": "2099-01-01T00:00:00Z", "completedAt": "2099-01-01T01:00:00Z"}
+    newer.write_text(json.dumps(late), encoding="utf-8")
+    assert rows() == []
+
+
+def test_the_overview_says_which_build_is_stopping(tmp_path: Path) -> None:
+    projects, project, _, _ = early_hold_fault(tmp_path)
+
+    def run(**asked) -> dict:
+        return overview(project, projects, owned=lambda: {GOING}, **asked)["runs"][0]
+
+    assert run(stopping=lambda: {GOING})["stopping"] is True
+    assert run(stopping=set)["stopping"] is False and run()["stopping"] is False
 
 
 def test_the_overview_says_an_early_timing_fault(tmp_path: Path) -> None:

@@ -19,9 +19,14 @@ import type { RunEntry } from "./useRuns";
 const O = S.overlay;
 /** The most traces a cursor readout of runs has columns for. */
 const READOUT_TRACES = 8;
+/** The most names that the note about a run's own signals lists. */
+const ONLY_NAMES = 6;
 
 export function RunPicker({ candidates, chosen, dispatch, onClose }: { candidates: readonly OverlayCandidate[]; chosen: readonly string[]; dispatch(action: WaveAction): void; onClose(): void }) {
-  const listed = candidates.slice(0, MAX_RUNS);
+  // The runs that are drawn already are always in the list: Overlay would take away what it does not show.
+  const drawn = (candidate: OverlayCandidate) => chosen.includes(candidateKey(candidate));
+  const shown = new Set([...candidates.filter(drawn), ...candidates.filter((candidate) => !drawn(candidate))].slice(0, MAX_RUNS));
+  const listed = candidates.filter((candidate) => shown.has(candidate));
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(chosen));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { root.current?.querySelector<HTMLElement>("input")?.focus(); }, []);
@@ -110,7 +115,13 @@ export function RunBar({ mainName, entries, measure, drawing, worst, dispatch, o
       {loading > 0 ? <span className="wave-chip" role="status">{fill(O.loading, { n: loading })}</span> : null}
       {worst ? <span className="wave-chip" role="status" data-chip="worst">{fill(O.worst, { run: worst.label, name: worst.trace })}</span> : null}
       {entries.filter((e) => e.why !== "").map((e) => <span key={e.key} className="wave-chip" role="status" data-chip="run-refused">{fill(O.runNote, { run: e.label, note: e.why })}</span>)}
-      {entries.flatMap((e) => e.missing.map((name) => <span key={`${e.key}:${name}`} className="wave-chip" role="status" data-chip="run-missing">{fill(O.missing, { run: e.label, name })}</span>))}
+      {entries.filter((e) => e.none).map((e) => <span key={`${e.key}:none`} className="wave-chip" role="status" data-chip="run-missing">{fill(O.noneOf, { run: e.label })}</span>)}
+      {entries.filter((e) => e.only.length > 0).map((e) => (
+        <span key={`${e.key}:only`} className="wave-chip" role="status" data-chip="run-only" title={e.only.join(", ")}>
+          {fill(e.only.length > ONLY_NAMES ? O.onlyMore : O.only, { run: e.label, names: e.only.slice(0, ONLY_NAMES).join(", "), n: e.only.length - ONLY_NAMES })}
+        </span>
+      ))}
+      {entries.filter((e) => !e.none).flatMap((e) => e.missing.map((name) => <span key={`${e.key}:${name}`} className="wave-chip" role="status" data-chip="run-missing">{fill(O.missing, { run: e.label, name })}</span>))}
     </div>
   );
 }
@@ -158,7 +169,7 @@ export function AcrossRuns({ runs, trace, state, measure, dispatch, onClose }: A
   const lane = laneOf(state.edits.present.lanes, trace);
   // A value at the cursor is read between two samples on the plot's own axes; a dB or log lane is straight in log y.
   const axes = { x: state.edits.present.xScale, y: lane && !lane.logic && lane.scale !== "lin" ? "log" as const : "lin" as const };
-  const rows = runs.map((run) => ({ ...run, values: kinds.map((kind) => acrossValue(run.model, trace, kind, at, span, measure.params.loop, axes)) }));
+  const rows = runs.map((run) => ({ ...run, values: kinds.map((kind) => acrossValue(run.model, trace, kind, at, span, measure.params.loop, axes, measure.params.level)) }));
   const head = [O.run, ...kinds.map((kind) => O.kinds[kind])];
   const copy = () => {
     const text = [head, ...rows.map((row) => [row.label, ...row.values.map((v) => v.text)])].map((cells) => cells.join("\t")).join("\n");

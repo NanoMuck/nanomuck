@@ -5,14 +5,16 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { dbUnit, joinPhase } from "../../model/analog";
-import type { AnalogModel, Stimulus, WaveInput, WaveSourceRef } from "../../model/types";
+import type { AnalogModel, AnalogTrace, Stimulus, WaveInput, WaveSourceRef } from "../../model/types";
 import { createStatsPublisher, type StatsPublisher } from "../../render/contract";
 import { observeSize } from "../../render/frame";
-import { commandForKey, commandsFor, runCommand } from "../../state/commands";
+import { commandById, commandForKey, commandsFor, runCommand } from "../../state/commands";
+import { isMeasurement, measurementsFor } from "../../state/commands/analog-measure";
 import type { Command, CommandHost } from "../../state/commands/types";
 import { analogActions, shownTraces, type AnalogMode } from "../../state/slices/analog";
 import { measureActions } from "../../state/slices/analog-measure";
 import { createWaveStore, useWaveSelector, type WaveStore } from "../../state/store";
+import { Menu } from "../../../ui/Menu";
 import { formatSI } from "../../view/units";
 import { CursorSlider } from "../CursorSlider";
 import { ShortcutSheet } from "../ShortcutSheet";
@@ -35,7 +37,7 @@ import { AcrossRuns, RunBar, RunPicker, RunReadout } from "./overlay/OverlayPane
 import { BAND_FROM, combineExtensions, effectiveColourBy, overlayCsv, overlayExtension, runLabel, saveText, worstRun, type OverlayCandidate, type OverlayDrawing } from "./overlay/runs";
 import { useRuns } from "./overlay/useRuns";
 import { MeasurePanel } from "./measure/MeasurePanel";
-import { computeMeasurement, crossingsOf, measureSpan } from "./measure/compute";
+import { acrossValue, computeMeasurement, crossingsOf, measureSpan } from "./measure/compute";
 import { guideExtension } from "./measure/guides";
 
 export type { OverlayCandidate };
@@ -43,6 +45,8 @@ export type { OverlayCandidate };
 /** The Pan or Zoom mode is remembered per viewer (AXS-07). */
 export const MODE_KEY = "nanomuck.wave.analog.mode";
 const PAIRS = 4;
+/** Below this height of the document the readout table would leave no room for the curves. */
+const LOW_DOCUMENT = 420;
 
 export interface AnalogCompanion {
   /** The file name, `phase.csv`. */
@@ -57,6 +61,8 @@ export interface AnalogDocumentProps {
   /** The text of a CSV (the compatibility prop). */
   source?: string | null;
   sourceName?: string;
+  /** What the run of this file is called beside other runs; without it the file name stands there. */
+  runName?: string;
   /** Files of the same job: `phase.csv` joins an AC result (AXS-05). */
   companions?: readonly AnalogCompanion[];
   /** What drove an AC run, for the dB label. */
@@ -79,10 +85,16 @@ const TOOLS = [
   { id: "analog.fit", tier: 0 }, { id: "analog.zoomOut", tier: 1 }, { id: "analog.zoomIn", tier: 1 }, { id: "analog.mode", tier: 1 },
   { id: "analog.bode", tier: 1 }, { id: "analog.logX", tier: 2 }, { id: "analog.undo", tier: 2 }, { id: "analog.redo", tier: 2 },
 ] as const;
-const MENU_ONLY = [...COMMANDS_FOR_SHEET.filter((c) => c.id.startsWith("analog.") && c.id !== "analog.cancel" && !TOOLS.some((t) => t.id === c.id)).map((c) => c.id), "view.shortcuts"];
+/** The long menu. The measurements have a button of their own; where it has no room they follow here. */
+const MENU_ONLY = [...COMMANDS_FOR_SHEET.filter((c) => c.id.startsWith("analog.") && c.id !== "analog.cancel" && !isMeasurement(c.id) && !TOOLS.some((t) => t.id === c.id)).map((c) => c.id), "view.shortcuts"];
 
 const keyOf = (src: WaveSourceRef | null | undefined, text: string | null | undefined): string =>
   src ? `${src.url}|${src.key}` : typeof text === "string" ? `text:${text.length}:${text.slice(0, 64)}:${text.slice(-64)}` : "";
+
+/** The gain that a response measurement starts with: the first one that changes over the sweep. The driven input is as strong at every frequency. */
+function firstResponse(model: AnalogModel): AnalogTrace | undefined {
+  return model.xAxis.unit !== "Hz" ? undefined : model.traces.find((t) => (t.role === "mag" || t.role === "db") && t.y.some((v) => Math.abs(v - t.y[0]!) > 1e-6 * Math.abs(t.y[0]!)));
+}
 
 function storedMode(): AnalogMode | null {
   try { const mode = window.localStorage.getItem(MODE_KEY); return mode === "pan" || mode === "region" ? mode : null; } catch { return null; }
@@ -156,9 +168,10 @@ function PlotDocument(props: AnalogDocumentProps) {
   useEffect(() => { try { window.localStorage.setItem(MODE_KEY, state.mode); } catch { /* private mode: not remembered */ } }, [state.mode]);
   useEffect(() => {
     if (!data) return;
+    const responds = loaded.current ? undefined : firstResponse(data.model);
     store.dispatch(analogActions.ready({
       traces: data.traces.map((t) => ({ name: t.name, unit: t.unit, role: t.role })), axis: axisOf(data.x),
-      xName: data.model.xAxis.name, xUnit: data.model.xAxis.unit, keep: loaded.current, dbUnit: dbUnit(data.model.stimulus),
+      xName: data.model.xAxis.name, xUnit: data.model.xAxis.unit, keep: loaded.current, dbUnit: dbUnit(data.model.stimulus), ...(responds ? { select: responds.name } : {}),
     }));
     loaded.current = true;
   }, [data, store]);
@@ -189,7 +202,11 @@ function PlotDocument(props: AnalogDocumentProps) {
   const candidates = useMemo(() => (props.overlayCandidates ?? []).filter((c) => c.src.key !== mainKey), [props.overlayCandidates, mainKey]);
   const shownNames = useMemo(() => shownTraces(state).map((t) => t.name), [state.traces, state.edits.present]); // eslint-disable-line react-hooks/exhaustive-deps
   const { entries, shownRuns } = useRuns(measure.runs, candidates, env?.engine, data?.model ?? null, measure.exprs, shownNames);
-  const focusTrace = state.selected ?? shownNames[0] ?? null;
+  const counterpart = candidates.find((c) => c.counterpart);
+  const comparing = counterpart !== undefined && measure.runs.some((run) => run.key === counterpart.src.key && run.visible);
+  // Nothing is chosen: a comparison is about a trace that both runs have, not about a supply that only one lists.
+  const absent = comparing ? entries.find((entry) => entry.key === counterpart.src.key)?.missing : undefined;
+  const focusTrace = state.selected ?? shownNames.find((one) => !absent?.includes(one)) ?? shownNames[0] ?? null;
   const span = state.zoom.present.x;
   const worst = useMemo(
     () => (ready && focusTrace !== null && shownRuns.length + 1 >= BAND_FROM ? worstRun(data, shownRuns, focusTrace, span.from, span.to) : null),
@@ -199,9 +216,23 @@ function PlotDocument(props: AnalogDocumentProps) {
     () => (ready && shownRuns.length > 0 ? { main: { name, data }, runs: shownRuns, colourBy: effectiveColourBy(measure.colourBy, shownNames.length), worst: worst?.key ?? null } : null),
     [ready, data, name, shownRuns, measure.colourBy, shownNames.length, worst?.key],
   );
+  const mainName = props.runName ?? name;
+  const mainLabel = props.runName ?? runLabel({ label: name, src: { text: "", name, key: mainKey } });
+  /** The circuit and its drawing in one picture with the table of both; pressed again, the other run goes. */
+  const compare = () => {
+    if (!ready || !counterpart) return;
+    const key = counterpart.src.key, rest = measure.runs.map((run) => run.key).filter((other) => other !== key);
+    store.dispatch(measureActions.setRuns(comparing ? rest : [key, ...rest]));
+    if (comparing) return;
+    store.dispatch(measureActions.runVisible(key, true));
+    store.dispatch(measureActions.across(true));
+    // What swings is compared by its frequency too: that is what the wires of a drawing change.
+    const swings = (one: string) => acrossValue(data.model, one, "frequency", null, measureSpan(state), measure.params.loop, undefined, measure.params.level).value !== null;
+    if (state.selected !== null ? swings(state.selected) : shownNames.some(swings)) store.dispatch(measureActions.acrossKind("frequency", true));
+  };
   const exportCsv = () => {
     if (!ready) return;
-    const main = { label: runLabel({ label: name, src: { text: "", name, key: mainKey } }), model: data.model };
+    const main = { label: mainLabel, model: data.model };
     const others = entries.flatMap((e) => (e.visible && e.model ? [{ label: e.label, model: e.model }] : []));
     saveText("overlay.csv", overlayCsv([main, ...others], shownNames));
   };
@@ -245,6 +276,7 @@ function PlotDocument(props: AnalogDocumentProps) {
     if (result.handled) event.preventDefault();
   };
 
+  const measurements = measurementsFor(state.xUnit);
   const layout = stripLayout(size?.w ?? null);
   const narrow = layout === "narrow";
   const tooSmall = size !== null && (size.w < MIN_DOCUMENT.width || size.h < MIN_DOCUMENT.height);
@@ -266,9 +298,12 @@ function PlotDocument(props: AnalogDocumentProps) {
     });
   })();
 
+  // At cursor A the values stand in the readout or in the table: the status line does not say them again.
+  const barPairs = state.cursors.a === null ? pairs : [];
+
   const loading = deriveState(load, name, input !== null, null, 0);
   const derived = input === null ? { id: "E1" as const, params: {} }
-    : load.phase === "error" || load.phase === "limit" || load.phase === "cancelled" ? loading
+    : load.phase === "error" || load.phase === "limit" || load.phase === "cancelled" ? (loading?.id === "R7" ? { ...loading, params: { ...loading.params, reason: "analog" } } : loading)
     : !model ? (load.phase === "done" ? { id: "R2" as const, params: { name } } : loading)
     : model.x.length === 0 ? { id: "E4" as const, params: {} }
     : model.traces.length === 0 ? { id: "R2" as const, params: { name } }
@@ -300,7 +335,7 @@ function PlotDocument(props: AnalogDocumentProps) {
         <div className="wave-analog-main" data-panels={measure.runs.length > 0 || measure.exprOpen || measure.fft !== null || measurement !== null ? "" : undefined}>
           {measure.runs.length > 0 ? (
             <RunBar
-              mainName={name} entries={entries} measure={measure} drawing={drawing} worst={worst && focusTrace !== null ? { label: worst.label, trace: focusTrace } : null}
+              mainName={mainName} entries={entries} measure={measure} drawing={drawing} worst={worst && focusTrace !== null ? { label: worst.label, trace: focusTrace } : null}
               dispatch={store.dispatch} onExport={exportCsv} onRemoved={backToPlot}
             />
           ) : null}
@@ -315,8 +350,8 @@ function PlotDocument(props: AnalogDocumentProps) {
                   data={data} store={store} state={state} publisher={publisher} frameEnv={env?.frame} hidden={props.hidden === true} name={canvasName} extension={extension}
                   slider={slider} onAxis={setAxisLane} registerCancel={registerCancel} onFrame={(next) => { frame.current = next; }}
                 />
-                <ReadoutGrid data={data} state={state} />
-                {drawing ? <RunReadout drawing={drawing} mainName={name} state={state} traces={shownNames} /> : null}
+                <ReadoutGrid data={data} state={state} low={size !== null && size.h < LOW_DOCUMENT} />
+                {drawing ? <RunReadout drawing={drawing} mainName={mainName} state={state} traces={shownNames} /> : null}
               </>
             )}
           {measure.exprOpen ? (
@@ -327,7 +362,7 @@ function PlotDocument(props: AnalogDocumentProps) {
           ) : null}
           {measure.across && measure.runs.length > 0 && focusTrace !== null ? (
             <AcrossRuns
-              runs={[{ key: "main", label: runLabel({ label: name, src: { text: "", name, key: mainKey } }), model: data.model }, ...entries.flatMap((e) => (e.visible && e.model ? [{ key: e.key, label: e.label, model: e.model }] : []))]}
+              runs={[{ key: "main", label: mainLabel, model: data.model }, ...entries.flatMap((e) => (e.visible && e.model ? [{ key: e.key, label: e.label, model: e.model }] : []))]}
               trace={focusTrace} state={state} measure={measure} dispatch={store.dispatch} onClose={() => { store.dispatch(measureActions.across(false)); backToPlot(); }}
             />
           ) : null}
@@ -350,13 +385,28 @@ function PlotDocument(props: AnalogDocumentProps) {
     ) : <StateView id="L2" params={{ name, read: "" }} actions={actions} />;
 
   return (
-    <section ref={rootRef} className="wave-root wave-doc wave-analog" aria-label={S.document} aria-busy={load.phase === "loading" || load.phase === "opening" || load.phase === "header" ? true : undefined} data-layout={layout} onKeyDown={onKeyDown}>
+    <section ref={rootRef} tabIndex={-1} className="wave-root wave-doc wave-analog" aria-label={S.document} aria-busy={load.phase === "loading" || load.phase === "opening" || load.phase === "header" ? true : undefined} data-layout={layout} onKeyDown={onKeyDown}>
       {tooSmall ? null : (
         <Strip
-          host={host} layout={layout} run={runTool} toolsHost={props.toolsHost} menuOnly={MENU_ONLY} tools={TOOLS.filter((t) => t.id !== "analog.bode" || state.xUnit === "Hz")}
+          host={host} layout={layout} run={runTool} toolsHost={props.toolsHost} menuOnly={narrow ? [...measurements, ...MENU_ONLY] : MENU_ONLY} tools={TOOLS.filter((t) => t.id !== "analog.bode" || state.xUnit === "Hz")}
           pressed={{ "analog.mode": state.mode === "region", "analog.logX": xScale === "log" }}
           {...(narrow && ready ? { signals: { open: legendOpen, count: shown, controls: legendId, label: fill(S.analog.popover, { k: shown, n: state.traces.length }), onToggle: () => (legendOpen ? closeLegend() : setLegendOpen(true)) } } : {})}
           table={{ on: tableOpen, onToggle: () => setTableOpen((on) => !on) }}
+          {...(narrow && ready && counterpart ? { menuExtra: [{ kind: "check" as const, id: "compare", label: S.overlay.compare, checked: comparing, onSelect: compare }] } : {})}
+          extra={narrow || !ready ? null : (<>
+            {counterpart ? (
+              <button type="button" className="wave-tool" data-tool="compare" aria-pressed={comparing} title={fill(comparing ? S.overlay.compareOff : S.overlay.compareOn, { run: runLabel(counterpart) })} onClick={compare}>
+                {S.overlay.compare}
+              </button>
+            ) : null}
+            <Menu
+              label={S.measure.title} trigger={S.measure.title} align="start" triggerClassName="wave-tool" testId="wave-measure"
+              entries={measurements.map((id) => {
+                const command = commandById(id)!, can = command.enabled(host);
+                return { id, label: command.title, disabled: !can.ok, ...(can.ok ? {} : { reason: can.reason ?? "" }), onSelect: () => runTool(command) };
+              })}
+            />
+          </>)}
         />
       )}
       <div className="wave-body wave-analog-body">{body}</div>
@@ -364,8 +414,8 @@ function PlotDocument(props: AnalogDocumentProps) {
         <div className="wave-statusbar">
           <div className="wave-cursor-bar">
             <b className="wave-cursor-text">{delta ? fill(S.analog.cursorPair, { a: formatSI(state.cursors.a!, state.xUnit, 6), b: formatSI(state.cursors.b!, state.xUnit, 6) }) : fill(S.cursor, { time: cursorText })}</b>
-            {pairs.slice(0, PAIRS).map((pair) => <span key={pair.label} className="wave-pair">{pair.label} = {pair.value}</span>)}
-            {pairs.length > PAIRS ? <span className="wave-pair">{fill(S.moreValues, { n: pairs.length - PAIRS })}</span> : null}
+            {barPairs.slice(0, PAIRS).map((pair) => <span key={pair.label} className="wave-pair">{pair.label} = {pair.value}</span>)}
+            {barPairs.length > PAIRS ? <span className="wave-pair">{fill(S.moreValues, { n: barPairs.length - PAIRS })}</span> : null}
           </div>
           <span className="wave-status">{fill(S.analog.shownCount, { k: shown, n: state.traces.length })}</span>
           {hiddenPoints > 0 ? <span className="wave-chip" role="status" data-chip="log-hidden">{fill(S.analog.logHidden, { n: hiddenPoints })}</span> : null}

@@ -59,9 +59,9 @@ it("uses only tokens that exist: every colour token in every theme, every scale 
 it("draws the focus ring as 2 px --focus everywhere it sets one", () => {
   const outlines = ui.text.match(/outline:[^;}]*/g) ?? [];
   const rings = outlines.filter(outline => !/outline:\s*(none|0)\b/.test(outline));
-  for (const selector of [".ui-btn:focus-visible", ".ui-info:focus-visible", ".ui-pop-docs:focus-visible", ".ui-pop:focus-visible", ".ui-modal:focus-visible",
+  for (const selector of [".ui-answer:focus-visible", ".ui-btn:focus-visible", ".ui-info:focus-visible", ".ui-pop-docs:focus-visible", ".ui-pop:focus-visible", ".ui-modal:focus-visible",
     ".ui-menu-item:focus-visible", ".ui-menu-trigger:focus-visible", ".ui-field-control:focus-within"]) expect(ui.text, `a focus ring for ${selector}`).toContain(selector);
-  expect(rings).toHaveLength(7); // one declaration per rule above (the menu rule serves two selectors)
+  expect(rings).toHaveLength(8); // one declaration per rule above (the menu rule serves two selectors)
   for (const ring of rings) expect(ring).toMatch(/^outline:\s*2px solid var\(--focus\)/);
   expect(ui.text).toMatch(/\.ui-btn:focus-visible\s*\{\s*outline:\s*2px solid var\(--focus\)/);
 });

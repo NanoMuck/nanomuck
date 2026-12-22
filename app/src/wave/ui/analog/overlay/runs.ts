@@ -16,6 +16,10 @@ export interface OverlayCandidate {
   label: string;
   src: WaveInput;
   phase?: WaveInput;
+  /** Set for a file of another run: its label names that run, and a corner in the file name does not replace it. */
+  other?: true;
+  /** The newest run of the other side: the drawing of this circuit, or the circuit of this drawing. */
+  counterpart?: true;
 }
 
 /** From this many runs on screen (the main one included) lines turn thin and translucent, with a band and a worst case. */
@@ -33,7 +37,7 @@ export const cornerOf = (name: string): Corner | null => cornerFromName(stem(nam
 
 /** `ff · -40 °C · 1.95 V` for a corner file name, else the file name. */
 export function runLabel(candidate: OverlayCandidate): string {
-  const corner = cornerOf(candidate.src.name);
+  const corner = candidate.other ? null : cornerOf(candidate.src.name);
   return corner ? cornerLabel(corner) : candidate.label || candidate.src.name;
 }
 
@@ -41,6 +45,13 @@ export function runLabel(candidate: OverlayCandidate): string {
 export function refusal(main: AnalogModel, run: AnalogModel): string | null {
   const kind = (m: AnalogModel) => m.analysis ?? "other";
   return main.xAxis.unit !== run.xAxis.unit || kind(main) !== kind(run) ? S.overlay.otherAxis : null;
+}
+
+/** The run with the main run's spelling of its traces: to SPICE v(OUT) and v(out) are one signal. */
+export function spelled(run: AnalogModel, main: AnalogModel): AnalogModel {
+  const own = new Set(run.traces.map((t) => t.name)), wanted = new Map(main.traces.map((t) => [t.name.toLowerCase(), t.name]));
+  const name = (of: string) => { const other = wanted.get(of.toLowerCase()); return other === undefined || own.has(other) ? of : other; };
+  return run.traces.some((t) => name(t.name) !== t.name) ? { ...run, traces: run.traces.map((t) => ({ ...t, name: name(t.name) })) } : run;
 }
 
 export interface ShownRun {

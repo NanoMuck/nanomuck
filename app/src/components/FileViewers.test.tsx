@@ -61,4 +61,5 @@ it("says nothing about build outputs for a file of the project", async () => {
   await act(async () => root!.render(<BinaryFileNotice path="layout/vref.gds" />));
   expect(host.textContent).toContain("vref.gds is a binary file");
   expect(host.textContent).not.toContain("build outputs");
+  expect(host.textContent).toContain("The layout viewer draws it");
 });

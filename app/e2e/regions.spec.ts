@@ -14,6 +14,8 @@ const repo = resolve(process.cwd(), "..");
 const python = resolve(repo, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const panelOf = (page: Page, id: string) => page.locator(`[data-workspace-panel="${id}"]`);
 const tabOf = (page: Page, title: string) => page.locator(".tile-workspace .dv-tab").filter({ hasText: title });
+/** The tab of a recorded output: its title says the file and the time of the run, its tooltip names the run. */
+const outputTab = (page: Page, file: string, job: string) => tabOf(page, `${file} · `).filter({ has: page.locator(`[title*="${job}"]`) });
 
 type Project = { root: string; descriptorPath: string; descriptor: { asic?: unknown } };
 async function createProject(page: Page, name: string): Promise<Project> {
@@ -116,7 +118,7 @@ test("everything open is calm at 1100x720, 1440x900 and 2000x1250: one group per
   // Two documents: an output beside the editor, in the centre.
   await showResults(page);
   await panelOf(page, "results").getByRole("button", { name: /^first\.txt/ }).first().click();
-  await expect(tabOf(page, `first.txt · ${job}`)).toBeVisible();
+  await expect(outputTab(page, "first.txt", job)).toBeVisible();
 
   const counts: Record<string, number> = {};
   const narrowest: Record<string, number> = {};
@@ -195,22 +197,22 @@ test("preview tabs, Split right, Expand, vetoed drops, the 32 px strip and the s
   // A preview is replaced by the next preview; a kept tab stays.
   await showResults(page);
   await panelOf(page, "results").getByRole("button", { name: /^first\.txt/ }).first().click();
-  await expect(tabOf(page, `first.txt · ${job}`)).toBeVisible();
+  await expect(outputTab(page, "first.txt", job)).toBeVisible();
   await showResults(page);
   await panelOf(page, "results").getByRole("button", { name: /^second\.txt/ }).first().click();
-  await expect(tabOf(page, `second.txt · ${job}`)).toBeVisible();
-  await expect(tabOf(page, `first.txt · ${job}`), "the next preview replaced the first").toHaveCount(0);
+  await expect(outputTab(page, "second.txt", job)).toBeVisible();
+  await expect(outputTab(page, "first.txt", job), "the next preview replaced the first").toHaveCount(0);
   await expect(page.locator('.dv-tab [data-preview="true"], .dv-tab[data-preview="true"]').filter({ hasText: "second.txt" })).toHaveCount(1);
-  await tabOf(page, `second.txt · ${job}`).click();
+  await outputTab(page, "second.txt", job).click();
   await page.getByRole("button", { name: /Panel menu, second\.txt/ }).click();
   await page.getByRole("menuitem", { name: "Keep open" }).click();
   await showResults(page);
   await panelOf(page, "results").getByRole("button", { name: /^first\.txt/ }).first().click();
-  await expect(tabOf(page, `second.txt · ${job}`), "a kept tab stays").toHaveCount(1);
-  await expect(tabOf(page, `first.txt · ${job}`)).toHaveCount(1);
+  await expect(outputTab(page, "second.txt", job), "a kept tab stays").toHaveCount(1);
+  await expect(outputTab(page, "first.txt", job)).toHaveCount(1);
 
   // Split right makes the second centre column: five panes at this width, none under its minimum.
-  await tabOf(page, `first.txt · ${job}`).click();
+  await outputTab(page, "first.txt", job).click();
   await page.getByRole("button", { name: /Panel menu, first\.txt/ }).click();
   await page.getByRole("menuitem", { name: "Split right" }).click();
   await page.waitForTimeout(500);
@@ -250,4 +252,29 @@ test("preview tabs, Split right, Expand, vetoed drops, the 32 px strip and the s
   const saved = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith("nanomuck.layout.v2:")).map(([key, value]) => ({ key, value })));
   await expect.poll(async () => page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith("nanomuck.layout.v2:"))), { timeout: 5_000 }).toBe(true);
   expect(saved.length === 0 || saved[0]!.key.endsWith(":write")).toBe(true);
+});
+
+test("an enlarged side panel fills the window, whatever stands in the middle", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await createProject(page, "Enlarged");
+  const rest = async (title: string) => {
+    await tabOf(page, title).click();
+    await page.keyboard.press("Control+m");
+    await expect(page.locator(".tile-workspace.tile-expanded")).toBeVisible();
+    await page.waitForTimeout(400);
+    const left = await page.evaluate(() => {
+      const area = document.querySelector(".tile-workspace")!.getBoundingClientRect(), box = document.querySelector(".tile-expanded-group")!.getBoundingClientRect();
+      return { right: Math.round(area.right - box.right), left: Math.round(box.left - area.left), top: Math.round(box.top - area.top), bottom: Math.round(area.bottom - box.bottom) };
+    });
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".tile-workspace.tile-expanded")).toHaveCount(0);
+    return Math.max(...Object.values(left));
+  };
+  for (const title of ["Explorer", "Project overview"]) expect(await rest(title), title).toBeLessThanOrEqual(2);
+  await goToPanel(page, "Run output");
+  expect(await rest("Run output"), "Run output").toBeLessThanOrEqual(2);
+  // Two documents beside each other are two columns in the middle; without any document the middle is an empty group.
+  await goToPanel(page, "RTL to GDS pipeline");
+  expect(await rest("Explorer"), "Explorer beside more panels").toBeLessThanOrEqual(2);
 });

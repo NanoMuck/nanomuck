@@ -57,6 +57,7 @@ from nanomuckd.experiments.parameters import (
 from nanomuckd.flows import FlowFailed
 from nanomuckd.models import EventEnvelope, Job, ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.run_names import run_word
 from nanomuckd.runtime import Runtime
 
 
@@ -373,6 +374,12 @@ class ExperimentManager:
             for candidate in candidates:
                 candidate["isBaseline"] = False
             warnings.append("No baseline run: deltas will be unavailable.")
+        unnamed = [specs[key].label for key, value in baseline_settings.items() if value is None]
+        if unnamed and request.includeBaseline:
+            warnings.append(
+                f"{' and '.join(unnamed)}: the project names no value, so the flow uses its own. "
+                "A run with that same value builds the same result twice."
+            )
 
         if "asic.tuning.PL_TARGET_DENSITY_PCT" in ids or "asic.tuning.FP_CORE_UTIL" in ids:
             tuning = descriptor["asic"].get("tuning", {})
@@ -638,16 +645,21 @@ class ExperimentManager:
 
     async def _wait_for_idle(self, record: ExperimentRecord) -> bool:
         manager = self._manager(record)
-        noted = False
+        noted = None
         while manager.active():
             if record.cancelRequested:
                 return False
-            if not noted:
+            # The run it waits for can be one of another project; it is told again when it changes.
+            other = next((job for job in tuple(manager._jobs.values())  # noqa: SLF001
+                          if job.status == "running"), None)
+            if noted is None or (other is not None and other.id != noted):
+                name = f"{other.projectName or 'another project'} ({run_word(other.kind)})" \
+                    if other else "another run"
                 record.notes.append(Note(
-                    message="Waiting for another run of this tool to finish (sequential policy)."
-                ))
+                    message=f"Waits for {name}. One run of this tool goes at a time.",
+                    waitsFor=name, since=(other.startedAt or other.createdAt) if other else None))
                 await self._save(record)
-                noted = True
+                noted = other.id if other else ""
             await asyncio.sleep(self.poll_seconds)
         return not record.cancelRequested
 

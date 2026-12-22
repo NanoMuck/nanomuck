@@ -38,6 +38,7 @@ SIGNAL = re.compile(r"no such vector (\S+)", re.I)
 MISSING_FILE = re.compile(r"Could not find (?:include|library) file (.+)", re.I)
 STOPPED = re.compile(r"^doAnalyses: *(.+)", re.I)
 NOTHING = re.compile(r"KLU Matrix is empty", re.I)
+NO_SIZE = re.compile(r"could not find a valid modelname", re.I)
 ANY_ERROR = re.compile(r"\berror\b|PPerror", re.I)
 # How the names of a kit's parts begin, how its name in NanoMuck begins, and what people call it.
 PROCESSES = (
@@ -46,6 +47,14 @@ PROCESSES = (
     (re.compile(r"sg13", re.I), "ihp-sg13", "IHP SG13G2"),
 )
 TRANSISTOR = re.compile(r"[np]fet|[np]mos|npn|pnp", re.I)
+# How the sizes of a transistor are written, by the begin of the process: only sizes that its
+# models cover are found, and these two processes count differently.
+SIZES = {
+    "sky130": "SKY130 takes micrometres and no unit, for example w=1 l=0.15. Its 1.8 V transistors "
+              "begin at w=0.42 and l=0.15.",
+    "gf180mcu": "GF180MCU needs the unit u for micrometres, for example w=1u l=0.28u. Its 3.3 V "
+                "transistors begin at w=0.22u and l=0.28u.",
+}
 
 
 class _Circuit:
@@ -122,6 +131,24 @@ def _unknown_circuit(said: str, circuit: _Circuit, file: str, pdk: str | None,
                   *at, hint="Check the name, or include the file that holds it.")
 
 
+def _no_such_size(echo: str, circuit: _Circuit, file: str, pdk: str | None) -> Reason | None:
+    """The kit has the transistor, but not in this size. None when no part of a kit is meant.
+
+    ngspice names the way to it, ``m.x1.xm1.msky130_...``, and a line of the kit's own file."""
+    way = _first(echo).split(".")
+    part = next((name for name in reversed(way[1:-1]) if name.startswith("x")), None)
+    place = part and next((item for item in circuit.lines if _first(item[1]) == part), None)
+    if not place:
+        return None
+    number, line = place
+    sizes = re.findall(r"(?<![\w.])([wl]\s*=\s*\S+)", line, re.I)
+    kit = next((begins for begins in SIZES if (pdk or "").startswith(begins)), None)
+    size = " ".join(re.sub(r"\s", "", one) for one in sizes)
+    return Reason(f"{line.split()[0]}: the process has no transistor of this size"
+                  f"{f', {size}' if size else ''}.", file, number,
+                  SIZES[kit] if kit else "Check w and l, and their units.")
+
+
 def _signal(vector: str) -> tuple[str, str]:
     """What a name of ngspice means: "v1#branch" is i(v1), "out" and "v(out)" are v(out)."""
     wrapped = re.fullmatch(r"([vi])\((.+)\)", vector, re.I)
@@ -165,6 +192,9 @@ def spice_reason(lines: Iterable[str], source_text: str, source_path: str, heade
             if echo and (place is None or _first(place[1]) != _first(echo)):
                 place = circuit.same(echo)
             said = (after[1] if echo else after[0] if after else row).rstrip(":")
+            if NO_SIZE.search(said) and echo and (
+                    size := _no_such_size(echo, circuit, source_path, pdk)):
+                return size
             if command := COMMAND.search(said):
                 return _unknown_command(command[1], circuit, number, located)
             quote = place[1] if place else echo
@@ -232,6 +262,24 @@ def _ends_the_run(text: str) -> int | None:
     return None
 
 
+def _no_ground(text: str) -> bool:
+    """Whether no part touches 0 V. ngspice then calls the run good, with a curve of noise. An
+    included file can hold the ground, so a circuit with one is left alone, and so is a file that
+    only describes blocks."""
+    lines = [line for _, line in statements(text)]
+    if any(line.lower().startswith((".inc", ".lib")) for line in lines):
+        return False
+    used, top, depth = set(), set(), 0
+    for line in lines:
+        word = line.split()[0].lower()
+        depth += (word == ".subckt") - (word == ".ends")
+        here = {node.lower() for node in nodes(line)}
+        used |= here
+        if not depth:
+            top |= here
+    return bool(top) and not used & GROUND
+
+
 def refuse_unusable(text: str, file: str, *, drawn: bool = False, titled: str = "") -> None:
     """Stop the run before it begins when the text can never give a curve, or that of another
     circuit. ``titled``: the text with its included files, when ngspice takes the first line for
@@ -253,5 +301,10 @@ def refuse_unusable(text: str, file: str, *, drawn: bool = False, titled: str = 
         reason = Reason("The first line of a circuit file is its title, so "
                         f"{part} would be left out.", file, 1,
                         f"Write a title line above it, for example * RC filter. {IS_TITLE}")
+    elif _no_ground(text):
+        reason = Reason("This circuit has no ground, so no point in it is 0 V and every voltage "
+                        "would be noise.", file,
+                        hint="Press GND above the drawing and connect it to the point that is 0 V."
+                        if drawn else "Call the node that is 0 V by the name 0.")
     if reason:
         raise SimulationFailed(sentence(reason), reason)

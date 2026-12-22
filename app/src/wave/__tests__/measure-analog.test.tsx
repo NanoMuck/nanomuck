@@ -3,11 +3,12 @@
  * W5b-A1: the measure panels of the analog document (MEA-01 to MEA-05): every number with its levels and thresholds, the
  * level lines on the plot, the "not reached" results, and the DC phase with its Loop sign toggle.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { commandById } from "../state/commands";
 import { analogActions } from "../state/slices/analog";
 import { measureActions } from "../state/slices/analog-measure";
 import { parseLevel } from "../ui/analog/measure/compute";
-import { RC_AC, RC_PHASE, RC_TRAN, click, csv, cursors, dispatch, mountAnalog, press, type, until, type Mounted } from "./analog-doc-support";
+import { NARROW, RC_AC, RC_PHASE, RC_TRAN, click, csv, cursors, dispatch, mountAnalog, press, type, until, type Mounted } from "./analog-doc-support";
 
 let mounted: Mounted | null = null;
 afterEach(async () => { await mounted?.unmount(); mounted = null; });
@@ -28,6 +29,12 @@ const OPEN_LOOP = csv("frequency_hz,mag(v(out))", F.map((f) => [f, gain(f)]));
 const OPEN_PHASE = csv("frequency_hz,phase_deg(v(out))", F.map((f) => [f, phase(f)]));
 
 describe("W5b-A1 measure panels", () => {
+  it("a click into the curves gives them the keyboard, so that K works right after it", async () => {
+    const m = (mounted = await mountAnalog({ source: RC_TRAN, sourceName: "rc.csv" }));
+    // A browser gives the focus to the nearest element around the click that can take it.
+    expect(m.host.querySelector(".wave-plot canvas")!.closest("[tabindex]")).toBe(m.host.querySelector(".wave-analog"));
+  });
+
   it("W5b-A1: K opens the panel; every number prints its levels and thresholds and the base, top and 10/90 lines are drawn", async () => {
     const m = (mounted = await mountAnalog({ source: RC_TRAN, sourceName: "rc.csv" }));
     await press(m.plot(), "k");
@@ -157,5 +164,79 @@ describe("W5b-A1 measure panels", () => {
     expect(reading(m, "delay").note).toContain("1 V");
     await press(m.host.querySelector(".wave-measure select")!, "Escape");
     expect(m.host.querySelector(".wave-measure")).toBeNull();
+  });
+});
+
+describe("the Measure button and what stands there", () => {
+  const button = (m: Mounted) => [...m.host.querySelectorAll<HTMLButtonElement>(".wave-toolbar button")].find((b) => b.textContent === "Measure");
+  const rows = (menu: ParentNode | null) => [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].map((e) => e.querySelector(".ui-menu-label")?.textContent ?? e.textContent!);
+  const menuOf = async (m: Mounted, opener: Element) => {
+    await click(opener);
+    const list = rows(document.querySelector('[role="menu"]'));
+    await press(document.querySelector('[role="menu"]')!, "Escape");
+    await m.frame();
+    return list;
+  };
+  /** The filter with its input recorded too: the run drives it with 1 V at every frequency. */
+  const BOTH = csv("frequency_hz,mag(v(in)),mag(v(out))", Array.from({ length: 121 }, (_, i) => Math.pow(10, i / 20)).map((f) => [f, 1, 1 / Math.hypot(1, f / 1000)]));
+
+  it("holds the measurements of this x axis, the ones for a filter first, and takes them out of the long menu", async () => {
+    let m = (mounted = await mountAnalog({ source: RC_AC }));
+    expect(await menuOf(m, button(m)!)).toEqual(["Gain at a frequency", "-3 dB bandwidth", "Unity-gain frequency", "Gain and phase margin", "Window statistics", "Level crossings"]);
+    const more = (await menuOf(m, m.host.querySelector('[data-tool="more"]')!)).join("|");
+    expect(more).toContain("Overlay run");
+    for (const gone of ["-3 dB bandwidth", "Window statistics", "Settling time"]) expect(more).not.toContain(gone);
+    await m.unmount();
+    m = mounted = await mountAnalog({ source: RC_TRAN });
+    expect(await menuOf(m, button(m)!)).toEqual(["Rise and fall time", "Overshoot", "Settling time", "Delay between traces", "Period, frequency and duty", "Window statistics", "Level crossings"]);
+  });
+
+  it("a narrow document has no room for the button: the same measurements stand in the long menu", async () => {
+    const m = (mounted = await mountAnalog({ source: RC_AC }, { sizes: NARROW }));
+    expect(button(m)).toBeUndefined();
+    const more = (await menuOf(m, m.host.querySelector('[data-tool="more"]')!)).join("|");
+    expect(more).toContain("-3 dB bandwidth");
+    expect(more).not.toContain("Settling time");
+  });
+
+  it("offers nothing over time for a frequency response, neither as a command nor in the panel", async () => {
+    const m = (mounted = await mountAnalog({ source: RC_AC }));
+    const host = { state: m.store.getState(), analog: { model: {} }, measure: {} } as never;
+    for (const id of ["rise", "overshoot", "settling", "delay", "period"]) expect(commandById(`analog.measure.${id}`)!.enabled(host), id).toEqual({ ok: false, reason: "Needs a curve over time" });
+    await press(m.plot(), "k");
+    expect([...m.host.querySelector<HTMLSelectElement>(".wave-measure select")!.options].map((o) => o.textContent)).toEqual(["Window statistics", "Level crossings", "Frequency response"]);
+  });
+
+  it("-3 dB bandwidth takes the output and not the constant input, brings its line into view and says the value", async () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { seen.push(this.getAttribute("data-reading") ?? this.tagName); });
+    try {
+      const m = (mounted = await mountAnalog({ source: BOTH }));
+      expect(m.store.getState().analog.selected).toBe("mag(v(out))");
+      await click(button(m)!);
+      await click([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent === "-3 dB bandwidth")!);
+      await m.frame();
+      expect(reading(m, "bandwidth").value).toMatch(/^(1 kHz|99\d(\.\d+)? Hz)$/);
+      expect(seen).toEqual(["bandwidth"]);
+      expect(m.host.querySelector('.wave-measure [role="status"]')!.textContent).toBe(`mag(v(out)), -3 dB bandwidth: ${reading(m, "bandwidth").value}`);
+      // Moving a cursor is no new question; the same choice again is one.
+      await cursors(m, 100);
+      expect(seen).toHaveLength(1);
+      const region = m.host.querySelector('.wave-measure [role="status"]')!, said = region.textContent;
+      let changes = 0;
+      const heard = new MutationObserver((records) => { changes += records.length; });
+      heard.observe(region, { childList: true, characterData: true, subtree: true });
+      await run(m, measureActions.open("response", "bandwidth"));
+      expect(seen).toHaveLength(2);
+      // A screen reader speaks what changes: the same sentence is put there anew in the same region.
+      expect(changes).toBeGreaterThan(0);
+      expect(m.host.querySelector('.wave-measure [role="status"]')).toBe(region);
+      expect(region.textContent).toBe(said);
+      // A cursor that moves is still silent.
+      changes = 0;
+      await cursors(m, 200);
+      expect(changes).toBe(0);
+      heard.disconnect();
+    } finally { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
   });
 });

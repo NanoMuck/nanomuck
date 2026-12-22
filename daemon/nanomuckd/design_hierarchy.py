@@ -15,11 +15,15 @@ are shown once (marked), and parameter values are kept as written.
 from __future__ import annotations
 
 import re
+import time
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from nanomuckd.hdl import posix_path
+from nanomuckd.hdl import HDL_FILES, include_target, included_files, posix_path
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
 
@@ -38,6 +42,12 @@ type typedef union unique unsigned var void wait wand while wire wor xnor xor
 """.split())
 DIRECTIONS = {"input", "output", "inout"}
 MAX_NODES = 20000
+MAX_INCLUDES = 60   # files that include each other, one inside the other
+# The search for a missing module in files that no list names: a project can hold thousands.
+UNLISTED_FILES, UNLISTED_BYTES, UNLISTED_SECONDS = 400, 1_000_000, 2.0
+MODULE = re.compile(r"\b(?:macro)?module\s+(?:(?:automatic|static)\s+)?([A-Za-z_][\w$]*)")
+# The rule of kindOfFile in app/src/ide/addFiles.ts: a test never becomes part of the design.
+TEST_NAME = re.compile(r"(?:^|_)(?:tb|testbench|test)(?:_|\.)", re.I)
 
 TOKEN = re.compile(r"""
     (?P<ws>\s+)
@@ -47,6 +57,10 @@ TOKEN = re.compile(r"""
   | (?P<macro>`[A-Za-z_][A-Za-z0-9_]*)
   | (?P<op>::|\*\*|[(){}\[\];,.#=:@?<>!~&|^+\-*/%'])
 """, re.X)
+
+
+PIN_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
+EDGE = re.compile(r"\b(?:pos|neg)edge\b")
 
 
 @dataclass
@@ -110,9 +124,13 @@ def strip_comments(text: str) -> str:
     return "".join(out)
 
 
-def preprocess(text: str, defines: set[str]) -> str:
+def preprocess(text: str, defines: set[str],
+               include: Callable[[str | None], None] | None = None) -> str:
     """Apply conditional compilation. Inactive lines become empty lines; `define/`undef
-    update the define set (shared across files, in source order, as tools do)."""
+    update the define set (shared across files, in source order, as tools do).
+
+    ``include`` gets the file of every active `include where it stands, None for one that a macro
+    names."""
     lines, stack = [], []  # stack entries: (active, any_branch_taken, parent_active)
     for line in strip_comments(text).split("\n"):
         stripped = line.strip()
@@ -142,6 +160,9 @@ def preprocess(text: str, defines: set[str]) -> str:
             continue
         directive_only = re.match(r"`(include|timescale|default_nettype|resetall|celldefine"
                                   r"|endcelldefine)\b", stripped)
+        if include and active and directive_only and directive_only[1] == "include":
+            named = re.match(r'`include\s+"([^"]+)"', stripped)
+            include(named[1] if named else None)
         lines.append(line if active and not directive_only else "")
     return "\n".join(lines)
 
@@ -274,8 +295,9 @@ def _parse_instance(tokens: list[Token], index: int,
     return None
 
 
-def parse(text: str, file: str, defines: set[str]) -> list[Module]:
-    tokens = tokenize(preprocess(text, defines))
+def parse(text: str, file: str, defines: set[str],
+          include: Callable[[str | None], None] | None = None) -> list[Module]:
+    tokens = tokenize(preprocess(text, defines, include))
     modules, index = [], 0
     while index < len(tokens):
         if tokens[index].text not in {"module", "macromodule"}:
@@ -388,9 +410,105 @@ def module_names(text: str, defines: set[str]) -> dict[str, bool]:
     return found
 
 
+def _defines(design: dict, view: str) -> set[str]:
+    return {*(design.get("defines") or {}),
+            *({"SYNTHESIS"} if view == "synthesis" else {"SIMULATION", "VERILATOR"})}
+
+
+@lru_cache(maxsize=2048)
+def _named_modules(path: Path, _changed: int, _size: int) -> frozenset[str]:
+    """The names behind the word module in this state of a file, those in comments too."""
+    return frozenset(MODULE.findall(path.read_text(encoding="utf-8", errors="replace")))
+
+
+def _which_define(project: ProjectInfo, names: Collection[str], files: Iterable[str],
+                  view: str) -> dict[str, list[str]]:
+    """The modules of ``names`` with the files among these that define them. What a limit leaves
+    out is not found."""
+    design = project.descriptor.get("design") or {}
+    root, until = Path(project.root), time.monotonic() + UNLISTED_SECONDS
+    found: dict[str, list[str]] = {}
+    for name in list(files)[:UNLISTED_FILES]:
+        if time.monotonic() > until:
+            break
+        path = root / name
+        try:
+            state = path.stat()
+            if state.st_size > UNLISTED_BYTES or not (
+                    wanted := _named_modules(path, state.st_mtime_ns, state.st_size) & set(names)):
+                continue
+            real = module_names(path.read_text(encoding="utf-8", errors="replace"),
+                                _defines(design, view))   # not in a comment or an `ifdef
+        except OSError:
+            continue
+        for module in wanted & real.keys():
+            found.setdefault(module, []).append(name)
+    return found
+
+
+def _declared_hdl(design: dict) -> list[str]:
+    """The Verilog files on the list of dependencies: an `include reads them, no tool gets them."""
+    return [name for name in map(posix_path, design.get("dependencies") or [])
+            if Path(name).suffix.lower() in HDL_FILES]
+
+
+def unlisted_modules(project: ProjectInfo, projects: ProjectService, names: Collection[str],
+                     view: str = "synthesis") -> dict[str, list[str]]:
+    """The files of the project that define these modules although no list names them and no listed
+    file includes them: a module that comes in both ways would be defined twice.
+
+    It reads files, so ask only when a module is missing."""
+    from nanomuckd.blocks import block_sources
+
+    design = project.descriptor.get("design") or {}
+    listed = [posix_path(name) for name in (
+        *(design.get("sources") or []), *(design.get("testbenches") or []),
+        *block_sources(project.descriptor), *_declared_hdl(design))]
+    taken = {name.casefold() for name in listed}
+    found = _which_define(project, names, [
+        file.path for file in projects.list_files(project.root)
+        if file.kind == "file" and file.path.lower().endswith((".v", ".sv"))
+        and file.path.casefold() not in taken
+        and not TEST_NAME.search(file.path.rpartition("/")[2])
+        and not any(part.startswith(".") for part in file.path.split("/"))], view)
+    if found:
+        taken = {name.casefold() for name in included_files(project, projects, listed)}
+    kept = {module: [file for file in files if file.casefold() not in taken]
+            for module, files in found.items()}
+    return {module: files for module, files in kept.items() if files}
+
+
+def _listed_elsewhere(project: ProjectInfo, names: Collection[str], view: str) -> dict[str, str]:
+    """Goes on after "The module x is", for modules in files that a list names, but not as a source
+    of the design."""
+    design = project.descriptor.get("design") or {}
+    said: dict[str, str] = {}
+    for files, kind in ((map(posix_path, design.get("testbenches") or []), "test bench"),
+                        (_declared_hdl(design), "dependency")):
+        for module, holding in _which_define(project, names, files, view).items():
+            said.setdefault(module, f"in {holding[0]}, which is listed only as a {kind}")
+    return said
+
+
+def design_needs(project: ProjectInfo, projects: ProjectService, module: str) -> bool:
+    """Whether a source of the design uses this module for the chip, not only a test."""
+    modules, _, _ = index_project(project, projects, "synthesis")
+    return module == (project.descriptor.get("design") or {}).get("top") or any(
+        instance.module == module for one in modules.values() for instance in one.instances)
+
+
+def where_unlisted(files: list[str]) -> str:
+    """Goes on after "The module x is"."""
+    if len(files) == 1:
+        return f"in {files[0]}, which the project does not use yet"
+    return (f"in {len(files)} files that the project does not use yet: {', '.join(files[:3])}"
+            f"{' and more' if len(files) > 3 else ''}")
+
+
 def index_project(project: ProjectInfo, projects: ProjectService,
                   view: str) -> tuple[dict[str, Module], dict[str, Module], list[str]]:
-    """(modules of the design's sources, modules of the own blocks' frames, warnings).
+    """(modules of the design's sources and of what these include, modules of the own blocks'
+    frames, warnings).
 
     A frame only shows the pins of a block, so it is no module of the design, also when a source
     list names its file."""
@@ -398,39 +516,78 @@ def index_project(project: ProjectInfo, projects: ProjectService,
 
     design = project.descriptor.get("design") or {}
     cells_of = frame_files(project.descriptor)
-    defines = {name for name in (design.get("defines") or {})}
-    if view == "synthesis":
-        defines.add("SYNTHESIS")
-    else:
-        defines |= {"SIMULATION", "VERILATOR"}
+    defines = _defines(design, view)
     root = Path(project.root)
     modules: dict[str, Module] = {}
     frames: dict[str, Module] = {}
     warnings = []
+    early: dict[str, set[str]] = {}   # header -> what it defined before anything included it
     for directory in design.get("includeDirs") or []:      # `define in shared headers
         folder = root / directory
         if not folder.is_dir():
             continue
         headers = sorted(folder.glob("*.vh")) + sorted(folder.glob("*.svh"))
         for header in headers:
-            preprocess(header.read_text(encoding="utf-8", errors="replace"), defines)
-    for relative in design.get("sources") or []:
-        path = root / relative
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            warnings.append(f"Source {relative} cannot be read")
-            continue
+            before = set(defines)
+            try:
+                preprocess(header.read_text(encoding="utf-8", errors="replace"), defines)
+            except OSError:
+                continue
+            early[header.relative_to(root).as_posix().casefold()] = defines - before
+    listed = set(map(posix_path, design.get("sources") or []))
+    reads: Counter[str] = Counter()
+    by_macro = False
+
+    def read(relative: str, text: str, inside: tuple[str, ...]) -> None:
+        """Takes the modules of a text into the index, first those of the files it includes."""
+        def include(name: str | None) -> None:
+            nonlocal by_macro
+            if name is None:
+                by_macro = True
+                return
+            try:
+                target = include_target(project, projects, relative, name)
+                if (target is None or target in inside or len(inside) > MAX_INCLUDES
+                        or reads[target] > 1):   # twice is enough to see that it comes twice
+                    return
+                body = (root / target).read_text(encoding="utf-8", errors="replace")
+            except (OSError, ProjectError):
+                return
+            defines.difference_update(early.pop(target.casefold(), ()))   # its own guard, too
+            read(target, body, (*inside, target))
+
+        reads[posix_path(relative)] += 1
         cells = cells_of.get(posix_path(relative), ())
-        for module in parse(text, relative, defines):
+        for module in parse(text, relative, defines, include):
             if module.name in cells:
                 frames[module.name] = module
                 continue
             if module.name in modules:
-                warnings.append(f"Module {module.name} is defined in {modules[module.name].file} "
-                                f"and {relative}")
+                first = modules[module.name].file
+                warnings.append(
+                    f"Module {module.name} is defined in {first} and {relative}"
+                    if posix_path(first) != posix_path(relative) else
+                    f"Module {module.name} is defined twice: {relative} is a source and also comes "
+                    "in with `include" if posix_path(relative) in listed else
+                    f"Module {module.name} is defined twice: {relative} comes in with `include "
+                    "more than once")
             modules[module.name] = module
-    listed = set(map(posix_path, design.get("sources") or []))
+
+    for relative in design.get("sources") or []:
+        try:
+            text = (root / relative).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            warnings.append(f"Source {relative} cannot be read")
+            continue
+        read(relative, text, (posix_path(relative),))
+    for relative in _declared_hdl(design) if by_macro else ():
+        # An `include that a macro names: the list of dependencies says which file can be meant.
+        if not reads[relative]:
+            try:
+                read(relative, (root / relative).read_text(encoding="utf-8", errors="replace"),
+                     (relative,))
+            except OSError:
+                continue
     for relative, cells in cells_of.items():
         if relative in listed:
             continue
@@ -443,6 +600,38 @@ def index_project(project: ProjectInfo, projects: ProjectService,
             continue
         frames.update((module.name, module) for module in parse(text, relative, defines))
     return modules, frames, warnings
+
+
+def wrong_clock(project: ProjectInfo, projects: ProjectService) -> str | None:
+    """What to say when the clock of the chip build is no pin of the design: the tools then time
+    nothing, and say so only at the end of a build. None when it fits or cannot be known: a
+    project whose timing file, pad plan or target names the clock, and a design without
+    registers, which has no clock."""
+    descriptor = project.descriptor
+    design, asic = descriptor.get("design") or {}, descriptor.get("asic") or {}
+    port = str((asic.get("clock") or {}).get("port") or "")
+    if (not PIN_NAME.fullmatch(port) or asic.get("sdc") or descriptor.get("chip")
+            or descriptor.get("target")):
+        return None
+    top = index_project(project, projects, "synthesis")[0].get(str(design.get("top")))
+    if top is None or not top.ports or any(one.name == port for one in top.ports):
+        return None
+    root = Path(project.root)
+    for relative in design.get("sources") or []:
+        try:
+            text = (root / relative).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if EDGE.search(strip_comments(text)):
+            break
+    else:
+        return None
+    pins = [one.name for one in top.ports if one.direction == "input" and not one.range]
+    which = (f"Its inputs are {', '.join(pins[:-1])} and {pins[-1]}." if 1 < len(pins) < 9
+             else f"Its only input is {pins[0]}." if len(pins) == 1 else "")
+    return (f"The clock of the chip build is called {port}, but {top.name} has no pin with this "
+            f"name. {which} Correct the name in Project settings, Digital ASIC build, clock, "
+            "port.").replace("  ", " ")
 
 
 def _macro_kind(name: str, macros: set[str]) -> str:
@@ -519,8 +708,6 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
         return entry
 
     tree = node(top, top, top, None, {}, {}, False, ()) if top in modules else None
-    if tree is None:
-        warnings.append(f"The design top {top or '(unset)'} is not defined in the sources")
     seen: set[str] = set()
     paths: dict[str, str] = {}
     sites: dict[str, tuple[str | None, int | None]] = {}   # instance -> where it is written
@@ -535,11 +722,33 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
         walk(tree)
     missing = sorted({path for path, module in paths.items()
                       if module not in known and _macro_kind(module, macros) == "missing"})
-    issues = [f"{path}: module {paths[path]} is not defined in any source" for path in missing]
+    lost = {paths[path] for path in missing} | ({top} if top and tree is None else set())
+    unlisted = unlisted_modules(project, projects, lost, view) if lost else {}
+    elsewhere = _listed_elsewhere(project, lost - unlisted.keys(), view) if lost else {}
+
+    def place(module: str, otherwise: str) -> str:
+        files = unlisted.get(module)
+        return f"is {where_unlisted(files) if files else elsewhere.get(module, otherwise)}"
+
+    def use(module: str) -> dict[str, str]:
+        """The file that one press can add, always for the design; with two of them the person
+        chooses."""
+        files = unlisted.get(module, [])
+        return ({"useFile": files[0], "useFor": "design"} if len(files) == 1 else
+                {"hint": "The design is built only from its sources. Move the module there: "
+                         "Project settings, RTL inputs."} if module in elsewhere else {})
+
+    no_top = "" if tree else (f"The design top {top or '(unset)'} "
+                              f"{place(top, 'not defined in the sources')}")
+    if no_top:
+        warnings.append(no_top)
+    nowhere = "not defined in any source"
+    issues = [f"{path}: module {paths[path]} {place(paths[path], nowhere)}" for path in missing]
     # The same findings with a location, for the Problems panel: (severity, message, file, line).
     problems: list[dict[str, Any]] = [
-        {"severity": "error", "message": f"Module {paths[path]} is not defined in any source",
-         "instance": path, "file": sites[path][0], "line": sites[path][1]} for path in missing]
+        {"severity": "error", "message": f"Module {paths[path]} {place(paths[path], nowhere)}",
+         "instance": path, "file": sites[path][0], "line": sites[path][1], **use(paths[path])}
+        for path in missing]
     # Input ports an instance leaves unconnected (outputs may be left open on purpose).
     unconnected: list[str] = []
 
@@ -597,7 +806,8 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
     problems += [{"severity": "info", "message": f"Module {name} is defined but never "
                   f"instantiated from {top}", "file": modules[name].file,
                   "line": modules[name].line} for name in unused if tree]
-    problems += [{"severity": "warning", "message": warning} for warning in warnings]
+    problems += [{"severity": "warning", "message": warning,
+                  **(use(top) if warning == no_top else {})} for warning in warnings]
     # Every module's definition, for editor navigation (go to definition, hover ports).
     definitions = {name: {"file": module.file, "line": module.line,
                           "ports": [port.__dict__ for port in module.ports]}

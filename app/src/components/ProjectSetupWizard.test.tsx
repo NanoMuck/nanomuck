@@ -21,7 +21,7 @@ it("previews structured files before creation and keeps workflow creation explic
     expect(host.querySelector('[aria-label="rtl file path"]')).not.toBeNull();
     expect(create).not.toHaveBeenCalled();
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Create project and files")!.click());
-    expect(create.mock.calls[0][0].files.map((file: { path: string }) => file.path)).toContain("constraints/my_design.sdc");
+    expect(create.mock.calls[0][0].files.map((file: { path: string }) => file.path)).toContain("constraints/new_lab.sdc");
     await act(async () => host.querySelector("button")!.click()); expect(close).toHaveBeenCalled();
   } finally { await act(async () => root.unmount()); mountPoint.remove(); }
 });
@@ -39,8 +39,8 @@ it("changes presets and allows a genuinely empty custom project", async () => {
     await act(async () => root.render(<ProjectSetupWizard name="lab" busy={false} onCreate={create} onClose={() => {}} />));
     const workflow = host.querySelector<HTMLSelectElement>('[aria-label="Workflow"]')!;
     await act(async () => { workflow.value = "analog"; workflow.dispatchEvent(new Event("change", { bubbles: true })); });
-    expect(host.querySelector<HTMLInputElement>('[aria-label="spice file path"]')!.disabled).toBe(false);
-    expect(host.querySelector<HTMLInputElement>('[aria-label="rtl file path"]')!.disabled).toBe(true);
+    expect(host.querySelector<HTMLInputElement>('[aria-label="spice file path"]')!.value).toBe("analog/lab.cir");
+    expect(host.querySelector('[aria-label="rtl file path"]')).toBeNull(); // a path only for a file that is made
     await act(async () => { workflow.value = "custom"; workflow.dispatchEvent(new Event("change", { bubbles: true })); });
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Create empty project")!.click());
     expect(create.mock.calls[0][0].files).toEqual([]);
@@ -129,4 +129,92 @@ it("keeps an emptied clock empty, reads a decimal comma, and creates nothing whi
   expect(create).toHaveBeenCalledOnce();
   const sdc = create.mock.calls[0]![0].files.find((file: { path: string }) => file.path.endsWith(".sdc")).content;
   expect(sdc).toContain("create_clock -name clk -period 10.5 ");
+});
+
+const field = (label: string) => document.querySelector<HTMLInputElement & HTMLSelectElement>(`[aria-label="${label}"]`);
+/** The field with this caption: its label holds it. */
+const named = (caption: string) => [...document.querySelectorAll("label")].find(label => label.firstChild?.textContent === caption)?.querySelector("input");
+const create = () => [...document.querySelectorAll<HTMLButtonElement>(".ui-modal-foot button")].at(-1)!;
+const tick = (caption: string) => click([...document.querySelectorAll("label")].find(label => label.textContent === caption)!.querySelector("input")!);
+
+it("calls the module after the project, and says a wrong name under it while the button keeps its words", async () => {
+  const onCreate = vi.fn();
+  await mount(<ProjectSetupWizard name="Traffic Light" busy={false} onCreate={onCreate} onClose={() => {}} />);
+  const name = named("Top module name")!;
+  expect(name.value).toBe("traffic_light");
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  await typeText(name, "traffic light");
+  const said = "Use a valid, non-keyword module name, such as my_design.";
+  expect([name.getAttribute("aria-invalid"), describedBy(name)]).toEqual(["true", [said]]);
+  expect(name.closest(".field-help")!.nextElementSibling!.textContent).toBe(said);
+  expect([create().textContent, create().getAttribute("aria-disabled"), describedBy(create())]).toEqual(["Create project and files", "true", [said]]);
+  await press(name, "Enter");
+  expect(onCreate).not.toHaveBeenCalled();
+  await typeText(name, "lamp");
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  await press(name, "Enter"); // the same as the button
+  expect(onCreate.mock.calls[0]![0].files[0].path).toBe("src/lamp.sv");
+});
+
+it("asks a drawing for its cell and its process, and for no clock", async () => {
+  const onCreate = vi.fn();
+  await mount(<ProjectSetupWizard name="Ring Osc" busy={false} onCreate={onCreate} onClose={() => {}} />);
+  await choose(field("Workflow")!, "layout");
+  expect(named("Top module name")).toBeUndefined();
+  expect(field("Digital clock period (ns)")).toBeNull();
+  expect(document.body.textContent).not.toContain("LibreLane");
+  expect(named("Cell name")!.value).toBe("ring_osc");
+  expect(field("layout file path")!.value).toBe("layout/ring_osc.mag");
+  expect(document.body.textContent).toContain("The layout check compares the drawing with a circuit");
+  await click(create());
+  expect(onCreate.mock.calls[0]![0].settings.layout).toMatchObject({ cell: "ring_osc", source: "layout/ring_osc.mag" });
+});
+
+it("starts a thin film or MEMS project without a chip process", async () => {
+  const onCreate = vi.fn();
+  await mount(<ProjectSetupWizard name="Heater" busy={false} onCreate={onCreate} onClose={() => {}} />);
+  expect([...field("Workflow")!.options].map(option => option.textContent)).toContain("Thin film / MEMS");
+  await choose(field("Workflow")!, "micro");
+  for (const label of ["Chip process", "Digital clock period (ns)"]) expect(field(label), label).toBeNull();
+  expect(document.body.textContent).toContain("Preview 1 file and");
+  await click(create());
+  expect(onCreate.mock.calls[0]![0]).toMatchObject({ opens: "microfabrication", settings: { microfabrication: { profile: "process/process-profile.json" } } });
+});
+
+it("shows the files of the kind, keeps the others behind More files, and says a wrong path under its own field", async () => {
+  await mount(<ProjectSetupWizard name="lab" busy={false} onCreate={() => {}} onClose={() => {}} />);
+  const more = document.querySelector<HTMLDetailsElement>("details.setup-more")!;
+  expect(more.open).toBe(false);
+  expect([...document.querySelectorAll('[aria-label$="file path"]')].map(item => item.getAttribute("aria-label"))).toEqual(["rtl file path", "testbench file path", "sdc file path", "notes file path"]);
+  expect([...more.querySelectorAll("label")].map(label => label.textContent)).toContain("SPICE simulation netlist");
+  await tick("SPICE simulation netlist");
+  await typeText(field("spice file path")!, "analog/comparator.txt");
+  expect(more.open).toBe(true); // what is wrong must be in sight
+  expect(field("spice file path")!.closest(".setup-file-row")!.nextElementSibling!.textContent).toBe("The name of this file must end in .cir, .spice, .sp or .spi.");
+  expect(describedBy(field("spice file path")!)).toEqual(["The name of this file must end in .cir, .spice, .sp or .spi."]);
+  expect(create().textContent).toBe("Create project and files");
+  await typeText(field("spice file path")!, "analog/comparator.spice");
+  expect(create().getAttribute("aria-disabled")).toBeNull();
+  expect(more.open).toBe(true); // and does not close under the hands
+});
+
+it("asks for the process of a drawing when more than one is installed, and says what each one is", async () => {
+  vi.mocked(api.processNodes).mockResolvedValue([kit("sky130A", "sky130_fd_sc_hd", true), kit("gf180mcuD", "gf180mcu_fd_sc_mcu7t5v0", true)]);
+  const onCreate = vi.fn();
+  await mount(<ProjectSetupWizard name="lab" busy={false} onCreate={onCreate} onClose={() => {}} />);
+  expect(field("Chip process")!.value).toBe("sky130A"); // a digital design runs without one
+  await choose(field("Workflow")!, "layout");
+  expect([field("Chip process")!.value, field("Chip process")!.selectedOptions[0]!.textContent]).toEqual(["", "Please choose"]);
+  expect(describedBy(create())).toEqual(["Choose the chip process"]);
+  await choose(field("Chip process")!, "gf180mcuD");
+  expect(document.body.textContent).toContain("GlobalFoundries, 180 nm");
+  await click(create());
+  expect(onCreate.mock.calls[0]![0].files[0].content).toContain("tech gf180mcuD");
+});
+
+it("takes the one process that is installed", async () => {
+  vi.mocked(api.processNodes).mockResolvedValue([kit("sky130A", "sky130_fd_sc_hd", false), kit("gf180mcuD", "gf180mcu_fd_sc_mcu7t5v0", true)]);
+  await mount(<ProjectSetupWizard name="lab" busy={false} onCreate={() => {}} onClose={() => {}} />);
+  await choose(field("Workflow")!, "layout");
+  expect(field("Chip process")!.value).toBe("gf180mcuD");
 });

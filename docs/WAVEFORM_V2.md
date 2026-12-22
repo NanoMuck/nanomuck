@@ -515,7 +515,7 @@ The viewer reads what the ngspice adapter writes: the first column is the x axis
 
 #### Keyboard map (NAV-06) and pointer map
 
-Keys act only while the viewer has focus, never at document level (WCAG 2.1.4 is met by this scoping), and never while an editable control (`input`, `textarea`, `select`, `contenteditable`) has focus or while an IME composition is active (`isComposing`), so typing `cnt` in the filter presses no command. Keys are matched by `event.key` with an `event.code` fallback for the bracket, slash and comma pairs (tests for de-DE and fr-FR layouts), and the shortcut sheet shows the keys of the current layout. The map is data in `state/keymap.ts`; a test asserts that no two commands of one mode share a key and that none uses a shell key (Ctrl+B, Ctrl+M, Ctrl+W, Ctrl+Shift+P, Alt+1 to Alt+4, F6, Ctrl+Tab). W3c verifies on the installed runtime under CDP (7.7) that `F3`, `Ctrl+G` and `Backspace` reach the page, and W8 repeats it in the Tauri shell or by the owner's checklist; any that do not are rebound. Every command also has a menu path. Esc cancels in this order: a drag, an open popover, the second cursor, the selection; with nothing to cancel it bubbles to the shell.
+Keys act only while the viewer has focus, never at document level (WCAG 2.1.4 is met by this scoping), and never while an editable control (`input`, `textarea`, `select`, `contenteditable`) has focus or while an IME composition is active (`isComposing`), so typing `cnt` in the filter presses no command. Keys are matched by `event.key` with an `event.code` fallback for the bracket, slash and comma pairs (tests for de-DE and fr-FR layouts), and the shortcut sheet shows the keys of the current layout. The map is data in `state/keymap.ts`; a test asserts that no two commands of one mode share a key and that none uses a shell key (Ctrl+B, Ctrl+M, Ctrl+W, Ctrl+Shift+P, Alt+1 to Alt+4, Alt+M, F6, Ctrl+Tab). W3c verifies on the installed runtime under CDP (7.7) that `F3`, `Ctrl+G` and `Backspace` reach the page, and W8 repeats it in the Tauri shell or by the owner's checklist; any that do not are rebound. Every command also has a menu path. Esc cancels in this order: a drag, an open popover, the second cursor, the selection; with nothing to cancel it bubbles to the shell.
 
 | Group | Command: key |
 |---|---|
@@ -548,7 +548,7 @@ Pointer (digital): click places the cursor; Shift+click the second; drag pans (r
 
 #### States (STA-01..04) and exact microcopy
 
-Rules (from `UI_DESIGN_V2.md`): sentence case, at most 12 words per visible sentence, numbers with units, an error says what happened, what it affects and what to do, and Show raw output is always present in Empty-from-file and Error states. Skeleton rows appear after 300 ms; the document is `aria-busy` while loading; progress is `role="progressbar"`. All strings live in `app/src/wave/ui/strings.ts` and the tests assert them verbatim. `{x}` marks a value.
+Rules (from `UI_DESIGN_V2.md`): sentence case, at most 12 words per visible sentence, numbers with units, an error says what happened, what it affects and what to do, and Show raw output is present in Empty-from-file and Error states when the host can show the text and the file holds one. Skeleton rows appear after 300 ms; the document is `aria-busy` while loading; progress is `role="progressbar"`. All strings live in `app/src/wave/ui/strings.ts` and the tests assert them verbatim. `{x}` marks a value.
 
 | Id | State | Title | Line | Actions |
 |---|---|---|---|---|
@@ -571,6 +571,7 @@ Rules (from `UI_DESIGN_V2.md`): sentence case, at most 12 words per visible sent
 | R4 | HTTP error | `Could not read {name}` | `The service answered {status}.` | `Retry`, `Show raw output` |
 | R5 | Worker failed or silent for 10 s | `The waveform reader stopped` | `Your project was not changed.` | `Retry`, `Show raw output` |
 | R6 | Allocation failed | `Not enough memory for {name}` | `Choose fewer signals to load.` | `Choose signals` |
+| R7 | A file without a byte | `This file is empty` | `{name} has no content. Run the simulation again. If it stays empty, check $dumpfile in the testbench.` (an analog result: `{name} has no content. Run the simulation again.`) | none |
 | M1 | Large: size over 1 GiB or projection over the budget | `{name} is large ({size})` | `All {n} signals need about {proj}. Choose which to load.` | `Choose signals`, `Open in GTKWave` |
 | M2 | Budget reached while parsing | `Memory limit reached` | `Loaded up to {time} of {end}. Choose fewer signals to see the rest.` | `Choose signals`, `Keep partial view` |
 | M3 | Over the ceiling | `{name} is too large for this viewer` | `Files over 8 GB open in GTKWave.` (or `More than 500,000 signals.`) | `Open in GTKWave` |
@@ -881,7 +882,7 @@ Analog views carry `lanes` (explicit objects `{id, unit, traces: [name], scale: 
 | `$dumpoff` | a gap drawn "not dumped", not x |
 | A signal never dumped | row shows `not dumped`, value `-`, not x |
 | Truncation, CRLF, BOM, blank trailing space | a partial last record is dropped and `Incomplete file` shown; CRLF and BOM are handled |
-| Empty, header-only, not a VCD | states E2, E2, R1; never a crash |
+| Empty, header-only, not a VCD | states R7, E2, R1; never a crash |
 | End time | the last timestamp seen |
 | Per-bit declarations of one name (`q [5]`, `q [6]`) | distinct row keys (path plus range text); `path` stays `top.q` for probing |
 | A repeated value (`$dumpall`, the same value again) | not a change: no tick, no navigation stop |

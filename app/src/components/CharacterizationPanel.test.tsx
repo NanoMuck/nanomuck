@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import { checkCardShown, showCheckCard } from "../ide/checkWish";
 import type { Job, ProjectInfo, ProjectResult } from "../types";
 import { CharacterizationPanel, runOf } from "./CharacterizationPanel";
 
@@ -30,7 +31,7 @@ function tools(available: boolean) {
   vi.mocked(api.health).mockResolvedValue({ runtime: { type: "wsl", status: available ? "available" : "not_configured", detail: "" } } as unknown as Awaited<ReturnType<typeof api.health>>);
 }
 beforeEach(() => tools(true));
-afterEach(async () => { if (root) await act(async () => root!.unmount()); root = null; vi.clearAllMocks(); vi.useRealTimers(); document.body.innerHTML = ""; });
+afterEach(async () => { checkCardShown(); if (root) await act(async () => root!.unmount()); root = null; vi.clearAllMocks(); vi.useRealTimers(); document.body.innerHTML = ""; });
 const card = (title: string) => host().querySelector(`article[aria-label="${title}"]`) as HTMLElement;
 const button = (scope: Element, text: string) => [...scope.querySelectorAll("button")].find(item => item.textContent === text)!;
 const base = { beforeRun: vi.fn().mockResolvedValue(undefined), onOutput: vi.fn(), onSource: vi.fn(), onNative: vi.fn(), onTimingNative: vi.fn() };
@@ -49,6 +50,27 @@ describe("characterization workbench", () => {
     await act(async () => { button(formal, "Set up in Project build settings").click(); });
     expect(onSettings).toHaveBeenCalledWith("digitalVerification");
     expect(host().querySelector('#eng-tab-digital .ui-chip')!.textContent).toBe("2");   // formal and equivalence
+  });
+
+  it("goes to the card it is sent to: its tab, then its button, and starts nothing", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    const chosen = () => host().querySelector('[role="tab"][aria-selected="true"]')!.id;
+    const later = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 90)); });
+    await render(<CharacterizationPanel {...base} embedded project={digital} initialTab="runs" />);
+    expect(chosen()).toBe("eng-tab-runs");
+    await act(async () => { showCheckCard("cdc"); });
+    await later();
+    expect(chosen()).toBe("eng-tab-digital");
+    expect(document.activeElement).toBe(button(card("Clock / reset review"), "Run review"));
+    // Asked again after a run took the panel to its tab.
+    await act(async () => { host().querySelector<HTMLButtonElement>("#eng-tab-runs")!.click(); });
+    expect(chosen()).toBe("eng-tab-runs");
+    // A button that is off takes no focus: the card does, and it says why.
+    await act(async () => { showCheckCard("formal"); });
+    await later();
+    expect(chosen()).toBe("eng-tab-digital");
+    expect(document.activeElement).toBe(card("Formal checks"));
+    expect(api.startDigitalCheck).not.toHaveBeenCalled();
   });
 
   it("moves between sections with the arrow keys", async () => {
@@ -75,7 +97,7 @@ describe("characterization workbench", () => {
     expect(onResults).toHaveBeenCalledWith("cdc-2");
     await act(async () => { button(review, "Open run").click(); });
     expect(host().querySelector('[role="tab"][aria-selected="true"]')!.id).toBe("eng-tab-runs");
-    expect(host().querySelector('[aria-label="Selected run"]')!.textContent).toContain("failed");
+    expect(host().querySelector('[aria-label="Selected run"] .ui-chip')!.textContent).toBe("Failed");
     expect(runOf("formal", job("formal-9", "digital_verification", "queued"))).toBe(true);
     expect(runOf("cdc", job("formal-9", "digital_verification", "queued"))).toBe(false);
   });
@@ -99,7 +121,7 @@ describe("characterization workbench", () => {
     await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
     await act(async () => { button(card("RTL lint"), "Run lint").click(); });
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-    expect(host().querySelector('[aria-label="Selected run"]')!.textContent).toContain("running");
+    expect(host().querySelector('[aria-label="Selected run"]')!.textContent).toContain("Running");
     await act(async () => { vi.advanceTimersByTime(1300); });                 // a poll for lint-new is in flight
     expect(api.getJob).toHaveBeenCalledWith("lint-new");
     // The learner switches to the saved run; the late poll answer must not replace it.
@@ -110,8 +132,8 @@ describe("characterization workbench", () => {
     await act(async () => { answer(job("lint-new", "rtl_lint", "failed")); await Promise.resolve(); });
     expect(select.value).toBe("lint-old");
     // a run is called like the card that starts it, never by the service's own word for its kind
-    expect(select.selectedOptions[0]!.textContent).toMatch(/^RTL lint · 12 Oct \d\d:\d\d · succeeded$/);
-    expect(host().querySelector('[aria-label="Selected run"] .job-status')!.textContent).toBe("succeeded");   // still the saved run
+    expect(select.selectedOptions[0]!.textContent).toMatch(/^RTL lint · 12 Oct \d\d:\d\d · Finished$/);
+    expect(host().querySelector('[aria-label="Selected run"] .ui-chip')!.textContent).toBe("Finished");   // still the saved run
   });
 
   it("ignores a polling error that arrives after the selected run changed or the panel closed", async () => {
@@ -129,7 +151,7 @@ describe("characterization workbench", () => {
     await act(async () => { button(card("RTL lint"), "Open run").click(); });
     await act(async () => { fail(new Error("late polling failure")); await Promise.resolve(); });
     expect(host().textContent).not.toContain("late polling failure");
-    expect(host().querySelector('[aria-label="Selected run"] .job-status')!.textContent).toBe("succeeded");
+    expect(host().querySelector('[aria-label="Selected run"] .ui-chip')!.textContent).toBe("Finished");
     // After closing, a late error must not update the unmounted panel.
     vi.mocked(api.listJobs).mockResolvedValue([]);
     await act(async () => { root!.unmount(); }); root = null;
@@ -245,5 +267,31 @@ describe("characterization workbench", () => {
     await act(async () => { button(card("Timing paths"), "Explore timing paths").click(); await Promise.resolve(); });
     await act(async () => { await Promise.resolve(); });
     expect(chip()).toBe("Ready");
+  });
+
+  it("a finished build: the verdict and its numbers first, then the files, no two of one name", async () => {
+    const at = ".wafersmith/runs/asic-1/design/runs/asic-1", reports = ["checks.rpt", "clock.rpt", "max.rpt", "min.rpt", "power.rpt"];
+    const steps = ["nom", "nom", "nom", "max", "max", "max", "min", "min", "min"].map((wires, i) => `${i < 3 ? "12-openroad-staprepnr" : "54-openroad-stapostpnr"}/${wires}_${["ff_n40C_5v50", "ss_125C_4v50", "tt_025C_5v00"][i % 3]}`);
+    const artifacts = ["06-yosys-synthesis/chip_top.nl.v", "final/metrics.json", "final/gds/chip_top.gds", "final/nl/chip_top.nl.v", ...steps.flatMap(step => reports.map(name => `${step}/${name}`))]
+      .map(path => ({ name: path.split("/").at(-1)!, path: `${at}/${path}`, mediaType: "text/plain" }));
+    const build = { ...job("asic-1", "asic_flow", "succeeded"), artifacts, metrics: { wns: 3.7669, tns: 0, areaUm2: 4409130, cellCount: 40246, utilizationPercent: 0.43, wirelengthUm: 1, drcCount: 0 },
+      buildEvidence: { accepted: false, policy: "", checks: [{ id: "drc", label: "Routing DRC", status: "passed", required: true }, { id: "slew", label: "Slew", status: "failed", required: true, detail: "3 pins are too slow." }] } } as unknown as Job;
+    vi.mocked(api.listJobs).mockResolvedValue([build]);
+    const onOutput = vi.fn();
+    await render(<CharacterizationPanel embedded project={digital} beforeRun={async () => {}} onOutput={onOutput} onSource={() => {}} onNative={() => {}} onTimingNative={() => {}} initialTab="runs" />);
+    const select = host().querySelector<HTMLSelectElement>('select[aria-label="Saved runs"]')!;
+    await act(async () => { select.value = "asic-1"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    const run = host().querySelector<HTMLElement>('[aria-label="Selected run"]')!, text = run.textContent!;
+    expect(run.querySelector("header")!.textContent).toContain("Finished, not accepted");
+    expect(text).toContain("Not passed yet: Slew.");
+    expect(text).toContain("WNS 3.767 ns");
+    expect(text.indexOf("Not passed yet")).toBeLessThan(text.indexOf("chip_top.gds"));
+    const files = [...run.querySelectorAll<HTMLButtonElement>(".result-library-list button")];
+    expect(files).toHaveLength(49);
+    expect(new Set(files.map(item => item.textContent)).size).toBe(49);
+    expect(files[0]!.textContent).toContain("chip_top.gds");
+    expect([...run.querySelectorAll<HTMLDetailsElement>(".run-case")].map(item => item.open)).toEqual(Array(9).fill(false));
+    await act(async () => { files.at(-1)!.click(); });
+    expect(onOutput).toHaveBeenCalledWith(expect.objectContaining({ id: "asic-1" }), expect.objectContaining({ name: "power.rpt" }));
   });
 });

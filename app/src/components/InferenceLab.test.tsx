@@ -2,6 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { noteWrite } from "../api/written";
+import { closeDoc, useDocRequest } from "../ide/docs";
 import { unsavedWork } from "../ide/unsaved";
 import { InferenceLab, type Props } from "./InferenceLab";
 
@@ -820,6 +822,66 @@ describe("stale results and provenance", () => {
     expect(host.querySelector('[data-row="simulation"]')!.textContent).toContain("The latest passing simulation is stale");   // the daemon's own reason
   });
 
+  /** What the window's client of the service reports after a file was saved, renamed or deleted. */
+  const saved = () => act(async () => { noteWrite({ ok: true } as Response, { method: "PUT" }); });
+  const reads = () => daemon.calls.filter(call => call.path === "/api/v1/inference/summary").length;
+  /** The three places that say it: the step, the result and the row of the table. */
+  const said = () => [badge(step("simulate")), card("Bit-exact result").querySelector(".il-badge")!.textContent, host.querySelector('[data-row="simulation"] .il-badge')!.textContent];
+  const all = (text: string) => [text, text, text];
+
+  it("looks at once whether a result still holds when a file was saved, and never shows the old answer meanwhile", async () => {
+    daemon.seedAll();
+    await mount({ revisionThrottleMs: 60_000 });                                      // no event of the service comes: a save sends none
+    expect(said()).toEqual(all("Verified bit-exact"));
+    const service = daemon.handle;
+    let answer = () => {};
+    const held = new Promise<void>(resolve => { answer = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (input: unknown, init?: RequestInit) => { if (String(input).includes("/inference/summary")) await held; return service(input, init); }));
+    daemon.markStale("design files changed since");
+    await saved();
+    expect(said()).toEqual(all("Checking…"));
+    expect(host.querySelector('[data-verdict="verified"]')).toBeNull();
+    expect(badge(step("reference"))).toBe("Checking…");
+    await act(async () => { answer(); });
+    await waitFor(() => expect(said()).toEqual(all("Stale")));
+    expect(host.textContent).not.toContain("Checking…");
+  });
+
+  it("goes back to verified when the save changed nothing that counts, and reads no more than twice for many files", async () => {
+    daemon.seedAll();
+    await mount({ revisionThrottleMs: 60_000 });
+    const before = reads();
+    await act(async () => { for (let index = 0; index < 30; index++) noteWrite({ ok: true } as Response, { method: "PUT" }); });
+    await waitFor(() => expect(said()).toEqual(all("Verified bit-exact")));
+    expect(reads() - before).toBeLessThanOrEqual(2);
+    expect(reads() - before).toBeGreaterThanOrEqual(1);
+  });
+
+  it("says not checked, not verified, when the results cannot be read again after a save", async () => {
+    daemon.seedAll();
+    await mount({ revisionThrottleMs: 60_000 });
+    daemon.summaryFailure = "summary failed";
+    await saved();
+    await waitFor(() => expect(said()).toEqual(all("Not checked")));
+    daemon.summaryFailure = null;
+    await click(button("Refresh"));
+    await waitFor(() => expect(said()).toEqual(all("Verified bit-exact")));
+  });
+
+  it("follows a save while a run of the lab goes on", async () => {
+    daemon.seedAll();
+    await mount({ revisionThrottleMs: 60_000 });
+    daemon.hold("synth");
+    await click(button("Run step 3: Yosys generic estimate"));
+    await waitFor(() => expect(host.querySelector(".il-panel")!.getAttribute("aria-busy")).toBe("true"));
+    daemon.markStale("design files changed since");
+    await saved();
+    await waitFor(() => expect(said()).toEqual(all("Stale")));
+    expect(host.querySelector(".il-panel")!.getAttribute("aria-busy")).toBe("true");
+    daemon.release("synth");
+    await waitFor(() => expect(host.querySelector(".il-panel")!.getAttribute("aria-busy")).toBe("false"));
+  });
+
   it("opens a provenance popover per estimate with tool, command, script, hashes, time and scope, and closes it with Escape", async () => {
     daemon.seedAll();
     await mount();
@@ -1054,13 +1116,33 @@ describe("empty and error states", () => {
     expect(daemon.calls).toEqual([]);
   });
 
-  it("says a project without a lab descriptor has no inference lab", async () => {
+  it("says what a project without a lab needs for one, and leads to the sample and the page about it", async () => {
     daemon.labState = "missing";
-    await mount({}, false);
-    await waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("This project has no inference lab.");
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("ai/inference-lab.json");
+    const onExamples = vi.fn();
+    await mount({ onExamples }, false);
+    await waitFor(() => expect(host.textContent).toContain("This project has no inference lab yet."));
+    expect(host.querySelector('[role="alert"]')).toBeNull();                              // nothing went wrong
+    for (const part of ["ai/inference-lab.json", "Python", "test bench", "Portable inference MAC"]) expect(host.textContent).toContain(part);
     expect(host.querySelector("[data-param]")).toBeNull();
+    await click(button("Show the samples"));
+    expect(onExamples).toHaveBeenCalledTimes(1);
+    const Asked = () => <output id="asked">{useDocRequest()?.page}</output>;
+    const beside = document.createElement("div"), reader = createRoot(beside);
+    document.body.append(beside);
+    await act(async () => { reader.render(<Asked />); });
+    await click(button("Read how to add one"));
+    expect(beside.textContent).toBe("inferenceLab");
+    await act(async () => { closeDoc(); reader.unmount(); });
+  });
+
+  it("shows the lab as soon as its file is in the project, and offers no sample when the window has no place for it", async () => {
+    daemon.labState = "missing";
+    await mount({ revisionThrottleMs: 60_000 }, false);
+    await waitFor(() => expect(host.textContent).toContain("This project has no inference lab yet."));
+    expect(button("Show the samples")).toBeNull();
+    daemon.labState = "ok";
+    await act(async () => { noteWrite({ ok: true } as Response, { method: "PUT" }); });
+    await waitFor(() => expect(host.querySelector("[data-param]")).not.toBeNull());
   });
 
   it("lists what is wrong when the descriptor is not valid, instead of showing a half-working lab", async () => {
@@ -1093,7 +1175,7 @@ describe("empty and error states", () => {
   it("explains when the daemon cannot be reached", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
     await mount({}, false);
-    await waitFor(() => expect(host.querySelector('[role="alert"]')!.textContent).toContain("Cannot reach the NanoMuck service"));
+    await waitFor(() => expect(host.querySelector('[role="alert"]')!.textContent).toContain("NanoMuck's service does not answer"));
   });
 
   it("shows when the recorded results cannot be read and offers to try again", async () => {

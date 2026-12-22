@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 import asyncio
+import posixpath
 import re
 import secrets
 import socket
-from dataclasses import dataclass
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote
 from uuid import uuid4
 
-from nanomuckd import pdks
+from nanomuckd import magic_parts, pdks
+from nanomuckd.adapters.verilator import not_ready
 from nanomuckd.cross_probe import native_probe_script, signal_name
+from nanomuckd.design_suite import suite_name, tool_title
 from nanomuckd.models import ToolLaunch, ToolLaunchRequest
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.projects.project_file import project_files
 from nanomuckd.runtime import Runtime
+from nanomuckd.runtime.suite import suite_scope
 
 EXTENSIONS = {
     "xschem": {".sch", ".sym"},
@@ -24,6 +29,8 @@ EXTENSIONS = {
     "yosys": {".v"},
     "gtkwave": {".vcd", ".fst"},
 }
+# A layout above this size (in bytes) opens in KLayout with its top level: all levels take too long.
+ALL_LEVELS_LIMIT = 200_000_000
 # The first lines of a Magic layout: "magic", then "tech <technology>".
 MAGIC_TECHNOLOGY = re.compile(r"\s*magic\s*\n\s*tech\s+(\S+)")
 # Magic leaves it to a window manager to give the keys to the window in use. The embedded display
@@ -37,6 +44,14 @@ MAGIC_KEYS = (
     "  bind Entry <Button-1> {+focus -force %W}\n"
     "}\n"
     "catch {tkcon main {bind TkConsole <Button-1> {+focus -force %W}}}\n"
+)
+# Without a window manager the console lies where Tk puts it, under the drawing. It gets the strip
+# below. Its text counts its size in letters until "setgrid" is off.
+MAGIC_CONSOLE = (
+    "catch {{tkcon main {{\n"
+    "  catch {{$::tkcon::PRIV(console) configure -setgrid 0}}\n"
+    "  wm geometry . ={width}x{height}+0+{top}\n"
+    "}}}}\n"
 )
 # A bare ``writeall force`` writes every part Magic has seen: parts that were never read in full
 # with rounded coordinates, and the parts of the process kit into the kit. Here it writes what was
@@ -139,6 +154,17 @@ if {[catch {
   puts {Save with File > Save. "writeall force" writes every part, also those you did not change.}
 }
 """
+
+
+def screen_and_window(request: ToolLaunchRequest) -> tuple[int, int, int, int]:
+    """The private screen of a tool, as large as its place in the program, and the main window of
+    the tool on it. Magic leaves room below for its console."""
+    width, height = request.width, request.height
+    if not width or not height:
+        width, height = 1600, 1000
+    if request.tool == "magic":
+        return width, height, width, height - min(260, max(160, height * 21 // 100))
+    return width, height, width - 30, height - 60
 
 
 def validate_waveform_request(request: ToolLaunchRequest) -> None:
@@ -244,6 +270,7 @@ class Start:
     files: list[str]  # the files of the kit that the tool starts with
     notice: str | None = None  # what to tell the person
     logs: tuple[str, ...] = ()  # the first lines of "Raw output"
+    answered: bool = False  # the program has said its version already
 
 
 async def magic_start(pdk: str | None, runtime: Runtime) -> Start:
@@ -253,10 +280,11 @@ async def magic_start(pdk: str | None, runtime: Runtime) -> Start:
         raise ProjectError(f"Magic cannot open a layout of {node.title if node else pdk}: "
                            "NanoMuck has no Magic files for this process.")
     magic = await pdks.magic_for(node.id, runtime)
-    if not magic.newer:
+    if not node.newer_magic or magic.program != node.newer_magic.program:
         await _present(node, [magic.configuration], runtime)
     return Start(magic.program, node.id, magic.root, [magic.configuration], magic.warning,
-                 (f"[nanomuck] Magic {magic.version} for {node.title}",) if magic.newer else ())
+                 (f"[nanomuck] Magic {magic.version} for {node.title}",) if magic.version else (),
+                 magic.version is not None)
 
 
 async def tool_files(tool: str, pdk: str | None, runtime: Runtime) -> list[str]:
@@ -294,6 +322,44 @@ async def node_files(request: ToolLaunchRequest, root: Path, relative: str | Non
         pdk, files = None, []
         notice = f"Opened without the layer names of the process. {error}"
     return Start(request.tool, pdk, pdks.pdk_root(pdk, runtime), files, notice)
+
+
+@contextmanager
+def project_tools(root: Path):
+    """What the project asks for in Design suite counts for everything started in here."""
+    with ExitStack() as scope:
+        try:
+            scope.enter_context(suite_scope(str(root)))
+        except ProjectError:
+            raise
+        except ValueError as error:
+            raise ProjectError(
+                f"{suite_name(root)} cannot be read, so NanoMuck does not know which tools this "
+                "project asks for. Repair the file, or delete it and choose the tools again under "
+                f"Design suite. {error}") from error
+        yield
+
+
+async def with_program(request: ToolLaunchRequest, start: Start, relative: str | None,
+                       runtime: Runtime, missing: str) -> Start:
+    """``start`` with the program the project asks for, or the reason why it cannot be started."""
+    tool = request.tool
+    name, wish = tool_title(tool), runtime.project_wish(tool)
+    node = pdks.node(start.pdk) if start.pdk else None
+    if wish != "off" and node and node.toolchain and (
+            tool == "magic" or tool == "openroad" and relative):
+        return start if wish is None else replace(start, notice=(
+            f"{node.title} always opens with the {name} of its own LibreLane. The one chosen "
+            "under Design suite is not used here."))
+    if start.answered:
+        return start
+    answer = await runtime.tool_answer(tool)
+    if answer.state == "missing":
+        raise ProjectError(f"{tool} {missing}")
+    if answer.state != "ready":
+        raise ProjectError(f"{not_ready(name, answer)} " + (
+            "Try again." if answer.state == "no_answer" else "Change that under Design suite."))
+    return replace(start, program=runtime.project_program(tool))
 
 
 async def cell_library(pdk: str | None, scl: str | None, runtime: Runtime) -> str:
@@ -346,9 +412,10 @@ class InteractiveToolManager:
         root = Path(request.projectRoot).expanduser().resolve(strict=True)
         if not root.is_dir():
             raise ProjectError("Project root is not a directory")
-        version = await self.runtime.tool_version(request.tool)
-        if not version:
-            raise ProjectError(f"{request.tool} is not available in the selected runtime")
+        with project_tools(root):
+            return await self._start(request, root)
+
+    async def _start(self, request: ToolLaunchRequest, root: Path) -> ToolLaunch:
         relative: str | None = None
         if request.path:
             target = self.projects._inside_root(str(root), request.path)  # noqa: SLF001
@@ -359,14 +426,27 @@ class InteractiveToolManager:
                 raise ProjectError(f"{request.tool} cannot open {kind}")
             relative = target.relative_to(root).as_posix()
         start = await node_files(request, root, relative, self.projects, self.runtime)
-        command = self._command(request.tool, relative, start.files, start.program)
+        start = await with_program(request, start, relative, self.runtime,
+                                   "is not available in the selected runtime")
+        launch_id = f"tool-{uuid4().hex[:12]}"
+        folder, named, files = "", relative, start.files
+        # The script of a node with its own tools counts every file from the main folder.
+        if request.tool == "magic" and relative and files and not (
+                start.pdk and pdks.NODES[start.pdk].toolchain):
+            folder = magic_parts.start_folder(root, relative)
+        if folder:
+            begin = self._beside(root, launch_id, files[0], folder)
+            named = Path(relative).name
+            named = f"./{named}" if named.startswith("-") else named
+            files = [posixpath.relpath(begin, folder), *files[1:]]
+        command = self._command(request.tool, named, files, start.program)
         if start.files:  # the kits' start-up files look for themselves through these two
             command = ["env", f"PDK_ROOT={start.root}", f"PDK={start.pdk}", *command]
         if request.tool != "openroad" or relative:
             command = await node_command(request.tool, start.pdk, command, root, self.runtime,
                                          self.projects)
         launch = ToolLaunch(
-            id=f"tool-{uuid4().hex[:12]}",
+            id=launch_id,
             tool=request.tool,
             status="starting",
             command=command,
@@ -379,8 +459,15 @@ class InteractiveToolManager:
         cancel = asyncio.Event()
         self._launches[launch.id] = launch
         self._cancel[launch.id] = cancel
-        self._tasks[launch.id] = asyncio.create_task(self._run(launch, root, cancel))
+        self._tasks[launch.id] = asyncio.create_task(self._run(launch, root / folder, cancel))
         return launch.model_copy(deep=True)
+
+    def _beside(self, root: Path, launch_id: str, kit_file: str, folder: str) -> str:
+        begin = root / ".wafersmith" / "embedded" / f"{launch_id}.magicrc"
+        begin.parent.mkdir(parents=True, exist_ok=True)
+        self.projects._atomic_write(  # noqa: SLF001
+            begin, magic_parts.start_file(kit_file, folder))
+        return begin.relative_to(root).as_posix()
 
     def get(self, launch_id: str) -> ToolLaunch | None:
         launch = self._launches.get(launch_id)
@@ -396,20 +483,21 @@ class InteractiveToolManager:
 
     @staticmethod
     def _command(tool: str, relative: str | None, files: list[str] | None = None,
-                 program: str = "magic") -> list[str]:
-        """``files`` and ``program`` (only for Magic): those of ``node_files``."""
+                 program: str | None = None) -> list[str]:
+        """``files`` and ``program``: those of ``Start``. No ``program``: the one of that name."""
+        program = program or tool
         if tool == "xschem":
-            return ["xschem", *(["--rcfile", files[0]] if files else []),
+            return [program, *(["--rcfile", files[0]] if files else []),
                     *([relative] if relative else [])]
         if tool == "magic" and files:
             return [program, "-rcfile", files[0], *([relative] if relative else [])]
         if tool == "klayout":
-            return ["klayout", *(["-nn", files[0], "-l", files[1]] if files else []),
+            return [program, *(["-nn", files[0], "-l", files[1]] if files else []),
                     *([relative] if relative else [])]
         if tool == "gtkwave" and relative:
-            return ["gtkwave", f"./{relative}" if relative.startswith("-") else relative]
+            return [program, f"./{relative}" if relative.startswith("-") else relative]
         if tool == "openroad":
-            return ["openroad", "-gui", *(["-db", relative] if relative else [])]
+            return [program, "-gui", *(["-db", relative] if relative else [])]
         raise ProjectError("Unsupported interactive tool or missing input")
 
     async def _run(self, launch: ToolLaunch, root: Path, cancel: asyncio.Event) -> None:
@@ -472,9 +560,13 @@ class EmbeddedToolManager:
         """One start at a time: a start takes seconds until it is recorded, and of two at the same
         moment the first tool would run on with nobody able to reach it."""
         async with self._starting:
-            return await self._start(request)
+            root = Path(request.projectRoot).expanduser().resolve(strict=True)
+            if not root.is_dir():
+                raise ProjectError("Project root is not a directory")
+            with project_tools(root):
+                return await self._start(request, root)
 
-    async def _start(self, request: ToolLaunchRequest) -> ToolLaunch:
+    async def _start(self, request: ToolLaunchRequest, root: Path) -> ToolLaunch:
         validate_waveform_request(request)
         if self._launch and self._launch.status in {"starting", "running"}:
             raise ProjectError("Close the current embedded tool before opening another one")
@@ -502,11 +594,6 @@ class EmbeddedToolManager:
                     raise ProjectError(f"Choose a valid {name} for the native Yosys view")
             if request.focus and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", request.focus):
                 raise ProjectError("The chosen cell must be the name of an instance")
-        if not await self.runtime.tool_version(request.tool):
-            raise ProjectError(f"{request.tool} is not installed in the managed runtime")
-        root = Path(request.projectRoot).expanduser().resolve(strict=True)
-        if not root.is_dir():
-            raise ProjectError("Project root is not a directory")
         relative: str | None = None
         if request.path:
             target = self.projects._inside_root(str(root), request.path)  # noqa: SLF001
@@ -518,6 +605,8 @@ class EmbeddedToolManager:
         if request.tool == "yosys" and not relative:
             raise ProjectError("Select a synthesized .nl.v netlist for native Yosys")
         start = await node_files(request, root, relative, self.projects, self.runtime)
+        start = await with_program(request, start, relative, self.runtime,
+                                   "is not installed in the managed runtime")
         pdk, files = start.pdk, start.files
         if request.tool == "yosys":
             files = [await cell_library(pdk, request.scl, self.runtime)]
@@ -543,6 +632,8 @@ class EmbeddedToolManager:
         script.parent.mkdir(parents=True, exist_ok=True)
         self.projects._atomic_write(script, source.read_text(encoding="utf-8"))  # noqa: SLF001
         probe_script = ""
+        beside: list[str] = []
+        width, height, window_width, window_height = screen_and_window(request)
         if request.tool in {"xschem", "magic"}:
             control = script.with_suffix(".focus")
             tcl = script.with_suffix(".tcl")
@@ -552,7 +643,9 @@ class EmbeddedToolManager:
             if request.tool == "magic":
                 # Magic goes on with its built-in layers when it cannot read a technology file:
                 # ``get`` compares what it really loaded.
-                probe += MAGIC_KEYS + MAGIC_SAVE + (
+                probe += MAGIC_KEYS + MAGIC_CONSOLE.format(
+                    width=width, height=height - window_height, top=window_height
+                ) + MAGIC_SAVE + (
                     "after 1000 {catch {\n"
                     "  set sb_handle [open [file rootname $sb_probe_file].technology w]\n"
                     "  puts $sb_handle [tech name]\n"
@@ -561,6 +654,13 @@ class EmbeddedToolManager:
                 )
             self.projects._atomic_write(tcl, probe)  # noqa: SLF001
             probe_script = tcl.relative_to(root).as_posix()
+            if request.tool == "magic" and relative and files:
+                folder = magic_parts.start_folder(root, relative)
+                if folder:
+                    begin = script.with_suffix(".magicrc")
+                    self.projects._atomic_write(  # noqa: SLF001
+                        begin, magic_parts.start_file(files[0], folder))
+                    beside = [folder, begin.relative_to(root).as_posix()]
         elif request.tool == "klayout" and request.focus:
             # Open the layout on one DRC finding: zoom box, marker database loaded.
             if not relative or not re.fullmatch(
@@ -578,6 +678,16 @@ class EmbeddedToolManager:
             self.projects._atomic_write(macro, klayout_focus_macro(  # noqa: SLF001
                 relative, markers, [float(value) for value in request.focus.split(",")]))
             probe_script = macro.relative_to(root).as_posix()
+        elif request.tool == "klayout":
+            if relative and (root / relative).stat().st_size > ALL_LEVELS_LIMIT:
+                start = replace(start, logs=(*start.logs, (
+                    f"[nanomuck] {relative} is large, so KLayout first draws only its top level.")))
+            else:
+                from nanomuckd.drc_findings import klayout_start_macro
+
+                macro = script.with_suffix(".rb")
+                self.projects._atomic_write(macro, klayout_start_macro())  # noqa: SLF001
+                probe_script = macro.relative_to(root).as_posix()
         elif request.tool == "openroad" and (request.focus or request.focusNets):
             # Treat pin names as Tcl data, never as executable Tcl or glob patterns.
             if request.focus and not re.fullmatch(
@@ -624,7 +734,9 @@ class EmbeddedToolManager:
             start.root,
             files[0] if files else "",
             files[1] if len(files) > 1 else "",
-            *([start.program] if start.program != request.tool else []),
+            start.program if start.program != request.tool else "",
+            *map(str, (width, height, window_width, window_height)),
+            *beside,
         ]
         if request.tool != "openroad" or relative:
             command = await node_command(request.tool, pdk, command, root, self.runtime,

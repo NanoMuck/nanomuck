@@ -7,20 +7,27 @@ Three buckets, applied to Magic and KLayout reports alike:
 * ``ring_seam``     within EDGE_MARGIN of a pad-cell outline: seams between ring cells,
   i.e. pad-ring assembly. These fail the chip build.
 * ``elsewhere``     generated routing, core ring or core. These fail the chip build.
+
+KLayout writes a finding inside a cell once, with one place of the cell. It counts as
+``pad_interior`` only when every place of the cell in the final layout is inside a pad cell.
 """
 
 from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+import klayout.db as db
 
 from nanomuckd.chip.lef import LefMacro
 
 ROTATED = {"E", "W", "FE", "FW"}
 EDGE_MARGIN = 1.0  # µm
 BUCKETS = ("pad_interior", "ring_seam", "elsewhere")
+MOST_PLACES = 100_000  # of one cell; with more of them its places count as not known
 Box = tuple[float, float, float, float]  # x0, y0, x1, y1 in µm
 
 
@@ -70,21 +77,140 @@ def klayout_findings(lyrdb: Path) -> list[tuple[str, float, float]]:
     return [(rule, *point) for rule, point, _ in klayout_markers(lyrdb)]
 
 
+class CellPlaces:
+    """Where the cells of a KLayout marker database stand in its layout.
+
+    A deep check gives a finding inside a cell in the coordinates of that cell, and beside the
+    cells one place of each. A cell that stands in several places has the finding in all of them.
+    """
+
+    def __init__(self, root: ET.Element, layout: Path | None = None) -> None:
+        self.top = (root.findtext("top-cell") or "").strip("'")
+        self.layout = layout
+        self.cells: dict[str, tuple[str, str] | None] = {}
+        self._names: dict[str, str] = {}  # in the layout: a variant is made by the check only
+        self._read: db.Layout | None = None
+        self._found: dict[str, list[db.DCplxTrans] | None] = {}
+        for cell in root.iterfind("cells/cell"):
+            name, variant = cell.findtext("name") or "", cell.findtext("variant")
+            ref = cell.find("references/ref")
+            key = f"{name}:{variant}" if variant else name
+            self._names[key] = name
+            self.cells[key] = None if ref is None else (
+                (ref.findtext("parent") or "").strip("'"), ref.findtext("trans") or "")
+
+    def is_top(self, cell: str) -> bool:
+        if not cell or cell == self.top:
+            return True
+        return not self.top and self.cells.get(cell) is None
+
+    def _place(self, cell: str) -> db.DCplxTrans | None:
+        place = db.DCplxTrans()
+        for _ in range(len(self.cells) + 1):
+            if self.is_top(cell):
+                return place
+            if (step := self.cells.get(cell)) is None:
+                return None
+            cell = step[0]
+            try:
+                place = db.DCplxTrans.from_s(step[1]) * place
+            except RuntimeError:
+                return None
+        return None
+
+    def box(self, cell: str, box: Box | list[float]) -> Box | None:
+        """A box of a cell in the coordinates of the layout; None when its place is not known."""
+        if self.is_top(cell):
+            return box[0], box[1], box[2], box[3]
+        if (place := self._place(cell)) is None:
+            return None
+        return _placed(place, box)
+
+    def everywhere(self, cell: str) -> list[db.DCplxTrans] | None:
+        """Every place of a cell in the final layout; None when that cannot be looked up."""
+        name = self._names.get(cell, cell)
+        if name not in self._found:
+            self._found[name] = self._look_up(name)
+        return self._found[name]
+
+    def _look_up(self, name: str) -> list[db.DCplxTrans] | None:
+        try:
+            if self._read is None:
+                if self.layout is None:
+                    return None
+                cells_only = db.LoadLayoutOptions()
+                cells_only.set_layer_map(db.LayerMap(), False)
+                self._read = db.Layout()
+                self._read.read(str(self.layout), cells_only)
+            top = self._read.cell(self.top) if self.top else self._read.top_cell()
+            cell = self._read.cell(name)
+            if top is None or cell is None:
+                return None
+            places = top.begin_instances_rec()
+            places.targets = [cell.cell_index()]
+            found = []
+            for place in places:
+                found.append(place.dtrans() * place.inst_dtrans())
+                if len(found) > MOST_PLACES:
+                    return None
+            return found or None  # it has a finding, so it stands somewhere
+        except (OSError, RuntimeError):
+            self.layout = self._read = None  # it is not read again for the next cell
+            return None
+
+
+def _placed(place: db.DCplxTrans, box: Box | list[float]) -> Box:
+    placed = place * db.DBox(*box)
+    return placed.left, placed.bottom, placed.right, placed.top
+
+
+class CellBox(tuple):
+    """The box of a finding inside a cell, at the one place that KLayout names. The same finding
+    is at every other place of the cell."""
+
+    cell: str
+    own: Box  # in the coordinates of the cell
+    everywhere: Callable[[], list[db.DCplxTrans] | None]
+
+    @classmethod
+    def at(cls, placed: Box, cell: str, own: Box, places: CellPlaces) -> CellBox:
+        box = cls(placed)
+        box.cell, box.own = places._names.get(cell, cell), own  # noqa: SLF001
+        box.everywhere = lambda: places.everywhere(cell)
+        return box
+
+
+def _final_layout(lyrdb: Path, top: str) -> Path | None:
+    """The final GDS of the build whose step wrote this marker file (<run>/<step>/reports/)."""
+    if lyrdb.parent.name != "reports":
+        return None
+    layouts = list((lyrdb.parent.parent.parent / "final" / "gds").glob("*.gds"))
+    named = [layout for layout in layouts if layout.stem == top] or layouts
+    return named[0] if len(named) == 1 else None
+
+
 def klayout_markers(lyrdb: Path) -> list[tuple[str, tuple[float, float], Box]]:
-    """(rule, centre, box) of each KLayout DRC marker; not-a-number without a place."""
+    """(rule, centre, box) of each KLayout DRC marker in the coordinates of the chip;
+    not-a-number without a place."""
     root = ET.parse(lyrdb).getroot()
+    top = (root.findtext("top-cell") or "").strip("'")
+    places = CellPlaces(root, _final_layout(lyrdb, top))
     findings = []
     nan = float("nan")
     for item in root.iter("item"):
         rule = (item.findtext("category") or "").strip("'")
+        cell = (item.findtext("cell") or "").strip("'")
         value = item.findtext("values/value") or ""
         numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", value)]
         xs, ys = numbers[0::2], numbers[1::2]
+        point, box = (nan, nan), (nan, nan, nan, nan)
         if xs and ys:
-            findings.append((rule, (sum(xs) / len(xs), sum(ys) / len(ys)),
-                             (min(xs), min(ys), max(xs), max(ys))))
-        else:
-            findings.append((rule, (nan, nan), (nan, nan, nan, nan)))
+            corners = (min(xs), min(ys), max(xs), max(ys))
+            if places.is_top(cell):
+                point, box = (sum(xs) / len(xs), sum(ys) / len(ys)), corners
+            elif placed := places.box(cell, corners):
+                point, box = centre(placed), CellBox.at(placed, cell, corners, places)
+        findings.append((rule, point, box))
     return findings
 
 
@@ -115,7 +241,8 @@ def magic_findings(report: Path) -> list[tuple[str, float, float]]:
 
 def classify(findings: list[tuple[str, float, float]], footprints: list[Footprint]
              ) -> dict[str, dict[str, int]]:
-    """Counts per rule in each bucket (see module docstring)."""
+    """Counts per rule in each bucket (see module docstring), from the points alone. A chip build
+    takes ``bucket_of_box``, which knows that a cell can stand in several places."""
     result: dict[str, dict[str, int]] = {bucket: {} for bucket in BUCKETS}
     for rule, x, y in findings:
         if any(footprint.contains(x, y, EDGE_MARGIN) for footprint in footprints):
@@ -221,13 +348,47 @@ def bucket_of(x: float, y: float, footprints: list[Footprint]) -> str:
 
 
 def bucket_of_box(box: Box, footprints: list[Footprint]) -> str:
-    """The same for a finding with its extent: inside a pad only when all of it is there."""
-    bucket = bucket_of(*centre(box), footprints)
-    if bucket == "pad_interior" and not any(
-            footprint.contains(box[0], box[1], EDGE_MARGIN)
-            and footprint.contains(box[2], box[3], EDGE_MARGIN) for footprint in footprints):
-        return "ring_seam"
-    return bucket
+    """The same for a finding with its extent: inside a pad only when all of it is there, at every
+    place of its cell."""
+    return _bucket_and_note(box, footprints)[0]
+
+
+def place_note(box: Box, footprints: list[Footprint]) -> str | None:
+    """Why a finding fails although the place that KLayout names is inside a pad cell."""
+    return _bucket_and_note(box, footprints)[1]
+
+
+def _bucket_and_note(box: Box, footprints: list[Footprint]) -> tuple[str, str | None]:
+    if (pad := _pad_around(box, footprints)) is None:
+        bucket = bucket_of(*centre(box), footprints)
+        return "ring_seam" if bucket == "pad_interior" else bucket, None
+    if not isinstance(box, CellBox):
+        return "pad_interior", None
+    if (places := box.everywhere()) is None:
+        return "elsewhere", (f"the cell {box.cell} may stand in other places too, and they could "
+                             "not be looked up in the final layout")
+    for place in places:
+        other = _placed(place, box.own)
+        if _inside(other, pad):  # the next place is most often in the same pad
+            continue
+        if (found := _pad_around(other, footprints)) is None:
+            bucket = _bucket_and_note(other, footprints)[0]
+            where, at = "outside the pad cells", place.disp
+            if bucket == "ring_seam":
+                where = "at the edge of a pad cell"
+            return bucket, (f"the cell {box.cell} stands {where} too, such as at "
+                            f"{at.x:.3f}, {at.y:.3f} µm")
+        pad = found
+    return "pad_interior", None
+
+
+def _inside(box: Box, footprint: Footprint) -> bool:
+    return (footprint.contains(box[0], box[1], EDGE_MARGIN)
+            and footprint.contains(box[2], box[3], EDGE_MARGIN))
+
+
+def _pad_around(box: Box, footprints: list[Footprint]) -> Footprint | None:
+    return next((footprint for footprint in footprints if _inside(box, footprint)), None)
 
 
 _ROUTE = re.compile(r"(?:ROUTED|NEW|FIXED|COVER)\s+(met\d|li1)\s+(\d+\s+)?(?:\+\s+SHAPE\s+\w+\s+)?"

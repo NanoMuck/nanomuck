@@ -33,7 +33,7 @@ export interface Preferences {
 }
 
 export const DEFAULT_PREFERENCES: Preferences = {
-  editorFontSize: 13, tabSize: 2, wordWrap: false, minimap: true,
+  editorFontSize: 13, tabSize: 2, wordWrap: false, minimap: false,
   autoSave: "off", autoSaveDelayMs: 1500, terminalFontSize: 13, confirmTrash: true,
   projectsFolder: "",
   theme: "dark", palette: "mint", density: "comfortable", zoom: DEFAULT_ZOOM,

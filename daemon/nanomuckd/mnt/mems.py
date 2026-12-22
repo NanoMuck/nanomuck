@@ -1007,10 +1007,12 @@ register(
         ),
         outputs=(
             Output("deflection", "Deflection under the force (finite elements)", "µm"),
-            Output("deflection_closed_form", "Deflection, closed form", "µm"),
+            Output("deflection_closed_form", "Deflection, closed form", "µm", origin="formula"),
             Output("deflection_difference", "Deflection difference to the closed form", "%"),
             Output("f1", "First natural frequency f1 (finite elements)", "kHz"),
-            Output("f1_closed_form", "First natural frequency, closed form", "kHz"),
+            Output(
+                "f1_closed_form", "First natural frequency, closed form", "kHz", origin="formula"
+            ),
             Output("f1_difference", "f1 difference to the closed form", "%"),
             Output("iterations", "Inverse iterations", ""),
             Output("residual", "Relative residual of the mode ‖Kφ - ω²Mφ‖/‖Kφ‖", ""),

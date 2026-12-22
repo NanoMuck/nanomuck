@@ -38,6 +38,7 @@ from nanomuckd.flow_steps import (
     media_type,
 )
 from nanomuckd.job_records import read_record, readable
+from nanomuckd.jobs.flow_manager import waits_for
 from nanomuckd.models import ProjectInfo
 from nanomuckd.overview import CHECK_HINTS, check_hint
 from nanomuckd.projects import ProjectError, ProjectService
@@ -135,7 +136,7 @@ STEP_CHECK = {
 }
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
-# stage -> (metric key, label, unit); the first keys present in the stage's last step state.
+# stage -> (metric key, label, unit), from the stage's last step state. "%": the tool says 0.57.
 STAGE_METRICS: dict[str, tuple[tuple[str, str, str], ...]] = {
     "rtl_checks": (("design__lint_error__count", "Lint errors", ""),
                    ("design__lint_warning__count", "Lint warnings", ""),
@@ -145,9 +146,9 @@ STAGE_METRICS: dict[str, tuple[tuple[str, str, str], ...]] = {
                   ("design__instance_unmapped__count", "Unmapped cells", "")),
     "floorplan": (("design__die__area", "Die area", "µm²"),
                   ("design__core__area", "Core area", "µm²"),
-                  ("design__instance__utilization", "Utilisation", "")),
+                  ("design__instance__utilization", "Utilisation", "%")),
     "placement": (("design__instance__count", "Cells", ""),
-                  ("design__instance__utilization", "Utilisation", ""),
+                  ("design__instance__utilization", "Utilisation", "%"),
                   ("design__instance__displacement__max", "Max displacement", "µm")),
     "cts": (("clock__skew__worst_setup", "Clock skew (setup)", "ns"),
             ("design__instance__count__class:clock_buffer", "Clock buffers", "")),
@@ -221,6 +222,22 @@ def load_jobs(project: ProjectInfo) -> list[dict[str, Any]]:
 def _is_build(job: dict[str, Any]) -> bool:
     return (job.get("kind") == "asic_flow" and not job.get("experiment")
             and not (job.get("runOptions") or {}).get("block"))
+
+
+def _waited(build: dict[str, Any] | None) -> float:
+    """The seconds that a build stood in line. They are no part of the time a run took."""
+    asked = (build or {}).get("createdAt")
+    until = (build or {}).get("startedAt") or (build or {}).get("completedAt")
+    return max(0, (_stamp(until) - _stamp(asked)).total_seconds()) if asked and until else 0
+
+
+def _waits(root: Path, build: dict[str, Any]) -> str | None:
+    """What a build in line waits for. ``load_jobs`` leaves the logs out, so its file is read."""
+    try:
+        return waits_for(json.loads((root / ".wafersmith" / "runs" / build["id"] / "job.json")
+                                    .read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
 
 
 def _effective_status(job: dict[str, Any], live: set[str] | None) -> str:
@@ -396,8 +413,10 @@ def read_steps(root: Path, job: dict[str, Any], status: str,
             state = "completed"
         elif last and status in {"running", "queued"}:
             state = "running"
-        elif status in {"failed", "cancelled"}:
-            state = status  # such a run leaves no step silently half done
+        elif status == "failed" or (status == "cancelled" and not last):
+            state = "failed"  # LibreLane goes on after a checker that found something
+        elif status == "cancelled":
+            state = status
         elif last and status == "interrupted":
             state = status
         else:
@@ -517,16 +536,16 @@ def _stage_metrics(root: Path, live_run: Path | None, job_id: str, steps: list[d
     state: dict[str, Any] = {}
     for step in reversed([s for s in steps if s["state"] == "completed"]):
         metrics = _step_metrics(root, live_run, step, job_id)
-        if metrics is None:
-            continue
-        state = metrics
-        break
+        if metrics is not None:
+            state = metrics
+            break
     result = []
     for key, label, unit in wanted:
         value = state.get(key, final.get(key))
         if "__ws" in key and timed_slack(value) is None:
             continue
         if isinstance(value, int | float) and not isinstance(value, bool):
+            value = round(value * 100, 4) if unit == "%" else value
             result.append({"key": key, "label": label, "value": value, "unit": unit})
     return result
 
@@ -561,13 +580,16 @@ def _stage_of_check(check: dict[str, Any], steps: list[dict[str, Any]]) -> str |
 _EARLY: dict[str, tuple[str, list[dict[str, Any]]]] = {}
 
 
+def is_whole_build(job: dict[str, Any]) -> bool:
+    return (_is_build(job) and job.get("stage") != "partial"
+            and not (job.get("runOptions") or {}).get("toStep"))
+
+
 def early_findings(job: dict[str, Any], live_run: Path | None) -> list[dict[str, Any]]:
-    """The checks that a running build has failed already (build_evidence.early_timing), read from
-    its folder in the runtime. Only of a whole build: of a part, a block or an experiment nobody
-    waits for a verdict. What cannot be read says nothing."""
-    options = job.get("runOptions") or {}
-    if (live_run is None or job.get("kind") != "asic_flow" or job.get("experiment")
-            or job.get("stage") == "partial" or options.get("toStep") or options.get("block")):
+    """The checks that a running build has failed already (build_evidence.early_timing), or had
+    failed when it was stopped, read from its folder. Only of a whole build: of a part, a block or
+    an experiment nobody waits for a verdict. What cannot be read says nothing."""
+    if live_run is None or not is_whole_build(job):
         return []
     try:
         ended = [path.name for path in live_run.iterdir() if EARLY_STEP.match(path.name)
@@ -781,7 +803,8 @@ def _build_outcome(build: dict[str, Any] | None, status: str | None,
         return {**base, "state": "not_run", "detail": "No build of these files is recorded."}
     evidence = build.get("buildEvidence")
     if status in {"running", "queued"}:
-        return {**base, "state": "running", "detail": "The build is still running."}
+        return {**base, "state": "running", "detail": "The build waits in line."
+                if status == "queued" else "The build is still running."}
     if status == "interrupted":
         return {**base, "state": "failed",
                 "detail": "The daemon stopped during this build; its outcome is unknown."}
@@ -1164,8 +1187,10 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
         target = _stage_of_check(raw, steps)
         if target:
             stage_checks[target].append(view)
-    if build and going:
-        stage_checks["timing"] += map(_check_view, early_findings(build, live_run))
+    if build and (going or build_status == "cancelled"):
+        # A stopped build is never judged, so what it had found by then is said here.
+        stage_checks["timing"] += map(_check_view, early_findings(
+            build, live_run if going else run))
     flow_states = _flow_stage_states(build) if build else {}
     final = _final_metrics(run) if has_project_run and run else {}
     job_id = build["id"] if build else None
@@ -1242,6 +1267,8 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
                  "build": build["id"] if build else None},
         # How the build job ended as far as this daemon knows ("interrupted": its owner is gone).
         "buildStatus": build_status,
+        "waits": _waits(root, build) if build and build_status == "queued" else None,
+        "waitedSeconds": _waited(build),
         # Where the steps were read from: "project" (the saved run), "runtime" (the runtime's
         # scratch copy of a build that is still going or was lost) or "none" (nothing readable).
         "stepsSource": steps_source,
@@ -1326,11 +1353,14 @@ def list_runs(project: ProjectInfo, projects: ProjectService, *,
                      "status": manifest.get("status"),
                      "buildJobId": manifest.get("asicJobId"),
                      "simulationJobId": manifest.get("simulationJobId"),
+                     "buildStatus": _effective_status(build, live_job_ids) if build else None,
+                     "waitedSeconds": _waited(build),
                      "partial": bool((build or {}).get("stage") == "partial")})
     for job in jobs:
         if _is_build(job) and job["id"] not in covered:
             status = _effective_status(job, live_job_ids)
             runs.append({"id": job["id"], "source": "build", "createdAt": job.get("createdAt"),
                          "status": status, "buildJobId": job["id"], "simulationJobId": None,
+                         "buildStatus": status, "waitedSeconds": _waited(job),
                          "partial": job.get("stage") == "partial"})
     return sorted(runs, key=lambda item: _stamp(item.get("createdAt")), reverse=True)

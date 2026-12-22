@@ -1,8 +1,9 @@
 // What only a real layout can show: the tabs of Characterization & signoff stay on one row, Fit shows the whole gate
 // schematic, a picture's percentage is the width on screen against its own width, and run buttons are blocked only
 // where the service says the tool is not there. No tool runs.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { STAND_IN_URL } from "./standin";
@@ -131,13 +132,25 @@ const row = (page: Page, name: string) => journey(page).getByRole("row").filter(
 const build = (page: Page) => row(page, "ASIC build");
 const simulation = (page: Page) => row(page, "RTL simulation");
 
-/** Recorded runs that are out of date: the build is then the next step, so the simulation row has its own "Run again". */
+const repo = resolve(process.cwd(), "..");
+const python = resolve(repo, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+/** What a simulation of the project as it is now records about its files and settings, from the service's own code. */
+const INPUTS = `import json, sys
+sys.path.insert(0, sys.argv[1])
+from nanomuckd.freshness import settings_digest
+from nanomuckd.projects import ProjectService
+projects = ProjectService()
+project = projects.open(sys.argv[2])
+print(json.dumps({"inputFingerprint": projects.input_fingerprint(project), "settingsDigest": settings_digest(project.descriptor, "simulation")}))`;
+
+/** A simulation that passed on the project as it is and a build that is out of date: the build is then the next step, so the simulation row has its own "Run again". */
 async function withEarlierResults(page: Page, project: Project) {
   const stamp = Date.now(); // the service keeps jobs by id
-  for (const [id, kind] of [[`sim-screens${stamp}`, "simulation"], [`asic-screens${stamp}`, "asic_flow"]]) {
+  const inputs = JSON.parse(execFileSync(python, ["-c", INPUTS, join(repo, "daemon"), project.descriptorPath], { encoding: "utf-8" })) as object;
+  for (const [id, kind, current] of [[`sim-screens${stamp}`, "simulation", inputs], [`asic-screens${stamp}`, "asic_flow", {}]] as const) {
     const folder = join(project.root, ".wafersmith", "runs", id);
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "job.json"), JSON.stringify({ id, kind, status: "succeeded", projectRoot: project.root, projectName: "Screens", createdAt: "2026-11-25T09:30:00Z", artifacts: [] }));
+    writeFileSync(join(folder, "job.json"), JSON.stringify({ id, kind, status: "succeeded", projectRoot: project.root, projectName: "Screens", createdAt: "2026-11-25T09:30:00Z", artifacts: [], ...current }));
   }
   await page.reload();
 }

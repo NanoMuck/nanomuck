@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatWhen, toMoment, whenTitle } from "./dates";
+import { formatWhen, toMoment, whenTitle, roundClosed, roundDate } from "./dates";
 
 describe("the one date form", () => {
   it("writes day, month and time in the viewer's time zone", () => {
@@ -31,4 +31,12 @@ describe("the one date form", () => {
     expect(whenTitle("2026-01-03T03:04:05+00:00")).toBe("3 Jan 2026, 03:04:05 UTC");
     expect(whenTitle("2026-11-20T13:00:00+01:00")).toBe("20 Nov 2026, 12:00:00 UTC");
   });
+});
+
+it("keeps a round open on its last day, and says closed after it, never passed", () => {
+  expect(roundDate("2026-12-16", "2026-12-15")).toBe("hand in by 2026-12-16");
+  expect(roundDate("2026-12-16", "2026-12-16")).toBe("hand in by 2026-12-16");
+  expect(roundDate("2026-12-16", "2026-12-17")).toBe("closed on 2026-12-16");
+  expect(roundClosed(null)).toBe(false);
+  expect(roundClosed("2000-01-01")).toBe(true);
 });

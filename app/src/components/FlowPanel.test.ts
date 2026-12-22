@@ -14,6 +14,21 @@ describe("flow progress", () => {
     expect(currentStep(["nothing"], "asic-1")).toBeNull();
   });
 
+  // Lines of a real log: the names are cut at the edge, and a step names the folders of the steps before it.
+  it("names the step that runs, not an older one whose files it reads", () => {
+    const logs = [
+      "[06:32:18] VERBOSE  Running 'OpenROAD.GlobalPlacement' at           step.py:1138",
+      "                    'runs/asic-1/27-openroad-globalplace",
+      "[06:33:22] VERBOSE  Running 'OpenROAD.RepairDesignPostGPL' at       step.py:1138",
+      "[stage:placement] [06:33:22] VERBOSE  Running 'OpenROAD.RepairDesignPostGPL' at       step.py:1138",
+      "                    'runs/asic-1/31-openroad-repairdesig",
+      "'/tmp/nanomuck-flow-asic-1/runs/asic-1/27-openroad-globalp",
+      "    0 |     +0.0% |       0 |",
+    ];
+    expect(currentStep(logs, "asic-1")).toEqual({ number: 31, name: "openroad-repairdesignpostgpl" });
+    expect(currentStep(logs.slice(4), "asic-1")).toEqual({ number: 31, name: "openroad-repairdesig" });
+  });
+
   it("formats durations", () => {
     const start = "2026-10-11T00:00:00Z";
     expect(duration(start, "2026-10-11T00:00:42Z")).toBe("42 s");

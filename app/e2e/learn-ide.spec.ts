@@ -356,6 +356,9 @@ test("the strip and the list fit at every size in every theme, also at 380 px, a
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
   await runCommand(page, "Learn the IDE");
+  // Between two open side regions there is no room for a column of its own: the map waits behind its button.
+  await expect(page.locator(".learn-roadmap")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show course map" }).click();
   for (const width of [1440, 820, 380]) {
     await page.setViewportSize({ width, height: 800 });
     await expect(list(page).getByRole("button", { name: /^(Start|Continue) this lesson$/ })).toBeVisible();

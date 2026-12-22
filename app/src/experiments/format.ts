@@ -74,6 +74,21 @@ export function metricColumns(experiment: Experiment): MetricColumn[] {
   return [...columns.values()];
 }
 
+/**
+ * The columns that differ between the runs, and those with the same number in all of them. One run has nothing to be compared with, and a
+ * number that a finished run does not have is a difference: both stay in sight. A failed run may lack a number, its status says why.
+ */
+export function splitColumns(experiment: Experiment): { differ: MetricColumn[]; same: MetricColumn[] } {
+  const differ: MetricColumn[] = [], same: MetricColumn[] = [];
+  for (const column of metricColumns(experiment)) {
+    const value = (candidate: ExperimentCandidate) => measurement(candidate, column.id)?.value ?? null;
+    const missing = experiment.candidates.some(candidate => candidate.status === "succeeded" && value(candidate) === null);
+    const values = experiment.candidates.map(value).filter(item => item !== null);
+    (!missing && values.length > 1 && values.every(item => item === values[0]) ? same : differ).push(column);
+  }
+  return { differ, same };
+}
+
 export function baselineCandidate(experiment: Experiment): ExperimentCandidate | undefined {
   return experiment.candidates.find((candidate) => candidate.isBaseline);
 }

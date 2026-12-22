@@ -59,7 +59,7 @@ function makeContext() {
     save: record("save"), restore: record("restore"), clearRect: record("clearRect"), fillRect: record("fillRect"),
     strokeRect: record("strokeRect"), beginPath: record("beginPath"), moveTo: record("moveTo"), lineTo: record("lineTo"),
     closePath: record("closePath"), fill: record("fill"), stroke: record("stroke"), setLineDash: record("setLineDash"),
-    fillText: record("fillText"), setTransform: record("setTransform"),
+    fillText: record("fillText"), drawImage: record("drawImage"), setTransform: record("setTransform"),
   });
   const count = (fn: string, fill?: string) => log.filter((call) => call.fn === fn && (fill === undefined || call.fill === fill)).length;
   return { ctx, log, count, reset: () => { log.length = 0; } };
@@ -914,5 +914,45 @@ describe("what a caller of the GDS viewer can ask for", () => {
     await act(async () => { button("Device names").click(); });
     expect(button("Device names").getAttribute("aria-pressed")).toBe("false");
     expect(context.count("fillText")).toBe(0);
+  });
+
+  it("shows the picture of the build until the first shapes are there, and moves it with the view", async () => {
+    const pictures: { src: string; width: number; height: number; onload: null | (() => void) }[] = [];
+    vi.stubGlobal("Image", class { src = ""; width = 1200; height = 900; onload = null; constructor() { pictures.push(this); } });
+    const gate = deferred<GdsWindow>();
+    const client = fakeClient({ window: () => gate.promise });
+    await render({ client, preview: "http://service/layout-preview.png" });
+    expect(pictures.map((one) => one.src)).toEqual(["http://service/layout-preview.png"]);
+    expect(host().textContent).toContain("Loading shapes…");
+    await act(async () => { pictures[0].onload!(); });
+    await pause();
+    const drawn = () => context.log.filter((call) => call.fn === "drawImage").map((call) => call.args);
+    // The layout of 100 by 100 µm fills the height of the picture but for 2.5 % at both ends, and 352 of the 400 px of the view.
+    expect(drawn().at(-1)!.slice(1).map((value) => Math.round(value as number))).toEqual([171, 21, 857, 857, 144, 24, 352, 352]);
+    expect(host().textContent).toContain("Picture from the build. Loading the shapes…");
+    expect(status()).toContain("0 shapes drawn"); // a picture is not a shape
+    await press("+");
+    await pause();
+    expect(drawn().at(-1)!.slice(7).map((value) => Math.round(value as number))).toEqual([528, 528]);
+    context.reset();
+    await act(async () => { gate.resolve(windowOf()); });
+    await press("ArrowLeft");
+    await pause();
+    expect(drawn()).toEqual([]);
+    expect(host().textContent).not.toContain("Picture from the build");
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the shapes it has, larger, while those of the next zoom step are on their way", async () => {
+    let answers = 0;
+    const client = fakeClient({ window: () => (answers++ ? new Promise(() => {}) : Promise.resolve(windowOf({ drawnSizeUm: 4 }))) });
+    await render({ client });
+    const widest = () => Math.max(...context.log.filter((call) => call.fn === "fillRect").map((call) => call.args[2] as number));
+    const before = widest();
+    context.reset();
+    await press("+");
+    await pause();
+    expect(status()).toContain("Updating…");
+    expect(widest() / before).toBeCloseTo(1.5, 2);
   });
 });

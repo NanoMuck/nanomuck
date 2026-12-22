@@ -5,12 +5,13 @@
  * the Overview as the highlighted Next row of its Journey list. Nothing here starts a run: the answer names a registry command, and
  * only a click on one of those two buttons executes it.
  */
+import type { LayoutRun } from "./layoutRuns";
 import type { Problem, ProjectResult, ProjectRun, ResultState, RunEvidence } from "../types";
 
 export type NextState =
   | "no-project" | "reading" | "unread" | "set-up-tools" | "reconnecting" | "offline" | "watching"
   | "not-simulated" | "simulation-failed" | "simulated-no-build" | "build-failed" | "edit-constraint" | "inputs-changed"
-  | "review-findings" | "choose-target" | "prepare-target" | "up-to-date" | "nothing-to-run";
+  | "review-findings" | "choose-target" | "prepare-target" | "check-open" | "all-passed" | "up-to-date" | "nothing-to-run";
 
 /** The Journey row an answer belongs to: a result kind, the fabrication target, or none (setting up, nothing to point at). */
 export type NextRow = string | null;
@@ -18,6 +19,7 @@ export const TARGET_ROW = "target";
 
 export interface NextArgs {
   job?: string; check?: string | null; file?: string | null; line?: number | null; source?: Problem["source"];
+  /** The run of the layout page that is opened. */ layoutRun?: LayoutRun;
   /** The list of problems shows `openFindings` of this `job` only: as many as the button said. */ open?: boolean;
 }
 
@@ -94,6 +96,9 @@ const TARGET_COMMANDS: Record<string, { command: string; label: string }> = {
 /** The runs the Run output panel shows; any other run in progress is watched in the run history. */
 const SIMULATION_KINDS: readonly string[] = ["simulation", "analog_simulation", "layout_verification", "post_layout_simulation", "rc_transient"];
 
+/** What a run of the Run output panel is called: a layout check simulates nothing. */
+const simulationNoun = (kind: string) => kind === "layout_verification" ? "layout check" : "simulation";
+
 type Effective = ProjectResult["state"];
 /** A cancelled run proves nothing either way: it counts as not run. */
 export const effectiveState = (result: ProjectResult | undefined): Effective =>
@@ -116,7 +121,7 @@ function watch(runs: Runs): NextStep | null {
   const own = active.filter(run => !run.experiment);
   if (own.some(run => run.kind === "asic_flow")) return { ...base, label: "Watch build", detail: "A build is running.", command: "panel.go.pipeline", row: "asic_flow" };
   const simulation = own.find(run => SIMULATION_KINDS.includes(run.kind));
-  if (simulation) return { ...base, label: "Watch simulation", detail: "A simulation is running.", command: "panel.go.simulation", row: simulation.kind };
+  if (simulation) return { ...base, label: simulation.kind === "layout_verification" ? "Watch layout check" : "Watch simulation", detail: `A ${simulationNoun(simulation.kind)} is running.`, command: "panel.go.simulation", row: simulation.kind };
   return { ...base, label: "Watch run", detail: "A run is in progress.", command: "view.runs", row: (own[0] ?? active[0]).kind };
 }
 
@@ -131,6 +136,15 @@ export function clockEdit(sdc: string | null | undefined, constraint: EvidenceNo
   return { command: "open.file", args: { file: sdc, line, job } };
 }
 
+type OpenCheck = { kind: string; label: string; detail: string; command: string; args?: NextArgs };
+const LINT: OpenCheck = { kind: "rtl_lint", label: "Check the code", detail: "The code was not checked for mistakes yet (lint).", command: "tools.lint" };
+const DRAWN: readonly OpenCheck[] = [
+  { kind: "layout_verification", label: "Check the layout", detail: "The drawing was not checked yet.", command: "tools.layout", args: { layoutRun: "verification" } },
+  { kind: "post_layout_simulation", label: "Open C transient", detail: "The drawing was not simulated yet.", command: "tools.layout", args: { layoutRun: "transient" } },
+  { kind: "rc_transient", label: "Open RC transient", detail: "The resistance of the wires was not simulated yet.", command: "tools.layout", args: { layoutRun: "rc" } },
+];
+const OPEN_CHECKS: Record<NextProject["domain"], readonly OpenCheck[]> = { digital: [LINT], analog: DRAWN, layout: DRAWN };
+
 /** The flow's answer from the saved evidence, before asking whether the tools it needs are there. */
 function fromEvidence(project: NextProject, results: readonly ProjectResult[]): NextStep {
   const run = DOMAIN_RUN[project.domain];
@@ -141,16 +155,13 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
 
   // No run is in progress any more, but its result still reads so: it has just ended, or nobody knows how it ended.
   const open = simulated === "running" ? simulation : built === "running" ? build : undefined;
-  if (open) return { ...watch([{ id: open.job ?? "", kind: open.kind, status: "running" }])!, detail: `The last ${open === build ? "build" : "simulation"} has not reported its result yet.` };
+  if (open) return { ...watch([{ id: open.job ?? "", kind: open.kind, status: "running" }])!, detail: `The last ${open === build ? "build" : simulationNoun(open.kind)} has not reported its result yet.` };
   if (simulated === "failed" && simulation) {
     const located = project.problems.find(problem => problem.source === "simulation" && problem.severity === "error" && problem.job === simulation.job && problem.file);
     const missing = located?.action === "settings.design";
     // The command opens the waveform at the failure time when the run has one, else the located line, else the run's output.
     return { state: "simulation-failed", label: "Open failing check", detail: `The last ${run.noun} failed.`, ...(missing ? { label: "Open the list of files", detail: "A listed file is missing." } : {}), starts: false, row: run.kind, command: "run.failure",
       args: { job: simulation.job, ...(located ? { file: located.file, line: located.line ?? 1 } : {}) } };
-  }
-  if (built === "stale") {
-    return { state: "inputs-changed", label: "Re-run build", detail: "The inputs changed since the last build.", command: "run.asic", starts: true, row: "asic_flow" };
   }
   if (built === "failed" && build) {
     const note = build.job ? project.evidence[build.job] : undefined;
@@ -159,6 +170,8 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
         ...clockEdit(project.sdc, note.constraint, build.job) };
     }
     const failed = project.problems.find(problem => current(problem) && problem.source === "build" && problem.job === build.job && problem.severity === "error" && problem.check);
+    const setting = project.problems.find(problem => current(problem) && problem.source === "build" && problem.job === build.job && problem.severity === "error" && problem.action?.startsWith("settings."));
+    if (setting) return { state: "build-failed", label: "Open these settings", detail: setting.message.replace(/^Step [^:]+ failed: /, "").replace(/ \([^()]*\)$/, ""), command: "run.failure", args: { job: build.job }, starts: false, row: "asic_flow" };
     const newest = project.runs?.find(run => run.kind === "asic_flow" && !run.experiment && !run.block && !run.partial);
     const cancelled = newest?.status === "cancelled" && newest.id !== build.job;
     const detail = cancelled ? `The last build was cancelled. The one before failed${build.failedCheck ? `: ${build.failedCheck.replace(/^[A-Z](?=[a-z])/, letter => letter.toLowerCase())}` : ""}.`
@@ -178,12 +191,16 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
   // The chip is built from the RTL. In the Analog or Layout view the run that passed was another one, so the RTL is asked for by itself.
   const rtl = project.domain === "digital" ? undefined : results.find(result => result.kind === DOMAIN_RUN.digital.kind);
   const digital = effectiveState(rtl);
-  if (project.hasAsic && built === "not_run" && rtl && (digital === "not_run" || digital === "stale")) {
+  if (project.hasAsic && (built === "not_run" || built === "stale") && rtl && (digital === "not_run" || digital === "stale")) {
     return { state: "not-simulated", label: "Simulate RTL", detail: digital === "stale" ? "The RTL changed since its last simulation." : "The chip is built from the RTL. Simulate it first.",
       command: "run.simulate", starts: true, row: DOMAIN_RUN.digital.kind };
   }
+  // The build comes after the simulation: ten seconds can say that the change was wrong, before the build takes half an hour.
+  if (built === "stale") {
+    return { state: "inputs-changed", label: "Re-run build", detail: "The inputs changed since the last build.", command: "run.asic", starts: true, row: "asic_flow" };
+  }
   if (project.hasAsic && built === "not_run") {
-    return { state: "simulated-no-build", label: "Build chip", detail: build?.status === "cancelled" ? "The last build was cancelled." : project.hasBench ? `The simulation ${simulation?.checked === false ? "finished" : "passed"}. No build is recorded.` : "No build is recorded yet.",
+    return { state: "simulated-no-build", label: "Build chip", detail: build?.status === "cancelled" ? "The last build was cancelled." : project.hasBench ? `The ${simulationNoun(run.kind)} ${simulation?.checked === false ? "finished" : "passed"}. No build is recorded.` : "No build is recorded yet.",
       command: "run.asic", starts: true, row: "asic_flow" };
   }
   const findings = openFindings(project.problems, build?.job);
@@ -212,7 +229,15 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
       ? { state: "up-to-date", ...TARGET_COMMANDS.microfabrication, detail: "Continue with the process design.", starts: false, row: null }
       : { state: "nothing-to-run", label: "Open project settings", detail: "No simulation or chip build is set up yet.", command: "project.settings", starts: false, row: null };
   }
-  return { state: "up-to-date", label: run.label, detail: simulation?.checked === false ? "The last run finished. The project has no limits, so nothing was checked." : "The last run passed on the current inputs.", command: "run.primary", starts: true, row: run.kind };
+  if (simulation?.checked === false) return { state: "up-to-date", label: run.label, detail: "The last run finished. Nothing was checked.", command: "run.primary", starts: true, row: run.kind };
+  // The checks beside the simulation that have a row here, the quickest first.
+  for (const check of OPEN_CHECKS[project.domain]) {
+    const state = effectiveState(results.find(result => result.kind === check.kind));
+    if (results.some(result => result.kind === check.kind) && (state === "not_run" || state === "stale"))
+      return { state: "check-open", label: check.label, detail: state === "stale" ? "The inputs changed since this check." : check.detail, command: check.command, ...(check.args ? { args: check.args } : {}), starts: false, row: check.kind };
+  }
+  if (results.every(result => effectiveState(result) === "passed")) return { state: "all-passed", label: "Share project", detail: "Every check passed.", command: "file.share", starts: false, row: null };
+  return { state: "up-to-date", label: run.label, detail: "The last run passed on the current inputs.", command: "run.primary", starts: true, row: null };
 }
 
 export function nextStep(project: NextProject | null, runs: Runs, setup: NextSetup): NextStep {

@@ -27,7 +27,7 @@ On this page: [Learn the IDE](#learn-the-ide), [the lessons](#the-lessons), [a g
 | *This step needs …* a project or the chip tools | **Examples** or **Set up tools** helps, or skip the step |
 | *This works only in the installed app.* | You use NanoMuck in a browser. Skip the step |
 
-**Its buttons:** **About this step** tells you why and what there is to see. **If it does not work** helps when you are stuck. Both lead to the page with the rest. **Show me** opens the place; it never starts a run or
+**Its buttons:** **About this step** tells you why and what there is to see. **If it does not work** helps when you are stuck. Both lead to the page with the rest. **Show me** opens the place, and goes to the card when the step is about one check; it never starts a run or
 changes a file. **Go back**, **Skip step** and **All lessons** do what they say. The cross closes the strip.
 
 You can do other things at any time. The strip covers nothing and never takes the keyboard from you. Closed it by mistake? Search for **Go to the current lesson step**. It opens the strip again at the step where you were.
@@ -93,6 +93,7 @@ text of these labs (`.hdl`) is not Verilog and is not turned into it.
 * **Truth table**: every combination of inputs, expected and yours. Rows that differ are red. **Try this row** sets the inputs to that row.
 * **Predict → check → explain**: say the output first, then press **Check my prediction**. **Inspect wire** shows which gates touch a wire. In the picture bright wires carry 1 and muted ones 0. It shows at most 12 gates, and it is logic, not a layout.
 * **Show a hint** gives one hint at a time.
+* **Reset to starter…** puts the first text of the lab back. It asks first and says how many later gates stop passing. **Bring my draft back**, or Ctrl+Z in the text, gives you your own text again as long as the panel is open.
 * **Next step** says what to do now: the next lab, or an earlier gate that must work first.
 
 One right prediction is not a right gate. All rows must match.

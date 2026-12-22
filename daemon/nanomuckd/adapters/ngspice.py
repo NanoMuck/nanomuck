@@ -76,6 +76,10 @@ class NgSpiceAdapter:
         run_dir = root / ".wafersmith" / "runs" / job.id
         run_dir.mkdir(parents=True, exist_ok=True)
         pdk = analog.get("pdk")
+        # What this run was, for its name in the lists: the project's settings may change after it.
+        job.runOptions = {**(job.runOptions or {}), "analysis": analysis["type"],
+                          "circuit": Path(analog.get("schematic") or analog["netlist"]).name,
+                          "corner": analog.get("corner", "tt") if pdk else None}
         pdk_root = pdks.pdk_root(pdk, self.runtime)
         isolated = bool(pdk or random_seed is not None)
         model_header = ""

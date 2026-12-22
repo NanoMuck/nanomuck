@@ -38,10 +38,11 @@ vi.mock("../../api/mntClient", async importOriginal => {
 });
 
 const { CrossSection, heightRange, MntWorkbench, undersides } = await import("./MntWorkbench");
-const { CalculatorSection, SeriesChart } = await import("./CalculatorSection");
+const { CalculatorSection } = await import("./CalculatorSection");
+const { SeriesChart } = await import("./SeriesChart");
 const { withDevice } = await import("./MaskSection");
 const { parseActual } = await import("./RunSection");
-const { sideWords } = await import("./shared");
+const { ownColors, sideWords } = await import("./shared");
 const { MntRequestError } = await import("../../api/mntClient");
 const { formatWhen } = await import("../../ide/dates");
 // Vitest replaces style sheets with an empty text, so they are read from disk. Node built-ins have no types here.
@@ -109,7 +110,7 @@ it("starts a showcase project and shows its process with the cross-section", asy
   flow.materials.mockResolvedValue({ note: "", materials: [] });
   flow.showcase.mockResolvedValue({ projects: [{ id: "thin-film-resistor", number: 1, title: "Thin-film resistor", teaches: "Masks", milestone: 1, summary: "s", calculators: ["film-tcr"], maskDevices: [], evaluations: [], hasProcess: true }] });
   flow.createProcess.mockResolvedValue({ configured: true, path: "mnt/process.json", process: doc, sha256: "a", digest: "d" });
-  flow.process.mockResolvedValue({ configured: true, path: "mnt/process.json", process: doc, sha256: "a", digest: "d" });
+  flow.process.mockResolvedValueOnce({ configured: false }).mockResolvedValue({ configured: true, path: "mnt/process.json", process: doc, sha256: "a", digest: "d" });
   flow.simulate.mockResolvedValue({ lengthUm: 10, zMinNm: -1000, zMaxNm: 0, digest: "d", scope: "teaching", label: "formula", steps: [{ id: "substrate", kind: "substrate", title: "Substrate", rule: "", warnings: [], shapes: [{ material: "si", x0: 0, x1: 10, z0: -1000, z1: 0 }] }] });
   const host = await mount(<MntWorkbench project={project} />);
   await act(async () => { button(host, "Start with this process").click(); });
@@ -197,6 +198,23 @@ async function openProcess(more = {}) {
   return host;
 }
 
+it("gives a material of one's own a colour that no other material of the process has", async () => {
+  const library = Object.fromEntries((JSON.parse(sheet("../../../../daemon/nanomuckd/resources/mnt-materials.json")).materials as { id: string; color: string }[]).map(m => [m.id, m.color]));
+  // Polyimide looked like gold, glass like silicon and "nitride" like silicon dioxide.
+  const materials = ["si", "nitride", "sio2", "al", "au", "polyimide", "glass", "su8"];
+  const shapes = materials.map((material, i) => ({ material, x0: i, x1: i + 1, z0: 0, z1: 100 }));
+  const host = await mount(<CrossSection index={0} colors={library} simulation={{ lengthUm: 8, zMinNm: 0, zMaxNm: 100, digest: "d", scope: "", label: "formula", steps: [{ ...step("a", "Films"), shapes }] } as unknown as Simulation} />);
+  const drawn = Object.fromEntries([...host.querySelectorAll("path")].map(path => [path.textContent!.split(":")[0], path.getAttribute("fill")]));
+  expect(new Set(Object.values(drawn)).size).toBe(materials.length);
+  expect([drawn.si, drawn.au]).toEqual([library.si, library.au]);
+  // Far enough from every colour of the library, and from the red outline of doped silicon, to be told apart.
+  const parts = (color: string) => [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16));
+  const own = Object.values(ownColors(Array.from({ length: 8 }, (_, i) => `own ${i}`), {}));
+  for (const color of own) for (const other of [...Object.values(library), "#d62728", ...own.filter(item => item !== color)])
+    expect(Math.hypot(...parts(color).map((part, i) => part - parts(other)[i])), `${color} and ${other}`).toBeGreaterThan(60);
+  expect(new Set(Object.values(ownColors(Array.from({ length: 40 }, (_, i) => `own ${i}`), {}))).size).toBe(40);
+});
+
 it("moves through the process steps with the arrow keys and tells information from warnings", async () => {
   const host = await openProcess();
   const steps = host.querySelector<HTMLElement>(".mnt-steps")!;
@@ -212,6 +230,25 @@ it("moves through the process steps with the arrow keys and tells information fr
   await act(async () => { steps.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })); });
   expect(marked()).toBe("Bare wafer");
   expect(button(host, "Previous step").disabled).toBe(true);
+});
+
+it("puts the picture beside the list of the steps", async () => {
+  const host = await openProcess();
+  const walk = host.querySelector(".mnt-walk")!;
+  expect([...walk.children].map(part => [part.matches(".mnt-steps"), part.querySelector("figure.mnt-section") !== null])).toEqual([[true, false], [false, true]]);
+});
+
+it("starts an example only in a project without a process, and says why not", async () => {
+  quiet();
+  flow.showcase.mockResolvedValue({ projects: [{ id: "p", number: 1, title: "P", teaches: "", milestone: 1, summary: "s", calculators: [], maskDevices: [], evaluations: [], hasProcess: true }] });
+  flow.process.mockResolvedValue({ configured: true, path: "mnt/process.json", process: doc, sha256: "a", digest: "d" });
+  const host = await mount(<MntWorkbench project={project} />);
+  await settle();
+  const start = button(host, "Start with this process");
+  expect(start.getAttribute("aria-disabled")).toBe("true");
+  expect(document.getElementById(start.getAttribute("aria-describedby")!)?.textContent).toBe("This project has a process already. Make a new project to start one of these.");
+  await act(async () => { start.click(); });
+  expect(flow.createProcess).not.toHaveBeenCalled();
 });
 
 it("keeps unsaved process changes while another section is open and saves them as a new revision", async () => {
@@ -607,6 +644,51 @@ it("draws one chart for each pair of axes", async () => {
   expect(charts[2].textContent).toContain("Radius (nm)");
 });
 
+describe("a curve that shows its result", () => {
+  const wave = { xLabel: "Wavelength", xUnit: "nm", yLabel: "Reflectance", yUnit: "" };
+  const coating = { ...wave, name: "available coating", percent: true, points: [[266, 0.0426], [532, 4e-11], [1064, 0.03]] as [number, number][], lines: [{ y: 0.0426, name: "bare substrate" }], mark: { x: 532, name: "design wavelength" } };
+  const texts = (host: HTMLElement) => [...host.querySelectorAll("svg text")].map(text => text.textContent);
+  const press = (host: HTMLElement, key: string) => act(async () => { host.querySelector("svg")!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+
+  it("an anti-reflection coating is drawn in percent from 0, beside the bare substrate, and never as a logarithm by itself", async () => {
+    const host = await mount(<SeriesChart series={[coating]} />);
+    expect(host.textContent).toContain("Reflectance (%), from 0 to 5");
+    expect(host.textContent).not.toContain("logarithmic axis");
+    expect(texts(host)).toEqual(expect.arrayContaining(["bare substrate", "design wavelength", "0", "1", "5", "400", "1000"]));
+    expect(host.querySelectorAll(".mnt-chart-line")).toHaveLength(1);
+    const [high, low] = host.querySelector("polyline")!.getAttribute("points")!.split(" ").map(point => Number(point.split(",")[1]));
+    expect(low - high).toBeGreaterThan(100); // of the 150 units between the axes
+    await act(async () => { host.querySelector<HTMLInputElement>("input[type=checkbox]")!.click(); });
+    expect(host.textContent).toContain("logarithmic axis");
+  });
+
+  it("the marks of a narrow range are written with the digits that tell them apart", async () => {
+    const host = await mount(<SeriesChart series={[{ ...wave, name: "ring", yLabel: "T", points: [[531.78, 1], [531.84, 0.1], [531.9, 1]] }]} />);
+    expect(texts(host)).toEqual(expect.arrayContaining(["531.80", "531.85", "531.90"]));
+    expect(texts(host)).not.toContain("532");
+  });
+
+  it("reads the values with the arrow keys and names the line to compare with", async () => {
+    const host = await mount(<SeriesChart series={[coating, { ...coating, name: "ideal coating", lines: undefined, mark: undefined, points: [[266, 0.04], [532, 0], [1064, 0.02]] }]} />);
+    const said = () => host.querySelector(".mnt-chart-reading")!.textContent;
+    await press(host, "Home");
+    expect(said()).toBe("266 nm: available coating 4.26 %, ideal coating 4 % (bare substrate 4.26 %)");
+    await press(host, "ArrowRight");
+    expect(said()).toBe("532 nm: available coating 0 %, ideal coating 0 % (bare substrate 4.26 %)");
+    await press(host, "End"); await press(host, "ArrowRight");
+    expect(said()).toContain("1064 nm: available coating 3 %");
+    expect(host.querySelector(".mnt-chart-reading")!.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("two panels of the same axes are two pictures, and doping still gets its logarithm by itself", async () => {
+    const host = await mount(<SeriesChart series={[{ ...coating, panel: "R" }, { ...coating, panel: "T", name: "Transmittance" }, { name: "doping", xLabel: "Depth", xUnit: "µm", yLabel: "Doping", yUnit: "1/cm³", points: [[0, 1e20], [1, 1e15]] }]} />);
+    expect([...host.querySelectorAll("figcaption")].map(caption => caption.textContent)).toEqual(["available coating", "Transmittance", "doping"]);
+    const doping = host.querySelectorAll("figure")[2];
+    expect(doping.textContent).toContain("from 1e15 to 1e20 (logarithmic axis");
+    expect(doping.querySelector<HTMLInputElement>("input")!.checked).toBe(true);
+  });
+});
+
 it("sends an empty table only to a calculator that takes one, and leaves the others out so that they are named", async () => {
   const table = { unit: "", kind: "table" as const, minimum: null, maximum: null, choices: [], columns: ["n"], columnUnits: [""], optional: false, help: "" };
   const { mntApi } = await import("../../api/mntClient");
@@ -749,6 +831,19 @@ it("sends two quick entries one after the other, each with the version the other
   expect(flow.updateRow.mock.calls.map(call => [call[3], call[4]])).toEqual([[{ operator: "Mia" }, "a1"], [{ status: "done" }, "a2"]]);
   await leave(field(host, "Operator")); await leave(host.querySelector<HTMLInputElement>("input[aria-label='What was different in step 1']")!);
   expect(flow.updateRow).toHaveBeenCalledTimes(2); // leaving a field without a change sends nothing
+});
+
+it("shows the status of a step and what was different under its name, where they are in sight", async () => {
+  const host = await openRuns();
+  expect(host.querySelectorAll(".mnt-run-table thead th")).toHaveLength(5);
+  const cell = host.querySelectorAll<HTMLElement>(".mnt-run-table tbody td")[1];
+  expect(cell.textContent).toContain("RCA clean");
+  const different = cell.querySelector<HTMLInputElement>("input[aria-label='What was different in step 1']")!;
+  expect(cell.querySelector("select[aria-label='Status of step 1']")).not.toBeNull();
+  flow.updateRow.mockResolvedValueOnce(runState("a", "a2", { deviation: "5 °C too cold" }));
+  await type(different, "5 °C too cold"); await leave(different);
+  expect(flow.updateRow).toHaveBeenCalledWith("lab/design.sbproj", "a", 1, { deviation: "5 °C too cold" }, "a1");
+  expect(host.querySelector<HTMLElement>(".mnt-run-table")!.tabIndex).toBe(0);
 });
 
 it("does not carry text of one run card into another and refuses actual values without a name", async () => {

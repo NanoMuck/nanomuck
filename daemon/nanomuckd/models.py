@@ -94,6 +94,9 @@ class ToolLaunchRequest(BaseModel):
     focusNets: list[str] = Field(default_factory=list, max_length=256)
     # KLayout: a DRC marker database (.lyrdb) to load with ``focus`` = "x1,y1,x2,y2" (um).
     markers: str | None = None
+    # The place for the tool in the window, in real pixels; the tool gets a screen of that size.
+    width: int | None = Field(default=None, ge=1024, le=3840)
+    height: int | None = Field(default=None, ge=640, le=2160)
 
 
 class ToolLaunch(BaseModel):

@@ -132,5 +132,5 @@ Each decision has a **default if nobody decides**. The default is always the sma
 ## 9. What users can rely on today
 
 Nothing under this policy: there is no LTS release. The published prerelease (0.4.0-alpha.4) and the source
-(0.5.0-rc.6, an unsigned release candidate for Windows) are experimental and were never tested on a clean machine or by an independent tester. They come with no
+(0.5.0-rc.7, an unsigned release candidate for Windows) are experimental and were never tested on a clean machine or by an independent tester. They come with no
 support promise ([SECURITY.md](../SECURITY.md), [ALPHA_TESTER_GUIDE.md](ALPHA_TESTER_GUIDE.md)).

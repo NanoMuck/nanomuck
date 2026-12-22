@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from fastapi.testclient import TestClient
 from nanomuckd.app import app
 from nanomuckd.freshness import settings_digest
 from nanomuckd.models import Job
-from nanomuckd.overview import _result
+from nanomuckd.overview import CHECK_HINTS, _result
 from nanomuckd.projects import ProjectService
 from nanomuckd.targets.tt_export import ExportError, export_repository
 
@@ -134,7 +135,7 @@ def test_old_sram_failure_does_not_block_newer_build_but_stays_visible(tmp_path:
     assert "SRAM" in old["message"] and old["action"] == "run.steps"
     current = next(item for item in body["problems"] if item.get("check") == "max_slew")
     assert current["severity"] == "warning" and current["scope"] == "current"
-    assert "Passing timing alone does not qualify" in current["hint"]
+    assert "good timing alone is no reason to accept it" in current["hint"]
     assert body["counts"]["error"] == 0 and body["counts"]["warning"] == 1
 
 
@@ -152,6 +153,32 @@ def test_failed_simulation_points_at_the_source_line(tmp_path: Path) -> None:
     problem = next(item for item in body["problems"] if item["source"] == "simulation")
     assert (problem["file"], problem["line"]) == ("tb/counter_tb.sv", 12)
     assert problem["message"].startswith("syntax error")
+
+
+def test_a_syntax_error_says_where_the_semicolon_is_probably_missing(tmp_path: Path) -> None:
+    client, project = _project(tmp_path, "counter")
+    root, bench = Path(project["root"]), Path(project["root"]) / "tb/counter_tb.sv"
+    bench.write_text("module counter_tb;\n  initial begin\n    $display(1)\n  end\nendmodule\n",
+                     encoding="utf-8")
+    run = {"id": "sim-x", "kind": "simulation", "status": "failed", "projectRoot": str(root),
+           "projectName": "C", "createdAt": "2026-10-11T00:00:00Z", "error": "compile failed",
+           "logs": ["%Error: tb/counter_tb.sv:4:3: syntax error, unexpected end"]}
+
+    def hint(record: dict) -> str | None:
+        directory = root / ".wafersmith" / "runs" / "sim-x"
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "job.json").write_text(json.dumps(record), encoding="utf-8")
+        body = _overview(client, project["descriptorPath"])
+        return next(item for item in body["problems"] if item["source"] == "simulation")["hint"]
+
+    current = {**run, **_today(project, "simulation")}
+    assert hint(current) is None  # line 3 ends with a bracket: it could be complete
+    bench.write_text(bench.read_text(encoding="utf-8").replace("$display(1)", "x = 1"),
+                     encoding="utf-8")
+    assert hint({**run, **_today(project, "simulation")}) == (
+        "Often a ; is missing at the end of the line before (line 3).")
+    bench.write_text(bench.read_text(encoding="utf-8") + "// later\n", encoding="utf-8")
+    assert "older state" in hint(current)  # the file is not the one that the run has read
 
 
 def test_a_failed_test_shows_what_the_testbench_said(tmp_path: Path) -> None:
@@ -371,7 +398,12 @@ def test_two_builds_compare_by_parameters_and_files(tmp_path: Path) -> None:
             "projectName": "RV", "createdAt": f"2026-10-1{period // 100}T00:00:00Z",
             "generatedConfig": f".wafersmith/runs/{job_id}/design/config.json",
             "settingsDigest": digest,
-            "metrics": {"wns": period / 100, "areaUm2": period * 2},
+            "metrics": {"wns": period / 100, "areaUm2": period * 2,
+                        "utilizationPercent": 0.5 if period == 100 else 0.568115},
+            "buildEvidence": {"accepted": True, "policy": "test", "checks": [
+                {"id": "drc", "label": "Routing DRC", "status": "passed"},
+                {"id": "sdc", "label": "Timing file",
+                 "status": "review" if period == 100 else "passed"}]},
             "inputFingerprint": {"descriptor": "x", "rtl/a.sv": digest, "rtl/b.sv": "same"}}),
             encoding="utf-8")
     client.post("/api/v1/projects/open", json={"descriptorPath": path})   # loads the history
@@ -380,7 +412,21 @@ def test_two_builds_compare_by_parameters_and_files(tmp_path: Path) -> None:
     assert body["files"] == [{"path": "rtl/a.sv", "change": "modified"}]
     assert body["settingsChanged"] and body["configsRecorded"]
     wns = next(item for item in body["measurements"] if item["name"] == "wns")
-    assert wns == {"name": "wns", "before": 1.0, "after": 1.5, "delta": 0.5}
+    assert wns == {"name": "wns", "label": "Worst time reserve (WNS)", "unit": "ns",
+                   "before": 1.0, "after": 1.5, "delta": 0.5}
+    # A record keeps LibreLane's part of one; the screen says percent.
+    density = next(item for item in body["measurements"] if item["unit"] == "%")
+    assert (density["before"], density["after"], density["delta"]) == (50.0, 56.8115, 6.8115)
+    assert body["checks"] == [
+        {"name": "drc", "label": "Routing DRC", "before": "passed", "after": "passed"},
+        {"name": "sdc", "label": "Timing file", "before": "review", "after": "passed"}]
+
+
+def test_a_density_that_is_a_percent_already_stays_as_it_is() -> None:
+    from nanomuckd.run_compare import percent
+
+    assert [percent(value) for value in (0.433212, 1, 43.3212, 0, None)] == [
+        43.3212, 100, 43.3212, 0, None]
 
 
 def test_analog_failure_is_in_shared_problems(tmp_path: Path) -> None:
@@ -399,6 +445,57 @@ def test_analog_failure_is_in_shared_problems(tmp_path: Path) -> None:
     assert problem["action"] == "run.open"
     assert problem["severity"] == "error"
     assert "Measurement absent" in problem["message"]
+
+
+@pytest.mark.parametrize("line", [
+    "%Error: src/counter.sv:2:3: Cannot find file containing module: 'debounce'",
+    "src/counter.sv:2: error: Unknown module type: debounce"])
+def test_a_module_in_a_file_that_the_project_does_not_use_can_be_used(
+        tmp_path: Path, line: str) -> None:
+    client, project = _project(tmp_path, "counter")
+    root = Path(project["root"])
+    directory = root / ".wafersmith" / "runs" / "sim-u"
+    directory.mkdir(parents=True)
+
+    def run() -> None:
+        (directory / "job.json").write_text(json.dumps({
+            "id": "sim-u", "kind": "simulation", "status": "failed", "projectRoot": str(root),
+            "projectName": "C", "createdAt": "2026-10-11T00:00:00Z", "error": "Verilator failed",
+            "logs": [line], **_today(project, "simulation")}), encoding="utf-8")
+
+    def failed() -> dict:
+        body = _overview(client, project["descriptorPath"])
+        return next(item for item in body["problems"] if item.get("job") == "sim-u")
+
+    run()
+    found = failed()
+    assert "useFile" not in found and found["hint"] is None   # no file holds it: nothing to offer
+    (root / "src" / "debounce.sv").write_text("module debounce; endmodule\n", encoding="utf-8")
+    found = failed()
+    assert found["useFile"] == "src/debounce.sv" and found["file"] == "src/counter.sv"
+    assert found["useFor"] == "test"   # only the run asked for it, no source of the design does
+    assert found["hint"] == ("The module debounce is in src/debounce.sv, which the project does "
+                             "not use yet. Add it and run again.")
+    # The design index says the same about the design itself.
+    counter = root / "src" / "counter.sv"
+    counter.write_text(counter.read_text(encoding="utf-8").replace(
+        "endmodule", "  debounce u_d ();\nendmodule", 1), encoding="utf-8")
+    run()
+    body = _overview(client, project["descriptorPath"])
+    design = next(item for item in body["problems"] if item["source"] == "design")
+    assert design["useFile"] == "src/debounce.sv" and design["severity"] == "error"
+    assert design["useFor"] == "design"
+    assert (failed()["useFile"], failed()["useFor"]) == ("src/debounce.sv", "design")
+    # Listed as a test bench, the design still lacks it: Problems says where it is and what to do.
+    path = Path(project["descriptorPath"])
+    descriptor = json.loads(path.read_text(encoding="utf-8"))
+    descriptor["design"]["testbenches"].append("src/debounce.sv")
+    path.write_text(json.dumps(descriptor), encoding="utf-8")
+    design = next(item for item in _overview(client, str(path))["problems"]
+                  if item["source"] == "design")
+    assert design["message"].endswith("in src/debounce.sv, which is listed only as a test bench")
+    assert design["hint"].startswith("The design is built only from its sources.")
+    assert "useFile" not in design
 
 
 def _lint(tmp_path: Path, *lines: int, current: bool = True) -> tuple[list[dict], dict, dict]:
@@ -462,6 +559,43 @@ def test_an_accepted_build_counts_its_checks(tmp_path: Path) -> None:
     assert detail([*good, slew]) == "Accepted. 3 checks passed, 1 accepted by you."
 
 
+def test_a_chip_without_metal_fill_is_not_simply_passed(tmp_path: Path) -> None:
+    client, project = _project(tmp_path, "counter")
+    fill = {"id": "metal_fill", "label": "Metal fill", "status": "not_performed",
+            "required": False, "detail": "Left out: it is off in the chip settings."}
+    lvs = {"id": "lvs", "label": "LVS", "status": "passed", "required": True, "detail": "0"}
+    _job(Path(project["root"]), "asic-1", [lvs, fill], True)
+
+    def state() -> tuple[dict, list[dict]]:
+        body = _overview(client, project["descriptorPath"])
+        return (next(item for item in body["results"] if item["kind"] == "asic_flow"),
+                [item for item in body["problems"] if item.get("check") == "metal_fill"])
+
+    row, [problem] = state()
+    assert row["underlying"] == "review" and "Metal fill (left out)" in row["detail"]
+    assert (problem["severity"], problem["waivable"]) == ("warning", True)
+    assert "Turn the metal fill on" in problem["hint"] and "refuses" in problem["hint"]
+    ask = {"descriptorPath": project["descriptorPath"], "jobId": "asic-1", "author": "A",
+           "reason": "Only a test of the timing."}
+    assert client.post("/api/v1/projects/waivers", json={**ask, "check": "lvs"}).status_code == 409
+    taken = client.post("/api/v1/projects/waivers", json={**ask, "check": "metal_fill"})
+    assert taken.status_code == 200, taken.text
+    row, [problem] = state()
+    assert row["detail"].startswith("Accepted. 1 check passed, 1 accepted by you.")
+    assert problem["severity"] == "info" and problem["waiver"]["reason"] == ask["reason"]
+
+
+def test_a_fill_that_a_stopped_build_did_not_reach_cannot_be_accepted(tmp_path: Path) -> None:
+    client, project = _project(tmp_path, "counter")
+    fill = {"id": "metal_fill", "label": "Metal fill", "status": "not_performed",
+            "required": True, "detail": "The build stopped before this check."}
+    _job(Path(project["root"]), "asic-1", [fill], False, error="LibreLane exited with code 2")
+    refused = client.post("/api/v1/projects/waivers", json={
+        "descriptorPath": project["descriptorPath"], "jobId": "asic-1", "check": "metal_fill",
+        "author": "A", "reason": "Only a test of the timing."})
+    assert refused.status_code == 409
+
+
 def _digital(tmp_path: Path, *runs: tuple[str, str], settings: dict | None = None,
              kind: str = "digital_verification", files: dict[str, str] | None = None) -> dict:
     """The overview of a project with these runs, one after the other, all on today's files."""
@@ -509,6 +643,22 @@ def test_a_cancelled_check_does_not_stand_before_one_with_an_answer(tmp_path: Pa
     assert (row["state"], row["status"], row["job"]) == ("failed", "failed", "cdc-1")
     assert row["detail"] == "Formal check: cancelled. Clock and reset review: It broke."
     assert [part["status"] for part in row["parts"]] == ["cancelled", "failed"]
+
+
+def test_open_points_of_the_clock_review_are_listed(tmp_path: Path) -> None:
+    body = _digital(tmp_path, ("cdc-1", "succeeded"), files={
+        ".wafersmith/runs/cdc-1/cdc-report.json": json.dumps({
+            "crossings": [{"cell": "r1", "signal": "seen", "clock": "clk",
+                           "source": "src/counter.sv:12.3", "from": ["from the clock slow"]}],
+            "startValues": [{"register": "light", "file": "src/gone.sv", "line": 3}],
+            "unclassifiedInputs": ["button"], "items": []})})
+    assert [(item["severity"], item["message"], item["action"], item.get("file"),
+             item.get("line")) for item in body["found"]] == [
+        ("warning", "seen works with the clock clk and takes a value from the clock slow.",
+         "open.file", "src/counter.sv", 12),
+        ("warning", "light has a start value and no reset. A chip does not load start values.",
+         "tools.characterization", None, None)]
+    assert all(item["hint"] for item in body["found"])
 
 
 def test_a_failed_clock_review_counts_without_a_settings_section(tmp_path: Path) -> None:
@@ -1005,7 +1155,15 @@ def test_the_same_chip_is_not_built_twice_unless_asked(
         assert refused.status_code == 409, refused.text
         assert refused.json()["detail"]["code"] == "already_building"
         assert refused.json()["detail"]["job"] == "asic-going"
-        assert refused.json()["detail"]["startedAt"]
+        assert refused.json()["detail"]["status"] == "running"
+        running(startedAt="2026-12-22T10:00:00Z")
+        assert ask().json()["detail"]["startedAt"].startswith("2026-12-22T10:00:00")
+        # One that waits in line has not begun: no time is given for it.
+        jobs["asic-going"].status, jobs["asic-going"].startedAt = "queued", None
+        waits = ask().json()["detail"]
+        assert (waits["status"], waits["startedAt"]) == ("queued", None)
+        assert waits["message"].startswith("This chip waits in line to be built already. Watch")
+        running()
         assert started == []
         assert [ask(again=True).status_code, ask(block="alu").status_code] == [202, 202]
         # Other work of the same project is no build of the chip.
@@ -1109,3 +1267,14 @@ def test_a_build_that_stopped_without_a_failed_check_is_still_listed(
         "descriptorPath": project["descriptorPath"]}).json()["outcomes"]
     build = next(item for item in outcome if item["id"] == "build")
     assert build["state"] == "failed" and "openroad detailedrouting" in build["detail"]
+
+
+def test_a_hint_names_only_settings_that_the_panel_has() -> None:
+    """A finding says "switch on X": X must be one of the settings under Key parameters."""
+    panel = (Path(__file__).parents[2] / "app/src/components/KeyParameters.tsx").read_text(
+        encoding="utf-8")
+    named = {name for hint in CHECK_HINTS.values()
+             for name in re.findall(r"\b(?:RUN|GRT|PL|FP|RT|DRT)_[A-Z_]+\b", hint)}
+    assert "RUN_POST_GRT_DESIGN_REPAIR" in named
+    assert not {name for name in named if f'"{name}"' not in panel}
+    assert "only for a test" in CHECK_HINTS["fill_drc"]

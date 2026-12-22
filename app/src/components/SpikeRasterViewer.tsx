@@ -544,7 +544,7 @@ export function SpikeRasterViewer({ spikes, inputs, title, neurons, addresses, s
         ? <p className="sr-banner">No spikes in the spike file: inputs arrived, but no neuron fired. The raster below shows the inputs only. Try a stronger or longer input, or read the simulation log.</p>
         : <p className="sr-banner">The spike file is empty: it has no content at all, not even the header line {headerOf("spikes")}, so the bench most likely stopped before it wrote the spikes. The raster below shows the inputs only. Run the simulation again and read the log for the error.</p>)}
       <div className="sr-stage" ref={setStageEl} style={{ minHeight: preferredHeight(model) }}>
-        <canvas
+        <canvas data-own-zoom=""
           ref={setCanvasEl} className="sr-canvas" role="img" tabIndex={0} aria-label={canvasLabel} aria-describedby={hintId}
           onKeyDown={onKeyDown} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd}
           onPointerCancel={onPointerEnd} onPointerLeave={onPointerLeave} onDoubleClick={() => perform({ kind: "fit" })}

@@ -94,6 +94,10 @@ export interface CommandState {
   flowJob: "none" | "asic" | "other";
   /** The text editor is mounted. */
   editor: boolean;
+  /** Whether the open file can be formatted, else why not (editor/editorKeys.ts). */
+  format?: Enabled;
+  /** A drawing with its own Undo is on the screen: the layout view or the drawing editor. */
+  drawing?: boolean;
   /** An output (waveform, report) is the active document. */
   outputActive: boolean;
   nativeVisible: boolean;
@@ -152,6 +156,8 @@ export function panelAvailable(panel: PanelMeta, state: CommandState): Enabled {
 /** What the workspace offers the registry for panels. Each call touches the one panel it names. */
 export interface PanelHost {
   isOpen(id: PanelId): boolean;
+  /** Open, and not behind another tab, in a closed side or under an enlarged panel. A host that cannot tell leaves it out. */
+  isShown?(id: PanelId): boolean;
   /** Sets the panel's own flag (and loads what it shows). Never touches another panel. */
   mount(id: PanelId): void;
   unmount(id: PanelId): void;
@@ -160,15 +166,16 @@ export interface PanelHost {
 }
 export function openPanel(host: PanelHost, id: PanelId): void { host.mount(id); host.activate(id, homeOf(id)); }
 export function closePanel(host: PanelHost, id: PanelId): void { host.unmount(id); }
-export function togglePanel(host: PanelHost, id: PanelId): void { if (host.isOpen(id)) closePanel(host, id); else openPanel(host, id); }
+/** Closes the panel only when it is on screen: a panel behind another tab comes to the front. */
+export function togglePanel(host: PanelHost, id: PanelId): void { if (host.isOpen(id) && host.isShown?.(id) !== false) closePanel(host, id); else openPanel(host, id); }
 
 export type DialogId =
-  | "palette" | "ide-settings" | "find" | "hierarchy" | "chip" | "tiny-tapeout" | "wafer-space" | "microfabrication"
-  | "process-nodes" | "chip-guide" | "tool-guide" | "shortcuts" | "about" | "handoff" | "bundle-import" | "trash" | "learn" | "learn-step";
+  | "palette" | "ide-settings" | "updates" | "find" | "hierarchy" | "chip" | "tiny-tapeout" | "wafer-space" | "microfabrication"
+  | "process-nodes" | "chip-guide" | "tool-guide" | "shortcuts" | "about" | "handoff" | "bundle-import" | "trash" | "learn" | "learn-step" | "signal-to-analog";
 export type EmbeddedTool = "xschem" | "magic" | "klayout" | "openroad";
 export type TerminalPlace = "root" | "file-folder" | "latest-run";
 export type FileOperation = "add-files" | "new-file" | "new-folder" | "rename" | "trash";
-export type WindowAction = "expand" | "close" | "pop-out" | "reset";
+export type WindowAction = "expand" | "close" | "close-others" | "pop-out" | "reset";
 /** The data a "go there" action carries (a dashboard row, a Problems row): which run, step, file and line. */
 export interface CommandArgs { job?: string; step?: string | null; file?: string | null; line?: number | null; check?: string | null; source?: Problem["source"]; layoutRun?: LayoutRun; /** Only the open findings of `job`. */ open?: boolean }
 
@@ -282,6 +289,8 @@ const needsLab: EnabledFn = state => !state.project ? REASON.project : !state.de
 const needsDesignAndAsic: EnabledFn = state => !state.project ? REASON.project : !state.design ? REASON.design : state.asic || REASON.asic;
 const needsWorkspace: EnabledFn = state => state.workspace || (state.project ? REASON.file : REASON.project);
 const needsEditor: EnabledFn = state => state.editor && !state.outputActive && !state.nativeVisible || REASON.editor;
+const needsFormatter: EnabledFn = state => { const editor = needsEditor(state); return editor === true ? state.format ?? true : editor; };
+const needsSteps: EnabledFn = state => state.drawing && !state.outputActive && !state.nativeVisible || needsEditor(state);
 const idle: EnabledFn = state => state.busy ? REASON.busy : true;
 
 interface Extra { shortcut?: string; palette?: CommandDescriptor["palette"]; aliases?: readonly string[]; describe?: CommandDescriptor["describe"] }
@@ -313,9 +322,10 @@ const panelCommands: CommandDescriptor[] = PANELS.flatMap((panel): CommandDescri
 ]);
 // Interleave so the palette lists "Go to" first, as it always has; the toggles are not listed.
 const windowCommands: CommandDescriptor[] = [
-  cmd("panel.expand", "View", "Expand panel, or restore it", "maximize fill restore full", needsWorkspace, context => context.window("expand"), { shortcut: "Ctrl+M" }),
+  cmd("panel.expand", "View", "Expand panel, or restore it", "maximize fill restore full", needsWorkspace, context => context.window("expand"), { shortcut: "Alt+M" }),
   cmd("panel.close", "View", "Close panel", "hide tab", needsWorkspace, context => context.window("close")),
-  cmd("panel.popout", "View", "Pop out panel (experimental)", "float window detach", needsWorkspace, context => context.window("pop-out")),
+  cmd("panel.popout", "View", "Float panel inside the window", "pop out detach box undock", needsWorkspace, context => context.window("pop-out")),
+  cmd("panel.close-others", "View", "Close the other panels", "tidy clean hide side panels tabs", needsWorkspace, context => context.window("close-others")),
   cmd("layout.reset", "View", "Reset this layout", "default arrangement panels", needsWorkspace, context => context.window("reset")),
 ];
 
@@ -327,29 +337,33 @@ const workflowCommands: CommandDescriptor[] = [
     { aliases: ["tools.settings"], describe: "Sources, constraints and build parameters" }),
   cmd("tools.suite", GROUP_LABEL.design, "Design suite", "tools sharing portable ai runtime bindings", needsProject, context => openPanel(context.panels, "suite"),
     { describe: "Tool choices, runtime bindings and portable projects" }),
+  cmd("tools.signal-to-analog", GROUP_LABEL.design, "Use a digital signal in an analog circuit…", "digital analog mixed pulse source pwl stimulus voltage spice", needsDesign, context => context.openDialog("signal-to-analog"),
+    { describe: "A recorded signal becomes a voltage source" }),
   cmd("view.inference-open", GROUP_LABEL.design, "Quantised inference lab", "neural precision rounding lanes python reference", needsLab, context => openPanel(context.panels, "inference"),
     { describe: "Tune precision, rounding and lanes, then check the RTL against its Python reference with recorded results" }),
   cmd("view.design-health", GROUP_LABEL.verify, "Improve design", "blockers repair guidance health", needsProject, context => { openPanel(context.panels, "design-health"); context.refreshOverview(); },
     { aliases: ["tools.design-health"], describe: "Review blockers and corrective guidance" }),
+  cmd("tools.lint", GROUP_LABEL.verify, "Check the code for mistakes (lint)…", "rtl lint warnings verilog syntax typing errors", needsDesign, context => openPanel(context.panels, "characterization"),
+    { describe: "Opens Characterization & signoff; press Run lint under Digital checks" }),
   cmd("tools.characterization", GROUP_LABEL.verify, "Characterization & signoff", "measurements variation corners signoff evidence", needsProject, context => openPanel(context.panels, "characterization"),
     { describe: "Measurements, variation and available signoff evidence" }),
   cmd("view.problems", GROUP_LABEL.verify, "Problems & run history", "errors warnings findings runs panel", needsProject, (context, args) => { if (args?.open) context.showDock("problems", undefined, { job: args.job }); else if (args?.source) context.showDock("problems", args.source); else context.showDock("problems"); },
     { shortcut: "Ctrl+Shift+M", describe: "Current findings and previous runs" }),
   cmd("view.flow-open", GROUP_LABEL.implement, "ASIC flow", "build openlane librelane physical implementation settings", needsAsic, context => openPanel(context.panels, "flow"),
     { describe: "Configure and inspect the physical implementation flow" }),
-  cmd("view.pipeline-open", GROUP_LABEL.implement, "RTL to GDS pipeline", "stages synthesis placement routing gdsii", needsAsic, context => openPanel(context.panels, "pipeline"),
+  cmd("view.pipeline-open", GROUP_LABEL.implement, "RTL to GDS pipeline", "stages synthesis placement routing gdsii gds build steps export chip file", needsAsic, context => openPanel(context.panels, "pipeline"),
     { describe: "Run RTL to GDSII and reopen what every stage did, with the layout it produced" }),
-  cmd("tools.chip", GROUP_LABEL.implement, "Chip & pads", "pinout esd pads pad ring assembly interface", needsDesignAndAsic, context => context.openDialog("chip"),
+  cmd("tools.chip", GROUP_LABEL.implement, "Chip & pads", "pinout esd pads pad ring assembly interface pins floorplan", needsDesignAndAsic, context => context.openDialog("chip"),
     { describe: "Physical assembly and interface planning" }),
   cmd("tools.results", GROUP_LABEL.inspect, "Results library", "outputs waveform layout reports rerun history", needsProject, context => context.showResults("outputs"),
     { describe: "Reopen waveforms, layouts and reports without rerunning" }),
-  cmd("tools.run-review", GROUP_LABEL.inspect, "Run review · violations & reports", "historical checks warnings metrics findings", needsProject, context => context.showResults("review"),
+  cmd("tools.run-review", GROUP_LABEL.inspect, "Run review · violations & reports", "historical checks warnings metrics findings power area timing slack speed utilisation", needsProject, context => context.showResults("review"),
     { describe: "Browse recorded findings across completed build steps" }),
   cmd("tools.cross-probe", GROUP_LABEL.inspect, "Cross-probe", "signal net follow shared toggle", needsProject, context => context.toggleCrossProbe(),
     { describe: state => state.selection ? `Inspect selected signal: ${state.selection}` : "Follow a signal across supported views" }),
   cmd("view.split-output", GROUP_LABEL.inspect, "Split current output", "compare beside pin", state => !state.project ? REASON.project : state.outputActive || REASON.output, context => context.splitOutput(),
     { describe: state => state.outputActive ? "Keep this output beside the design" : REASON.output }),
-  cmd("view.review-workspace", GROUP_LABEL.inspect, "Review workspace", "results problems together", needsProject, context => { context.showDock("problems"); openPanel(context.panels, "results"); },
+  cmd("view.review-workspace", GROUP_LABEL.inspect, "Review workspace", "results problems together", needsProject, context => { openPanel(context.panels, "results"); context.showDock("problems"); },
     { describe: "Open results alongside the Problems dock" }),
   cmd("view.clear-selection", GROUP_LABEL.inspect, "Clear selection", "signal deselect", state => !state.project ? REASON.project : state.selection ? true : REASON.selection, context => context.clearSelection(),
     { describe: state => `Clear the selected signal: ${state.selection}` }),
@@ -395,7 +409,7 @@ const fileCommands: CommandDescriptor[] = [
 ];
 
 const editCommands: CommandDescriptor[] = [
-  ...EDIT_ACTIONS.map(action => cmd(`edit.${action.handler}`, "Edit", action.title, `editor text ${action.title.toLowerCase()}`, needsEditor, context => context.editorAction(action.handler), { shortcut: action.shortcut })),
+  ...EDIT_ACTIONS.map(action => cmd(`edit.${action.handler}`, "Edit", action.title, `editor text ${action.title.toLowerCase()}`, action.handler === "undo" || action.handler === "redo" ? needsSteps : action.handler === "editor.action.formatDocument" ? needsFormatter : needsEditor, context => context.editorAction(action.handler), { shortcut: action.shortcut })),
   cmd("edit.find-files", "Edit", "Find in files…", "search grep project", needsProject, context => context.openDialog("find"), { shortcut: "Ctrl+Shift+F" }),
 ];
 
@@ -405,7 +419,7 @@ const viewCommands: CommandDescriptor[] = [
   cmd("view.flow", "View", "Toggle ASIC flow panel", "build openlane settings", needsAsic, context => togglePanel(context.panels, "flow")),
   cmd("view.pipeline", "View", "Toggle RTL to GDS pipeline panel", "stages synthesis gdsii", needsAsic, context => togglePanel(context.panels, "pipeline")),
   cmd("view.inference", "View", "Toggle quantised inference lab panel", "neural int8", needsLab, context => togglePanel(context.panels, "inference")),
-  cmd("view.theme", "View", "Switch colour theme (dark → soft light → light → high contrast)", "appearance color dark soft light contrast", ok, context => context.cycleTheme()),
+  cmd("view.theme", "View", "Switch colour theme (dark → soft light → light → high contrast)", "appearance color colour dark soft light contrast mode night", ok, context => context.cycleTheme()),
   cmd("view.overview", "View", "Project overview (dashboard)", "summary next step journey", needsProject, context => openPanel(context.panels, "overview")),
   cmd("view.runs", "View", "Runs (all jobs of this project)", "history jobs compare", needsProject, context => context.showDock("runs")),
   cmd("view.font-up", "View", "Increase editor font size", "zoom bigger text", ok, context => context.changeEditorFont(1)),
@@ -416,7 +430,7 @@ const viewCommands: CommandDescriptor[] = [
 const runCommands: CommandDescriptor[] = [
   ...(["transient", "rc"] as const).map(run => cmd(LAYOUT_RUNS[run].command, "Run", LAYOUT_RUNS[run].name, `${LAYOUT_RUNS[run].tab} post-layout parasitic`,
     state => !state.project ? REASON.project : !state.postLayout ? "This project has no test circuit for the drawing." : state.busy ? REASON.busy : true, context => context.runLayout(run))),
-  cmd("run.primary", "Run", state => state.domain === "layout" ? "Verify layout" : state.domain === "analog" ? "Run SPICE" : "Simulate RTL", "simulate verify spice drc lvs testbench",
+  cmd("run.primary", "Run", state => state.domain === "layout" ? "Verify layout" : state.domain === "analog" ? "Run SPICE" : "Simulate RTL", "simulate verify spice drc lvs testbench start play go",
     state => !state.project ? REASON.project : state.busy ? REASON.busy : state.benchTool || REASON.tool, context => context.primaryRun(), { shortcut: "F5" }),
   cmd("run.asic", "Run", "Build ASIC", "synthesis place route gds librelane openlane flow", state => !state.project ? REASON.project : !state.asic ? REASON.asic : state.busy ? REASON.busy : true, context => context.buildAsic()),
   cmd("run.steps", "Run", "Inspect ASIC run steps…", "stages log tool step", (state, args) => args?.job ? true : state.flowJob === "asic" || REASON.steps,
@@ -434,19 +448,19 @@ const blockCommand = (block: string): CommandDescriptor =>
 const toolCommands: CommandDescriptor[] = [
   cmd("tools.guide", "Tools", "Chip project guide (7 stages)…", "stages checklist wizard", needsProject, context => context.openDialog("chip-guide")),
   cmd("tools.nodes", "Tools", "Process nodes (PDKs)…", "pdk technology sky130 gf180 ihp sg13g2 sg13cmos5l asap7", ok, context => context.openDialog("process-nodes")),
-  cmd("tools.sdc", "Tools", "Create timing constraints (SDC) from ports", "clock sdc constraints template",
+  cmd("tools.sdc", "Tools", "Create timing constraints (SDC) from ports", "clock sdc constraints template frequency speed period",
     state => !state.project ? REASON.project : !state.asic ? REASON.asic : state.sdc || state.chip ? REASON.sdc : true, context => context.createConstraints()),
-  cmd("tools.tinytapeout", "Tools", "Tiny Tapeout target (build, check, export)…", "shuttle tt precheck sky130 gf180 ihp", needsDesign, context => context.openDialog("tiny-tapeout")),
+  cmd("tools.tinytapeout", "Tools", "Tiny Tapeout target (build, check, export)…", "shuttle tt precheck sky130 gf180 ihp submit hand in tape out tapeout fabricate manufacture", needsDesign, context => context.openDialog("tiny-tapeout")),
   cmd("tools.hierarchy", "Tools", "Design hierarchy (instances, ports, connections, macros)…", "modules instances ports sram", needsDesign, context => context.openDialog("hierarchy"), { shortcut: "Ctrl+Shift+H" }),
-  cmd("tools.waferspace", "Tools", "wafer.space target (slot, SRAMs, timing, precheck, GDS)…", "gf180 slot shuttle precheck", needsDesignAndAsic, context => context.openDialog("wafer-space")),
+  cmd("tools.waferspace", "Tools", "wafer.space target (slot, SRAMs, timing, precheck, GDS)…", "gf180 slot shuttle precheck submit hand in tape out tapeout fabricate manufacture", needsDesignAndAsic, context => context.openDialog("wafer-space")),
   cmd("ide.settings", "Tools", "IDE settings…", "preferences options theme font", ok, context => context.openDialog("ide-settings"), { shortcut: "Ctrl+," }),
   cmd("tools.runtime", "Tools", "Runtime setup…", "install wsl tools toolchain", ok, context => context.openRuntimeSetup()),
   cmd("tools.recheck", "Tools", "Ask the tools again", "slow busy linux not answering", needsProject, context => context.recheckTools()),
   cmd("tools.readiness", "Tools", "Setup readiness (app, service, runtime, tools, PDK)…", "check ready health", ok, context => context.openSetup()),
   cmd("tools.diagnostics", "Tools", "Diagnostics and repair (what is wrong, what is safe to fix)…", "repair fix problems", ok, context => context.openDiagnostics("repair")),
   cmd("tools.diagnostics-bundle", "Tools", "Diagnostics bundle for a bug report (redacted, saved locally)…", "report support zip", ok, context => context.openDiagnostics("bundle")),
-  cmd("tools.updates", "Tools", "Updates (check for updates, choose how NanoMuck updates)…", "upgrade version release", ok, context => context.openDialog("ide-settings")),
-  cmd("tools.microfabrication", "Tools", "Microfabrication process (exploratory)…", "thin film resistor coupon lab mnt workbench cleanroom mems nano litho etch mask calculator", needsProject, context => context.openDialog("microfabrication")),
+  cmd("tools.updates", "Tools", "Updates (check for updates, choose how NanoMuck updates)…", "upgrade version release", ok, context => context.openDialog("updates")),
+  cmd("tools.microfabrication", "Tools", "Microfabrication process (exploratory)…", "thin film resistor coupon lab mnt workbench cleanroom mems nano litho lithography etch masks calculators cantilever beam sensor nanowires electron e-beam ebeam coating anti reflection spin resist run cards materials", needsProject, context => context.openDialog("microfabrication")),
   ...(["xschem", "magic", "klayout", "openroad"] as const).map(name => cmd(`tools.${name}`, "Tools", `Open ${name} (embedded)`, "native gui viewer editor", needsProject, (context, args) => { if (args?.file) context.launchTool(name, args.file); else context.launchTool(name); })),
   cmd("tools.learning", "Tools", "Learn: build a computer from NAND (beginner logic labs)…", "course beginner gates", ok, context => openPanel(context.panels, "learning")),
 ];
@@ -468,7 +482,7 @@ const helpCommands: CommandDescriptor[] = [
   cmd("help.troubleshooting", "Help", "Troubleshooting", "error message problem fix documentation", ok, () => openDoc("troubleshootingAll")),
   cmd("help.tools", "Help", "Which tool when (what each tool is for, how, where)…", "guide tutorial what to use", ok, context => context.openDialog("tool-guide")),
   cmd("help.shortcuts", "Help", "Keyboard shortcuts", "keys hotkeys bindings", ok, context => context.openDialog("shortcuts")),
-  cmd("help.about", "Help", "About NanoMuck & tool versions", "version build revision", ok, context => context.openDialog("about")),
+  cmd("help.about", "Help", "About NanoMuck & tool versions", "version build revision license licence credits", ok, context => context.openDialog("about")),
   cmd("palette.open", "Help", "Command palette", "find action search", ok, context => context.openDialog("palette"), { shortcut: "Ctrl+Shift+P", palette: false }),
 ];
 
@@ -479,7 +493,7 @@ const actionCommands: CommandDescriptor[] = [
   cmd("run.simulate", "Run", "Simulate RTL (digital testbench)", "simulation verilog", state => !state.project ? REASON.project : idle(state), context => context.simulate(), { palette: state => state.domain !== "digital" && state.design }),
   cmd("run.build", "Actions", "Build ASIC (dashboard action)", "dashboard", needsProject, context => context.buildAsic(), { palette: false }),
   cmd("drc.locations", "Actions", "Locate DRC findings", "dashboard", needsProject, (context, args) => { if (args?.job) context.locateDrc(args.job); }, { palette: false }),
-  cmd("tools.layout", "Actions", "Open the layout lab", "dashboard", needsProject, (context, args) => context.showLayoutLab(args?.layoutRun), { palette: false }),
+  cmd("tools.layout", "Tools", "Layout checks and simulations of a drawing…", "drc lvs layout lab transient wires capacitance resistance parasitic", needsProject, (context, args) => context.showLayoutLab(args?.layoutRun)),
   cmd("tools.analog", "Actions", "Open the SPICE run", "dashboard", needsProject, context => context.showAnalogLab(), { palette: false }),
   cmd("tools.native", "Actions", "Show the native tool", "dashboard", needsProject, context => openPanel(context.panels, "native"), { palette: false }),
   cmd("run.outputs", "Actions", "Show a run's outputs in Results", "dashboard", needsProject, (context, args) => { if (args?.job) context.showResultsFor(args.job); }, { palette: false }),
@@ -642,7 +656,7 @@ const mod = (event: KeyEventLike) => event.ctrlKey || event.metaKey;
 const letter = (event: KeyEventLike) => event.key.toLowerCase();
 /**
  * The global shortcuts, first match wins (the order the old handler tested them in). `explain`: when the command is disabled, say why
- * instead of staying silent (the terminal shortcuts have always told you to open a project). Ctrl+M (Expand) is the workspace's own,
+ * instead of staying silent (the terminal shortcuts have always told you to open a project). Alt+M (Expand) is the workspace's own,
  * handled where the focus is, so it is not in this table; the palette shows it on its command and Help lists it.
  */
 export const SHORTCUTS: readonly Shortcut[] = [
@@ -657,6 +671,8 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { keys: "Ctrl+Shift+H", command: "tools.hierarchy", matches: event => mod(event) && event.shiftKey && letter(event) === "h" },
   { keys: "Ctrl+B", command: "view.explorer", matches: event => mod(event) && !event.shiftKey && letter(event) === "b" },
   { keys: "F5", command: "run.primary", explain: true, matches: event => event.key === "F5" },
+  // The text editor keeps this key when it has a formatter for the file, so it comes here to say that there is none.
+  { keys: "Shift+Alt+F", command: "edit.editor.action.formatDocument", explain: true, matches: event => !!event.altKey && event.shiftKey && !mod(event) && letter(event) === "f" },
   // Alt+1 to Alt+4: the stage bar. Ctrl+Alt (AltGr on some layouts) types characters, so it is left alone.
   ...STAGES.map((stage, index): Shortcut => ({ keys: stage.shortcut, command: `stage.${stage.id}`, matches: event => !!event.altKey && !mod(event) && !event.shiftKey && (event.code === `Digit${index + 1}` || event.key === String(index + 1)) })),
   { keys: "Ctrl+=", command: "view.zoom-in", native: true, overDialog: true, matches: event => mod(event) && !event.altKey && (event.key === "=" || event.key === "+") },

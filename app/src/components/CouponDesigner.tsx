@@ -3,10 +3,13 @@ import { api } from "../api/client";
 import { errorText } from "../api/mntClient";
 import { changedRow, rowKey } from "../ide/rowKeys";
 import type { JobArtifact, ProjectInfo } from "../types";
-import { NumberInput, ProblemLine, useNumberProblems } from "../ui";
-import { DEVICE_LIMITS, MaskCanvas, olderSizes, type DevicePreview, type MicroDevice } from "./MicrofabricationDesigner";
+import { Answer, NumberInput, ProblemLine, useNumberProblems } from "../ui";
+import { DEVICE_LIMITS, MaskCanvas, MissingMask, olderSizes, type DevicePreview, type MicroDevice } from "./MicrofabricationDesigner";
 import type { ProcessProfileState } from "./MicrofabricationPanel";
 import { Help } from "./FieldHelp";
+import { MeasuredValues } from "./MeasuredValues";
+import { NextRevision, revisionAfter, ruleBadge } from "./mnt/shared";
+import "./mnt/mnt.css";
 
 export interface CouponSpec {
   schemaVersion: 1; revision: string; columns: number; separationUm: number;
@@ -37,9 +40,11 @@ export function nextDeviceId(ids: string[]): string {
 
 /** An array of resistor variants on one mask, its measurement map and a recorded review
  * package. The GDS layer comes from the process profile's mask; labels are annotation text. */
-export function CouponDesigner({ project, process, onSaved, onNative, onResults, onDirty }: {
+export function CouponDesigner({ project, process, onSaved, onNative, onResults, onDirty, onProfileChanged }: {
   project: ProjectInfo; process: ProcessProfileState; onSaved: (project: ProjectInfo) => Promise<void>;
   onNative: (path: string) => void; onResults: (job: string) => void; onDirty: (dirty: boolean) => void;
+  /** Called after a measured value was written into the process profile. */
+  onProfileChanged?: () => Promise<void> | void;
 }) {
   const [saved, setSaved] = useState<CouponState | null>(null);
   const [spec, setSpec] = useState<CouponSpec | null>(null);
@@ -54,11 +59,12 @@ export function CouponDesigner({ project, process, onSaved, onNative, onResults,
   const [busy, setBusy] = useState(false);
   const [selection, setSelection] = useState<string | null>(null);
   const [exported, setExported] = useState<CouponExport | null>(null);
+  const [done, setDone] = useState<string | null>(null); // the save that worked, said until something is typed
   // Layer/datatype are set by the daemon from the profile; compare the editable part only.
   const editable = (value: CouponSpec | null) => value && JSON.stringify({ ...value, layer: 0, datatype: 0 });
-  const dirty = Boolean(saved && (!saved.configured || unfit !== null || editable(spec) !== editable(saved.coupon)));
+  const typed = Boolean(saved && (unfit !== null || editable(spec) !== editable(saved.coupon))), dirty = Boolean(saved && !saved.configured) || typed;
   useEffect(() => { onDirty(Boolean(saved?.configured) && dirty); return () => onDirty(false); }, [dirty, saved, onDirty]);
-  const accept = (state: CouponState) => { setSaved(state); setSpec(state.coupon); setExported(null); numbers.reset(); cells.reset(); };
+  const accept = (state: CouponState) => { setSaved(state); setSpec(state.coupon); setExported(null); setDone(null); numbers.reset(); cells.reset(); };
   useEffect(() => {
     let live = true;
     void api.microCoupon(project.descriptorPath).then(state => { if (live) accept(state); }).catch(reason => { if (live) setError(String(reason)); });
@@ -75,13 +81,14 @@ export function CouponDesigner({ project, process, onSaved, onNative, onResults,
     return () => { live = false; window.clearTimeout(timer); };
   }, [spec, project.descriptorPath, process.sha256, unfit]);
 
-  const change = (next: CouponSpec) => { setSpec(next); setExported(null); };
+  const change = (next: CouponSpec) => { setSpec(next); setExported(null); setDone(null); };
   const setDevice = (index: number, patch: Partial<MicroDevice>) => spec && change({ ...spec, devices: spec.devices.map((item, i) => i === index ? changedRow(item, { device: { ...item.device, ...patch } }) : item) });
   const setSheet = (patch: Partial<MicroDevice>) => spec && change({ ...spec, devices: spec.devices.map(item => changedRow(item, { device: { ...item.device, ...patch } })) });
   const save = async () => {
     if (!spec) return;
     setBusy(true); setError(null);
-    try { accept(await api.saveMicroCoupon(project.descriptorPath, spec, saved?.sha256 ?? "")); await onSaved(await api.openProject(project.descriptorPath)); }
+    const { revision, because } = saved?.configured ? revisionAfter(saved.coupon.revision, spec.revision) : { revision: spec.revision, because: "" };
+    try { accept(await api.saveMicroCoupon(project.descriptorPath, { ...spec, revision }, saved?.sha256 ?? "")); setDone(`Coupon saved as revision ${revision}${because}.`); await onSaved(await api.openProject(project.descriptorPath)); }
     catch (reason) { setError(String(reason)); } finally { setBusy(false); }
   };
   const exportReview = async () => {
@@ -99,17 +106,22 @@ export function CouponDesigner({ project, process, onSaved, onNative, onResults,
 
   return <div className="micro-designer coupon-designer">
     <div className="micro-actions"><div><strong>Resistor test coupon</strong><small>{spec.devices.length} variants on one mask · measurement map · exploratory review package</small></div>
-      <span className="state-badge state-review">{!saved?.configured ? "Not saved yet" : dirty ? "Unsaved changes" : "Saved"}</span>
+      <span className={`state-badge state-${typed ? "review" : "not_run"}`}>{typed ? "Not saved yet" : saved?.configured ? "Saved" : "Example values"}</span>
       <button disabled={busy || previewing || !preview || !dirty || problem !== null} title={problem ?? undefined} onClick={() => void save()}>Save coupon</button>
       <button className="micro-primary" disabled={busy || dirty || problem !== null || !saved?.configured} title={problem ?? (dirty || !saved?.configured ? "Save the coupon first: the package records the saved file" : undefined)} onClick={() => void exportReview()}>Export review package</button></div>
-    {(error ?? refused) && <div role="alert" className="runtime-error">{error ?? refused}</div>}
-    {saved?.configured && dirty && <small>Change the coupon revision when you change a saved coupon.</small>}
+    <Answer tone="error" className="runtime-error" text={error ?? refused} still={error === null} />
+    <Answer tone="done" text={done} />
+    <Answer tone="done" className="micro-export" text={exported?.id ?? null}>{exported && <><div><strong>Review package recorded · {exported.id}</strong>
+      <p>Coupon GDS, measurement CSV, review JSON, geometry checks and SHA-256 fingerprints. Not a production mask; not approved for fabrication.</p></div>
+      <button className="micro-primary" onClick={() => onNative(exported.artifacts.find(file => file.name === "coupon.gds")!.path)}>Open GDS in KLayout</button>
+      <button onClick={() => onResults(exported.id)}>Show in Results</button></>}</Answer>
     <div className="micro-design-grid">
       <aside className="micro-parameters" aria-label="Coupon parameters"><h3>Array</h3>
         <Help id="micro.revision"><label>Coupon revision<input aria-label="Coupon revision" value={spec.revision} onChange={event => change({ ...spec, revision: event.target.value })} /></label></Help>
+        {typed && saved?.configured && <NextRevision saved={saved.coupon.revision} typed={spec.revision} />}
         <Help id="coupon.columns"><label>Columns<NumberInput label="Coupon columns" whole min={1} max={16} value={spec.columns} onValue={columns => change({ ...spec, columns })} {...numbers.guard} /></label></Help>
         <Help id="coupon.separation"><label>Separation between devices (µm)<NumberInput label="Device separation" min={1} max={10000} unit="µm" value={spec.separationUm} onValue={separationUm => change({ ...spec, separationUm })} {...numbers.guard} /></label></Help>
-        <Help id="micro.mask"><label>Mask<select aria-label="Coupon mask" value={first?.maskId} onChange={event => setSheet({ maskId: event.target.value })}>{process.profile?.masks.map(mask => <option key={mask.id} value={mask.id}>{mask.id}</option>)}</select></label></Help>
+        <Help id="micro.mask"><label>Mask<select aria-label="Coupon mask" value={first?.maskId} onChange={event => setSheet({ maskId: event.target.value })}><MissingMask id={first?.maskId} process={process} />{process.profile?.masks.map(mask => <option key={mask.id} value={mask.id}>{mask.id}</option>)}</select></label></Help>
         <small>GDS layer {preview ? `${preview.layer}/${preview.datatype}` : "—"} comes from the process profile's mask assignment.</small>
         <Help id="coupon.label"><label>Label layer / datatype<div className="micro-unit-input"><NumberInput label="Label layer" whole min={0} max={65535} value={spec.labelLayer} onValue={labelLayer => change({ ...spec, labelLayer })} {...numbers.guard} /><NumberInput label="Label datatype" whole min={0} max={65535} value={spec.labelDatatype} onValue={labelDatatype => change({ ...spec, labelDatatype })} {...numbers.guard} /></div></label></Help>
         <small>Device IDs are GDS text on this annotation layer, not patterned lettering.</small>
@@ -127,9 +139,12 @@ export function CouponDesigner({ project, process, onSaved, onNative, onResults,
           {preview.devices.map(item => <text key={item.id} x={item.boundsUm[0]} y={-item.boundsUm[1] + margin * 0.6} className="coupon-label" fontSize={margin * 0.5}>{item.id}</text>)}
         </svg>}</MaskCanvas>
         {preview && <div style={olderSizes(problem)}><h3>Geometry checks <small>Whole array, so devices placed too close are caught too. Click a finding to highlight it.</small></h3>
-          <div className="micro-checks">{preview.checks.map(check => <button className={selection === check.id ? "selected" : ""} key={check.id} onClick={() => setSelection(check.id)}><span className={`state-badge state-${check.status}`}>{check.status.replaceAll("_", " ")}</span><strong>{check.label}</strong><small>{check.limitUm !== undefined ? `${check.limitUm} µm · ${check.count ?? 0} finding(s)` : check.detail}</small></button>)}</div>
+          <div className="micro-checks">{preview.checks.map(check => <button className={selection === check.id ? "selected" : ""} key={check.id} onClick={() => setSelection(check.id)}><span className={ruleBadge(check.status, check.count)}>{check.status.replaceAll("_", " ")}</span><strong>{check.label}</strong><small>{check.limitUm !== undefined ? `${check.limitUm} µm · ${check.count ?? 0} finding(s)${check.status === "review" ? " · the lab has not confirmed the value" : ""}` : check.detail}</small></button>)}</div>
           {failed && <p className="runtime-error">A geometry check fails: the package can still be exported for review, and records the failure.</p>}</div>}
-        <h3>Devices and measurement map</h3>
+      </div>
+    </div>
+    <h3>Devices and measurement map</h3>
+    <div className="wide-table" role="region" aria-label="Devices and measurement map" tabIndex={0}>
         <table className="ws-table coupon-table"><thead><tr><th>ID</th>{COLUMNS.map(([, label]) => <th key={label}>{label}</th>)}<th>Pad A (µm)</th><th>Pad B (µm)</th><th>Squares</th><th>Est. R (Ω)</th><th /></tr></thead><tbody>
           {spec.devices.map((item, index) => { const row = problem ? undefined : preview?.devices.find(entry => entry.id === item.id); return <tr key={rowKey(item)}>
             <td><input aria-label={`Device ${index + 1} ID`} aria-invalid={!NAME.test(item.id) || undefined} value={item.id} onChange={event => change({ ...spec, devices: spec.devices.map((entry, i) => i === index ? changedRow(entry, { id: event.target.value.toUpperCase() }) : entry) })} /></td>
@@ -138,16 +153,11 @@ export function CouponDesigner({ project, process, onSaved, onNative, onResults,
             <td>{row ? row.squares.toFixed(1) : "—"}</td><td>{row?.estimatedResistanceOhm == null ? "—" : row.estimatedResistanceOhm.toFixed(1)}</td>
             <td><button aria-label={`Remove ${item.id}`} disabled={spec.devices.length === 1} onClick={() => change({ ...spec, devices: spec.devices.filter((_, i) => i !== index) })}>Remove</button></td>
           </tr>; })}
-        </tbody></table>
-        <ProblemLine text={tableProblem} />
-        <button disabled={spec.devices.length >= 64} onClick={() => change({ ...spec, devices: [...spec.devices, { id: nextDeviceId(spec.devices.map(item => item.id)), device: structuredClone(spec.devices.at(-1)!.device) }] })}>Add device</button>
-        <small>Pad centres are in the coupon's coordinates (µm), the same as the exported measurements.csv. Estimates are centreline length / width × sheet resistance: no contacts, pad spreading, corners, heating or TCR.</small>
-        {preview && <details><summary>Limitations recorded in the package</summary><ul>{preview.limitations.map(item => <li key={item}>{item}</li>)}</ul></details>}
-      </div>
-    </div>
-    {exported && <div className="micro-export" role="status"><div><strong>Review package recorded · {exported.id}</strong>
-      <p>Coupon GDS, measurement CSV, review JSON, geometry checks and SHA-256 fingerprints. Not a production mask; not approved for fabrication.</p></div>
-      <button className="micro-primary" onClick={() => onNative(exported.artifacts.find(file => file.name === "coupon.gds")!.path)}>Open GDS in KLayout</button>
-      <button onClick={() => onResults(exported.id)}>Show in Results</button></div>}
+        </tbody></table></div>
+    <ProblemLine text={tableProblem} />
+    <button disabled={spec.devices.length >= 64} onClick={() => change({ ...spec, devices: [...spec.devices, { id: nextDeviceId(spec.devices.map(item => item.id)), device: structuredClone(spec.devices.at(-1)!.device) }] })}>Add device</button>
+    <small>Pad centres are in the coupon's coordinates (µm), the same as the exported measurements.csv. Estimates are centreline length / width × sheet resistance: no contacts, pad spreading, corners, heating or TCR.</small>
+    <MeasuredValues project={project} process={process} saved={saved?.configured === true} couponSha256={saved?.sha256} onProfileChanged={onProfileChanged} />
+    {preview && <details><summary>Limitations recorded in the package</summary><ul>{preview.limitations.map(item => <li key={item}>{item}</li>)}</ul></details>}
   </div>;
 }

@@ -1,0 +1,6 @@
+/* The tables of the wafer.space dialog: no field is narrower than its usual value. */
+.ws-panel .ws-table input { min-width: 5rem; }
+.ws-panel .ws-table td:first-child > input, .ws-panel .ws-blocks td:nth-child(2) > input { min-width: 8rem; }
+.ws-panel .ws-blocks tr:has(+ .ws-block-more) > td { border-bottom: 0; }
+.ws-panel .ws-block-files { display: grid; grid-template-columns: repeat(3, minmax(0, 3fr)) repeat(2, minmax(5.5rem, 1fr)); align-items: end; gap: var(--sp-2); min-width: 0; }
+.ws-panel .ws-block-files input[aria-invalid="true"] { border-color: var(--danger); }

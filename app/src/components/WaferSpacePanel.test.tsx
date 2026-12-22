@@ -7,7 +7,7 @@ import type { ProjectInfo, WaferSpaceStatus } from "../types";
 import { typeText } from "../ui/testing";
 import { WaferSpacePanel, blockOutline, padBox, placementProblems, requiredCorner, sramOutline } from "./WaferSpacePanel";
 
-vi.mock("../api/client", () => ({ api: { waferSpaceStatus: vi.fn(), saveSettings: vi.fn() } }));
+vi.mock("../api/client", () => ({ api: { waferSpaceStatus: vi.fn(), saveSettings: vi.fn(), listFiles: vi.fn(async () => []), readFile: vi.fn() } }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const project = { root: "/p", descriptorPath: "/p/rv.sbproj", descriptor: { name: "RV", asic: { clock: { port: "clk", periodNs: 150 } } } } as unknown as ProjectInfo;
@@ -101,7 +101,7 @@ describe("wafer.space panel", () => {
   it("shows the target, the SRAM floorplan and every timing corner, including unrequired failures", async () => {
     vi.mocked(api.waferSpaceStatus).mockResolvedValue(base);
     const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
-    expect(host.textContent).toContain("1x1 slot · GDS due 2026-12-16");
+    expect(host.textContent).toContain("1x1 slot · hand in by 2026-12-16");
     expect(host.textContent).toContain("150 ns (6.67 MHz)");
     expect(host.querySelectorAll(".ws-macro")).toHaveLength(1);
     expect(checkbox(host, "rst_n_PAD").checked).toBe(true);
@@ -210,6 +210,75 @@ describe("wafer.space panel", () => {
   });
 
   const field = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label='${name}']`)!;
+  const LEF = `VERSION 5.7 ;\nMACRO vref\n  SIZE 100.000 BY 160.000 ;\n  PIN vdd\n    USE POWER ;\n  END vdd\n  PIN gnd\n    USE GROUND ;\n  END gnd\n  PIN out\n    USE SIGNAL ;\n  END out\nEND vref\nEND LIBRARY\n`;
+  const ownBlock = async () => {
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue(base);
+    vi.mocked(api.listFiles).mockResolvedValue(["vref.lef", "layout/vref.gds", "layout/two.lef", "src/vref.v", "src/chip_core.sv", "README.md"].map((path) => ({ path, kind: "file" as const })));
+    vi.mocked(api.readFile).mockImplementation(async (_root, path) => path === "vref.lef" ? LEF : LEF + LEF.replaceAll("vref", "other"));
+    const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+    await act(async () => { button(host, "Add own block").click(); });
+    return host;
+  };
+  const offered = (name: string) => [...document.getElementById(field(name).getAttribute("list")!)!.querySelectorAll("option")].map((item) => item.value);
+
+  it("an own block has two rows, so every field has room, and its files come from lists", async () => {
+    await ownBlock();
+    const [first, second] = [field("Block 1 x").closest("tr")!, field("Block 1 GDS file").closest("tr")!];
+    expect(second).toBe(first.nextElementSibling);
+    expect(second.contains(field("Block 1 power pin"))).toBe(true);
+    expect([offered("Block 1 GDS file"), offered("Block 1 LEF file"), offered("Block 1 Verilog file")]).toEqual([["layout/vref.gds"], ["layout/two.lef", "vref.lef"], ["src/chip_core.sv", "src/vref.v"]]);
+    await typeText(field("Block 1 instance"), "u_ram.b0_0"); // the name of an SRAM: both rows are red
+    expect([first.className, second.className]).toEqual(["tt-bad", "ws-block-more tt-bad"]);
+  });
+
+  it("the LEF that is chosen fills in the cell and the pins, and gives the size before saving", async () => {
+    const host = await ownBlock();
+    await typeText(field("Block 1 LEF file"), "vref.lef");
+    await act(async () => { await Promise.resolve(); });
+    expect([field("Block 1 cell").value, field("Block 1 power pin").value, field("Block 1 ground pin").value]).toEqual(["vref", "vdd", "gnd"]);
+    expect(host.textContent).toContain("100 × 160 µm");
+    expect(host.querySelectorAll(".ws-block")).toHaveLength(1);
+    expect(host.textContent).toContain("Cell and pins are as in the LEF.");
+  });
+
+  it("saving and Refresh read the LEF and the list of files again", async () => {
+    const block = { instance: "u_vref", cell: "vref", gds: "vref.gds", lef: "vref.lef", verilog: "src/vref.v", location: [600, 700] as [number, number], orientation: "N" as const, power: ["vdd", "gnd"] as [string, string] };
+    const host = await ownBlock();
+    await typeText(field("Block 1 LEF file"), "vref.lef");
+    await act(async () => { await Promise.resolve(); });
+    vi.mocked(api.waferSpaceStatus).mockImplementation(async () => ({ ...base, target: { ...base.target!, blocks: [block] }, blockSizes: { u_vref: [120, 90] } }));
+    vi.mocked(api.saveSettings).mockResolvedValue(project);
+    await act(async () => { saveButton().click(); await Promise.resolve(); });
+    expect(host.textContent).toContain("120 × 90 µm");
+    expect(host.textContent).toContain("vref.gds is not there. A file with this name is at layout/vref.gds.");
+    vi.mocked(api.listFiles).mockResolvedValue([{ path: "vref.gds", kind: "file" }]);
+    await act(async () => { button(host, "Refresh").click(); });
+    expect(host.textContent).not.toContain("vref.gds is not there");
+  });
+
+  it("what was typed stays, and a LEF with two cells is not guessed at", async () => {
+    await ownBlock();
+    await typeText(field("Block 1 LEF file"), "layout/two.lef");
+    await act(async () => { await Promise.resolve(); });
+    expect([field("Block 1 cell").value, field("Block 1 power pin").value]).toEqual(["", "VDD"]);
+    await typeText(field("Block 1 cell"), "mine");
+    await typeText(field("Block 1 ground pin"), "agnd");
+    await typeText(field("Block 1 LEF file"), "vref.lef");
+    await act(async () => { await Promise.resolve(); });
+    expect([field("Block 1 cell").value, field("Block 1 power pin").value, field("Block 1 ground pin").value]).toEqual(["mine", "VDD", "agnd"]);
+  });
+
+  it("a file that is not there says where one with this name is", async () => {
+    const host = await ownBlock();
+    await typeText(field("Block 1 LEF file"), "layout/vref.lef");
+    expect(host.textContent).toContain("layout/vref.lef is not there. A file with this name is at vref.lef.");
+    expect(field("Block 1 LEF file").getAttribute("aria-invalid")).toBe("true");
+    await typeText(field("Block 1 GDS file"), "layout/none.gds");
+    expect(host.textContent).toContain("layout/none.gds is not there.");
+    await typeText(field("Block 1 GDS file"), "layout/vref.gds");
+    expect(field("Block 1 GDS file").getAttribute("aria-invalid")).toBeNull();
+  });
+
   const press = (name: string) => act(async () => { document.querySelector<HTMLButtonElement>(`button[aria-label='${name}']`)!.click(); });
   const sramAt = (instance: string, x: number, y: number) => ({ instance, location: [x, y] as [number, number], orientation: "N" as const });
   const saveButton = () => [...document.querySelectorAll("button")].find((item) => /^(Save target settings|Saved)$/.test(item.textContent!))!;
@@ -291,7 +360,35 @@ describe("wafer.space panel", () => {
       gds: ".wafersmith/runs/asic-2/design/runs/asic-2/final/gds/chip_top.gds", timing: { setup: {}, hold: {} } } });
     const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
     expect(host.textContent).toContain("Official precheck: passed");
-    expect(host.textContent).toContain("Submit .wafersmith/runs/asic-2/design/runs/asic-2/final/gds/chip_top.gds");
+    expect(host.textContent).toContain("Submit the chip file through wafer.space's site.");
+    expect(host.querySelector(".file-location code")!.textContent!.replaceAll("\\", "/")).toContain(".wafersmith/runs/asic-2/design/runs/asic-2/final/gds/chip_top.gds"); // the full path, ready to copy
+    expect(button(host, "Copy path")).toBeTruthy();
+    expect(host.textContent).not.toContain("closed on");
+  });
+
+  const headings = () => [...document.querySelectorAll(".ws-panel .tt-section > strong:first-child")].map((item) => item.textContent!.replace(/ \(.*/, ""));
+  it("a finished chip stands before the settings, and without a build the settings come first", async () => {
+    const show = async (build: WaferSpaceStatus["build"]) => {
+      vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, build });
+      await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+      const found = headings(); await act(async () => root!.unmount()); root = null;
+      return found;
+    };
+    const settings = ["Pinned upstream", "Chip", "Floorplan and pads", "SRAM macros", "Own blocks", "Asynchronous inputs"], result = ["Latest build", "Submit and bring up"];
+    expect((await show({ ...base.build!, state: "ready" })).filter(Boolean)).toEqual([...result, ...settings]);
+    expect((await show(base.build)).filter(Boolean)).toEqual([...result, ...settings]);
+    expect((await show({ state: "none", detail: "No build yet." })).filter(Boolean)).toEqual([...settings, ...result]);
+    expect((await show(undefined)).filter(Boolean)).toEqual([...settings, ...result]);
+  });
+  it("a closed round does not say Submit: it says to keep the file, and when the round closed", async () => {
+    const gds = ".wafersmith/runs/asic-2/design/runs/asic-2/final/gds/chip_top.gds";
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, closed: true, build: { state: "ready", job: "asic-2", accepted: true, gds, timing: { setup: {}, hold: {} } } } as WaferSpaceStatus);
+    const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+    expect(host.textContent).toContain("closed on 2026-12-16");
+    expect(host.textContent).toContain(`This round closed on 2026-12-16. Keep the chip file and look for the next round on wafer.space.`);
+    expect(host.querySelector(".file-location code")!.textContent!.replaceAll("\\", "/")).toContain(gds);
+    expect(host.textContent).not.toContain("Submit the chip file");
+    expect(host.querySelector<HTMLAnchorElement>("a[href='https://wafer.space/']")!.textContent).toBe("wafer.space");
   });
 
   it("rotates E/W macros and knows which corners the template requires", () => {

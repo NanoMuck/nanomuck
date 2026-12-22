@@ -45,7 +45,7 @@ describe("Tiny Tapeout panel", () => {
   it("names the LibreLane and the process of an IHP tile, not SKY130's", async () => {
     vi.mocked(api.tinyTapeoutStatus).mockResolvedValue({ ...base, profile: "tinytapeout-ihp-ttihp27a", shuttle: "ttihp27a", process: "IHP SG13CMOS5L", deadline: "2027-03-08", fab: "IHP SG13CMOS5L 130 nm", librelane: "3.1.0rc1", flowConfig: { RT_MAX_LAYER: "Metal4" } });
     const host = await mount(<TinyTapeoutPanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onClose={vi.fn()} />);
-    expect(host.textContent).toContain("IHP SG13CMOS5L · ttihp27a · deadline 2027-03-08");
+    expect(host.textContent).toContain("IHP SG13CMOS5L · ttihp27a · hand in by 2027-03-08");
     expect(host.textContent).toContain("top metal Metal4, with LibreLane 3.1.0rc1");
     expect(host.textContent).not.toContain("3.0.14");
     expect(host.textContent).not.toContain("SKY130");
@@ -60,6 +60,7 @@ describe("Tiny Tapeout panel", () => {
     await act(async () => { await Promise.resolve(); });
     expect(api.tinyTapeoutExport).toHaveBeenCalledWith("/p/t.sbproj");
     expect(host.textContent).toContain("Push the folder to a public GitHub repository");
+    expect([...host.querySelectorAll(".tt-result .file-location code")].map(item => item.textContent!.replaceAll("\\", "/"))).toEqual(["/p/.wafersmith/submissions/ttsky26d-1", "/p/.wafersmith/submissions/ttsky26d-1.zip"]);
   });
 });
 

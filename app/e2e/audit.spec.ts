@@ -106,6 +106,9 @@ async function openEverything(page: Page) {
   await page.reload();
   await expect(page.getByTestId("project-switcher")).toContainText("Audit Everything", { timeout: 30_000 });
   await settle(page);
+  // The project comes back with the file that was open last, its README: the audited view has the circuit in the editor.
+  await page.locator('[data-workspace-panel="explorer"]').getByRole("button", { name: "counter.sv", exact: true }).click();
+  await expect(tabOf(page, "counter.sv").first()).toBeVisible();
   await openAppMenu(page, "Panels");
   await page.getByRole("menuitemcheckbox").first().waitFor({ timeout: 10_000 });
   const titles = await page.getByRole("menuitemcheckbox").evaluateAll(items => items.map(item => (item.textContent ?? "").trim()).filter(Boolean));

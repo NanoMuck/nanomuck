@@ -19,11 +19,11 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock("./api/client", async importOriginal => ({ ...(await importOriginal<Record<string, unknown>>()), api: h.api }));
-vi.mock("./runtime/useDaemon", () => ({ useDaemon: () => ({ connection: "connected", health: null, lastEvent: null, runsEnded: 0, runsChanged: 0, runsRevision: () => "0", retry: () => undefined, refreshHealth: async () => null }) }));
+vi.mock("./runtime/useDaemon", () => ({ useDaemon: () => ({ connection: "connected", health: null, lastEvent: null, runsEnded: 0, endedRuns: {}, runsChanged: 0, runsRevision: () => "0", retry: () => undefined, refreshHealth: async () => null }) }));
 vi.mock("@monaco-editor/react", () => ({
   default: function FakeEditor({ value, onChange, onMount }: { value: string; onChange?: (value: string) => void; onMount?: (editor: unknown, monaco: unknown) => void }) {
     const area = useRef<HTMLTextAreaElement>(null);
-    useEffect(() => { onMount?.({ getModel: () => null, onDidChangeModel: () => undefined, setPosition: () => undefined, revealLineInCenter: () => undefined, trigger: () => undefined, focus: () => area.current?.focus(), saveViewState: () => null, restoreViewState: () => undefined, onDidBlurEditorText: () => undefined }, { KeyMod: {}, KeyCode: {} }); }, []);
+    useEffect(() => { onMount?.({ getModel: () => null, onDidChangeModelContent: () => undefined, onDidChangeModel: () => undefined, onDidChangeCursorPosition: () => undefined, setPosition: () => undefined, revealLineInCenter: () => undefined, trigger: () => undefined, focus: () => area.current?.focus(), saveViewState: () => null, restoreViewState: () => undefined, onDidBlurEditorText: () => undefined }, { KeyMod: {}, KeyCode: {} }); }, []);
     return <textarea ref={area} aria-label="Editor text" value={value} onChange={event => onChange?.(event.target.value)} />;
   },
 }));
@@ -148,12 +148,12 @@ describe("the small repairs beside it", () => {
     await settle();
     expect(h.calls.projectOverview!.length).toBeGreaterThan(before);
   });
-  it.each([["gf180mcuD", /GF180/], ["sky130A", /SKY130/]])("a drawing of %s opens on the page that leads to Xschem and names the process", async (pdk, words) => {
+  it.each([["gf180mcuD", /GF180/], ["sky130A", /SKY130/]])("a drawing of %s opens as a drawing that names the process", async (pdk, words) => {
     files = ["schematic/inverter.sch", "README.md"];
     await open(project("alpha", analog(pdk)));
     await act(async () => document.querySelector<HTMLElement>('.tree-row[title="schematic/inverter.sch"]')?.click());
     await settle();
-    expect(button("View Xschem source")).toBeDefined();
-    expect(button("View Xschem source")!.parentElement!.querySelector("strong")!.textContent).toMatch(words);
+    expect(document.querySelector(".schematic-edit-canvas")).not.toBeNull();
+    expect(button("Source")!.parentElement!.querySelector("strong")!.textContent).toMatch(words);
   });
 });

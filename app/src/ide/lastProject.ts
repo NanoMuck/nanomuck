@@ -23,6 +23,29 @@ const keep = (list: RecentProject[]) => { try { localStorage.setItem(RECENT_PROJ
 export const noteRecent = (path: string, name: string, at = new Date().toISOString()) => keep([{ path, name, at }, ...recentProjects().filter(item => !sameFolder(item.path, path))]);
 export const forgetRecent = (path: string) => keep(recentProjects().filter(item => !sameFolder(item.path, path)));
 
+/** The file that was on the screen in each of these projects, and the line in it, newest first. Never its text. */
+const LAST_FILES = "nanomuck.lastFiles";
+export interface LastFile { file: string; line?: number }
+function lastFiles(): (LastFile & { project: string })[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(LAST_FILES) ?? "[]");
+    return (Array.isArray(saved) ? saved : []).flatMap(item => {
+      const { project, file, line } = (item ?? {}) as Record<string, unknown>;
+      return typeof project === "string" && project && typeof file === "string" && file ? [{ project, file, ...(Number.isInteger(line) && (line as number) > 0 ? { line: line as number } : {}) }] : [];
+    }).slice(0, KEPT);
+  } catch { return []; }
+}
+export function lastFile(project: string): LastFile | null {
+  const found = lastFiles().find(item => sameFolder(item.project, project));
+  return found ? { file: found.file, ...(found.line ? { line: found.line } : {}) } : null;
+}
+export const forgetFile = (project: string) => { try { localStorage.setItem(LAST_FILES, JSON.stringify(lastFiles().filter(item => !sameFolder(item.project, project)))); } catch { /* storage unavailable */ } };
+/** Without a line, the one that is known for this file stays. */
+export function noteFile(project: string, file: string, line?: number) {
+  const before = lastFile(project), at = line ?? (before?.file === file ? before.line : undefined);
+  try { localStorage.setItem(LAST_FILES, JSON.stringify([{ project, file, ...(at ? { line: at } : {}) }, ...lastFiles().filter(item => !sameFolder(item.project, project))].slice(0, KEPT))); } catch { /* storage unavailable */ }
+}
+
 const folder = (path: string) => path.replace(/[\\/]+[^\\/]*$/, "");
 /** The last two folders of a project file: enough to tell two copies of one name apart. */
 export const folderOf = (path: string) => folder(path).split(/[\\/]+/).filter(Boolean).slice(-2).join(path.includes("\\") ? "\\" : "/");

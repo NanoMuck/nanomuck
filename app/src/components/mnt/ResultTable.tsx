@@ -12,7 +12,7 @@ export function ResultTable({ table }: { table: NonNullable<CalcAnswer["table"]>
   const { state, copy } = useCopy();
   const { columns, rows } = table;
   return <>
-    <div className="mnt-result-table" role="region" aria-label="Result table" tabIndex={0}>
+    <div className="mnt-result-table wide-table" role="region" aria-label="Result table" tabIndex={0}>
       <table className="ws-table"><thead><tr>{columns.map(c => <th key={c} scope="col">{c}</th>)}</tr></thead><tbody>{(all ? rows : rows.slice(0, FIRST_ROWS)).map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{typeof cell === "number" ? Number(cell.toPrecision(6)) : String(cell ?? "")}</td>)}</tr>)}</tbody></table>
     </div>
     <div className="micro-actions">

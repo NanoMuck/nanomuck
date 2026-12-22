@@ -868,6 +868,72 @@ def test_values_that_cannot_be_drawn_are_refused_with_a_message(change) -> None:
         process.simulate(document)
 
 
+def film(material: str, number: int = 1) -> dict:
+    size = {"mode": "directional", "thicknessNm": 50}
+    return {"id": f"f{number}", "kind": "deposit", "material": material, **size}
+
+
+@pytest.mark.parametrize(
+    ("typed", "meant"),
+    [
+        ("gold", "au (Gold)"),
+        ("Au", "au (Gold)"),
+        ("nitride", "si3n4 (Silicon nitride)"),
+        ("aluminum", "al (Aluminium)"),
+        ("polysilicon", "polysi (Polysilicon)"),
+        # Other materials, not a slip of the name: the nearest letters would be a wrong advice.
+        ("silicon oxide", "sio2 (Silicon dioxide)"),
+        ("aluminium oxide", None),
+        ("silicon carbide", None),
+        ("silicon oxynitride", None),
+        ("silicon nitrid", "si3n4 (Silicon nitride)"),
+        ("oxide", "sio2 (Silicon dioxide)"),
+        ("chrome", "cr (Chromium)"),
+        ("TiN", None),
+        ("SiN", None),
+        ("tin", None),
+        ("polyimide", None),
+    ],
+)
+def test_a_material_that_the_library_does_not_have_is_said(typed: str, meant: str | None) -> None:
+    answer = process.simulate(doc([film(typed), film(typed, 2)]))
+    said = [note for note in answer["steps"][1]["notes"] if "library" in note]
+    assert said == [
+        f'"{typed}" is not in the materials library. '
+        + (f"Did you mean {meant}?" if meant else "It is drawn, but no values are known for it.")
+    ]
+    assert not answer["steps"][1]["warnings"]
+    assert not [note for note in answer["steps"][2]["notes"] if "library" in note]  # once
+
+
+def test_an_unknown_material_that_is_only_etched_is_not_called_drawn() -> None:
+    etch = {"id": "e", "kind": "etch", "material": "unobtanium",
+            "method": "dry-anisotropic"}
+    said = process.simulate(doc([etch]))["steps"][1]["notes"]
+    assert ('"unobtanium" is not in the materials library. No step before this one puts it on.'
+            in said)
+
+
+def test_a_doping_that_is_a_slip_of_the_keys_is_asked_about() -> None:
+    def warned(steps: list[dict]) -> list[str]:
+        return process.simulate(doc(steps))["steps"][1]["warnings"]
+
+    slip = warned([{**BORON, "backgroundCm3": 1016}])
+    assert any("Doping of the wafer: 1016 per cm³ is outside the usual" in text
+               and "Did you mean 1e16 per cm³?" in text for text in slip)
+    assert not any("usual" in text for text in warned([BORON]))
+
+
+def test_a_material_of_the_library_and_the_examples_get_no_such_note() -> None:
+    assert not process.simulate(doc([film("au")]))["steps"][1]["notes"]
+    wafer = process.simulate(doc([], substrate="Si"))["steps"][0]
+    assert wafer["notes"] == ['"Si" is not in the materials library. Did you mean si (Silicon)?']
+    for item in showcase.projects():
+        if item["hasProcess"]:
+            steps = process.simulate(showcase.process_template(item["id"]))["steps"]
+            assert not [note for step in steps for note in step["notes"] if "library" in note]
+
+
 def test_the_same_number_written_another_way_keeps_the_digest() -> None:
     # a browser writes 525 and 10000000000000000000 where Python wrote 525.0 and 1e+19
     a, b = doc([BORON]), doc([{**BORON, "surfaceCm3": 10**19, "timeMin": 30.0}])
@@ -893,3 +959,21 @@ def test_the_largest_drawing_stays_quick_and_a_larger_one_is_refused() -> None:
     steps = [step for k in range(process.MAX_STEPS // 3) for step in litho(f"l{k}", nm=100)]
     with pytest.raises(ProjectError, match="rectangles|calculation points"):
         process.simulate(doc(steps, many, columns=process.MAX_COLUMNS))
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"kind": "deposit", "material": "sio2", "mode": "conformal", "side": "both"},
+        {"kind": "spin", "tone": "positive", "coverage": "planarizing"},
+    ],
+)
+def test_a_film_thinner_than_an_atom_is_asked_about(step) -> None:
+    def warned(thickness: float) -> list[str]:
+        document = doc([{"id": "film", **step, "thicknessNm": thickness}])
+        warnings = process.simulate(document)["steps"][-1]["warnings"]
+        return [text for text in warnings if "atom" in text]
+
+    assert warned(0.0964) == ["0.0964 nm is thinner than an atom. Did you mean 96.4 nm?"]
+    assert warned(0.0001) == ["0.0001 nm is thinner than an atom."]
+    assert warned(0.3) == warned(96.4) == []

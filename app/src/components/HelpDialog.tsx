@@ -15,12 +15,13 @@ export const SHORTCUTS: [string, string][] = [
   ["Ctrl+F / Ctrl+H", "Find / replace in the open file"],
   ["Ctrl+G", "Go to line"],
   ["Ctrl+/", "Toggle comment"],
-  ["Shift+Alt+F", "Format document (where Monaco supports the language)"],
+  ["Shift+Alt+F", "Format document (.json and project files)"],
   ["F5", "Simulate / run the project's primary analysis"],
   ["Alt+1 / Alt+2 / Alt+3 / Alt+4", "Go to the Write, Simulate, Build or Review stage"],
   ["Ctrl+= / Ctrl+- / Ctrl+0", "Zoom in, zoom out, reset zoom (desktop app)"],
-  ["Ctrl+M", "Expand the current panel to fill the workspace, or restore it"],
-  ["Ctrl+M (in the editor)", "Switch whether Tab moves the focus out of the editor"],
+  ["Ctrl and the mouse wheel", "The same for the whole window. Over a layout, a drawing or a waveform only the picture changes"],
+  ["Alt+M", "Expand the current panel to fill the workspace, or restore it"],
+  ["Ctrl+M", "In the text: switch whether Tab leaves the text. The bar at the bottom shows it"],
   ["Escape", "Close menus; restore an expanded panel"],
 ];
 

@@ -4,7 +4,7 @@ Updated 2026-10-13. This is a release gate/evidence record, not proof of qualifi
 It records the alpha **0.4.0-alpha.4** (`pyproject.toml`: `0.4.0a4`). On 2026-11-24 the source
 became **0.5.0-beta.1**, the first unsigned Windows beta; on 2026-11-30 it became **0.5.0-beta.2** and then
 **0.5.0-beta.3**, on 2026-12-08 **0.5.0-beta.4**, on 2026-12-09 **0.5.0-beta.5**, on 2026-12-15 the release
-candidate **0.5.0-rc.1**, on 2026-12-17 **0.5.0-rc.2**, on 2026-12-19 **0.5.0-rc.3** and **0.5.0-rc.4**, and on 2026-12-22 **0.5.0-rc.5** and **0.5.0-rc.6** (`pyproject.toml`: `0.5.0rc6`). What the candidate contains and what it does not is in
+candidate **0.5.0-rc.1**, on 2026-12-17 **0.5.0-rc.2**, on 2026-12-19 **0.5.0-rc.3** and **0.5.0-rc.4**, and on 2026-12-22 **0.5.0-rc.5**, **0.5.0-rc.6** (the first public version) and **0.5.0-rc.7** (`pyproject.toml`: `0.5.0rc7`). What the candidate contains and what it does not is in
 [RELEASE_NOTES.md](RELEASE_NOTES.md); what the first beta left out is in
 [RELEASE_SET_0.5.0-beta.1.md](RELEASE_SET_0.5.0-beta.1.md). The identity is set in every
 manifest and lockfile; `tests/daemon/test_packaging.py` keeps them equal. The gates below are

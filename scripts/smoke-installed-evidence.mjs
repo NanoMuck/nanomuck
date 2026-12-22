@@ -2,7 +2,7 @@
 // the same again from the saved run, then the successful build and its GDSII.
 //
 //   node scripts/smoke-installed-evidence.mjs --daemon-exe <nanomuckd.exe> --profile <folder> --project-parent <folder> --out <folder>
-//        [--port 8872] [--project-name beta-demo-counter] [--expect-version 0.5.0-rc.6] [--expect-revision <revision>]
+//        [--port 8872] [--project-name beta-demo-counter] [--expect-version 0.5.0-rc.7] [--expect-revision <revision>]
 //        [--existing <project file>]   inspect a project that already has a failed run and a successful one (no builds; the service is
 //                                         stopped and started once to check that the same answer comes back)
 //        [--daemon-arg <word>]...         words before --port, to check the script itself against a service from source:

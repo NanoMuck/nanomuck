@@ -1,28 +1,62 @@
-.mnt-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.mnt-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; container: mnt / inline-size; }
+.mnt-workbench > .micro-tabs { flex-wrap: wrap; padding: 0 0 var(--sp-2, 0.5rem); }
+.mnt-workbench button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.45; }
+.micro-workspace details.runtime-warning { margin: 0; border-color: var(--warn-line, #bc9140); padding: var(--sp-2, 0.5rem) var(--sp-3, 0.75rem); }
+.micro-workspace details.runtime-warning > summary { color: inherit; }
 .mnt-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.5rem 1rem; }
 .mnt-form label { display: grid; gap: 0.2rem; align-content: start; }
 .mnt-form label small { opacity: 0.75; }
 .mnt-form textarea { min-height: 5rem; font-family: var(--font-mono, monospace); }
 .mnt-missing input, .mnt-missing select, .mnt-missing textarea { outline: 2px solid var(--danger, #c62828); }
-.mnt-steps { display: flex; flex-wrap: wrap; gap: 0.25rem; list-style: none; padding: 0; margin: 0; }
-.mnt-steps button { font-size: 0.8rem; }
+/* The steps and the picture of the chosen one: side by side when there is room, so that both are in sight. */
+.mnt-walk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem 1rem; align-items: start; }
+.mnt-steps { position: relative; display: flex; flex-wrap: wrap; gap: 0.25rem; list-style: none; max-height: 9rem; overflow: auto; padding: 2px; margin: 0; }
+.mnt-workbench .mnt-steps button { padding: 0.3rem 0.6rem; font-size: 0.8rem; text-align: left; }
+@container mnt (min-width: 760px) {
+  .mnt-walk { grid-template-columns: 15rem minmax(0, 1fr); }
+  .mnt-steps { flex-flow: column nowrap; max-height: 24rem; }
+  .mnt-workbench .mnt-steps button { width: 100%; }
+}
 .mnt-steps button.selected { font-weight: 600; border-color: var(--accent, #1565c0); color: var(--accent, #1565c0); }
 .mnt-section { margin: 0; }
 .mnt-section svg { border: 1px solid var(--border, #ccc); }
 .mnt-chart { margin: 0.75rem 0; max-width: 640px; }
+.mnt-chart svg:focus-visible { outline: 2px solid var(--focus, #1565c0); outline-offset: 2px; }
+.mnt-chart-reading { min-height: 1.3em; margin: 0.25rem 0; color: var(--muted, #666); font-variant-numeric: tabular-nums; }
+.mnt-chart-log { display: inline-flex; align-items: center; gap: 0.35rem; }
 .mnt-legend { display: inline-flex; align-items: center; gap: 0.25rem; margin-right: 0.75rem; }
 .mnt-legend i, .mnt-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border: 1px solid var(--border-control, #888); }
-.mnt-masks svg { border: 1px solid var(--border, #ccc); background: #fff; }
-/* The run card is wider than the window. It scrolls in a box of its own that is never higher than the screen, so the scroll bar stays in sight. */
+/* The mask drawing: the layout viewer with a height of its own. */
+.mnt-picture { height: 27rem; margin-bottom: 0.5rem; border: 1px solid var(--border, #ccc); }
+/* The shared sheet of this window widens buttons and fields; here they are those of the viewer. */
+.mnt-picture .gds-viewer :is(.viewer-list-toggle, .ui-info) { padding: 0; border: 0; background: transparent; }
+.mnt-picture .gds-viewer .gds-filter { width: auto; min-width: 0; padding: var(--sp-1, 0.25rem) var(--sp-2, 0.5rem); }
+/* A table that can be wider than its place moves in a box of its own. A light edge on one side says that there is more there: the two
+   covers lie in the content and move away with it, the two edges stay with the box. */
+.wide-table { overflow: auto; background:
+  linear-gradient(to right, var(--panel-3, #fff) 40%, transparent) left / 2.5rem 100% no-repeat local,
+  linear-gradient(to left, var(--panel-3, #fff) 40%, transparent) right / 2.5rem 100% no-repeat local,
+  linear-gradient(to right, color-mix(in srgb, var(--text, #000) 40%, transparent), transparent) left / 0.75rem 100% no-repeat scroll,
+  linear-gradient(to left, color-mix(in srgb, var(--text, #000) 40%, transparent), transparent) right / 0.75rem 100% no-repeat scroll; }
+.wide-table:focus-visible { outline: 2px solid var(--focus, #1565c0); outline-offset: 2px; }
+/* The name of the device stays in sight. All columns fit into the window. */
+.coupon-designer .wide-table .coupon-table td, .coupon-designer .wide-table .coupon-table th { padding: var(--sp-1, 0.25rem); }
+.coupon-designer .wide-table .coupon-table td:first-child, .coupon-designer .wide-table .coupon-table th:first-child { position: sticky; left: 0; background: var(--panel-3, #fff); }
+.coupon-designer .wide-table .coupon-table td input { width: 58px; min-width: 58px; }
+.coupon-designer .wide-table .coupon-table td:first-child input { width: 72px; }
+.coupon-designer .wide-table .coupon-table button { padding: var(--sp-1, 0.25rem) var(--sp-2, 0.5rem); }
+/* The run card is never higher than the screen, so its scroll bar stays in sight. */
 .mnt-run-table { overflow: auto; max-height: 70vh; }
-.mnt-result-table { overflow: auto; max-height: 45vh; margin-top: 0.75rem; }
+.mnt-result-table { max-height: 45vh; margin-top: 0.75rem; }
 .mnt-run-table th, .mnt-result-table th { position: sticky; top: 0; z-index: 1; background: var(--panel-3, #fff); }
 .mnt-workbench .mnt-run-table .ws-table th, .mnt-workbench .mnt-run-table .ws-table td { padding: var(--sp-2, 0.5rem); }
-.mnt-run-table td:nth-child(2) { min-width: 10rem; }
+.mnt-run-table td:nth-child(2) { min-width: 11rem; }
 .mnt-run-table td:nth-child(3) { min-width: 7rem; }
+.mnt-run-state { display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.25rem 0; }
+.mnt-run-state > * { flex: 1 1 10rem; }
+.mnt-run-who input + input { margin-top: 0.25rem; }
 /* Two values with their names, such as "time_s = 144; thickness_nm = 80.7". */
 .mnt-run-table td:nth-child(4) { min-width: 17rem; }
-.mnt-run-table td:nth-child(5) { min-width: 10rem; }
 .mnt-runs td input { width: 100%; min-width: 6rem; }
 .mnt-runs td input[type="date"] { min-width: 8.5rem; }
 /* Wide enough for "done differently" and the arrow of the list. */
@@ -35,3 +69,15 @@
 /* Off the screen, not "display: none": a frame that is not laid out prints an empty page. */
 .mnt-print { position: fixed; left: -10000px; top: 0; width: 1100px; height: 800px; border: 0; }
 .mnt-workbench td small { display: block; opacity: 0.75; max-width: 46ch; }
+/* The devices of the masks: one line each, the chosen one with its fields under it. */
+.mnt-devices > h4 { margin: 0.75rem 0 0.25rem; }
+.mnt-devices > ul { display: grid; gap: 0.25rem; max-height: 32rem; overflow: auto; margin: 0; padding: 2px; list-style: none; }
+.mnt-devices > ul > li > button { width: 100%; padding: 0.3rem 0.6rem; text-align: left; }
+.mnt-devices button[aria-expanded="true"] { border-color: var(--accent, #1565c0); color: var(--accent, #1565c0); font-weight: 600; }
+/* The fields of one process step, between the buttons and the picture. */
+.mnt-step-form { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--accent, #1565c0); }
+.mnt-step-form h4 { margin: 0 0 0.5rem; }
+.mnt-step-form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.mnt-step-form .mnt-stretches { display: grid; gap: 0.5rem; justify-items: start; margin: 0.75rem 0; }
+.mnt-step-form .mnt-stretch { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 1rem; }
+.mnt-step-form .mnt-stretches label { display: grid; gap: 0.2rem; }

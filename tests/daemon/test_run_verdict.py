@@ -29,7 +29,7 @@ def limits(good: int, bad: int = 0, skipped: tuple = ()) -> dict:
 
 
 CDC = {"crossings": [], "resets": [], "configurationFindings": [], "unsupportedCells": [],
-       "resetSynchronizerCandidates": []}
+       "resetSynchronizerCandidates": [], "items": []}
 FRAMES = {"diagnostics": [], "blockFrames": {"files": ["layout/vref.v"], "blocks": ["vref"],
                                              "count": 9}}
 ONE = [{"cell": "r1", "kind": "ARST", "bits": [7]}, {"cell": "r2", "kind": "ARST", "bits": [7]},
@@ -124,6 +124,36 @@ def test_a_missing_report_is_said_where_one_is_always_written(tmp_path):
         assert verdict(job, tmp_path) is None
 
 
+def rules(passed=0, review=0, failed=0, not_run=0, findings=0) -> dict:
+    return {"passed": passed, "review": review, "failed": failed, "notRun": not_run,
+            "findings": findings}
+
+
+@pytest.mark.parametrize(("results", "checked", "short", "said"), [
+    (rules(passed=4), True, "Rules passed", "All 4 rules passed."),
+    (rules(passed=1), True, "Rules passed", "The rule passed."),
+    (rules(passed=3, failed=1, findings=8), True, "1 rule failed",
+     "1 rule failed with 8 findings. 3 rules passed."),
+    (rules(review=2), True, "No rule failed",
+     "2 rules have no finding, but the lab has not confirmed their values."),
+    (rules(not_run=2), False, "Nothing checked", "2 rules were not checked."),
+    (rules(), False, "Nothing checked", "No rules were checked: this mask set has none."),
+])
+def test_a_mask_file_says_how_its_rules_ended(tmp_path, results, checked, short, said):
+    job = {"id": "microfab-masks-1", "kind": "microfabrication", "ruleResults": results}
+    found = verdict(job, tmp_path)
+    assert (found.state, found.checked, found.short) == ("review", checked, short)
+    assert found.detail == (f"The mask file is written and read back. {said} "
+                            "Not approved for fabrication.")
+
+
+def test_an_export_without_rules_in_its_record_has_no_verdict(tmp_path):
+    job = {"id": "microfab-1", "kind": "microfabrication"}
+    assert verdict(job, tmp_path) is None
+    for damaged in ("4", {"passed": "four"}, {**rules(passed=1), "failed": -1}):
+        assert verdict({**job, "ruleResults": damaged}, tmp_path) is None
+
+
 def test_a_report_is_read_once_until_it_changes(tmp_path, monkeypatch):
     job = saved(tmp_path, "rtl-lint.json", "rtl_lint", "lint-1", {"diagnostics": []})
     reads = []
@@ -173,3 +203,32 @@ def test_digital_checks_are_chosen_by_their_kind_of_check():
     assert current_run(runs)["id"] == "cdc-1"
     assert current_run(runs, prefix="formal-")["id"] == "formal-1"
     assert current_run(runs, prefix="equivalence-") is None
+
+
+def test_the_points_of_the_review_are_as_many_as_it_counts(tmp_path):
+    report = {**CDC, "crossings": [{}, {"cell": "r9", "source": "src/a.sv:7.1-8.2"}],
+              "resets": ONE, "unsupportedCells": ["u_mem"], "configurationFindings": ["Odd"],
+              "startValues": [{"register": "light", "file": "src/a.sv", "line": 4}],
+              "unclassifiedInputs": ["button"]}
+    said = verdict(saved(tmp_path, "cdc-report.json", "digital_verification", "cdc-1", report),
+                   tmp_path)
+    assert len(said.findings) == sum(said.counts.values()) == 6
+    assert {item.severity for item in said.findings} == {"warning"}
+    assert [(item.file, item.line) for item in said.findings if item.file] == [
+        ("src/a.sv", 7), ("src/a.sv", 4)]
+
+
+def test_a_review_of_an_earlier_version_is_one_point_that_asks_for_a_new_run(tmp_path):
+    """Its report has no list of points, and names only cells of the netlist."""
+    report = {**CDC, "crossings": [{"cell": "$procdff$12", "source": "src/a.v:3.1-4.5"}],
+              "resets": [{"cell": "$procdff$12", "kind": "ARST", "bits": [9]}],
+              "unclassifiedInputs": ["a"]}
+    del report["items"]
+    said = verdict(saved(tmp_path, "cdc-report.json", "digital_verification", "cdc-1", report),
+                   tmp_path)
+    assert (said.state, said.detail) == (
+        "review", "Clock and reset review: 1 crossing and 1 reset to look at.")
+    (point,) = said.findings
+    assert (point.severity, point.message, point.hint, point.file) == (
+        "warning", "Clock and reset review: 1 crossing and 1 reset to look at. This run is from an "
+        "earlier version.", "Run it again to see where.", None)

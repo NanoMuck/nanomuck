@@ -4,10 +4,10 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import schema from "../../../schemas/project.schema.json";
 import { api } from "../api/client";
-import type { ProjectInfo } from "../types";
+import type { ProjectFile, ProjectInfo } from "../types";
 import { initialSetting, kitNames, kitWarning, portablePathProblem, ProjectSettingsPanel, resolveSetting, settingProblem, unsupportedPattern, type SettingSchema } from "./ProjectSettingsPanel";
 
-vi.mock("../api/client", () => ({ api: { settingsSchema: vi.fn(), openProject: vi.fn(), saveSettings: vi.fn() } }));
+vi.mock("../api/client", () => ({ api: { settingsSchema: vi.fn(), openProject: vi.fn(), saveSettings: vi.fn(), readFile: vi.fn(), writeFile: vi.fn() } }));
 const project: ProjectInfo = { root: "demo", descriptorPath: "demo/counter.sbproj", descriptor: {
   schemaVersion: 1, name: "Demo", design: { top: "counter", sources: ["src/counter.sv"], testbenches: [] },
   simulation: { engine: "verilator", top: "counter_tb", trace: true },
@@ -20,14 +20,14 @@ function edit(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
   element.dispatchEvent(new Event("input", { bubbles: true }));
 }
 const button = (host: HTMLElement, text: string) => [...host.querySelectorAll("button")].find(item => item.textContent === text)!;
-async function mount(onClose = vi.fn(), opened = project) {
+async function mount(onClose = vi.fn(), opened = project, files?: ProjectFile[]) {
   vi.mocked(api.settingsSchema).mockResolvedValue(schema as unknown as SettingSchema);
   vi.mocked(api.openProject).mockResolvedValue(opened);
   // The IDE must never fall back to a browser popup for discard confirmation.
   vi.spyOn(window, "confirm").mockImplementation(() => { throw new Error("window.confirm must not be used"); });
   const mountPoint = document.createElement("div"); document.body.append(mountPoint);
     const host = document.body; /* dialogs render in a portal on the body, so queries start there */ const root = createRoot(mountPoint);
-  await act(async () => root.render(<ProjectSettingsPanel project={opened} beforeSave={async () => {}} onSaved={async () => {}} onClose={onClose} />));
+  await act(async () => root.render(<ProjectSettingsPanel project={opened} files={files} beforeSave={async () => {}} onSaved={async () => {}} onClose={onClose} />));
   return { host, root, onClose };
 }
 const confirmation = (host: HTMLElement) => host.querySelector<HTMLElement>('[role="alertdialog"]');
@@ -138,6 +138,128 @@ describe("Project settings", () => {
     expect(kitWarning("asic.pdk", schemaRoot, "sky130A", "")).toBeNull();
     expect(kitNames("asic.pdk", {}, "")).toBeUndefined(); // a service without the list: no suggestion and no warning
     expect(kitWarning("asic.pdk", {}, "banana", "")).toBeNull();
+  });
+  describe("the fields and the process follow the round", () => {
+    const withTarget = (target: object, asic: object | undefined = project.descriptor.asic) => ({ ...project, descriptor: { ...project.descriptor, asic, target } }) as unknown as ProjectInfo;
+    const section = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-settings-section="target"]')!;
+    const offered = (host: HTMLElement) => [...section(host).querySelectorAll(".setting-enable")].map(item => item.textContent!.replace("Override ", ""));
+    const pick = (host: HTMLElement, name: string, value: string) => act(async () => { const field = host.querySelector<HTMLSelectElement>(`[aria-label="${name}"]`)!; field.value = value; field.dispatchEvent(new Event("change", { bubbles: true })); });
+    const value = (host: HTMLElement, name: string) => host.querySelector<HTMLInputElement>(`[aria-label="${name}"]`)!.value;
+
+    it("a tile shows no slot and no SRAM, and wafer.space shows no tile", async () => {
+      const { host, root } = await mount(vi.fn(), withTarget({ profile: "tinytapeout-sky130-ttsky26d" }));
+      try {
+        expect(offered(host)).toEqual(["tiles", "test", "info"]);
+        expect(host.querySelector('[aria-label="Process of this round"]')).toBeNull(); // the project fits already
+        await pick(host, "target.profile", "wafer-space-gf180-run3");
+        expect(offered(host)).toEqual(["slot", "sram", "srams", "blocks", "domain", "asyncInputs", "cob"]);
+      } finally { await act(async () => root.unmount()); }
+    });
+    it("asks once whether to set the process and the cells of the round, and saves them only with Apply", async () => {
+      const { host, root } = await mount(vi.fn(), withTarget({ profile: "tinytapeout-sky130-ttsky26d" }));
+      try {
+        await pick(host, "target.profile", "tinytapeout-ihp-ttihp27a");
+        const note = () => host.querySelector<HTMLElement>('[aria-label="Process of this round"]');
+        expect(note()!.textContent).toContain("This round needs the process ihp-sg13cmos5l with the cells sg13cmos5l_stdcell. The project has sky130A with sky130_fd_sc_hd.");
+        await act(async () => button(host, "Leave them").click());
+        expect(value(host, "asic.pdk")).toBe("sky130A");
+        expect(button(host, "Set them")).toBeUndefined();
+        await pick(host, "target.profile", "wafer-space-gf180-run3");
+        await act(async () => button(host, "Set them").click());
+        expect([value(host, "asic.pdk"), value(host, "asic.scl"), value(host, "asic.clock.periodNs")]).toEqual(["gf180mcuD", "gf180mcu_fd_sc_mcu7t5v0", "25"]);
+        expect(note()!.textContent).toContain("Validate & apply saves them.");
+        expect(document.activeElement).toBe(host.querySelector('[aria-label="target.profile"]')); // the button is gone
+        expect(api.saveSettings).not.toHaveBeenCalled();
+        // The cells of wafer.space hang on the supply domain.
+        await act(async () => [...section(host).querySelectorAll<HTMLElement>(".setting-enable")].find(item => item.textContent === "Override domain")!.querySelector("input")!.click());
+        await pick(host, "target.domain", "3v3");
+        expect(note()!.textContent).toContain("with the cells gf180mcu_as_sc_mcu7t3v3");
+      } finally { await act(async () => root.unmount()); }
+    });
+    it("offers the settings of the chip build to a project that has none", async () => {
+      const { host, root } = await mount(vi.fn(), { ...withTarget({ profile: "tinytapeout-ihp-ttihp27a" }), descriptor: { ...withTarget({ profile: "tinytapeout-ihp-ttihp27a" }).descriptor, asic: undefined } } as unknown as ProjectInfo);
+      try {
+        await act(async () => button(host, "Add them").click());
+        expect([value(host, "asic.pdk"), value(host, "asic.scl")]).toEqual(["ihp-sg13cmos5l", "sg13cmos5l_stdcell"]);
+      } finally { await act(async () => root.unmount()); }
+    });
+    it("a slot from before is shown under another round, and stays until the person removes it", async () => {
+      const { host, root } = await mount(vi.fn(), withTarget({ profile: "tinytapeout-sky130-ttsky26d", tiles: "1x2", slot: "1x1", cob: true }));
+      try {
+        const other = () => host.querySelector<HTMLElement>('[aria-label="Set for another round"]');
+        expect(other()!.textContent).toContain('slot: "1x1"');
+        expect(other()!.textContent).toContain("cob: true");
+        await act(async () => button(host, "Remove slot").click());
+        expect(other()!.textContent).not.toContain("slot");
+        vi.mocked(api.saveSettings).mockResolvedValue(project);
+        await act(async () => button(host, "Validate & apply").click());
+        expect((vi.mocked(api.saveSettings).mock.calls[0][1] as unknown as { target: unknown }).target).toEqual({ profile: "tinytapeout-sky130-ttsky26d", tiles: "1x2", cob: true });
+      } finally { await act(async () => root.unmount()); }
+    });
+  });
+  it("gives an empty drawing the new process with the settings, and says that one with shapes does not fit", async () => {
+    const drawn = { ...project, descriptor: { schemaVersion: 1, name: "Demo", layout: { engine: "magic", source: "layout/cell.mag", cell: "cell", pdk: "sky130A", reference: { spice: "reference/cell.spice", cell: "cell" } } } } as unknown as ProjectInfo;
+    vi.mocked(api.saveSettings).mockImplementation(async (owner, descriptor) => ({ ...owner, descriptor }));
+    for (const [content, words] of [["", "The drawing layout/cell.mag was empty, so it now starts with the layers of IHP SG13G2."], ["<< metal1 >>\nrect 0 0 1 1\n", "is made for SKY130A and is not empty"]] as const) {
+      vi.mocked(api.readFile).mockResolvedValue(`magic\ntech sky130A\ntimestamp 0\n${content}<< end >>\n`);
+      vi.mocked(api.writeFile).mockClear().mockResolvedValue(undefined);
+      const { host, root } = await mount(vi.fn(), drawn);
+      const process = host.querySelector<HTMLSelectElement>('[aria-label="layout.pdk"]')!;
+      await act(async () => { process.value = "ihp-sg13g2"; process.dispatchEvent(new Event("change", { bubbles: true })); });
+      await act(async () => button(host, "Validate & apply").click());
+      const answer = host.querySelector(".settings-answer")!;
+      expect(answer.textContent).toContain(words);
+      expect([vi.mocked(api.writeFile).mock.calls.length, answer.classList.contains("settings-warning")]).toEqual(content ? [0, true] : [1, false]);
+      await act(async () => root.unmount());
+    }
+  });
+  describe("with the list of the project's files", () => {
+    const files: ProjectFile[] = ["src/counter.sv", "src/debounce.sv", "tb/counter_tb.sv", "asic/top.sdc"].map(path => ({ path, kind: "file" }));
+    const sources = (host: HTMLElement) => host.querySelector<HTMLTextAreaElement>('[aria-label="design.sources"]')!;
+    const saved = () => vi.mocked(api.saveSettings).mock.calls.at(-1)![1];
+    it("names a source that does not exist at its field and before the save, and still saves", async () => {
+      const { host, root } = await mount(vi.fn(), project, files);
+      expect(host.textContent).not.toContain("There is no file");
+      await act(async () => edit(sources(host), "src/counter.sv\nsrc/not_there.sv"));
+      const notes = document.getElementById(sources(host).getAttribute("aria-describedby")!)!;
+      expect(notes.textContent).toBe("There is no file src/not_there.sv in the project.");
+      expect(host.querySelector('[aria-label="Names that are not in the project"]')!.textContent).toContain("Not in the project yet: src/not_there.sv.");
+      vi.mocked(api.saveSettings).mockImplementation(async (owner, descriptor) => ({ ...owner, descriptor }));
+      await act(async () => button(host, "Validate & apply").click());
+      expect(saved().design!.sources).toEqual(["src/counter.sv", "src/not_there.sv"]);
+      expect(host.querySelector(".settings-answer")!.textContent).toMatch(/^Settings saved\. Not in the project yet: src\/not_there\.sv\./);
+      await act(async () => root.unmount());
+    });
+    it("puts the nearest name in place with one press, and reads two names in one line", async () => {
+      const { host, root } = await mount(vi.fn(), project, files);
+      await act(async () => edit(sources(host), "src/counter.sv, rtl/debounce.sv"));
+      await act(async () => button(host, "Use src/debounce.sv").click());
+      expect(sources(host).value).toBe("src/counter.sv\nsrc/debounce.sv");
+      expect(host.textContent).not.toContain("There is no file");
+      vi.mocked(api.saveSettings).mockImplementation(async (owner, descriptor) => ({ ...owner, descriptor }));
+      await act(async () => button(host, "Validate & apply").click());
+      expect(saved().design!.sources).toEqual(["src/counter.sv", "src/debounce.sv"]);
+      expect(host.querySelector(".settings-answer")!.textContent).toMatch(/^Settings saved\. Existing outputs/);
+      await act(async () => root.unmount());
+    });
+    it("looks at a field with one file too, and says it is no test when the simulation starts with the design itself", async () => {
+      const { host, root } = await mount(vi.fn(), { ...project, descriptor: { ...project.descriptor, asic: { ...project.descriptor.asic!, sdc: "asic/tops.sdc" } } }, files);
+      expect(host.textContent).toContain("There is no file asic/tops.sdc in the project. Did you mean asic/top.sdc?");
+      await act(async () => button(host, "Use asic/top.sdc").click());
+      expect(host.querySelector<HTMLInputElement>('[aria-label="asic.sdc"]')!.value).toBe("asic/top.sdc");
+      const top = host.querySelector<HTMLInputElement>('[aria-label="simulation.top"]')!;
+      expect(top.getAttribute("aria-describedby")).toBeNull();
+      await act(async () => edit(top, "counter"));
+      expect(document.getElementById(top.getAttribute("aria-describedby")!)!.textContent).toBe("counter is the design itself. A simulation needs a test: write its module here, for example counter_tb.");
+      await act(async () => root.unmount());
+    });
+    it("makes no claim without the list", async () => {
+      const { host, root } = await mount();
+      await act(async () => edit(sources(host), "src/not_there.sv"));
+      expect(host.textContent).not.toContain("There is no file");
+      expect(host.textContent).toContain("not whether each file exists");
+      await act(async () => root.unmount());
+    });
   });
   it("checks path form like the daemon guard on Windows and Unix spellings", () => {
     const root = schema as unknown as SettingSchema;

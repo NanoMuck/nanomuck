@@ -27,8 +27,8 @@ Where it is saved: the wanted versions are in `nanomuck-suite.json` in the proje
 (`%LOCALAPPDATA%/NanoMuck/tool-bindings/`) and never travel. They belong to the folder of the project, so a moved or copied project needs them again. Only enter programs that you trust:
 NanoMuck starts them.
 
-A changed tool choice makes older results **Out of date**. LibreLane brings its own versions of Yosys, OpenROAD and the others; a choice here does not change those. Windows of native programs
-and your own scripts do not follow it either.
+A changed tool choice makes older results **Out of date**. The windows of Magic, Xschem, KLayout, OpenROAD and GTKWave open the chosen program too. LibreLane brings its own versions of Yosys, OpenROAD
+and the others; a choice here does not change those, and your own scripts do not follow it either.
 
 | Tool | What NanoMuck does with it |
 | --- | --- |
@@ -58,7 +58,7 @@ Icarus must be installed; [install a tool version](#install-a-tool-version) can 
    files**. A warning names a needed file that is missing.
 3. If the panel says that the project does not record its tool versions, press **Record them now**. The other person then sees which versions you used.
 4. Look through the list for secrets and for files that you may not pass on. Tick that you did, then press **Create the ZIP**.
-5. Send the ZIP and its SHA-256. Both have a **Copy** button. Do not send the folder `.wafersmith`.
+5. The answer comes directly under the button. Send the ZIP and its SHA-256: **Show in folder** opens the place of the ZIP, **Copy path** and **Copy** take the texts. Do not send the folder `.wafersmith`.
 
 The ZIP never holds programs, process kits, paths of your PC, keys or old runs. At most 2000 files and 64 MiB fit in it.
 
@@ -87,7 +87,8 @@ It is above the editor in a project that has both parts. It fills a marked place
    ```
 
    Left of `=` is the signal in the waveform, right the node in the circuit; 1 to 32 pairs are possible. `low` and `high` are the voltages, `edge` is the time of one edge. Each of these three stands there once.
-   The older form `* BEGIN AUTO PWM` … `* END AUTO PWM` takes the signal `pwm_out` to the node `PWM` with 0 and 1.8 V.
+   A bundle of wires drives one node for each wire: `code=TRIM` gives the nodes `TRIM_0`, `TRIM_1` and so on. `code[3]=TRIM3` takes one wire of it.
+   The older form `* BEGIN AUTO PWM` … `* END AUTO PWM` takes the signal `pwm_out` to the node `PWM`. A 1 has the voltage of the chip there: 1.8 V with SKY130, 3.3 or 5 V with GF180MCU.
 2. Run the digital simulation (choose **RTL** above the editor, press F5). It must pass and write a waveform.
 3. Press **RTL → SPICE**. A message says how many edges were written. If the project has a circuit file for the layout too, both are filled.
 4. Choose **Analog** and run SPICE.
@@ -96,17 +97,17 @@ It is above the editor in a project that has both parts. It fills a marked place
 | --- | --- |
 | The button is grey | Run the digital simulation in this session first |
 | *The last digital simulation is out of date* | The Verilog changed after the run. Simulate again |
-| A message with a file and a signal | It says what does not fit: a value that is unknown (`x`), a signal with several bits, a name that occurs twice, edges that are closer together than `edge`, or no or two marked places. Nothing was changed |
+| A message with a file and a signal | It says what does not fit: a value that is unknown (`x`), a name that the run does not have or that occurs twice, edges that are closer together than `edge`, or no or two marked places. Nothing was changed |
 
 ### Recorded signal handoff (digital → analog)
 
-This writes a separate file instead, and leaves your circuit alone. In **Tools & workflow** look for **Recorded digital → analog handoff**.
+This writes a separate file instead, and your circuit gets one line. In **Tools & workflow** look for **Recorded digital → analog handoff** and press **Use a digital signal in an analog circuit…**. The command search (Ctrl+K) has it too, and a right click on a signal in the waveform of a simulation has **Use in an analog circuit…**: the signal is then filled in.
 
-1. Take the **Simulation run ID** and the path of the `.vcd` file from Results. The path goes into the field **VCD or FST path** above, under Native GTKWave.
-2. Enter the signal with its full name, for example `TOP.dut.enable`, the **SPICE input node**, the two voltages and the **Transition time**. One signal at a time.
-3. Press **Export SPICE signal include**. The panel shows the file it made, `.wafersmith/handoffs/<id>/signals.cir`, and the line for your circuit. Beside the file, `handoff.json` records where it came from.
-4. Add that line to your circuit file: `.include "../../handoffs/<id>/signals.cir"`. The path counts from the folder of the run, so it looks different from the path of the file. Remove any other source on that node. The new source
-   is called `VSB_<node>`.
+1. Choose the signal. The list has the signals of the newest digital simulation that passed. A bundle of up to 32 wires gives one source for each wire; add `[3]` to the name for one wire of it.
+2. Look at the other fields. **Name in the circuit** is the node that the signal drives. **Voltage of a 1** comes from the project; it is empty when the process has more than one voltage. **Time of an edge** can be written as in
+   SPICE, `1n` for example.
+3. Press **Make the source**. The file is `.wafersmith/handoffs/<id>/signals.cir`; beside it, `handoff.json` records where it came from.
+4. Press **Add the line**. It goes into the circuit file of the project, before `.end`: `.include ".wafersmith/handoffs/<id>/signals.cir"`. Take any other source on that node out. The new source is called `VSB_<node>`.
 5. Run SPICE and look at the node in the curve.
 
 **For both ways:** the edge *starts* at the time of the digital change. After the end of the recording the last value stays, so compare the end time of the circuit simulation with the length of the
@@ -123,7 +124,7 @@ For the timing of a finished chip build use **Timing paths** in [Characterizatio
 ## Native GTKWave
 
 The viewer of NanoMuck reads `.vcd` files ([Waveforms](WAVEFORMS.md)). For `.fst` files, or if you prefer GTKWave: enter the path of the file under **VCD or FST path** and press **Open native
-GTKWave**. Unfold the hierarchy, choose signals and press *Append*. Close it with **Stop session**. Cross-probe does not work there.
+GTKWave**. **Runtime setup** does not bring GTKWave: when it is missing, the answer beside the button says so, and **Install GTKWave…** leads to [its installation](#install-a-tool-version). Unfold the hierarchy, choose signals and press *Append*. Close it with **Stop session**. Cross-probe does not work there.
 
 ## Install a tool version
 

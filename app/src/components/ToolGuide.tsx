@@ -94,7 +94,7 @@ export const TOOL_STAGES: ToolStage[] = [
   { title: "5 · Review the results", tools: [
     { name: "Problems", command: "view.problems", where: "Ctrl+Shift+M, or the two numbers in the bar at the bottom",
       when: "Anything is red or yellow, or before you trust a result.",
-      how: "Every finding in one list with what to try next; click one to open where it lives. Review findings can be waived with a reason." },
+      how: "Every finding in one list with what to try next; click one to open where it lives. A finding to look at can be accepted with a reason." },
     { name: "Runs and comparison", command: "view.runs", where: "Problems panel → History",
       when: "A build got better or worse and you want to know why.",
       how: "Every run, newest first. “vs previous” lists changed parameters, files, timing, area and checks." },

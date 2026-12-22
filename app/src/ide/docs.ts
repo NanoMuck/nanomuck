@@ -107,6 +107,41 @@ export function resolveDocLink(from: DocPage, href: string): DocLink {
   return page ? { kind: "page", page, anchor } : { kind: "file", path };
 }
 
+/**
+ * The commands that the guides send one to the search box for ("Search (Ctrl+Shift+P) for **X**"), by the name in the page. The reader
+ * draws a button beside them. Only commands that open something: a run, a build or a terminal is started by the person.
+ */
+export const DOC_GO: Readonly<Record<string, string>> = {
+  "ASIC flow": "view.flow-open",
+  "Build experiments": "run.experiments",
+  "Characterization & signoff": "tools.characterization",
+  "Chip project guide": "tools.guide",
+  "Design suite": "tools.suite",
+  "Diagnostics bundle for a bug report": "tools.diagnostics-bundle",
+  "Improve design": "view.design-health",
+  "Inspect ASIC run steps": "run.steps",
+  "Learn the IDE": "help.learn",
+  "Microfabrication process": "tools.microfabrication",
+  "Problems & run history": "view.problems",
+  "Process nodes": "tools.nodes",
+  "Project settings": "project.settings",
+  "RTL to GDS pipeline": "view.pipeline-open",
+  "Runtime setup": "tools.runtime",
+  "Setup readiness": "tools.readiness",
+  "Tiny Tapeout target": "tools.tinytapeout",
+  "wafer.space target": "tools.waferspace",
+};
+/** What a link to a command begins with, in the text that the reader draws; no page is written with it. */
+export const DOC_COMMAND = "command:";
+/** The text of a page with a link at each command of the list above. */
+export const withOpenButtons = (text: string): string => text.replace(/(Ctrl\+Shift\+P`?\)?\s+for\s+)(\*\*([^*]+)\*\*)/g,
+  (all, before: string, bold: string, name: string) => Object.hasOwn(DOC_GO, name) ? `${before}[${bold}](${DOC_COMMAND}${DOC_GO[name]})` : all);
+
+/** How far each page was read, as long as the window is open: a guide is closed to do a step, and opened again to go on. */
+const readTo = new Map<DocPage, number>();
+export const docReadTo = (page: DocPage): number => readTo.get(page) ?? 0;
+export const keepDocReadTo = (page: DocPage, top: number): void => { readTo.set(page, top); };
+
 /** A page somebody asked to read. The id tells two requests for the same page apart. */
 export interface DocRequest { id: number; page: DocPage }
 

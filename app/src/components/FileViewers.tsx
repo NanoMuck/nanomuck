@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties, type SyntheticEvent } from "react";
 import { Maximize2, Minus, Plus } from "lucide-react";
+import { isLayoutPath } from "../layout/viewers";
 export { isLayoutPath } from "../layout/viewers";
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
@@ -57,7 +58,8 @@ export function ImageView({ src, name }: { src: string; name: string }) {
 
 export function BinaryFileNotice({ path }: { path: string }) {
   const name = path.split("/").at(-1) ?? path;
-  const hint = /\.odb$/i.test(name) ? "Open it from the build outputs in OpenROAD (inside the IDE)."
+  const hint = isLayoutPath(path) ? "This is a layout. The layout viewer draws it: open it from the Explorer."
+    : /\.odb$/i.test(name) ? "This is a finished build of OpenROAD. Results opens it there."
     : /\.(bin|elf|hex\.gz|o|a)$/i.test(name) ? "A compiled program or object file. Its text form (.hex) or the source next to it is what you read and edit; the build script regenerates this file."
     : "Use a dedicated tool for this file type.";
   return <div className="output-message"><strong>{name} is a binary file</strong><span>The editor opens text files. {hint}</span><code>{path}</code></div>;

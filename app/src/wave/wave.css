@@ -121,6 +121,21 @@
   cursor: pointer;
 }
 
+/* The menu button of the kit between the tools looks like one of them. */
+.wave-toolbar .ui-menu-trigger {
+  height: auto;
+  min-height: 24px;
+  padding: 0 10px;
+  border-color: var(--border);
+  border-radius: 4px;
+  background: var(--wave-bg);
+  color: var(--wave-text);
+  font: inherit;
+}
+.wave-toolbar .ui-menu-trigger[aria-expanded="true"] {
+  background: var(--wave-select);
+}
+
 .wave-tool[aria-disabled="true"],
 .wave-button[aria-disabled="true"] {
   opacity: 0.55;
@@ -1276,6 +1291,21 @@
   background: var(--wave-bg);
 }
 
+.wave-readout > .wave-tool {
+  flex: none;
+}
+
+.wave-readout-line {
+  display: flex;
+  align-items: center;
+  padding-right: 10px;
+  font-family: var(--font-mono);
+}
+
+.wave-readout-line > .wave-fit {
+  flex: 1;
+}
+
 .wave-readout-scroll {
   max-height: 116px;
   overflow: auto;
@@ -1470,6 +1500,10 @@
   text-align: left;
   vertical-align: top;
 }
+/* Room for the head, which stays over the readings. */
+.wave-measure-readings tr {
+  scroll-margin: 36px 0 4px;
+}
 .wave-measure-value {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1489,6 +1523,14 @@
 }
 .wave-expr-list {
   flex-direction: column;
+}
+.wave-expr-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 60px;
+  overflow: auto;
+  margin: 4px 0;
 }
 .wave-expr-list li {
   display: flex;

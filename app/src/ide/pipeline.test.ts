@@ -287,7 +287,9 @@ describe("numbers, sizes and times", () => {
     expect(formatMetric({ value: 5.443869509266976, unit: "ns" })).toBe("5.444 ns");
     expect(formatMetric({ value: 963, unit: "µm" })).toBe("963 µm");
     expect(formatMetric({ value: 26, unit: "" })).toBe("26");
-    expect(formatMetric({ value: 0.0003071673563681543, unit: "W" })).toBe("3.07e-4 W");
+    expect(formatMetric({ value: 0.0003071673563681543, unit: "W" })).toBe("0.307 mW");
+    expect(([[0.000441, "W"], [1.2e-6, "A"], [-3.456e-9, "A"], [2.5e-13, "F"], [1e-16, "F"], [0.25, "W"], [0, "W"], [4.41e-4, ""], [0.01, "ns"]] as const).map(([value, unit]) => formatMetric({ value, unit })))
+      .toEqual(["0.441 mW", "1.2 µA", "-3.46 nA", "0.25 pF", "0.1 fF", "0.25 W", "0 W", "4.41e-4", "0.01 ns"]);
     expect(formatMetric({ value: -1.776665531648629, unit: "ns" })).toBe("-1.777 ns");
   });
 

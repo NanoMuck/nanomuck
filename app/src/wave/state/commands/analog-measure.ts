@@ -5,7 +5,7 @@
 import { S } from "../../ui/strings";
 import { KEYMAP } from "../keymap";
 import { analogActions, shownTraces } from "../slices/analog";
-import { measureActions, type MeasureKind } from "../slices/analog-measure";
+import { kindFits, measureActions, type MeasureKind } from "../slices/analog-measure";
 import { ENABLED, type Command, type CommandHost, type Enabled } from "./types";
 
 const modes = ["analog"] as const;
@@ -17,7 +17,6 @@ const need = (check: (host: CommandHost) => Enabled) => (host: CommandHost): Ena
   return base.ok ? check(host) : base;
 };
 const selected = need((h) => when(h.state.analog.selected !== null || shownTraces(h.state.analog).length > 0, S.analog.disabled.noTrace));
-const frequency = need((h) => when(h.state.analog.xUnit === "Hz", C.notFrequency));
 
 /** The next (`1`) or previous (`-1`) of the crossing positions from cursor A. */
 function crossing(host: CommandHost, direction: 1 | -1): void {
@@ -34,8 +33,19 @@ const command = (id: string, title: string, run: (host: CommandHost) => void, en
   id, title, keys: KEYMAP[id as Key] ?? [], menu: [S.measure.menu, title], modes, enabled, run: (host) => { run(host); },
   ...(KEYMAP[id as Key] ? {} : { noKeyReason: C.fromMenu }),
 });
-const open = (id: string, title: string, kind: MeasureKind, reading: string | null, enabled = selected) =>
-  command(id, title, (h) => h.dispatch(measureActions.open(kind, reading)), enabled);
+const kinds = new Map<string, MeasureKind>();
+const open = (id: string, title: string, kind: MeasureKind, reading: string | null, enabled = selected) => {
+  kinds.set(id, kind);
+  return command(id, title, (h) => h.dispatch(measureActions.open(kind, reading)),
+    need((h) => (kindFits(kind, h.state.analog.xUnit) ? enabled(h) : { ok: false, reason: kind === "response" ? C.notFrequency : C.notTime })));
+};
+/** The measurements that suit an x axis, what only this axis has first: the entries of the Measure button. */
+export const measurementsFor = (xUnit: string): string[] => {
+  const fitting = [...kinds].filter(([, kind]) => kindFits(kind, xUnit)), general = (kind: MeasureKind) => kind === "window" || kind === "crossings";
+  return [...fitting.filter(([, kind]) => !general(kind)), ...fitting.filter(([, kind]) => general(kind))].map(([id]) => id);
+};
+/** Every one of them, for the lists that leave them to the button. */
+export const isMeasurement = (id: string): boolean => kinds.has(id);
 
 export const MEASURE_COMMANDS: readonly Command[] = [
   command("analog.measure", C.panel, (h) => h.dispatch(measureActions.toggle())),
@@ -46,10 +56,10 @@ export const MEASURE_COMMANDS: readonly Command[] = [
   open("analog.measure.settling", C.settling, "edge", "settling"),
   open("analog.measure.delay", C.delay, "delay", "delay", need((h) => when(h.state.analog.traces.length > 1, C.oneTrace))),
   open("analog.measure.period", C.period, "pulse", "period"),
-  open("analog.measure.gain", C.gain, "response", "gain", frequency),
-  open("analog.measure.bandwidth", C.bandwidth, "response", "bandwidth", frequency),
-  open("analog.measure.unity", C.unity, "response", "unity", frequency),
-  open("analog.measure.margins", C.margins, "response", "margins", frequency),
+  open("analog.measure.gain", C.gain, "response", "gain"),
+  open("analog.measure.bandwidth", C.bandwidth, "response", "bandwidth"),
+  open("analog.measure.unity", C.unity, "response", "unity"),
+  open("analog.measure.margins", C.margins, "response", "margins"),
   command("analog.nextCrossing", C.nextCrossing, (h) => crossing(h, 1), selected),
   command("analog.prevCrossing", C.prevCrossing, (h) => crossing(h, -1), selected),
   command("analog.expr", C.expr, (h) => h.dispatch(measureActions.exprOpen(true))),

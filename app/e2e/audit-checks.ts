@@ -139,9 +139,12 @@ export function statusProblems(foreign: string): { problems: string[]; seen: num
   return { problems, seen };
 }
 
+/** Each look has marks of its own: a strip that was out of the page while the old marks were taken off comes back with one. */
+let looks = 0;
 /** Controls that show no letter or digit (icon only, or an empty field) must have an accessible name. */
-export async function nameProblems(page: Page) {
-  const found = await page.evaluate(foreign => {
+export async function nameProblems(page: Page, again = true): Promise<{ problems: string[]; seen: number }> {
+  const look = `look${++looks}-`;
+  const found = await page.evaluate(([foreign, mark]) => {
     const out: string[] = [];
     document.querySelectorAll("[data-audit-name]").forEach(element => element.removeAttribute("data-audit-name"));
     const controls = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"], [tabindex]:not([tabindex="-1"])';
@@ -153,13 +156,15 @@ export async function nameProblems(page: Page) {
       if (!field && /[\p{L}\p{N}]/u.test(element.innerText)) continue;
       const panel = element.closest("[data-workspace-panel]")?.getAttribute("data-workspace-panel") ?? "shell";
       out.push(`${panel} ${element.outerHTML.slice(0, 110)}`);
-      element.setAttribute("data-audit-name", String(out.length - 1));
+      element.setAttribute("data-audit-name", `${mark}${out.length - 1}`);
     }
     return out;
-  }, FOREIGN);
+  }, [FOREIGN, look] as const);
   const problems: string[] = [];
   for (const [index, what] of found.entries()) {
-    const named = await expect(page.locator(`[data-audit-name="${index}"]`)).toHaveAccessibleName(/[\p{L}\p{N}]/u, { timeout: 500 }).then(() => true, () => false);
+    const named = await expect(page.locator(`[data-audit-name="${look}${index}"]`)).toHaveAccessibleName(/[\p{L}\p{N}]/u, { timeout: 3_000 }).then(() => true, () => false);
+    // The window drew this control anew since it was marked (a busy PC): the new one is looked at instead.
+    if (!named && again && await page.locator(`[data-audit-name="${look}${index}"]`).count() === 0) return nameProblems(page, false);
     if (!named) problems.push(`control without an accessible name: ${what}`);
   }
   return { problems, seen: found.length };

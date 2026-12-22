@@ -82,6 +82,10 @@
 
 /* Expand: one panel fills the workspace. Dockview keeps a 100 px column for the documents; it is hidden, not left as a sliver.
    Every tab of the enlarged group carries data-expanded: another one that comes to its front (a waveform a run opens) is shown too. */
+/* An enlarged side panel: the dock (the last box in the workspace, with its size written on it) is 100 px larger than its frame, so the middle, which dockview keeps at 100 px, stands outside of it. */
+.tile-workspace[data-enlarged="left"] > :last-child, .tile-workspace[data-enlarged="right"] > :last-child { width: calc(100% + 100px) !important; }
+.tile-workspace[data-enlarged="right"] > :last-child { margin-left: -100px; }
+.tile-workspace[data-enlarged="bottom"] > :last-child { flex: 0 0 calc(100% + 100px); height: calc(100% + 100px) !important; margin-top: -100px; }
 .tile-workspace.tile-expanded .dv-groupview:not(.tile-expanded-group) { visibility: hidden; }
 .tile-workspace.tile-expanded .dv-render-overlay:not(:has(.tile-content[data-expanded="true"])) { visibility: hidden !important; }
 /* A region a stage hides (Write hides the console) keeps its panels mounted but takes no focus and no place in the reading order. */

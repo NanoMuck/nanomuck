@@ -10,7 +10,7 @@ from nanomuckd.guide import chip_guide
 from nanomuckd.targets import tt_github
 from nanomuckd.targets.tt_export import export_repository
 from nanomuckd.targets.tt_repo_checks import check_github
-from test_guide import _checks, _job, _netlist, _ready_tile, _tt_build
+from test_guide import _checks, _job, _last_day, _netlist, _ready_tile, _tt_build
 
 HEAD = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 
@@ -57,8 +57,10 @@ def test_repository_names_are_parsed_and_validated() -> None:
         tt_github.parse_repository("not a repo")
 
 
-def test_green_workflows_on_this_export_verify_the_submission(tmp_path: Path) -> None:
+def test_green_workflows_on_this_export_verify_the_submission(tmp_path: Path,
+                                                              monkeypatch) -> None:
     projects, project, files = _exported(tmp_path)
+    _last_day(monkeypatch, project, "2999-12-31")
     guide = chip_guide(project, projects)
     assert guide["stages"][5]["status"] == "done" and not guide["githubVerified"]
     assert "Push it to a public GitHub repository" in guide["stages"][5]["detail"]
@@ -70,16 +72,28 @@ def test_green_workflows_on_this_export_verify_the_submission(tmp_path: Path) ->
     assert guide["githubVerified"] and guide["stages"][5]["status"] == "done"
     assert "holds this export; gds: success, docs: success, test: success" in (
         guide["stages"][5]["detail"])
+    assert guide["readyToSubmit"]
+    _last_day(monkeypatch, project, "2026-11-30")
+    guide = chip_guide(project, projects)
+    assert guide["githubVerified"] and not guide["readyToSubmit"]
+    assert "This round closed on 2026-11-30." in guide["stages"][5]["detail"]
 
 
-def test_a_failed_workflow_reopens_the_stage(tmp_path: Path) -> None:
+def test_a_failed_workflow_reopens_the_stage(tmp_path: Path, monkeypatch) -> None:
     projects, project, files = _exported(tmp_path)
+    _last_day(monkeypatch, project, "2999-12-31")
     check_github(project, projects, "ada/tile",
                  fetch=FakeGitHub(files, {"gds": "success", "docs": "success",
                                           "test": "failure"}))
     guide = chip_guide(project, projects)
     assert guide["stages"][5]["status"] == "todo" and not guide["githubVerified"]
-    assert "test: failure" in guide["stages"][5]["detail"]
+    assert guide["stages"][5]["detail"].endswith("test: failure. Fix it before submitting.")
+    _last_day(monkeypatch, project, "2026-11-30")   # nothing can be handed in any more
+    guide = chip_guide(project, projects)
+    assert guide["stages"][5]["status"] == "todo"
+    assert guide["stages"][5]["detail"].endswith(
+        "test: failure. This round closed on 2026-11-30. Keep the export and look for the next "
+        "round on tinytapeout.com.")
 
 
 def test_a_repository_holding_other_files_does_not_count(tmp_path: Path) -> None:

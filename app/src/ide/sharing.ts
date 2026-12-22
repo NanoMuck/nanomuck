@@ -24,8 +24,8 @@ export const alwaysSent = (file: SharedFile): boolean => file.why === "project f
 /** What the service puts into one ZIP at most (design_suite.py). */
 export const MOST_FILES = 2000;
 
-/** What the share tab shows, kept while another tab of the Design suite is open. */
-export interface Sharing { list: ShareList | null; selected: string[]; made: { path: string; sha256: string } | null }
+/** What the share tab shows, kept while another tab of the Design suite is open. `refused`: why the last press made no ZIP. */
+export interface Sharing { list: ShareList | null; selected: string[]; made: { path: string; sha256: string } | null; refused?: string | null }
 export const NOTHING_SHARED: Sharing = { list: null, selected: [], made: null };
 
 /** File names for a sentence: at most twelve, as plain text (they can come from somebody else's project). */

@@ -29,6 +29,12 @@ export function opensInBrowser(url: string): boolean {
   try { const { protocol, host, username } = new URL(url); return protocol === "https:" && !username && webHosts.includes(host); } catch { return false; }
 }
 
+/** Marks a file of a project in the Explorer, or opens its folder there. The service checks that the place is in the project. */
+export async function showInFolder(root: string, path: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("show_in_folder", { root, path });
+}
+
 /** Opens a page of the list in the browser of the person. */
 export async function openWeb(url: string): Promise<void> {
   const { invoke } = await import("@tauri-apps/api/core");

@@ -20,7 +20,7 @@ describe("analog plot labels", () => {
     expect(drawn.some((text) => /^1(\.\d+)? V$/.test(text))).toBe(true);
     await cursors(m, 5e-4);
     expect(m.host.querySelector(".wave-cursor-bar")!.textContent).toContain("Cursor 500 µs");
-    expect(m.host.querySelector(".wave-cursor-bar")!.textContent).toContain("v(out) = 900 mV");
+    expect(m.host.querySelector(".wave-readout-grid")!.textContent).toContain("v(out)900 mV");
     expect(m.host.querySelector("svg.wave-canvas")).toBeNull();
   });
 

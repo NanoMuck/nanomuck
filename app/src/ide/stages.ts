@@ -51,7 +51,7 @@ const BUILD_KINDS: readonly string[] = ["asic_flow"];
 /** The testbench of each domain: while it is out of date so is the stage, whatever else has passed since. */
 const BENCH_KINDS: readonly string[] = ["simulation", "analog_simulation", "layout_verification"];
 /** What a mark's sentence calls a run of each kind; the other kinds of the Simulate stage are named, so a failure says which. */
-const NOUNS: Readonly<Record<string, string>> = { rtl_lint: "RTL lint", asic_flow: "build", digital_verification: "verification run", monte_carlo: "Monte Carlo run",
+const NOUNS: Readonly<Record<string, string>> = { rtl_lint: "RTL lint", asic_flow: "build", digital_verification: "verification run", monte_carlo: "Monte Carlo run", layout_verification: "layout check",
   post_layout_simulation: "post-layout simulation", rc_transient: "extracted RC simulation" };
 
 const stamp = (run: StageEvidence["runs"][number]) => { const time = run.createdAt ? Date.parse(run.createdAt) : NaN; return Number.isFinite(time) ? time : 0; };
@@ -70,7 +70,8 @@ const sentenceStart = (words: string) => words.charAt(0).toUpperCase() + words.s
 
 function fromRun(noun: string, run: Run, build: boolean): StageMark {
   switch (run.status) {
-    case "queued": case "running": return { status: "running", detail: `${sentenceStart(noun)} is running.` };
+    case "queued": return { status: "running", detail: `${sentenceStart(noun)} waits for its turn.` };
+    case "running": return { status: "running", detail: `${sentenceStart(noun)} is running.` };
     case "failed": return interrupted(run) ? { status: "not-run", detail: `The last ${noun} was interrupted: its outcome is unknown.` }
       : { status: "failed", detail: `The last ${noun} failed.` };
     case "cancelled": return { status: "not-run", detail: `The last ${noun} was cancelled before it finished.` };

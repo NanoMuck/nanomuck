@@ -249,7 +249,7 @@ fn parse_response(raw: &[u8]) -> Result<String, String> {
     Ok(body.to_string())
 }
 
-fn daemon_get(path: &str) -> Result<String, String> {
+pub(crate) fn daemon_get(path: &str) -> Result<String, String> {
     let address = SocketAddr::from(([127, 0, 0, 1], DAEMON_PORT));
     daemon_request(address, "GET", path, None, DAEMON_TIMEOUT)
 }

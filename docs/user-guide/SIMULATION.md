@@ -66,7 +66,8 @@ A test is worth something only if it can fail. Try it once with the **Counter** 
 ## The waveform file
 
 The testbench writes it, with `$dumpfile` and `$dumpvars`, and `"trace": true` must be in the simulation part of the project file.
-Without them the run ends normally and there is no waveform. NanoMuck never shows a sample picture instead.
+Without them the run ends normally and there is no waveform; **Run output** says which of the two is missing. NanoMuck never shows a
+sample picture instead.
 
 A large design can write very large files. `"traceDepth": 2` in the same place records only the top module and the modules in it.
 

@@ -100,7 +100,7 @@ test("empty-project wizard previews and registers renamed digital inputs", async
   const wizard = page.getByRole("dialog", { name: "Set up Wizard Digital" });
   await expect(wizard).toBeVisible();
   await wizard.getByLabel("rtl file path").fill("../bad.sv");
-  await expect(wizard.getByRole("button", { name: "Create empty project", exact: true })).toBeDisabled();
+  await expect(wizard.getByRole("button", { name: "Create project and files", exact: true })).toBeDisabled();
   await expect(wizard.getByRole("alert")).toContainText("safe project-relative");
   await wizard.getByLabel("rtl file path").fill("rtl/core.sv");
   await wizard.getByLabel("Top module name").fill("core");
@@ -155,7 +155,7 @@ test("analog wizard creates files without treating its blank schematic as a simu
   const descriptor = JSON.parse(readFileSync(join(folder, "Wizard Analog", "Wizard Analog.nanomuck"), "utf-8"));
   expect(descriptor.analog.netlist).toBe("simulation/filter.cir");
   expect(descriptor.analog.schematic).toBeUndefined();
-  expect(readFileSync(join(folder, "Wizard Analog", "schematic/circuit.sch"), "utf-8")).toContain("xschem version");
+  expect(readFileSync(join(folder, "Wizard Analog", "schematic/wizard_analog.sch"), "utf-8")).toContain("xschem version");
 });
 
 test("engineering workbenches dock and connect missing prerequisites to settings", async ({ page }) => {
@@ -190,8 +190,8 @@ test("engineering workbenches dock and connect missing prerequisites to settings
   await page.screenshot({ path: "test-results/integrated-characterization.png" });
   await openWorkflow(page, "Verify", "Improve design");
   const health = page.getByRole("region", { name: "Design improvement workbench" });
-  await expect(health).toContainText("0 current blockers");
-  await expect(health).toContainText("not proof that every engineering check passed");
+  await expect(health).toContainText("0 findings stop the chip");
+  await expect(health).toContainText("That does not prove that every check has run");
   await page.screenshot({ path: "test-results/integrated-design-health.png" });
   await runCommand(page, "Light theme", "View");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -218,15 +218,20 @@ test("repair workspace preserves older SRAM failures and opens exact current evi
   await openWorkflow(page, "Verify", "Improve design");
   const health = page.getByRole("region", { name: "Design improvement workbench" });
   await page.getByRole("button", { name: "Refresh evidence" }).click(); // a panel tool: it sits in the dock tab strip
-  await expect(health).toContainText("1 current review items");
-  await expect(health).toContainText("0 current blockers");
-  const finding = health.locator(".repair-card").filter({ hasText: "max_slew" });
+  await expect(health).toContainText("1 to look at");
+  await expect(health).toContainText("0 findings stop the chip");
+  const finding = health.locator(".repair-card").filter({ has: page.getByRole("heading", { name: "Transition limit" }) });
+  await expect(finding).toContainText("Recorded fixture transition finding");
   await finding.getByRole("button", { name: "Inspect this run" }).click();
   await expect(page.getByLabel("Review run")).toHaveValue("asic-repair-new");
-  await finding.getByRole("button", { name: "Review relevant settings" }).click();
-  const settings = page.getByRole("dialog", { name: "Project build settings" });
-  await expect(settings.locator('[data-settings-section="asic"]')).toHaveAttribute("open", "");
-  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  // The step names the setting, and its button opens the ASIC flow at that one: the cursor stands in its field.
+  // LibreLane is not installed here, so the list of its settings is a fixture too.
+  const setting = { name: "RUN_POST_GRT_DESIGN_REPAIR", type: "bool", description: "Repairs the design after global routing.", default: false, units: null, pdk: false, steps: [], editable: true, ownedBy: null };
+  await page.route("**/api/v1/flows/librelane/catalogue?*", route => route.fulfill({ json: { flows: { Classic: { variables: [setting] } } } }));
+  await expect(finding).toContainText(setting.name);
+  await finding.getByRole("button", { name: "Open repair switch" }).click();
+  await expect(panelOf(page, "flow").getByLabel(setting.name, { exact: true })).toBeFocused();
+  await openWorkflow(page, "Verify", "Improve design");
   await health.getByRole("button", { name: "Previous runs" }).click();
   await expect(health).toContainText("SRAM outside core in earlier slot");
   await health.getByRole("button", { name: "Inspect this run" }).click();
@@ -380,7 +385,7 @@ test("workspace tiles float, maximize, restore and review historical findings", 
   // The unique temporary folder only appears through an unredacted absolute path.
   expect(JSON.stringify(exported)).not.toContain(project.root.split(/[\\/]/).at(-2));
   await tabOf(page, "Results").click();
-  await panelMenu(page, "Results", "Pop out (experimental)");
+  await panelMenu(page, "Results", "Float inside the window");
   await expect(page.getByRole("dialog", { name: "Results", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Panel menu, Results" }).click();
   await expect(page.getByRole("menuitem", { name: "Expand" })).toHaveAttribute("aria-disabled", "true"); // a popped-out window cannot be expanded
@@ -453,7 +458,7 @@ test("the RISC-V tutorial opens on its README and its wafer.space target is full
   await expect(page.getByText("Tutorial: an out-of-order RISC-V chip").first()).toBeVisible({ timeout: 30_000 });
   await openTool(page, "wafer.space…");
   const panel = page.getByRole("dialog", { name: "wafer.space target" });
-  await expect(panel).toContainText("1x1 slot · GDS due", { timeout: 30_000 });
+  await expect(panel).toContainText(/1x1 slot · (hand in by|closed on)/, { timeout: 30_000 });
   await expect(panel).toContainText("150 ns (6.67 MHz)");
   await expect(panel.locator(".ws-macro")).toHaveCount(16);
   await expect(panel.getByLabel("SRAM 1 instance")).toHaveValue("u_soc.u_ram.u_icopy.b1_0");
@@ -528,8 +533,9 @@ test("an empty project opens on its README, shows images, and remembers the proj
   const wizard = page.getByRole("dialog", { name: "Set up E2E Empty" });
   await wizard.getByLabel("Workflow", { exact: true }).selectOption("custom");
   await wizard.getByRole("button", { name: "Create empty project", exact: true }).click();
-  await expect(page.getByText("Empty project").first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".markdown-view h1")).toHaveText("Empty project");
+  // The README is about this project, not about an example.
+  await expect(page.locator(".markdown-view h1")).toHaveText("E2E Empty", { timeout: 30_000 });
+  await expect(page.locator(".markdown-view")).toContainText("There are no files yet besides these two texts and the settings file");
   // An image added outside the IDE appears when the window regains focus, and opens as an image.
   writeFileSync(join(folder, "E2E Empty", "block.png"), Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));

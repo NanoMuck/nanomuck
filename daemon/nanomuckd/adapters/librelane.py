@@ -9,6 +9,7 @@ import shutil
 import xml.etree.ElementTree as ET
 from collections import deque
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -46,7 +47,7 @@ from nanomuckd.chip.service import GENERATED_DIR, ChipService
 from nanomuckd.chip.startup import SCENARIOS, parse_startup, startup_testbench
 from nanomuckd.constraints import unused_timing
 from nanomuckd.earlier_name import scratch_directory
-from nanomuckd.failures import Reason, sentence
+from nanomuckd.failures import MORE_ROOM, Reason, sentence
 from nanomuckd.flows import FlowAdapter, FlowFailed
 from nanomuckd.hdl import dependencies
 from nanomuckd.librelane_vars import LibreLaneCatalogue, OverrideError, resolve_overrides
@@ -60,7 +61,7 @@ from nanomuckd.models import (
     ProjectInfo,
 )
 from nanomuckd.projects import ProjectService
-from nanomuckd.runtime import Runtime, RuntimeUnavailable
+from nanomuckd.runtime import ProcessResult, Runtime, RuntimeUnavailable
 from nanomuckd.targets import tinytapeout, wafer_space
 
 CLOCKS, STARTS = "Clock domains and resets (structural CDC)", "Start values without a reset"
@@ -69,6 +70,7 @@ MEASURE_TRIES = 3  # of the KLayout measurement in _review_magic
 # Brings a finished run from its Linux scratch folder to the project. LibreLane 3.1 leaves links
 # between a run's files, which Windows cannot open, so a link to a file of the run becomes a copy.
 COPY_RUN_BACK = """
+[ -d "$1" ] || exit 3
 run="$(cd "$1" && pwd -P)" || exit 1
 find "$run" -type l -print0 | while IFS= read -r -d '' link; do
   target="$(readlink -f -- "$link")" || continue
@@ -77,6 +79,8 @@ find "$run" -type l -print0 | while IFS= read -r -d '' link; do
 done
 cp -a "$run" runs/
 """
+NOTHING_TO_COPY = 3  # LibreLane was stopped before it made its run folder
+COPY_AFTER_STOP = 600.0  # seconds that a stopped build may take to bring its steps to the project
 STAGES = [
     ("lint", "RTL & lint"),
     ("synthesis", "Synthesis"),
@@ -631,6 +635,10 @@ class LibreLaneAdapter(FlowAdapter):
             sync_in = await self.runtime.run(
                 ["cp", "-a", ".", wsl_work_dir], design_dir, on_log, cancel
             )
+            if sync_in.cancelled:
+                await self.runtime.run(["rm", "-rf", wsl_work_dir], design_dir, on_log,
+                                       asyncio.Event())
+                return
             if sync_in.returncode != 0:
                 raise FlowFailed(
                     "Could not prepare the WSL flow workspace.",
@@ -650,22 +658,18 @@ class LibreLaneAdapter(FlowAdapter):
 
         result = await self.runtime.run(execution_command, design_dir, inspect_output, cancel)
         if use_wsl_scratch:
-            (design_dir / "runs").mkdir(parents=True, exist_ok=True)
-            sync_out = await self.runtime.run(
-                ["bash", "-c", COPY_RUN_BACK, "nanomuck-copy-back",
-                 f"{wsl_work_dir}/runs/{job.id}"],
-                design_dir,
-                on_log,
-                cancel,
-            )
-            await self.runtime.run(["rm", "-rf", wsl_work_dir], design_dir, on_log, asyncio.Event())
-            await self.ensure_debug_alias(job.id, design_dir)
-            if sync_out.returncode != 0 and result.returncode == 0:
+            copied = await self._copy_run_back(job, design_dir, wsl_work_dir, result,
+                                               on_log, cancel)
+            if not copied and result.returncode == 0 and not cancel.is_set():
                 raise FlowFailed(
-                    "The WSL flow finished, but its output could not be copied to the project.",
+                    "The WSL flow finished, but its output could not be copied to the project. "
+                    f"It is still in Linux, in {wsl_work_dir}.",
                     stage=job.stage,
                     category="runtime",
                 )
+        # A stop while a finished build was copied is a stop too: nothing is judged after it. One
+        # that LibreLane had ended with an error keeps its error.
+        stopped = result.cancelled or (cancel.is_set() and result.returncode == 0)
         # Keep the actual Yosys-mapped netlist visible even when a later
         # physical-design stage fails. It is the input to the gate schematic.
         synthesis_dir = design_dir / "runs" / job.id / "06-yosys-synthesis"
@@ -677,7 +681,7 @@ class LibreLaneAdapter(FlowAdapter):
                     mediaType="text/plain",
                 )
             )
-        if chip and not result.cancelled:
+        if chip and not stopped:
             unexpected, accepted = scan_magic_logs(design_dir / "runs" / job.id)
             for note in accepted:
                 await on_log(f"[nanomuck] Accepted known PDK issue: {note}")
@@ -690,12 +694,12 @@ class LibreLaneAdapter(FlowAdapter):
                 )
         output_root = design_dir / "runs" / job.id
         chip_drc: dict[str, BuildCheck] | None = None
-        if chip and not result.cancelled:
+        if chip and not stopped:
             # Also after a LibreLane failure, so DRC findings are always located.
             chip_drc = await self._scope_drc(job, output_root, chip, asic["pdk"],
                                              status.pdkRoot, on_log,
                                              final=result.returncode == 0)
-        if result.cancelled:
+        if stopped:
             return
         if (result.returncode == pdks.UNPREPARED and ws_run is None
                 and profile is not None and profile.toolchain is not None):
@@ -713,6 +717,14 @@ class LibreLaneAdapter(FlowAdapter):
                             else tt_target.get("tiles", "1x1"))
             why = None if full or located else await asyncio.to_thread(
                 stop_reason, output_root, job.inputFingerprint)
+            if tt_target is None and ws_run is None and (
+                    full or why and why.hint == MORE_ROOM):
+                # The area is a setting of this project, and a press on the problem opens it.
+                why = replace(
+                    why or Reason(str(full)), action="tools.chip" if chip else "settings.asic",
+                    hint="Give the chip more area: its size is in Chip & pads." if chip else
+                    "Give the chip more area: dieArea under Digital ASIC build in Project "
+                    "settings. Its four numbers are left, bottom, right and top in micrometres.")
             failed = [] if options.get("toStep") else await self._judge_failed(
                 job, root, output_root, chip, chip_drc, ws_run is not None, input_project,
                 result.returncode, on_log)
@@ -1663,6 +1675,46 @@ view.save_image($output, 1200, 900)
         if result.returncode != 0:
             return None
         return ring_proof.parse_recheck(lines, areas, alone, sizes)
+
+    async def _copy_run_back(self, job: Job, design_dir: Path, work_dir: str,
+                             result: ProcessResult,
+                             on_log: Callable[[str], Awaitable[None]],
+                             cancel: asyncio.Event) -> bool:
+        """Brings what LibreLane made from Linux to the project, also after a stop: the steps that
+        have ended are worth keeping. The signal of the stop is set by then, so the copy has one of
+        its own, with a time limit. The Linux folder goes only when the project has its files."""
+        if result.cancelled:
+            await on_log(
+                "[nanomuck] Stopping. The finished steps are being copied to the project.")
+        (design_dir / "runs").mkdir(parents=True, exist_ok=True)
+        give_up = asyncio.Event()
+
+        async def limit() -> None:
+            await cancel.wait()
+            await asyncio.sleep(COPY_AFTER_STOP)
+            give_up.set()
+
+        watch = asyncio.create_task(limit())
+        try:
+            copy = await self.runtime.run(
+                ["bash", "-c", COPY_RUN_BACK, "nanomuck-copy-back", f"{work_dir}/runs/{job.id}"],
+                design_dir, on_log, give_up)
+            copied, code = copy.returncode == 0 and not copy.cancelled, copy.returncode
+        except (RuntimeUnavailable, OSError) as error:
+            copied, code = False, None
+            await on_log(f"[nanomuck] {error}")
+        finally:
+            watch.cancel()
+        if copied or (code == NOTHING_TO_COPY and result.returncode != 0):
+            await self.runtime.run(["rm", "-rf", work_dir], design_dir, on_log, asyncio.Event())
+            await self.ensure_debug_alias(job.id, design_dir)
+        else:
+            await on_log("[nanomuck] The steps of this build could not all be copied to the "
+                         f"project. They are still in Linux, in {work_dir}.")
+        if copied and result.cancelled:
+            ended = len(list((design_dir / "runs" / job.id).glob("[0-9]*-*/state_out.json")))
+            await on_log(f"[nanomuck] Finished steps kept in the project: {ended}.")
+        return copied
 
     async def ensure_debug_alias(self, job_id: str, design_dir: Path) -> bool:
         """Point the run's former WSL scratch path at its copied-back outputs.

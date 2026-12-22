@@ -135,6 +135,9 @@ class Baseline(BaseModel):
 class Note(BaseModel):
     at: datetime = Field(default_factory=_now)
     message: str
+    # A note that the experiment waits: for which run, and when that run began.
+    waitsFor: str | None = None
+    since: datetime | None = None
 
 
 class ExperimentRecord(BaseModel):

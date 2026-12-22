@@ -132,6 +132,15 @@ describe("Cross-probe is a toggle in the strip, not a panel", () => {
     await click(button(first.host, "Cross-probe")!);
     expect(toggle).toHaveBeenCalledTimes(1);
   });
+  it("puts the references beside a wide drawing and below a narrow one; the drawing stays the same element", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const view = (enabled: boolean) => <ProbeContext.Provider value={probe({ enabled })}><ViewerDocument kind="waveform" info={info} raw={{}} probeable><i>waves</i></ViewerDocument></ProbeContext.Provider>;
+    const at = async (width: number) => { widthOf(width); const { host } = await mount(view(true)); return host.querySelector(".viewer-probe")!.parentElement!; };
+    const wide = await at(900);
+    expect(wide.dataset.probe).toBe("beside");
+    expect(wide.querySelector(":scope > .viewer-body i")!.textContent).toBe("waves");
+    expect((await at(600)).dataset.probe).toBe("below");
+  });
   it("gives a viewer a signal handler only while the toggle is on", async () => {
     const select = vi.fn();
     function Probe({ id }: { id: string }) { const pick = useProbeSelect(id); return <button onClick={() => pick?.("q")} data-live={pick ? "yes" : "no"}>pick</button>; }

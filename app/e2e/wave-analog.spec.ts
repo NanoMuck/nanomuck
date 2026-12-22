@@ -170,9 +170,10 @@ async function downloadOf(page: Page, act: () => Promise<void>): Promise<Downloa
   await act();
   return waiting;
 }
-/** One entry of the measure commands, through the `...` menu. */
-async function menu(page: Page, name: RegExp): Promise<void> {
-  await page.locator('[data-tool="more"]').click();
+/** One entry of the `...` menu, and one of the Measure button. */
+const MORE = '[data-tool="more"]', MEASURE = '[data-testid="wave-measure"]';
+async function menu(page: Page, name: RegExp, button = MORE): Promise<void> {
+  await page.locator(button).click();
   await page.getByRole("menuitem", { name }).click();
 }
 
@@ -204,7 +205,7 @@ test("W5b-A5 S-ANA steps 1 to 3 and 5 on three corner files: lanes by unit, the 
   await expect(readout).toContainText(/Δx [\d.]+ µs/);
   await expect(readout).toContainText(/1\/Δx [\d.]+ [kM]Hz/);
   await expect(readout).toContainText(/slope -?[\d.]+ \S*V\/s \(v\(FILTER\)\)/);
-  await menu(page, /^Window statistics/);
+  await menu(page, /^Window statistics/, MEASURE);
   const statistics = page.getByRole("table", { name: "Window statistics" });
   for (const heading of ["Minimum", "Maximum", "Peak to peak", "Mean", "RMS"]) await expect(statistics.getByRole("columnheader", { name: heading, exact: true })).toBeVisible();
   await expect(statistics.locator('tr[data-trace="v(FILTER)"]')).toContainText(/\d [munpµ]V·s/);   // the integral, with a prefix
@@ -251,15 +252,15 @@ test("W5b-A5 S-ANA steps 1 to 3 and 5 on three corner files: lanes by unit, the 
 test("W5b-A5 S-ANA step 4 on the recorded runs: each measurement is one menu entry with its levels, and expressions add traces", async ({ page }) => {
   const errors = await openAnalog(page, pageOf("rlc-step.csv"), "2 of 2 traces shown");
   await selectTrace(page, "v(out)");
-  await menu(page, /^Rise and fall time/);
+  await menu(page, /^Rise and fall time/, MEASURE);
   await expect(reading(page, "rise")).toContainText(/[\d.]+ [nµ]s/);
   await expect(reading(page, "rise")).toContainText(/10 % \(.*\) to 90 % \(.*\); base .*, top /);
-  await menu(page, /^Overshoot/);
+  await menu(page, /^Overshoot/, MEASURE);
   await expect(reading(page, "overshoot")).toContainText(/5[23](\.\d+)? ?%/);
-  await menu(page, /^Settling time/);
+  await menu(page, /^Settling time/, MEASURE);
   await expect(reading(page, "settling")).toContainText(/[\d.]+ [nµm]s/);
   await selectTrace(page, "v(in)");
-  await menu(page, /^Delay between traces/);
+  await menu(page, /^Delay between traces/, MEASURE);
   await expect(reading(page, "delay").first()).toContainText(/[\d.]+ [nµ]s/);
 
   await menu(page, /^Add computed trace/);
@@ -277,7 +278,7 @@ test("W5b-A5 S-ANA step 4 on the recorded runs: each measurement is one menu ent
   await page.goto(pageOf("pwm-rc.csv"));
   await expect(page.locator(".wave-status")).toHaveText("2 of 2 traces shown");
   await selectTrace(page, "v(pwm)");
-  await menu(page, /^Period, frequency and duty/);
+  await menu(page, /^Period, frequency and duty/, MEASURE);
   await expect(reading(page, "period")).toContainText(/(?<![\d.])(20(\.0+)?|19\.99\d*) µs/);
   await expect(reading(page, "frequency")).toContainText(/(?<![\d.])(50(\.0+)?|49\.99\d*) kHz/);
   await expect(reading(page, "duty")).toContainText(/(?<![\d.])(30(\.\d+)?|29\.\d+) ?%/);
@@ -290,22 +291,22 @@ test("W5b-A5 S-ANA step 4 on an AC result: the Bode view with phase.csv, margins
   await lanes(page).toBe(2);
   await expect(page.locator(".wave-legend-unit").filter({ hasText: /^dB/ })).toHaveCount(1);
   await expect(page.locator(".wave-legend-unit").filter({ hasText: /deg|°/ })).toHaveCount(1);
-  await menu(page, /^Gain and phase margin/);
+  await menu(page, /^Gain and phase margin/, MEASURE);
   await expect(reading(page, "unity")).toContainText(/786(\.\d+)? kHz/);
   await expect(reading(page, "margins")).toContainText(/51\.9\d* ?°/);
   await expect(reading(page, "gainMargin")).toContainText("Not reached in this sweep");
   await page.locator('[data-action="loop-sign"]').click();
   await expect(reading(page, "margins")).toContainText(/231\.9\d* ?°/);
-  await menu(page, /^-3 dB bandwidth/);
+  await menu(page, /^-3 dB bandwidth/, MEASURE);
   await expect(reading(page, "bandwidth")).toContainText(/(?<![\d.])(1(\.00\d*)? kHz|99\d(\.\d+)? Hz|1000(\.\d+)? Hz)/);
-  await menu(page, /^Gain at a frequency/);
+  await menu(page, /^Gain at a frequency/, MEASURE);
   await expect(reading(page, "gain")).toContainText("dB");
 
   // An RC low-pass never reaches 0 dB from above, and the phase file offered here is that of another sweep.
   await page.goto(pageOf("rc-ac.csv", { phase: "two-pole/phase.csv" }));
   await expect(page.locator(".wave-status")).toHaveText("1 of 1 traces shown");
   await expect(page.locator(".wave-chips")).toContainText("Phase file does not match");
-  await menu(page, /^Gain and phase margin/);
+  await menu(page, /^Gain and phase margin/, MEASURE);
   await expect(reading(page, "bandwidth")).toContainText(/159(\.\d+)? Hz/);
   await expect(reading(page, "unity")).toContainText("Not reached in this sweep");
   await expect(reading(page, "margins")).toContainText("Phase margin needs a phase trace");
@@ -321,8 +322,8 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
   for (let presses = 0; presses < 250 && !(await focused(target)); presses++) await page.keyboard.press("Tab");
   await expect(target).toBeFocused();
 }
-async function menuByKeys(page: Page, name: RegExp): Promise<void> {
-  await tabTo(page, page.locator('[data-tool="more"]'));
+async function menuByKeys(page: Page, name: RegExp, button = MORE): Promise<void> {
+  await tabTo(page, page.locator(button));
   await page.keyboard.press("Enter");
   const item = page.getByRole("menuitem", { name });
   await expect(item).toBeVisible();
@@ -386,7 +387,7 @@ test("W5b-A5 S-ANA by keyboard only: cursors, measure panel, expression, overlay
   await expect(page.locator(".wave-status")).toHaveText("2 of 2 traces shown");
   await pressOn(page, page.locator('[data-command="analog.bode"]'));
   await lanes(page).toBe(2);
-  await menuByKeys(page, /^Gain and phase margin/);
+  await menuByKeys(page, /^Gain and phase margin/, MEASURE);
   await expect(reading(page, "margins")).toContainText(/51\.9\d* ?°/);
   await pressOn(page, page.locator('[data-action="loop-sign"]'));
   await expect(reading(page, "margins")).toContainText(/231\.9\d* ?°/);

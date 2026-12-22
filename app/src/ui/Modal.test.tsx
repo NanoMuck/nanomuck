@@ -39,16 +39,16 @@ it("is a modal dialog named by its title, with one scrim and a named close butto
   expect(close.closest(".ui-modal-head")).not.toBeNull();
 });
 
-it("has the three widths 480, 640 and 880 (640 by default)", async () => {
+it("has the widths 480, 640, 880 and 1200 (640 by default)", async () => {
   const widths: number[] = [];
   const { rerender } = await mount(<Modal open title="Default" onClose={() => undefined}>Body</Modal>);
   expect(dialog().style.width).toBe("640px");
-  for (const size of [480, 640, 880] as const) {
+  for (const size of [480, 640, 880, 1200] as const) {
     await rerender(<Modal open title={`Dialog ${size}`} size={size} onClose={() => undefined}>Body</Modal>);
     widths.push(Number.parseInt(dialog().style.width, 10));
     expect(dialog().dataset.size).toBe(String(size));
   }
-  expect(widths).toEqual([480, 640, 880]);
+  expect(widths).toEqual([480, 640, 880, 1200]);
 });
 
 it("moves focus into the dialog, and Escape closes it and returns focus to the opener", async () => {
@@ -336,6 +336,36 @@ it("a blocked dialog does nothing on Escape, the scrim or the buttons, and says 
   const close = byText("Close dialog");
   expect(close.getAttribute("aria-disabled")).toBe("true");
   expect(document.getElementById(close.getAttribute("aria-describedby")!)?.textContent).toBe("Verifying the bundle");
+});
+
+it("a message stands beside the buttons, outside what scrolls, and is read aloud", async () => {
+  const said = () => dialog().querySelector<HTMLElement>(".ui-modal-message");
+  const draw = (props: Partial<ModalProps>) => <Modal open title="Import" onClose={() => undefined} primary={{ label: "Import", onSelect: () => undefined }} {...props}>Body</Modal>;
+  const { rerender } = await mount(draw({}));
+  expect(said()).toBeNull();
+  await rerender(draw({ message: { tone: "error", text: "There is no such file." } }));
+  expect(said()!.getAttribute("role")).toBe("alert");
+  expect(said()!.textContent).toBe("There is no such file.");
+  expect(said()!.querySelector("svg")).not.toBeNull(); // colour is not the only sign
+  expect(said()!.closest(".ui-modal-body")).toBeNull();
+  expect(said()!.nextElementSibling?.className).toBe("ui-modal-foot");
+  await rerender(draw({ message: { tone: "done", text: "Imported." } }));
+  expect(said()!.getAttribute("role")).toBe("status");
+  await rerender(draw({ message: { tone: "done", text: "Imported." }, primary: undefined }));
+  expect(said()!.textContent).toBe("Imported."); // also without a button
+});
+
+it("a message stays while the dialog asks about unsaved changes and while it cannot be closed, and is not read again", async () => {
+  const draw = (props: Partial<ModalProps>) => <Modal open title="Import" onClose={() => undefined} message={{ tone: "error", text: "Not saved." }} {...props}>Body</Modal>;
+  const { rerender } = await mount(draw({ dirty: true }));
+  const said = dialog().querySelector(".ui-modal-message")!;
+  expect(said.textContent).toBe("Not saved.");
+  await press(dialog(), "Escape");
+  expect(dialog().textContent).toContain("Discard unsaved changes?");
+  expect(dialog().querySelector(".ui-modal-message")).toBe(said); // the same element: nothing new for a screen reader
+  await click(byText("Keep editing"));
+  await rerender(draw({ blockedReason: "Importing" }));
+  expect(dialog().querySelector(".ui-modal-message")).toBe(said);
 });
 
 it("keepMounted: closed, the dialog and its contents stay in the page but hidden, and reopening shows the same elements", async () => {

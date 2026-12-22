@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { answer, openQuestion } from "../ide/ask";
 import { useUnsaved } from "../ide/unsaved";
 import { layoutKey, legacyLayoutKey, serializeSnapshot, type LayoutSnapshot } from "../layout/regions";
-import { TileWorkspace, WorkspaceTile, type WorkspaceHandle } from "./TileWorkspace";
+import { TileWorkspace, WorkspaceTile, type TileProps, type WorkspaceHandle } from "./TileWorkspace";
 
 /* A small fake of the parts of dockview the workspace uses: grid groups, three edge groups, panels, moves, and the events. Geometry is the
    browser's job and is tested in e2e/regions.spec.ts; here the rules are: where a panel goes, what the budget asks for, what is vetoed. */
@@ -103,7 +103,7 @@ const stubWorkspaceSize = (width: number, height: number) => vi.spyOn(HTMLElemen
 });
 const KEY = layoutKey("project", "write");
 
-it("has no permanent Windows strip; the panel menu holds Expand/Restore, Move to, Pop out and Close", async () => {
+it("has no permanent Windows strip; the panel menu holds Expand/Restore, Move to, Float and Close", async () => {
   fresh();
   const hide = vi.fn();
   const view = await mount(<TileWorkspace storageKey={KEY}>
@@ -124,11 +124,54 @@ it("has no permanent Windows strip; the panel menu holds Expand/Restore, Move to
     await act(async () => view.host.querySelector<HTMLElement>('[aria-label="Panel menu, Checks"]')!.click());
     await act(async () => menuRow("Restore")!.click());
     await act(async () => view.host.querySelector<HTMLElement>('[aria-label="Panel menu, Checks"]')!.click());
-    await act(async () => menuRow("Pop out (experimental)")!.click());
+    await act(async () => menuRow("Float inside the window")!.click());
     expect(dock.api.addFloatingGroup).toHaveBeenCalledOnce();
     await act(async () => view.host.querySelector<HTMLElement>('[aria-label="Panel menu, Checks"]')!.click());
     await act(async () => menuRow("Close")!.click());
     expect(hide).toHaveBeenCalledOnce();
+  } finally { await view.done(); }
+});
+
+it("Close the other panels keeps documents, the explorer, a terminal, unsaved work and what the stage asks for", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>(), closed: string[] = [];
+  const tile = (id: string, more: Partial<TileProps> = {}) => <WorkspaceTile key={id} id={id} title={id} onClose={() => closed.push(id)} {...more}>{id}</WorkspaceTile>;
+  function Host({ children }: { children: ReactNode }) { useUnsaved("ASIC flow settings", true, "flow"); return <TileWorkspace storageKey={KEY} ref={handle}>{children}</TileWorkspace>; }
+  const view = await mount(<Host>
+    {tile("design")}{tile("explorer")}{tile("overview")}{tile("output:a", { viewer: true, region: "centre" })}{tile("terminal")}{tile("results")}{tile("problems")}{tile("simulation", { mayClose: () => true })}
+    {tile("flow")}
+  </Host>);
+  try {
+    await act(async () => dock.api.getPanel("design")!.api.setActive());
+    expect(handle.current!.others()).toBe(2);
+    let count = 0;
+    await act(async () => { count = handle.current!.closeOthers(); });
+    expect(count).toBe(2);
+    expect(closed.sort()).toEqual(["problems", "results"]);
+    expect(handle.current!.others()).toBe(0);
+  } finally { await view.done(); }
+});
+
+it("knows which panels are on screen: not one behind another tab, in a closed side or under an enlarged document", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="problems" title="Problems" onClose={() => undefined}>Problems</WorkspaceTile>
+    <WorkspaceTile id="simulation" title="Run output" onClose={() => undefined}>Output</WorkspaceTile>
+  </TileWorkspace>);
+  const shown = () => ["design", "problems", "simulation", "nothing"].filter(id => handle.current!.isShown(id));
+  try {
+    expect(groupOf("problems")).toBe(groupOf("simulation"));
+    await act(async () => { dock.state.edges.get("bottom")!.collapsed = false; dock.api.getPanel("simulation")!.api.setActive(); });
+    expect(shown()).toEqual(["design", "simulation"]);
+    await act(async () => dock.api.getPanel("problems")!.api.setActive());
+    expect(shown()).toEqual(["design", "problems"]);
+    await act(async () => handle.current!.toggleExpand("design"));
+    expect(shown()).toEqual(["design"]);
+    await act(async () => handle.current!.toggleExpand("design"));
+    await act(async () => { dock.state.edges.get("bottom")!.collapsed = true; });
+    expect(shown()).toEqual(["design"]);
   } finally { await view.done(); }
 });
 
@@ -152,7 +195,7 @@ it("Expand on a document maximizes its column and hides the other regions; Resto
   } finally { await view.done(); }
 });
 
-it("Escape brings the other panels back, also with the focus on a tick box, but not while text is typed", async () => {
+it("Escape brings the other panels back, also with the focus on a tick box or in the text editor, but not while a field is typed in", async () => {
   fresh();
   const handle = createRef<WorkspaceHandle>();
   const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}>
@@ -172,6 +215,11 @@ it("Escape brings the other panels back, also with the focus on a tick box, but 
     expect(handle.current!.isExpanded()).toBe(false);
     await act(async () => handle.current!.toggleExpand("design"));
     await escape("radio");
+    expect(handle.current!.isExpanded()).toBe(false);
+    // The text editor stops an Escape that it uses itself; one that comes here closes nothing there.
+    const text = document.createElement("div"); text.className = "monaco-editor"; text.innerHTML = "<textarea></textarea>"; workspace.append(text);
+    await act(async () => handle.current!.toggleExpand("design"));
+    await act(async () => { text.firstElementChild!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
     expect(handle.current!.isExpanded()).toBe(false);
   } finally { await view.done(); }
 });
@@ -352,6 +400,26 @@ it("a comparison opens beside the document, in the second centre column", async 
   } finally { await view.done(); }
 });
 
+it("two panels asked for in one step both come to the front of their groups, and the last one has the focus", async () => {
+  fresh();
+  const view = await mount(<div />);
+  const render = (opened: boolean) => <TileWorkspace storageKey={KEY} focusRequest={opened ? { id: "problems", sequence: 1, before: ["results"] } : undefined}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Project overview">Overview</WorkspaceTile>
+    <WorkspaceTile id="simulation" title="Run output">Output</WorkspaceTile>
+    {opened && <WorkspaceTile id="results" title="Results">Results</WorkspaceTile>}
+    {opened && <WorkspaceTile id="problems" title="Problems">Problems</WorkspaceTile>}
+  </TileWorkspace>;
+  try {
+    await act(async () => view.root.render(render(false)));
+    expect(dock.api.getPanel("overview")!.group.activePanel?.id).toBe("overview");
+    await act(async () => view.root.render(render(true)));
+    expect(dock.api.getPanel("results")!.group.activePanel?.id).toBe("results");
+    expect(dock.api.getPanel("problems")!.group.activePanel?.id).toBe("problems");
+    expect(dock.state.active?.id).toBe("problems");
+  } finally { await view.done(); }
+});
+
 it("what a run opens by itself waits while a document is large, and comes to the front after it", async () => {
   fresh();
   const handle = createRef<WorkspaceHandle>();
@@ -392,6 +460,49 @@ it("a second column that arrives while a document is large ends the large view a
     await act(async () => view.root.render(render(true)));
     expect(handle.current!.isExpanded()).toBe(false);
     expect(dock.api.isEdgeGroupVisible("left")).toBe(true);
+  } finally { await view.done(); }
+});
+
+it("Alt+M enlarges the panel also out of the text, Ctrl+M elsewhere; AltGr types and enlarges nothing", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="explorer" title="Explorer">Explorer</WorkspaceTile>
+  </TileWorkspace>);
+  try {
+    const text = document.createElement("textarea"); // the stand-in dock draws no contents
+    view.host.querySelector(".tile-workspace")!.append(text);
+    const press = (key: string, held: KeyboardEventInit) => act(async () => { text.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...held })); });
+    await act(async () => dock.api.getPanel("design")!.api.setActive());
+    for (const [key, held, large] of [["m", { altKey: true }, true], ["µ", { altKey: true, ctrlKey: true }, true], ["m", { altKey: true, ctrlKey: true }, true], ["M", { altKey: true, shiftKey: true }, true], ["m", {}, true],
+      ["m", { altKey: true }, false], ["m", { ctrlKey: true }, true], ["m", { ctrlKey: true }, false]] as const) {
+      await press(key, held);
+      expect(handle.current!.isExpanded(), `${key} ${JSON.stringify(held)}`).toBe(large);
+    }
+  } finally { await view.done(); }
+});
+
+it("Alt+M gives the focus back to what had it, also to a part of a drawing", async () => {
+  fresh();
+  const handle = createRef<WorkspaceHandle>();
+  const view = await mount(<TileWorkspace storageKey={KEY} ref={handle}><WorkspaceTile id="design" title="Design">Design</WorkspaceTile></TileWorkspace>);
+  try {
+    const panel = document.createElement("div"); // the stand-in dock draws no contents
+    panel.dataset.workspacePanel = "design"; panel.tabIndex = -1;
+    panel.innerHTML = '<textarea></textarea><svg><g tabindex="0"></g></svg>';
+    view.host.querySelector(".tile-workspace")!.append(panel);
+    const { api } = dock.api.getPanel("design")!, setActive = api.setActive;
+    api.setActive = () => { (document.activeElement as HTMLElement).blur(); setActive(); }; // the browser: a panel that moves loses the focus
+    for (const name of ["textarea", "g"]) {
+      const held = panel.querySelector<HTMLElement | SVGElement>(name)!;
+      for (const large of [true, false]) {
+        held.focus();
+        await act(async () => { held.dispatchEvent(new KeyboardEvent("keydown", { key: "m", altKey: true, bubbles: true, cancelable: true })); });
+        expect(handle.current!.isExpanded()).toBe(large);
+        expect(document.activeElement, `${name} ${large}`).toBe(held);
+      }
+    }
   } finally { await view.done(); }
 });
 
@@ -437,6 +548,26 @@ it("a document a run opened replaces only an earlier one a run opened, and a pas
     expect(dock.api.activePanel?.id).toBe("output:run2");
     expect(document.activeElement).toBe(focused);
     expect(dock.api.maximizeGroup).not.toHaveBeenCalled();
+  } finally { await view.done(); }
+});
+
+it("a document a run opened becomes the user's preview when it is asked for, and the user's older preview gives way", async () => {
+  fresh();
+  stubWorkspaceSize(1200, 800);
+  const closed: string[] = [];
+  const view = await mount(<div />);
+  const render = (outputs: string[], asked: string[]) => <TileWorkspace storageKey={KEY}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    {outputs.map(id => <WorkspaceTile key={id} id={`output:${id}`} title={id} background={!asked.includes(id)} onClose={reason => closed.push(`${id}:${reason ?? "user"}`)}>{id}</WorkspaceTile>)}
+  </TileWorkspace>;
+  try {
+    await act(async () => view.root.render(render(["wave1"], [])));
+    await act(async () => view.root.render(render(["wave1"], ["wave1"]))); // opened from the notice
+    await act(async () => view.root.render(render(["wave1", "wave2"], ["wave1"])));
+    expect(closed).toEqual([]); // the second run takes nothing away that the user looks at
+    await act(async () => view.root.render(render(["wave1", "wave2"], ["wave1", "wave2"])));
+    expect(closed).toEqual(["wave1:replaced"]);
+    expect(dock.api.panels.map(panel => panel.id).sort()).toEqual(["design", "output:wave2"]);
   } finally { await view.done(); }
 });
 

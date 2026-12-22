@@ -79,9 +79,10 @@ build job runs Yosys and the other tools without these limits.
   paths resolve.
 * **DRC findings at their location.** When a Magic, KLayout or fill DRC check in the
   build checklist is not clean, *Show locations* lists every finding from the run's marker
-  databases (`reports/*.lyrdb`) with its rule, cell and box in µm. Opening one starts
+  databases (`reports/*.lyrdb`) with its rule, cell and box in µm. A finding inside a cell,
+  for example a pad, has its place on the chip and its place in the cell. Opening one starts
   KLayout inside the IDE on the final GDS with the marker database loaded in its marker
-  browser and the view zoomed to that box.
+  browser, the view zoomed to that place and a frame around it.
 * **Clock domains and resets (structural CDC)** is a build check. Yosys elaborates and
   flattens the RTL; NanoMuck finds the clock domains, every flip-flop whose data
   depends on another domain, two-flop synchronisers (no logic in between), and
@@ -199,7 +200,9 @@ final DEF (inside a pad cell, at a seam within 1 µm of a pad outline, or elsewh
 
 * **KLayout DRC** sees the full foundry geometry. Findings strictly inside a foundry
   `sky130_ef_io` cell are reported by rule and never waived. Findings at seams or
-  anywhere else **fail** the build.
+  anywhere else **fail** the build. KLayout names only one place for a finding in a cell
+  that stands in several places. NanoMuck looks for the others in the final layout: when
+  one of them is not inside a pad cell, or they cannot be looked up, the finding **fails**.
 * **Magic DRC** checks the pad cells as the PDK's simplified (`maglef`) views, as the
   Caravel harness does. Those views give findings that the real cells do not have (for
   example `nwell.4`: the taps are not in the simplified view). Every Magic finding at a pad
@@ -418,7 +421,7 @@ not run anything itself except through the same managers as the single-stage but
   (`.wafersmith/pipelines/<id>/pipeline.json` names the two jobs). A failed simulation stops the
   run before the build starts, and the record then shows the build as *not run*. *Stop after*
   uses LibreLane's `--to` for a partial run. One run per project at a time; cancel stops the
-  child job.
+  child job, whose finished steps are copied into the project.
 * **Eleven stages**: Sources & constraints, RTL simulation, Lint & clock-domain checks, Synthesis,
   Floorplan & power grid, Placement, Clock tree, Routing, Timing & power analysis, Physical
   verification, GDSII & report. Each LibreLane step directory is assigned to the stage whose

@@ -36,6 +36,7 @@ from nanomuckd.mnt.registry import (
     Input,
     MissingInputs,
     Output,
+    Usual,
     register,
 )
 
@@ -59,6 +60,9 @@ SOURCE_OKAMOTO = "K. Okamoto, Fundamentals of Optical Waveguides, 2nd ed., Acade
 SOURCE_BOGAERTS = (
     "W. Bogaerts et al., Silicon microring resonators, Laser & Photonics Reviews 6(1), 47-73, 2012"
 )
+# Ultraviolet to far infrared; and nothing is thinner than an atom.
+USUAL_WAVELENGTH = Usual(100.0, 20_000.0)
+USUAL_THICKNESS = Usual(0.3)
 NO_LAYOUT = "This is a formula: it draws no layout and checks no design rules of a foundry"
 
 
@@ -76,8 +80,12 @@ def _series(
     y_label: str,
     y_unit: str,
     points: list[tuple[float, float]],
+    **shown: Any,
 ) -> dict[str, Any]:
+    """``shown`` is for the picture: ``percent`` (the shares 0 to 1 are shown as percent), ``panel``
+    (another one is another picture), ``lines`` [{y, name}] to compare with, ``mark`` {x, name}."""
     return {
+        **shown,
         "name": name,
         "xLabel": x_label,
         "xUnit": x_unit,
@@ -201,12 +209,19 @@ def _film_stack(values: dict[str, Any]) -> dict[str, Any]:
         a_pts.append((wavelength, a))
     best_min = min(r_pts, key=lambda item: item[1])
     best_max = max(r_pts, key=lambda item: item[1])
+    axes = ("Wavelength", "nm", "Share of the light", "")
+    mark = {"x": target, "name": "target wavelength"}
+    # A few percent of reflection are a flat line beside 96 percent of transmission: two pictures.
+    reflected = _series("Reflectance", *axes, r_pts, percent=True, panel="R", mark=mark)
+    if layers:
+        bare = stack_response([], n0, ns, ks, target)[0]  # the same at every wavelength
+        reflected["lines"] = [{"y": bare, "name": "bare substrate"}]
     series = [
-        _series("Reflectance", "Wavelength", "nm", "Share of the light", "", r_pts),
-        _series("Transmittance", "Wavelength", "nm", "Share of the light", "", t_pts),
+        reflected,
+        _series("Transmittance", *axes, t_pts, percent=True, panel="T", mark=mark),
     ]
     if ks > 0.0 or any(k > 0.0 for _, k, _ in layers):
-        series.append(_series("Absorptance", "Wavelength", "nm", "Share of the light", "", a_pts))
+        series.append(_series("Absorptance", *axes, a_pts, percent=True, panel="T"))
     return {
         "reflectance": r_t,
         "transmittance": t_t,
@@ -226,6 +241,7 @@ LAYERS_INPUT = Input(
     kind="table",
     columns=("n", "k", "thickness"),
     column_units=("", "", "nm"),
+    column_usual=(None, None, USUAL_THICKNESS),
     min_rows=0,
     help="One row per layer: refractive index n, extinction coefficient k (0 for a transparent "
     "layer), physical thickness in nm. Values for the wavelength range of interest, with their "
@@ -294,6 +310,7 @@ register(
                 "nm",
                 minimum=0.0,
                 exclusive_minimum=True,
+                usual=USUAL_WAVELENGTH,
             ),
             Input(
                 "wavelength_stop",
@@ -301,6 +318,7 @@ register(
                 "nm",
                 minimum=0.0,
                 exclusive_minimum=True,
+                usual=USUAL_WAVELENGTH,
             ),
             Input(
                 "points",
@@ -316,6 +334,7 @@ register(
                 "nm",
                 minimum=0.0,
                 exclusive_minimum=True,
+                usual=USUAL_WAVELENGTH,
             ),
         ),
         outputs=(
@@ -410,14 +429,14 @@ def _quarter_wave(values: dict[str, Any]) -> dict[str, Any]:
         "warnings": [],
         "notes": {},
     }
-    curves = [("Ideal coating", ideal)]
+    curves = [("ideal coating", ideal)]
     if nc is None:
         note = "enter the index of an available coating material"
         result["notes"] = {"coating_thickness": note, "residual_reflectance": note}
     else:
         result["coating_thickness"] = wavelength / (4.0 * nc)
         result["residual_reflectance"] = ((n0 * ns - nc * nc) / (n0 * ns + nc * nc)) ** 2
-        curves.append(("Available coating", nc))
+        curves.append(("available coating", nc))
     if abs(ns - n0) < 1e-12:
         result["warnings"].append(
             "The substrate index equals the incident index: there is no reflection to remove."
@@ -435,7 +454,9 @@ def _quarter_wave(values: dict[str, Any]) -> dict[str, Any]:
             (lam, stack_response(layer, n0, ns, 0.0, lam)[0])
             for lam in _grid(0.5 * wavelength, 2.0 * wavelength, 301)
         ]
-        series.append(_series(f"Reflectance, {name.lower()}", "Wavelength", "nm", "R", "", pts))
+        series.append(_series(name, "Wavelength", "nm", "Reflectance", "", pts, percent=True))
+    series[0]["lines"] = [{"y": result["bare_reflectance"], "name": "bare substrate"}]
+    series[0]["mark"] = {"x": wavelength, "name": "design wavelength"}
     result["series"] = series
     return result
 
@@ -469,6 +490,7 @@ register(
                 "nm",
                 minimum=0.0,
                 exclusive_minimum=True,
+                usual=USUAL_WAVELENGTH,
             ),
             Input(
                 "n_coating",
@@ -713,9 +735,21 @@ register(
                 optional=True,
                 help="Optional: index above the core. Leave empty for a symmetric slab.",
             ),
-            Input("thickness", "Core thickness d", "nm", minimum=0.0, exclusive_minimum=True),
             Input(
-                "wavelength", "Free-space wavelength λ", "nm", minimum=0.0, exclusive_minimum=True
+                "thickness",
+                "Core thickness d",
+                "nm",
+                minimum=0.0,
+                exclusive_minimum=True,
+                usual=USUAL_THICKNESS,
+            ),
+            Input(
+                "wavelength",
+                "Free-space wavelength λ",
+                "nm",
+                minimum=0.0,
+                exclusive_minimum=True,
+                usual=USUAL_WAVELENGTH,
             ),
         ),
         outputs=(
@@ -958,6 +992,7 @@ register(
                 minimum=0.0,
                 exclusive_minimum=True,
                 help="The resonance closest to this wavelength is analysed.",
+                usual=USUAL_WAVELENGTH,
             ),
         ),
         outputs=(
@@ -1110,7 +1145,12 @@ register(
         inputs=(
             Input("solve_for", "Solve for", kind="choice", choices=(SOLVE_ANGLE, SOLVE_PERIOD)),
             Input(
-                "wavelength", "Free-space wavelength λ", "nm", minimum=0.0, exclusive_minimum=True
+                "wavelength",
+                "Free-space wavelength λ",
+                "nm",
+                minimum=0.0,
+                exclusive_minimum=True,
+                usual=USUAL_WAVELENGTH,
             ),
             Input(
                 "n_eff",
@@ -1278,7 +1318,12 @@ register(
                 exclusive_minimum=True,
             ),
             Input(
-                "wavelength", "Free-space wavelength λ", "nm", minimum=0.0, exclusive_minimum=True
+                "wavelength",
+                "Free-space wavelength λ",
+                "nm",
+                minimum=0.0,
+                exclusive_minimum=True,
+                usual=USUAL_WAVELENGTH,
             ),
             Input("length", "Coupler length L", "µm", minimum=0.0),
         ),

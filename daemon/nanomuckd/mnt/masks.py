@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import shutil
 import threading
 import uuid
@@ -37,6 +38,7 @@ from nanomuckd import microfabrication_device as device_review
 from nanomuckd.freshness import settings_digest
 from nanomuckd.models import Job, ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.run_verdict import rule_results, rules_said
 
 DBU = device_review.DBU
 PATH = "mnt/masks.json"
@@ -45,7 +47,7 @@ MAX_DEVICES = 500
 MAX_FILE_BYTES = 1_000_000
 MAX_IMPORT_BYTES = 50_000_000
 MAX_POLYGONS = 4000  # per layer, in the preview and in an import
-MAX_REPEATS = 20_000  # legs, fingers and lines of all devices together
+MAX_REPEATS = 20_000  # legs, fingers, lines and wires of all devices together
 MOST_COMPARED = 200  # devices on one layer that are compared with each other
 MOST_NAMED = 10  # touching pairs of one layer that are named one by one
 LARGEST_UM = 3e5  # a 300 mm wafer: the largest size or position of anything on a mask
@@ -225,17 +227,19 @@ def _membrane(p: dict) -> dict:
 
 def _cantilever(p: dict) -> dict:
     length, w, anchor = p["lengthUm"], p["widthUm"], p["anchorUm"]
-    margin = anchor / 4  # the plate covers the anchor opening by this much on three sides
+    margin = anchor / 4  # the plate covers the anchor opening by this much on every side
     return {
-        "anchor": [rect(0, 0, anchor, w + 2 * margin)],
+        "anchor": [rect(0, 0, anchor - margin, w + 2 * margin)],
         "structure": [
             rect(-margin, -margin, anchor, w + 3 * margin),
             rect(anchor, margin, anchor + length, margin + w),
         ],
         "info": {
             "freeLengthUm": length,
-            "note": "The free length starts at the anchor edge; a shift between the two masks "
-            "changes it.",
+            "lengthFromOpeningUm": length + margin,
+            "note": "The narrow beam starts at the edge of the plate. The plate covers the anchor "
+            f"opening by {margin:g} µm on every side; where the layer below is etched away, this "
+            "part of the plate hangs free too.",
         },
     }
 
@@ -244,14 +248,21 @@ def _bridge(p: dict) -> dict:
     length, w, anchor = p["lengthUm"], p["widthUm"], p["anchorUm"]
     far = anchor + length
     margin = 2.0  # the plates cover the anchor openings by this much; the beam keeps its own width
+    back = min(margin, anchor / 4)  # the same on the side of the beam; less for a very small anchor
     return {
-        "anchor": [rect(0, 0, anchor, w), rect(far, 0, far + anchor, w)],
+        "anchor": [rect(0, 0, anchor - back, w), rect(far + back, 0, far + anchor, w)],
         "structure": [
             rect(-margin, -margin, anchor, w + margin),
             rect(anchor, 0, far, w),
             rect(far, -margin, far + anchor + margin, w + margin),
         ],
-        "info": {"spanUm": length},
+        "info": {
+            "spanUm": length,
+            "openingToOpeningUm": length + 2 * back,
+            "note": "The narrow beam starts at the edges of the plates. The plates reach beyond "
+            f"the anchor openings by {back:g} µm on the side of the beam; where the layer below is "
+            "etched away, these parts hang free too.",
+        },
     }
 
 
@@ -339,18 +350,27 @@ def _mos_dot(p: dict) -> dict:
 
 def _nanowire(p: dict) -> dict:
     w, length, pad, overlap = p["wireWidthUm"], p["wireLengthUm"], p["padUm"], p["overlapUm"]
+    count, pitch = int(p["wireCount"]), p["pitchUm"]
     _need(
         2 * overlap < length,
         "Nanowire: the two pads would touch. Make the wire longer or the overlap smaller",
     )
     _need(overlap <= pad, "Nanowire: the overlap cannot be larger than the pad")
+    _need(
+        count == 1 or pitch - w > 0.999 * DBU,
+        "Nanowire: the wires would touch. Make the pitch larger than the wire width",
+    )
+    first = -(count - 1) / 2 * pitch  # the middle of the row lies at 0, as a single wire does
+    middles = [first + k * pitch for k in range(count)]
+    # The two pads are common to all wires, so they must be at least as high as the row.
+    high = pad if count == 1 else max(pad, (count - 1) * pitch + w + 2 * overlap)
     return {
-        "wire": [rect(0, -w / 2, length, w / 2)],
+        "wire": [rect(0, y - w / 2, length, y + w / 2) for y in middles],
         "metal": [
-            rect(-pad + overlap, -pad / 2, overlap, pad / 2),
-            rect(length - overlap, -pad / 2, length - overlap + pad, pad / 2),
+            rect(-pad + overlap, -high / 2, overlap, high / 2),
+            rect(length - overlap, -high / 2, length - overlap + pad, high / 2),
         ],
-        "info": {"widthUm": w, "lengthBetweenPadsUm": length - 2 * overlap},
+        "info": {"wires": count, "widthUm": w, "lengthBetweenPadsUm": length - 2 * overlap},
     }
 
 
@@ -560,7 +580,11 @@ LIBRARY: dict[str, dict[str, Any]] = {
             "wireLengthUm": ("Wire length", "µm", 5, 0.1),
             "padUm": ("Pad size", "µm", 50, 1),
             "overlapUm": ("Pad overlap", "µm", 0.5, 0.05),
+            "wireCount": ("Number of wires", "", 1, 1),
+            "pitchUm": ("Pitch of the wires", "µm", 1, 0.01),
         },
+        # Sizes that came later: a file without them means their default.
+        "added": ("wireCount", "pitchUm"),
     },
     "waveguide": {
         "make": _waveguide,
@@ -615,14 +639,13 @@ LIBRARY: dict[str, dict[str, Any]] = {
 }
 
 
-def _default_bounds(kind: str) -> list[float]:
-    """Outline of a device with its default sizes at (0, 0), so the screen can place a new one
-    beside the others instead of on top of them."""
-    params = {name: spec[2] for name, spec in LIBRARY[kind]["params"].items()}
+def _bounds(dev: dict) -> list[float] | None:
+    """Outline of a device with its sizes at (0, 0), so the screen can place a new one or a copy
+    beside the others instead of on top of them. None when nothing of it is left on the grid."""
     box = db.Box()
-    for region in device_regions({"type": kind, "params": params}).values():
+    for region in device_regions({**dev, "x": 0, "y": 0}).values():
         box += region.bbox()
-    return _um(box)
+    return None if box.empty() else _um(box)
 
 
 def library() -> dict[str, Any]:
@@ -642,7 +665,9 @@ def library() -> dict[str, Any]:
                     }
                     for name, (label, unit, default, minimum) in spec["params"].items()
                 ],
-                "boundsUm": _default_bounds(key),
+                "boundsUm": _bounds(
+                    {"type": key, "params": {name: p[2] for name, p in spec["params"].items()}}
+                ),
             }
             for key, spec in LIBRARY.items()
         ],
@@ -714,9 +739,9 @@ def _check_device(dev: dict, layer_ids: set[str]) -> int:
         raise ProjectError(f"{where}: params and layers must be JSON objects")
     repeats = 0
     for name, (label, unit, default, minimum) in spec["params"].items():
-        if name not in params:
+        if name not in params and name not in spec.get("added", ()):
             raise ProjectError(f"{where}: {label} ({name}) is missing")
-        value = params[name]
+        value = params.get(name, default)
         if isinstance(default, str):
             if not isinstance(value, str) or not value.strip() or len(value) > 64:
                 raise ProjectError(f"{where}: {label} must be a text of 1 to 64 characters")
@@ -733,7 +758,7 @@ def _check_device(dev: dict, layer_ids: set[str]) -> int:
                 _check_size(f"{where}: {label}", item, minimum)
         else:
             _check_size(f"{where}: {label}", value, minimum)
-            if unit == "":  # a count: legs, fingers, lines
+            if unit == "":  # a count: legs, fingers, lines, wires
                 if value != int(value):
                     raise ProjectError(f"{where}: {label} must be a whole number")
                 repeats += int(value)
@@ -852,8 +877,8 @@ def validate(doc: Any) -> None:
         repeats += _check_device(dev, ids)
     if repeats > MAX_REPEATS:
         raise ProjectError(
-            f"The devices have {repeats} legs, fingers and lines together; at most {MAX_REPEATS} "
-            "can be drawn"
+            f"The devices have {repeats} legs, fingers, lines and wires together; at most "
+            f"{MAX_REPEATS} can be drawn"
         )
     for drawn in _items(doc, "drawn"):
         _check_polygons(drawn, ids)
@@ -924,8 +949,10 @@ def _letter_height(generator: db.TextGenerator) -> float:
 
 def _made(dev: dict) -> dict[str, Any]:
     """The shapes and the information of a device, with the device named when a size is refused."""
+    spec = LIBRARY[dev["type"]]
+    later = {name: spec["params"][name][2] for name in spec.get("added", ())}
     try:
-        return LIBRARY[dev["type"]]["make"](dev["params"])
+        return spec["make"]({**later, **dev["params"]})
     except ProjectError as error:
         raise ProjectError(f"Device {dev.get('id', dev['type'])!r}: {error}") from error
 
@@ -952,6 +979,17 @@ def _on_grid(asked: db.DPolygon, changed: list[dict[str, Any]] | None) -> db.Pol
                 }
             )
     return poly
+
+
+def _check_extent(what: str, region: db.Region, scale: float = 1.0) -> None:
+    """Refuse shapes that lie farther from the origin, or from each other, than the 32-bit numbers
+    of KLayout and of the file can say."""
+    if region.is_empty():
+        return
+    left, bottom, right, top = _um(region.bbox())
+    reach = max(abs(left), abs(bottom), abs(right), abs(top), right - left, top - bottom)
+    if reach * scale > LARGEST_COORDINATE_UM:
+        raise ProjectError(f"{what} would be larger than a mask file can hold (2 m)")
 
 
 def device_regions(
@@ -985,6 +1023,7 @@ def device_regions(
                 region += text.moved(int(round(dx / DBU)), int(round(dy / DBU)))
             else:
                 region.insert(_on_grid(_dpoly(shape, dx, dy), noted))
+        _check_extent(f"Device {dev.get('id')!r}", region)
         result[role] = region.merged()
     return result
 
@@ -1007,6 +1046,7 @@ def layer_regions(doc: dict, *, corrected: bool = False) -> dict[str, db.Region]
     for target, asked in _drawn_polygons(doc):
         regions[target].insert(asked.to_itype(DBU))
     for key in regions:
+        _check_extent(f"Layer {key}", regions[key])
         regions[key] = regions[key].merged()
     if not corrected:
         return regions
@@ -1021,11 +1061,7 @@ def layer_regions(doc: dict, *, corrected: bool = False) -> dict[str, db.Region]
             region = (frame - region).merged()
         scale = float(layer.get("scale", 1.0))
         if scale != 1.0 and not region.is_empty():
-            if max(abs(v) for v in _um(region.bbox())) * scale > LARGEST_COORDINATE_UM:
-                raise ProjectError(
-                    f"Layer {layer['id']}: with scale {scale:g} it is larger than a mask file can "
-                    "hold (2 m)"
-                )
+            _check_extent(f"Layer {layer['id']}: with scale {scale:g} it", region, scale)
             region = region.transformed(db.ICplxTrans(scale, 0, False, 0, 0)).merged()
         out[layer["id"]] = region
     return out
@@ -1471,6 +1507,7 @@ def preview(doc: dict) -> dict[str, Any]:
                     for role in LIBRARY[dev["type"]]["roles"]
                     if dev.get("layers", {}).get(role) is None
                 ],
+                "boundsUm": _bounds(dev),
             }
         )
     wafer = None
@@ -1570,16 +1607,39 @@ def inspect(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]:
     }
 
 
+def _file_text(doc: dict) -> str:
+    """The text of the mask set file. A drawn shape stands on one line: with every number on a line
+    of its own the file would be four times as large as its content."""
+    mark, shapes = uuid.uuid4().hex, []
+
+    def shortened(points: list) -> str:
+        shapes.append(json.dumps(points, separators=(",", ":")))
+        return f"{mark}-{len(shapes) - 1}"
+
+    if doc.get("drawn"):
+        groups = [
+            {**group, "polygons": [shortened(points) for points in group["polygons"]]}
+            for group in doc["drawn"]
+        ]
+        doc = {**doc, "drawn": groups}
+    text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    return re.sub(f'"{mark}-(\\d+)"', lambda found: shapes[int(found[1])], text)
+
+
 def save(
     project: ProjectInfo, projects: ProjectService, doc: dict, expected: str | None
 ) -> dict[str, Any]:
     with LOCK:
         validate(doc)
         layer_regions(doc, corrected=True)  # also refuses sizes that cannot be drawn together
-        text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+        text = _file_text(doc)
         if len(text.encode("utf-8")) > MAX_FILE_BYTES:
             # Checked before writing: a larger file could not be opened again.
-            raise ProjectError("The mask set file would be larger than 1 MB")
+            raise ProjectError(
+                "The mask set file would be larger than 1 MB. Draw equal shapes as one repeated "
+                "device, for example 'Nanowire with contact pads' with a number of wires, in place "
+                "of single shapes."
+            )
         state = inspect(project, projects)
         if state["configured"]:
             if state["sha256"] != expected:
@@ -1716,6 +1776,7 @@ def _write_export(
         "stage": "mnt_mask_export",
         "progress": 1,
         "fabricationApproved": False,
+        "ruleResults": rule_results(checks),
     }
     job["runName"] = device_review.export_run_name(job)
     projects.write_file(project.root, f"{relative}/job.json", json.dumps(job, indent=2) + "\n")
@@ -1724,6 +1785,7 @@ def _write_export(
         "id": run_id,
         "artifacts": artifacts,
         "checks": checks,
+        "rulesSaid": rules_said(job["ruleResults"]),
         "warnings": noticed,
         "gdsSha256": fingerprints["maskset.gds"],
         "readbackIdentical": True,

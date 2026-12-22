@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
+import { roundClosed, roundDate } from "../ide/dates";
 import type { ProjectInfo, TinyTapeoutExport, TinyTapeoutGitHub, TinyTapeoutInfo, TinyTapeoutRepoChecks, TinyTapeoutStatus, TinyTapeoutTarget } from "../types";
 import { Modal, NumberInput, ProblemLine, useNumberProblems } from "../ui";
 import { Help } from "./FieldHelp";
+import { FileLocation } from "./FileLocation";
 import "./tiny-tapeout.css";
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -14,12 +16,11 @@ const FIELDS: { key: keyof TinyTapeoutInfo; label: string }[] = [
 const REQUIRED: { key: keyof TinyTapeoutInfo; label: string }[] = FIELDS.filter(({ key }) => key !== "discord");
 const PINS = [["ui", "Inputs"], ["uo", "Outputs"], ["uio", "Both ways"]] as const;
 const words = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-const today = () => new Date().toLocaleDateString("sv-SE");
 
 /** One production run of Tiny Tapeout, with what a project needs to become its tile. */
 export interface TinyTapeoutRound { profile: string; shuttle: string; process: string; deadline: string | null; pdk: string; scl: string; tiles: string[] }
 type Descriptor = ProjectInfo["descriptor"];
-const closed = (round: TinyTapeoutRound) => Boolean(round.deadline && today() > round.deadline);
+const closed = (round: TinyTapeoutRound) => roundClosed(round.deadline);
 
 /** A design without a target: the round, the size and the clock, written together with the process of the round. */
 function MakeTile({ descriptor, recommended, rounds, busy, onMake, onTouched, onOpenSettings }: {
@@ -54,7 +55,7 @@ function MakeTile({ descriptor, recommended, rounds, busy, onMake, onTouched, on
     {lacks.length > 0 && <div role="status"><b>First, in Project settings:</b><ul>{lacks.map((item) => <li key={item}>{item}</li>)}</ul>{onOpenSettings && <button type="button" onClick={onOpenSettings}>Open Project settings</button>}</div>}
     <small>Every tile has the same connections: <code>ui_in[7:0]</code>, <code>uo_out[7:0]</code>, <code>uio_in[7:0]</code>, <code>uio_out[7:0]</code>, <code>uio_oe[7:0]</code>, <code>ena</code>, <code>clk</code> and <code>rst_n</code>. The top module needs exactly these; the build checks it first.</small>
     <Help name="Round" text="The production run that makes the chip; it decides the process, the tile sizes and the last day to hand in."><label>Round<select value={profile} onChange={(event) => { const next = sorted.find((item) => item.profile === event.target.value)!; setProfile(next.profile); setAsking(false); if (!next.tiles.includes(tiles)) setTiles(next.tiles[0]); }}>
-      {sorted.map((item) => <option key={item.profile} value={item.profile}>{item.process} · {item.shuttle}{item.deadline ? ` · ${closed(item) ? "closed on" : "hand in by"} ${item.deadline}` : ""}</option>)}
+      {sorted.map((item) => <option key={item.profile} value={item.profile}>{item.process} · {item.shuttle}{item.deadline ? ` · ${roundDate(item.deadline)}` : ""}</option>)}
     </select></label></Help>
     {closed(round) && <small>This round is closed. You can build and check a tile for it, but not hand it in.</small>}
     <div className="tt-row">
@@ -147,7 +148,7 @@ export function TinyTapeoutPanel({ project, beforeSave, saveProject, onSaved, on
   const rounds = ((status as { profiles?: TinyTapeoutRound[] } | null)?.profiles ?? []).filter((item) => item.pdk && item.scl && item.tiles?.length);
   const other = status && !status.target ? project.descriptor.target ? "wafer.space" : (project.descriptor as { chip?: unknown }).chip ? "its own pad ring (Chip & pads)" : null : null;
   return <Modal open title="Tiny Tapeout target" size={640} dirty={dirty || touched} onClose={onClose}><div className="project-settings tt-panel">
-    <div className="dialog-bar"><strong>Tiny Tapeout{status ? ` · ${status.process} · ${status.shuttle}` : ""}{status?.deadline ? ` · deadline ${status.deadline}${today() > status.deadline ? " (passed)" : ""}` : ""}</strong>
+    <div className="dialog-bar"><strong>Tiny Tapeout{status ? ` · ${status.process} · ${status.shuttle}` : ""}{status?.deadline ? ` · ${roundDate(status.deadline)}` : ""}</strong>
       <small>Tiny Tapeout provides the pad ring, power and demo board. Your design is a digital tile with a fixed interface.</small></div>
     {error && <div className="flow-error" role="alert"><strong>Error</strong><span>{error}</span></div>}
     {!status ? <p>Loading…</p> : other ? <section className="tt-section"><p>This project already builds for {other}. A project has one target. For a tile, make a new project and copy the design into it.</p>
@@ -182,7 +183,7 @@ export function TinyTapeoutPanel({ project, beforeSave, saveProject, onSaved, on
         <button disabled={Boolean(busy)} aria-disabled={reason ? true : undefined} aria-describedby={reason ? "tt-export-reason" : undefined} title={reason ?? undefined} onClick={askExport}>Export repository</button>
         {reason && <span id="tt-export-reason" className={openTone} role={pressed ? "alert" : undefined}>{reason}</span>}
         <small>The export copies the official template, your sources, a filled info.yaml, tests, docs/bringup.md and NANOMUCK_EVIDENCE.json. The official GitHub Actions (gds, precheck, gl_test, test) are authoritative. NanoMuck does not submit designs.</small>
-        {result && <div className="tt-result"><span className="tt-ok">Exported to <code>{result.path}</code> and <code>{result.zip}</code>.</span><ol>{result.next.map((step) => <li key={step}>{step}</li>)}</ol></div>}
+        {result && <div className="tt-result"><span className="tt-ok">Exported to a folder and a ZIP file.</span><FileLocation root={project.root} path={result.path} /><FileLocation root={project.root} path={result.zip} /><ol>{result.next.map((step) => <li key={step}>{step}</li>)}</ol></div>}
       </section>
       <section className="tt-section"><strong>Repository checks</strong>
         <button disabled={Boolean(busy) || !status.ready} onClick={() => void runChecks()}>{busy === "checks" ? "Running…" : "Run repository checks"}</button>

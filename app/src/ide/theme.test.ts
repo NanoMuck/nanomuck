@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { normalizePreferences } from "./preferences";
-import { PALETTE_LABELS, SOFT_EDITOR_THEME, THEME_LABELS, applyTheme, monacoTheme, resolveTheme } from "./theme";
+import { PALETTE_LABELS, THEME_LABELS, applyTheme, monacoTheme, resolveTheme } from "./theme";
 
 describe("themes", () => {
   it("resolves the system theme from the Windows setting", () => {
@@ -43,11 +43,12 @@ describe("the look of the page", () => {
     expect([page.dataset.theme, page.dataset.palette]).toEqual(["light", "rose"]);
   });
 
-  it("gives the editor the theme that belongs to the page, and Soft light one of its own", () => {
-    for (const [theme, editor] of [["dark", "vs-dark"], ["soft", SOFT_EDITOR_THEME], ["light", "vs"], ["contrast", "hc-black"]] as const) {
-      void applyTheme(theme);
+  it("gives the editor the theme that belongs to the look of the page", () => {
+    for (const [theme, editor] of [["dark", "nanomuck-dark-rose"], ["soft", "nanomuck-soft-rose"], ["light", "nanomuck-light-rose"], ["contrast", "hc-black"]] as const) {
+      void applyTheme(theme, "rose");
       expect(monacoTheme(), theme).toBe(editor);
     }
-    expect(["vs", "vs-dark", "hc-black", "hc-light"]).not.toContain(SOFT_EDITOR_THEME);
+    void applyTheme("dark", "mint");
+    expect(monacoTheme()).toBe("nanomuck-dark-mint");
   });
 });

@@ -2,8 +2,9 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { api } from "../api/client";
 import { unsavedWork } from "../ide/unsaved";
-import type { Job } from "../types";
+import type { Job, WaferSpaceStatus } from "../types";
 import { click, describedBy, mount, typeText } from "../ui/testing";
 import { FlowPanel } from "./FlowPanel";
 
@@ -191,4 +192,24 @@ it("shows the error and the checks of a failed build above the settings, the ope
   expect(document.querySelectorAll(".flow-error, .build-evidence").length).toBe(2);
   expect([...document.querySelectorAll(".evidence-label")].map(item => item.textContent)).toEqual(["hold", "max_slew", "lvs"]);
   expect(document.querySelector(".layout-preview figcaption span")!.textContent).toBe("Layout of a build that was not accepted");
+});
+
+it("lets the slot or the tile decide the size: no number can be typed and none is sent", async () => {
+  const applied = vi.fn(async () => undefined);
+  vi.spyOn(api, "waferSpaceStatus").mockImplementation(async path => { if (path === "silent") throw new Error("no answer"); return { slots: [{ name: "0p5x0p5", dieArea: [0, 0, 1936, 2531] }] } as unknown as WaferSpaceStatus; });
+  const draw = (target: { [key: string]: unknown }, path = "p") => <FlowPanel key={path + JSON.stringify(target)} tool={null} job={null} asic={{ ...asic, dieArea: [0, 0, 150, 150] }} busy={false} descriptorPath={path} target={target}
+    onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={applied} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} />;
+  const says = () => document.querySelector(".flow-sized")!.textContent;
+  const { rerender } = await mount(draw({ profile: "wafer-space-gf180-run3", slot: "0p5x0p5" }));
+  await act(async () => { await Promise.resolve(); });
+  expect(says()).toBe("The slot 0p5x0p5 decides the size: 1.94 × 2.53 mm.");
+  expect(document.querySelector(".flow-sizing, .die-grid")).toBeNull();
+  await typeText(field("Clock period"), "12");
+  await click(button("Apply constraints"));
+  expect(applied).toHaveBeenLastCalledWith({ clockPeriodNs: 12 });
+  await rerender(draw({ profile: "wafer-space-gf180-run3", slot: "0p5x0p5" }, "silent"));
+  await act(async () => { await Promise.resolve(); });
+  expect(says()).toBe("The slot 0p5x0p5 decides the size.");
+  await rerender(draw({ profile: "tiny-tapeout-ihp27a", tiles: "1x2" }));
+  expect(says()).toBe("The tile 1x2 decides the size.");
 });

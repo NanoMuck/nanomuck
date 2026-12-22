@@ -13,6 +13,8 @@
 .repair-card.severity-error { border-left-color: var(--danger-line); }
 .repair-card.severity-warning { border-left-color: var(--warn-line); }
 .repair-stale { padding: var(--sp-2); border-left: 3px solid var(--warn-line); background: var(--warn-bg); color: var(--warn); }
-.repair-card details p { max-height: 220px; overflow: auto; }
+.repair-card h3 { margin: var(--sp-2) 0; }
+.repair-steps { margin: var(--sp-3) 0; padding-left: var(--sp-5); display: grid; gap: var(--sp-3); }
+.repair-steps button { display: block; margin-top: var(--sp-2); }
 .connection-identity { padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); }
 .connection-identity dd { margin: var(--sp-1) 0 var(--sp-3); overflow-wrap: anywhere; font-family: var(--font-mono); }

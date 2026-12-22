@@ -4,8 +4,9 @@ import { errorText } from "../api/mntClient";
 import type { ProjectInfo, JobArtifact } from "../types";
 import type { ProcessProfileState } from "./MicrofabricationPanel";
 import { ask } from "../ide/ask";
-import { NumberInput, ProblemLine, useNumberProblems } from "../ui";
+import { Answer, NumberInput, ProblemLine, useNumberProblems } from "../ui";
 import { Help } from "./FieldHelp";
+import { NextRevision, revisionAfter, ruleBadge } from "./mnt/shared";
 
 export interface MicroDevice {
   schemaVersion: 1; kind: "serpentine-resistor"; revision: string; maskId: string;
@@ -35,6 +36,11 @@ const dimensions = [
 export const mayLoadSaved = async (unsaved: boolean): Promise<boolean> => !unsaved || await ask({
   title: "Load the saved values?", message: "The changes you typed are lost.", yes: "Load the saved values", no: "Keep my changes", danger: "yes" }) === "yes";
 
+/** The mask of a device that the profile no longer has. Without it the list would show the first mask as if it were chosen. */
+export function MissingMask({ id, process }: { id: string | undefined; process: ProcessProfileState }) {
+  return !id || !process.profile || process.profile.masks.some(mask => mask.id === id) ? null : <option value={id}>{id} (not in the profile)</option>;
+}
+
 /** What was worked out for the last sizes that could be drawn: pale while the sizes in the form are others. */
 export const olderSizes = (problem: string | null) => problem ? { opacity: .45 } : undefined;
 /** The last drawing, with the reason over it when it is not the one of the form. */
@@ -60,9 +66,10 @@ export function MicrofabricationDesigner({ project, process, onSaved, onNative, 
   const [zoom, setZoom] = useState(1);
   const [selection, setSelection] = useState<string | null>(null);
   const [exported, setExported] = useState<DeviceExport | null>(null);
+  const [done, setDone] = useState<string | null>(null); // the save that worked, said until something is typed
   const dirty = saved && (numbers.reason !== null || JSON.stringify(device) !== JSON.stringify(saved.device));
   useEffect(() => { onDirty(!!dirty); return () => onDirty(false); }, [dirty, onDirty]);
-  const accept = (state: DeviceState) => { setSaved(state); setDevice(state.device); setExported(null); numbers.reset(); };
+  const accept = (state: DeviceState) => { setSaved(state); setDevice(state.device); setExported(null); setDone(null); numbers.reset(); };
   useEffect(() => {
     let live = true;
     void api.microDevice(project.descriptorPath).then(state => { if (live) accept(state); }).catch(reason => { if (live) setError(String(reason)); });
@@ -80,7 +87,7 @@ export function MicrofabricationDesigner({ project, process, onSaved, onNative, 
     return () => { live = false; window.clearTimeout(timer); };
   }, [device, project.descriptorPath, process.sha256, numbers.reason]);
   const update = (key: keyof MicroDevice, value: string | number | null) => {
-    setDevice(current => current ? { ...current, [key]: value } : current); setExported(null);
+    setDevice(current => current ? { ...current, [key]: value } : current); setExported(null); setDone(null);
   };
   const reload = async () => {
     if (!await mayLoadSaved(!!dirty)) return;
@@ -89,7 +96,8 @@ export function MicrofabricationDesigner({ project, process, onSaved, onNative, 
   const save = async () => {
     if (!device) return;
     setBusy(true); setError(null);
-    try { accept(await api.saveMicroDevice(project.descriptorPath, device, saved?.sha256 ?? "")); await onSaved(await api.openProject(project.descriptorPath)); }
+    const { revision, because } = saved?.configured ? revisionAfter(saved.device.revision, device.revision) : { revision: device.revision, because: "" };
+    try { accept(await api.saveMicroDevice(project.descriptorPath, { ...device, revision }, saved?.sha256 ?? "")); setDone(`Device saved as revision ${revision}${because}.`); await onSaved(await api.openProject(project.descriptorPath)); }
     catch (reason) { setError(String(reason)); }
     finally { setBusy(false); }
   };
@@ -107,13 +115,15 @@ export function MicrofabricationDesigner({ project, process, onSaved, onNative, 
   const height = bounds[3] - bounds[1] + margin * 2;
   const highlighted = preview?.checks.find(check => check.id === selection)?.markers ?? [];
   return <div className="micro-designer">
-    <div className="micro-actions"><div><strong>Thin-film resistor</strong><small>Single-layer serpentine · exploratory geometry</small></div><span className="state-badge state-review">{dirty || !saved?.configured ? "Unsaved parameters" : "Saved"}</span><button disabled={busy || previewing || !preview || problem !== null || (!dirty && !!saved?.configured)} title={problem ?? undefined} onClick={() => void save()}>Save device</button><button className="micro-primary" disabled={busy || previewing || !preview || problem !== null || !!dirty || !saved?.configured} title="Save current parameters before creating the immutable review package" onClick={() => void exportReview()}>Export review package</button></div>
-    {(error ?? refused) && <div role="alert" className="runtime-error">{error ?? refused}<button disabled={busy} onClick={() => void reload()}>{dirty ? "Load the saved values" : "Reload saved device"}</button></div>}
+    <div className="micro-actions"><div><strong>Thin-film resistor</strong><small>Single-layer serpentine · exploratory geometry</small></div><span className={`state-badge state-${dirty ? "review" : "not_run"}`}>{dirty ? "Not saved yet" : saved?.configured ? "Saved" : "Example values"}</span><button disabled={busy || previewing || !preview || problem !== null || (!dirty && !!saved?.configured)} title={problem ?? undefined} onClick={() => void save()}>Save device</button><button className="micro-primary" disabled={busy || previewing || !preview || problem !== null || !!dirty || !saved?.configured} title="Save current parameters before creating the immutable review package" onClick={() => void exportReview()}>Export review package</button></div>
+    <Answer tone="error" className="runtime-error" text={error ?? refused} still={error === null}>{error ?? refused}<button disabled={busy} onClick={() => void reload()}>{dirty ? "Load the saved values" : "Reload saved device"}</button></Answer>
+    <Answer tone="done" text={done} />
+    <Answer tone="done" className="micro-export" text={exported?.id ?? null}>{exported && <><div><strong>Review package recorded · {exported.id}</strong><p>GDS + profile snapshot + parameters + check report + SHA-256 fingerprints. Not a production mask.</p></div><button className="micro-primary" onClick={() => onNative(exported.artifacts.find(file => file.name === "device.gds")!.path)}>Open GDS in native KLayout</button><ul>{exported.artifacts.map(file => <li key={file.path}><code>{file.path}</code></li>)}</ul></>}</Answer>
     <div className="micro-design-grid">
       <aside className="micro-parameters" aria-label="Device parameters"><h3>Geometry</h3>
         <Help id="micro.revision"><label>Device revision<input aria-label="Device revision" value={device.revision} onChange={event => update("revision", event.target.value)} /></label></Help>
-        <small>Change revision when updating a saved device. Dimensions are illustrative, not lab limits.</small>
-        <Help id="micro.mask"><label>Mask layer<select aria-label="Device mask" value={device.maskId} onChange={event => update("maskId", event.target.value)}>{process.profile?.masks.map(mask => <option key={mask.id} value={mask.id}>{mask.id}</option>)}</select></label></Help>
+        {dirty && saved?.configured && <NextRevision saved={saved.device.revision} typed={device.revision} />}<small>Dimensions are illustrative, not lab limits.</small>
+        <Help id="micro.mask"><label>Mask layer<select aria-label="Device mask" value={device.maskId} onChange={event => update("maskId", event.target.value)}><MissingMask id={device.maskId} process={process} />{process.profile?.masks.map(mask => <option key={mask.id} value={mask.id}>{mask.id}</option>)}</select></label></Help>
         {dimensions.map(([key, label, unit]) => <Help key={key} id={`micro.${key}`}><label>{label}<div className="micro-unit-input"><NumberInput label={label} {...DEVICE_LIMITS[key]} value={device[key]} onValue={value => update(key, value)} {...numbers.guard} /><span>{unit}</span></div></label></Help>)}
         <h3>Resistance estimate</h3><Help id="micro.sheet"><label>Sheet resistance (Ω/□)<NumberInput label="Sheet resistance" above={0} max={1000000} unit="Ω/□" optional value={device.sheetResistanceOhm} placeholder="Unknown — no estimate" onValue={value => update("sheetResistanceOhm", value)} {...numbers.guard} /></label></Help>
         <Help id="micro.sheetSource"><label>Property source / assumption<input aria-label="Sheet resistance source" value={device.sheetSource} placeholder="Measured film, paper, or stated assumption" onChange={event => update("sheetSource", event.target.value)} /></label></Help>
@@ -125,9 +135,8 @@ export function MicrofabricationDesigner({ project, process, onSaved, onNative, 
           <g transform="scale(1,-1)">{preview.polygons.map((polygon, index) => <polygon key={index} points={polygon.map(point => point.join(",")).join(" ")} className="micro-conductor" />)}{highlighted.map((box, index) => <rect key={index} x={box[0] - 1} y={box[1] - 1} width={Math.max(2, box[2] - box[0] + 2)} height={Math.max(2, box[3] - box[1] + 2)} className="micro-violation" />)}</g>
         </svg>}</MaskCanvas>
         {preview && <div style={olderSizes(problem)}><div className="micro-metrics"><div><small>Track length</small><strong>{preview.metrics.trackLengthUm.toFixed(1)} µm</strong></div><div><small>Approximate squares</small><strong>{preview.metrics.squares.toFixed(2)}</strong></div><div><small>Estimated resistance</small><strong>{preview.metrics.resistanceOhm === null ? "Unknown" : `${preview.metrics.resistanceOhm.toFixed(2)} Ω`}</strong></div></div><p className="micro-note">{preview.estimateScope}</p>
-          <h3>Geometry checks <small>Click a finding to highlight it</small></h3><div className="micro-checks">{preview.checks.map(check => <button className={selection === check.id ? "selected" : ""} key={check.id} onClick={() => setSelection(check.id)}><span className={`state-badge state-${check.status}`}>{check.status.replaceAll("_", " ")}</span><strong>{check.label}</strong><small>{check.limitUm === undefined ? check.detail : `${check.count} findings · ${check.limitUm} µm · ${check.sourceStatus} rule`}</small></button>)}</div><p className="micro-note">Only width and spacing checks are implemented. Unknown rules are not passed. No lab-qualified DRC, release, overlay, polarity or packaging signoff.</p></div>}
+          <h3>Geometry checks <small>Click a finding to highlight it</small></h3><div className="micro-checks">{preview.checks.map(check => <button className={selection === check.id ? "selected" : ""} key={check.id} onClick={() => setSelection(check.id)}><span className={ruleBadge(check.status, check.count)}>{check.status.replaceAll("_", " ")}</span><strong>{check.label}</strong><small>{check.limitUm === undefined ? check.detail : `${check.count} findings · ${check.limitUm} µm · ${check.sourceStatus} rule`}</small></button>)}</div><p className="micro-note">Only width and spacing checks are implemented. Unknown rules are not passed. No lab-qualified DRC, release, overlay, polarity or packaging signoff.</p></div>}
       </div>
     </div>
-    {exported && <div className="micro-export" role="status"><div><strong>Review package recorded · {exported.id}</strong><p>GDS + profile snapshot + parameters + check report + SHA-256 fingerprints. Not a production mask.</p></div><button className="micro-primary" onClick={() => onNative(exported.artifacts.find(file => file.name === "device.gds")!.path)}>Open GDS in native KLayout</button><ul>{exported.artifacts.map(file => <li key={file.path}><code>{file.path}</code></li>)}</ul></div>}
   </div>;
 }

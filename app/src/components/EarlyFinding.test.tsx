@@ -2,8 +2,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Problem } from "../types";
+import type { Job, Problem } from "../types";
 import { EarlyFinding } from "./EarlyFinding";
+import { FlowPanel } from "./FlowPanel";
 
 const row = (job: string, check = "hold"): Problem => ({
   id: `early-${job}-${check}`, source: "build", severity: "error", job, check, action: "run.steps",
@@ -22,7 +23,7 @@ it("says once in short words that the running build cannot pass", () => {
   show([row("asic-1")]);
   expect(host.querySelector("[role=alert]")!.textContent).toContain("This build cannot pass any more. Hold timing has failed already: 9 pins change too early for the clock, worst bidir_PAD[2] by 2.447 ns.");
   expect(host.textContent).not.toContain("Worst hold slack");
-  expect(host.textContent).toContain("Stop now: the results of this build are lost.");
+  expect(host.textContent).toContain("Stop now: the finished steps are kept, but this build gives no verdict.");
 });
 
 it("Stop now stops the build", () => {
@@ -51,6 +52,34 @@ it("asks for one build at a time when two run", () => {
   act(() => button("Go on").click());
   act(() => button("Stop now").click());
   expect(stop.mock.calls).toEqual([["asic-8"]]);
+});
+
+it("stays in the panel of the build after Go on, and its stage is not called a success", () => {
+  const stages = [["placement", "success"], ["sta", "success"], ["drc_lvs", "running"]].map(([id, status]) => ({ id, label: id, status, startedAt: "2026-12-22T05:00:00Z", completedAt: null }));
+  const panel = (problems: Problem[], status = "running") => act(() => root.render(<FlowPanel tool={null} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} problems={problems}
+    asic={{ flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 } }} job={{ id: "asic-9", status, logs: [], progress: 0, createdAt: "2026-12-22T05:00:00Z", startedAt: null, stages, artifacts: [] } as unknown as Job} />));
+  const shown = () => [...host.querySelectorAll(".flow-stage")].map(item => item.className.split(" ")[1]);
+  panel([row("asic-9")]);
+  expect(host.querySelector(".flow-error")!.textContent).toBe("This build cannot pass any moreHold timing has failed already: 9 pins change too early for the clock, worst bidir_PAD[2] by 2.447 ns.");
+  expect(shown()).toEqual(["success", "failed", "running"]);
+  panel([row("asic-8")]); // the fault of another build
+  expect(host.querySelector(".flow-error")).toBeNull();
+  expect(shown()).toEqual(["success", "success", "running"]);
+  panel([{ ...row("asic-9"), message: "Hold timing had failed when this build was stopped: 9 pins change too early for the clock (Worst hold slack -2.447 ns, checked corners: *)." }], "cancelled");
+  expect(host.querySelector(".flow-error")!.textContent).toBe("This build could not have passedHold timing had failed when this build was stopped: 9 pins change too early for the clock.");
+  expect(shown()).toEqual(["success", "failed", "running"]);
+  panel([row("asic-9")], "succeeded"); // an old row: the end has its own list of checks
+  expect(host.querySelector(".flow-error")).toBeNull();
+});
+
+it("asks nothing more once the build was told to stop, and nothing about a stopped one", () => {
+  const draw = (run: { id: string; status: string; stopping?: boolean }) => act(() => root.render(<EarlyFinding problems={[row("asic-10")]} runs={[run]} onStop={vi.fn()} />));
+  draw({ id: "asic-10", status: "running" });
+  expect(host.textContent).toContain("cannot pass");
+  draw({ id: "asic-10", status: "running", stopping: true });
+  expect(host.textContent).toBe("");
+  draw({ id: "asic-10", status: "cancelled" });
+  expect(host.textContent).toBe("");
 });
 
 it("is silent without a fault, for another build and when the build has ended", () => {

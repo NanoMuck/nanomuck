@@ -51,3 +51,15 @@ it("the menu of the last row stays inside the window, has the focus and gives it
   expect(ui.menu()).toBeNull();
   expect(ui.at()).toBe("README.md");
 });
+
+it("only the desktop program can show a file in its folder of Windows", async () => {
+  const ui = await mount(), names = () => [...ui.menu()!.querySelectorAll("button")].map(one => one.textContent);
+  const open = () => act(async () => { ui.row("README.md").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 40, clientY: 40 })); });
+  await open(); expect(names()).not.toContain("Show in folder");
+  await ui.key("Escape");
+  vi.stubGlobal("__TAURI_INTERNALS__", {});
+  try {
+    await open(); await act(async () => { [...ui.menu()!.querySelectorAll("button")].find(one => one.textContent === "Show in folder")!.click(); });
+  } finally { vi.unstubAllGlobals(); }
+  expect(ui.action).toHaveBeenLastCalledWith("show", { path: "README.md", kind: "file" });
+});

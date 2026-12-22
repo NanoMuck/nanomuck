@@ -11,7 +11,7 @@ export const FOCUS_FRAMES = 60;
  * An open modal dialog holds the focus and the element is outside it. A panel is never focused out from under a dialog: a late frame
  * would take the keys from the command palette typed ahead of the last command, and its Enter would no longer run anything.
  */
-const underDialog = (element: HTMLElement): boolean => {
+const underDialog = (element: Element): boolean => {
   const dialog = document.activeElement?.closest('[aria-modal="true"]');
   return Boolean(dialog && !dialog.contains(element));
 };
@@ -24,7 +24,7 @@ const underDialog = (element: HTMLElement): boolean => {
  */
 export function createFocusRequester(nextFrame: (callback: () => void) => void = callback => { window.requestAnimationFrame(callback); }) {
   let latest = 0;
-  return (find: () => HTMLElement | undefined): void => {
+  return (find: () => HTMLElement | SVGElement | undefined): void => {
     const request = ++latest;
     const from = document.activeElement;
     const attempt = (frame: number) => {

@@ -15,6 +15,7 @@ from nanomuckd.models import FlowAdapterStatus, ProjectInfo
 from nanomuckd.pipeline import (
     STAGE_IDS,
     PipelineError,
+    _stage_metrics,
     build_pipeline,
     list_runs,
     record_external_outcome,
@@ -708,3 +709,11 @@ def test_a_timing_file_is_named_as_used_only_when_the_chip_uses_it(tmp_path: Pat
     assert inputs()["state"] == state and says in inputs()["detail"]
     del project.descriptor["chip"]  # without pads the file of the design is the file of the build
     assert inputs()["state"] == "passed"
+
+
+@pytest.mark.parametrize("stage", ["floorplan", "placement"])
+def test_the_utilisation_of_a_stage_is_a_percent(tmp_path: Path, stage: str) -> None:
+    found = _stage_metrics(tmp_path, None, "asic-1", [], stage,
+                           {"design__instance__utilization": 0.568115})
+    assert found == [{"key": "design__instance__utilization", "label": "Utilisation",
+                      "value": 56.8115, "unit": "%"}]

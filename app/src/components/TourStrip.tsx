@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, CircleDashed, GraduationCap, LoaderCircle, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { showCheckCard } from "../ide/checkWish";
 import { openDoc } from "../ide/docs";
 import { samplesOf, type TourLesson } from "../learning/ideLessons";
 import { needsFirst, PROJECT_NEEDS, type StepState } from "../learning/tourFacts";
@@ -114,7 +115,7 @@ export function TourStrip({ inside, from = tour }: { inside?: "microfabrication"
         {/* Inside a dialog these would open something behind it. */}
         {!inside && state.is === "project" && !first && <Button onClick={() => from.execute(sample ? "file.examples" : "file.new-project")}>{sample ? "Examples" : "New project"}</Button>}
         {!inside && state.is === "tools" && <Button onClick={() => from.execute("tools.readiness")}>Set up tools</Button>}
-        {!inside && step.go && state.is !== "project" && state.is !== "tools" && <Button onClick={() => from.execute(step.go!)}>Show me</Button>}
+        {!inside && step.go && state.is !== "project" && state.is !== "tools" && <Button onClick={() => { if (step.card) showCheckCard(step.card); from.execute(step.go!); }}>Show me</Button>}
         {lesson.steps[0] !== step && <Button variant="ghost" onClick={press(from.back)}>Go back</Button>}
         {sayIt && <Button variant="ghost" onClick={press(() => from.pass())}>Skip step</Button>}
       </> : <>

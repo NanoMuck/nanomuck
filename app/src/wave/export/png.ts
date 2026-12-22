@@ -81,6 +81,13 @@ function write(ctx: Ctx, text: string, x: number, y: number, width: number, colo
   ctx.fillText(fitted(ctx, text, width), x, y);
 }
 
+/** Name and value of a curve. Where both have no room the name is cut in its middle: its end tells the curves apart, and the value is what is read. */
+function named(ctx: Ctx, name: string, value: string, width: number): string {
+  let text = `${name}${value}`;
+  for (let keep = name.length - 1; keep >= 4 && ctx.measureText(text).width > width; keep--) text = `${name.slice(0, Math.ceil(keep / 2))}…${name.slice(name.length - Math.floor(keep / 2))}${value}`;
+  return text;
+}
+
 function page(style: PngStyle, width: number, height: number) {
   const factory = style.createCanvas ?? domCanvas;
   const top = style.caption === null ? 0 : CAPTION_HEIGHT;
@@ -162,22 +169,31 @@ export interface AnalogPngInput extends PngStyle {
   /** The size of the plot on screen. */
   plotWidth: number;
   plotHeight: number;
-  /** The legend column. */
+  /** The legend column on screen; it grows to the longest name and value, up to half of the picture. */
   legendWidth: number;
 }
 
 export function analogPng(input: AnalogPngInput): Promise<PngResult> {
-  const { data, state, palette, font, forcedColors, legendWidth } = input;
+  const { data, state, palette, font, forcedColors } = input;
   const width = Math.max(200, Math.round(input.plotWidth)), height = Math.max(120, Math.round(input.plotHeight));
-  const sheet = page(input, legendWidth + width, height);
-  const { ctx, factory, top } = sheet;
   const view = state.zoom.present.x, xScale = state.edits.present.xScale;
+  const factory = input.createCanvas ?? domCanvas;
   const waveSize = pngSize(width, height);
   const wave = surface(factory, waveSize.width, waveSize.height), over = surface(factory, waveSize.width, waveSize.height);
   wave.ctx.fillStyle = palette.bg;
   wave.ctx.fillRect(0, 0, width, height);
   const mono = `${font.size}px ${font.mono}`;
   const layout = layoutPlot(data, state, height - RULER_HEIGHT);
+  const active = state.cursors[state.cursors.active] ?? state.cursors.a ?? state.cursors.b;
+  const valueOf = (name: string, box: (typeof layout.boxes)[number]): string => {
+    const reading = active === null ? null : readAt(data, name, box.scale, xScale, active);
+    return reading && reading.display === reading.display ? `  ${formatSI(reading.display, box.unit, 6)}` : "";
+  };
+  wave.ctx.font = mono;
+  const longest = Math.max(0, ...layout.boxes.flatMap((box) => box.traces.map((trace) => wave.ctx.measureText(`${trace.name}${valueOf(trace.name, box)}`).width)));
+  const legendWidth = Math.min(width, Math.max(input.legendWidth, Math.ceil(longest) + 36));
+  const sheet = page(input, legendWidth + width, height);
+  const { ctx, top } = sheet;
   const frame = buildPlotFrame(data, layout, {
     x: view, xScale, zoomY: state.zoom.present.y, width, top: RULER_HEIGHT, bottom: height, selected: null, focus: null,
     measure: (text) => { wave.ctx.font = mono; return wave.ctx.measureText(text).width; },
@@ -194,16 +210,13 @@ export function analogPng(input: AnalogPngInput): Promise<PngResult> {
   });
   drawOverlay(over.ctx, { ...base, layer: "overlay", cursors, markers: [] });
   const dots: CursorDot[] = [];
-  const active = state.cursors[state.cursors.active] ?? state.cursors.a ?? state.cursors.b;
   for (const lane of frame.drawn) {
     let y = top + Math.max(RULER_HEIGHT, lane.y) + 10;
     for (const trace of lane.box.traces) {
-      const reading = active === null ? null : readAt(data, trace.name, lane.box.scale, xScale, active);
       if (y < top + height) {
         ctx.fillStyle = traceColor(palette, trace.color, forcedColors);
         ctx.fillRect(8, y - 2, 14, 4);
-        const value = reading && reading.display === reading.display ? `  ${formatSI(reading.display, lane.box.unit, 6)}` : "";
-        write(ctx, `${trace.name}${value}`, 28, y, legendWidth - 36, palette.text);
+        write(ctx, named(ctx, trace.name, valueOf(trace.name, lane.box), legendWidth - 36), 28, y, legendWidth - 36, palette.text);
         y += font.size + 8;
       }
       if (lane.box.lane.logic) continue;

@@ -76,6 +76,15 @@ GF180MCU KLayout DRC deck (Apache License 2.0)
       (gf180mcuD/libs.tech/klayout/tech/drc). Upstream LICENSE kept;
       hashes are in MANIFEST.json.
 
+wafer.space project template and precheck (Apache License 2.0)
+  - targets/wafer-space/run3/template/
+      From https://github.com/wafer-space/gf180mcu-project-template
+      at commit 33194e694f02a392dcf561d7d9fbcc70714cf3af.
+  - targets/wafer-space/run3/precheck/
+      From https://github.com/wafer-space/gf180mcu-precheck
+      at commit 8d58ff75fb9e2169a37876696eb470a42c6c9701.
+  Each directory keeps the upstream LICENSE; the hashes are in MANIFEST.json.
+
 The targets/ directories above are packed into the service program as data.
 The examples/ file and the test fixture are in the source only. The SBOMs list the
 packed ones as part of NanoMuck itself, not as components of their own.
@@ -119,6 +128,9 @@ and src-tauri/Cargo.lock for exact versions and licenses):
   - minisign-verify 0.2.5 (MIT) carries code derived from rust-crypto (Copyright
     Graydon Hoare and the Mozilla Foundation, MIT wording): its LICENSE holds both
     notices (THIRD_PARTY/licenses/minisign-verify-0.2.5-LICENSE.txt).
+  Monaco Editor brings the icon font Codicons by Microsoft Corporation,
+  https://github.com/microsoft/vscode-codicons, under the Creative Commons
+  Attribution 4.0 International license. The font is unchanged.
   The web interface's other npm packages are MIT or ISC, or are offered under two
   licenses; one of those, dompurify (MPL-2.0 OR Apache-2.0), comes with Monaco
   Editor. One more carries code under another license: @viz-js/viz 3.30.0 (MIT) is

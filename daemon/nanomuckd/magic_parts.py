@@ -127,6 +127,29 @@ def parts(root: Path, source: Path) -> Parts:
     return result
 
 
+def start_folder(root: Path, drawing: str) -> str:
+    """The folder of ``drawing``, where Magic is to run, or "" for the main folder of the project.
+
+    Magic saves every new part where it runs. It gets the main folder as a search path then, for
+    the parts that older drawings have there. It stays in the main folder when a line names a
+    folder that counts only from there: Magic would not find that part from anywhere else.
+    """
+    folder = posixpath.dirname(drawing)
+    if not folder or not (root / drawing).is_file():
+        return ""
+    for name, own in used(_read(root / drawing)):
+        part = posixpath.join(own, f"{name}.mag")
+        if own and not own.startswith(("/", "~", "$")) and (root / part).is_file() \
+                and not (root / folder / part).is_file():
+            return ""
+    return folder
+
+
+def start_file(kit_file: str, folder: str) -> str:
+    """Magic's start-up file for a run in ``folder``: that of the kit, and the main folder."""
+    return f"source {{{kit_file}}}\naddpath {{{posixpath.relpath('.', folder)}}}\n"
+
+
 def leads_out(source: Path) -> bool:
     """Whether the copy of the drawing in a run can name another folder than the drawing."""
     return any(own and not own.startswith(("~", "$")) for _, own in used(_read(source)))

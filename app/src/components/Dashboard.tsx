@@ -1,3 +1,4 @@
+import { roundClosed } from "../ide/dates";
 import type { CommandArgs } from "../ide/commands";
 import { layoutRunOf } from "../ide/layoutRuns";
 import { PanelTools } from "./PanelTools";
@@ -26,7 +27,7 @@ export function resultActionLabel(action: string, state: ResultState): string {
 /** The Journey's row when the next step belongs to no recorded result: setting up, watching, or the fabrication target. */
 function extraRowTitle(next: NextStep): string {
   if (next.row === TARGET_ROW) return "Fabrication target";
-  return next.state === "set-up-tools" ? "Tools" : "Runs";
+  return next.state === "set-up-tools" ? "Tools" : next.state === "all-passed" ? "What comes next" : "Runs";
 }
 
 /** The project at a glance: the Journey list (every result with a distinct state, the next step highlighted),
@@ -94,7 +95,7 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
         <h3>Target</h3>
         <strong>{overview.target.title}</strong>
         {overview.target.detail && <span>{overview.target.detail}</span>}
-        {overview.target.deadline && <small>Deadline {overview.target.deadline}{new Date().toLocaleDateString("sv-SE") > overview.target.deadline ? ", passed" : ""} (check the organiser for current dates)</small>}
+        {overview.target.deadline && <small>{roundClosed(overview.target.deadline) ? `This round closed on ${overview.target.deadline}. You can still build and check the chip.` : `Hand in by ${overview.target.deadline} (check the organiser for current dates).`}</small>}
         {overview.target.action && <button onClick={() => onAction(overview.target.action!)}>Open target</button>}
       </div>
       <div className="dash-card">
@@ -117,13 +118,13 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
     </details>
 
     {overview.waivers.length > 0 && <section className="dash-section">
-      <h2>Waivers</h2>
-      <div className="dash-table-scroll"><table className="dash-results dash-waivers" role="table" aria-label="Waivers">
+      <h2>Accepted findings</h2>
+      <div className="dash-table-scroll"><table className="dash-results dash-waivers" role="table" aria-label="Accepted findings">
         <thead className="dash-visually-hidden"><tr role="row">{["Check", "Run ID", "Reason", "Recorded by"].map(name => <th key={name} role="columnheader" scope="col">{name}</th>)}</tr></thead>
         <tbody>{overview.waivers.map((waiver) => <tr role="row" key={`${waiver.job}-${waiver.check}`}>
         <td role="cell">{waiver.label ?? waiver.check}</td><td role="cell"><code>{waiver.job}</code></td><td role="cell" className="dash-detail">{waiver.reason}</td><td role="cell">{waiver.author}, {waiver.date}</td>
       </tr>)}</tbody></table></div>
-      <small className="muted">A waiver covers one build. A new build shows the finding again until someone reviews it.</small>
+      <small className="muted">This counts for one build. A new build shows the finding again.</small>
     </section>}
   </div>;
 }

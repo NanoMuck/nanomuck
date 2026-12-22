@@ -11,10 +11,10 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const lib = "gf180mcu_fd_sc_mcu7t5v0";
 const cell = (short: string, about: string, weak = false) => ({ name: `${lib}__${short}`, short, area: 20, function: "", about, inRow: weak ? 4 : 2, weak });
-const choices: CellChoices = {
+const choices: CellChoices & { build: { final?: boolean } } = {
   pdk: "gf180mcuD", library: lib, error: null,
   cells: [cell("nor4_1", "A NOR gate with 4 inputs in size 1.", true), cell("nor2_1", "A NOR gate with 2 inputs in size 1."), cell("dffrnq_1", "A flip-flop: it stores one bit on a clock edge in size 1.")],
-  build: { run: "asic-1", step: "55-openroad-stapostpnr", corners: ["max_ss_125C_4v50"], slowest: [{ name: "gf180mcu_fd_io__bi_24t", short: "bi_24t", delayNs: 2.8, count: 38 }, { name: `${lib}__dffrnq_1`, short: "dffrnq_1", delayNs: 2.33, count: 788 }], counts: { [`${lib}__dffrnq_1`]: 788 } },
+  build: { run: "asic-1", step: "55-openroad-stapostpnr", final: true, corners: ["max_ss_125C_4v50"], slowest: [{ name: "gf180mcu_fd_io__bi_24t", short: "bi_24t", delayNs: 2.8, count: 38 }, { name: `${lib}__dffrnq_1`, short: "dffrnq_1", delayNs: 2.33, count: 788 }], counts: { [`${lib}__dffrnq_1`]: 788 } },
 };
 
 let root: Root | null = null;
@@ -40,7 +40,7 @@ describe("the list of cells to leave out", () => {
     const apply = vi.fn();
     const host = await mount(<CellPicker descriptorPath="demo/x.sbproj" value={[`${lib}__dly*`]} onClose={() => {}} onApply={apply} />);
     expect(api.cellChoices).toHaveBeenCalledWith("demo/x.sbproj");
-    expect(host.textContent).toContain("· 3 cells. Times: newest build asic-1, the longest single step of each cell on the slowest paths of 1 corner.");
+    expect(host.textContent).toContain("· 3 cells. Times: newest build with timing after the layout asic-1, the longest single step of each cell on the slowest paths of 1 corner.");
     expect(rows()).toEqual(["dffrnq_1", "nor4_1", "nor2_1"]);
     expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe(`${lib}__dly*`);
     expect(host.querySelector(".cell-picker-table tbody tr:nth-child(2)")!.textContent).toContain("weak");
@@ -51,6 +51,13 @@ describe("the list of cells to leave out", () => {
     expect(host.textContent).toContain("2 cells and 1 pattern left out.");
     await act(async () => { button("Use these").click(); });
     expect(apply).toHaveBeenCalledWith([`${lib}__dly*`, `${lib}__nor2_1`, `${lib}__nor4_1`]);
+  });
+
+  it("says that the times are an estimate when no build has got as far as the timing after its layout", async () => {
+    vi.mocked(api.cellChoices).mockResolvedValue({ ...choices, build: { ...choices.build!, final: false, counts: {} } } as typeof choices);
+    const host = await mount(<CellPicker descriptorPath="demo/x.sbproj" value={[]} onClose={() => {}} onApply={() => {}} />);
+    expect(host.textContent).toContain("Times: newest build asic-1, the longest single step");
+    expect(host.textContent).toContain("They are an early estimate from before the layout: build to the end before you choose cells by them.");
   });
 
   it("closes without saving when nothing changed, and keeps the order of the project", async () => {

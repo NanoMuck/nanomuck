@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +21,7 @@ from nanomuckd.freshness import staleness
 from nanomuckd.job_records import readable
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectService
-from nanomuckd.run_verdict import current_run
+from nanomuckd.run_verdict import current_run, is_open
 from nanomuckd.targets import tinytapeout as tt
 from nanomuckd.targets import tt_github, wafer_space
 from nanomuckd.targets.tt_export import export_status
@@ -156,6 +155,11 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
     def stale(job: dict) -> str | None:
         return staleness(job, descriptor, files_now)
 
+    # After the last day a finished chip stays finished, but nothing says "hand it in".
+    last_day = (tt.shuttle_of(descriptor).deadline if target else
+                wafer_space.run_of(descriptor).deadline if ws else None)
+    closed = tt.round_closed(last_day)
+
     stages = []
     # 1. Target
     if target:
@@ -165,8 +169,8 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
                              f"{target.get('tiles', '1x1')} tile.", "tools.tinytapeout"))
     elif ws:
         run = wafer_space.run_of(descriptor)
-        due = (f"GDS was due {run.deadline}, that date has passed"
-               if date.today().isoformat() > run.deadline else f"GDS due {run.deadline}")
+        due = (f"this round closed on {run.deadline}"
+               if closed else f"hand in by {run.deadline}")
         stages.append(_stage(1, "Choose a fabrication target", "done",
                              f"{run.title}, {ws.get('slot', '0p5x0p5')} slot ({due}; check "
                              "wafer.space for current dates).",
@@ -257,7 +261,7 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
                              "Choose a target first.", None))
     if accepted:
         review = [check["label"] for check in build["buildEvidence"]["checks"]
-                  if check["status"] == "review"]
+                  if is_open(check)]
         stages.append(_stage(5, "Run the required checks", "done",
                              "Build accepted on the current design and settings" + (
                                  f"; {len(review)} item(s) to review: " + ", ".join(review[:4])
@@ -297,12 +301,17 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
                 github_ok = verified
                 status = "done" if verified else "todo"
                 detail = (f"Exported {archive}; local checks passed. {github_detail}"
-                          + ("." if verified else ". Fix it before submitting."))
+                          + ("." if verified or closed else ". Fix it before submitting."))
             else:
                 status, detail = "done", (f"Exported {archive}; its test, gl_test and docs "
-                                          "checks passed locally. Push it to a public GitHub "
-                                          "repository, then check the official workflows "
-                                          "(Find an action > Tiny Tapeout).")
+                                          "checks passed locally." + (
+                                              "" if closed else
+                                              " Push it to a public GitHub repository, then "
+                                              "check the official workflows "
+                                              "(Find an action > Tiny Tapeout)."))
+            if closed and not why and checks is not None and not failing:
+                detail += (f" This round closed on {last_day}. Keep the export and look for the "
+                           "next round on tinytapeout.com.")
             stages.append(_stage(6, "Export a submission package", status, detail,
                                  "tools.tinytapeout", archive))
         else:
@@ -316,6 +325,9 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
             gds = f".wafersmith/runs/{build['id']}/design/runs/{build['id']}/final/gds/" \
                   f"{wafer_space.TOP}.gds"
             stages.append(_stage(6, "Export a submission package", "done",
+                                 f"{gds} passed wafer.space's official precheck locally. This "
+                                 f"round closed on {last_day}. Keep the file and look for the "
+                                 "next round on wafer.space." if closed else
                                  f"Submit {gds} through wafer.space: it passed their official "
                                  "precheck locally. Their own review is authoritative.",
                                  "tools.waferspace", build["id"]))
@@ -359,6 +371,7 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
                              "Choose a target first.", None))
 
     next_stage = next((stage for stage in stages if stage["status"] == "todo"), None)
-    ready = all(stage["status"] in {"done", "not_applicable"} for stage in stages[:6])
+    ready = not closed and all(stage["status"] in {"done", "not_applicable"}
+                               for stage in stages[:6])
     return {"stages": stages, "next": next_stage["number"] if next_stage else None,
             "readyToSubmit": ready, "githubVerified": github_ok}

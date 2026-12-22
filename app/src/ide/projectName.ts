@@ -1,4 +1,4 @@
-import { windowsNameProblem } from "./fileNames";
+import { hdlNameProblem, windowsNameProblem } from "./fileNames";
 
 /**
  * The one check of a project name in the window. The service refuses the same names
@@ -18,4 +18,11 @@ export function projectNameProblem(name: string): string | null {
   if (!PROJECT_NAME.test(name)) return PROJECT_NAME_RULE;
   // Windows drops a space or a dot at the end of a folder name, so the folder would not be the one that was named.
   return windowsNameProblem(name);
+}
+
+/** The name of a project as the name of its module, circuit or cell: "Traffic Light" gives traffic_light. */
+export function moduleNameFrom(project: string): string {
+  const name = project.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  if (!name) return "my_design";
+  return /^[a-z]/.test(name) && !hdlNameProblem(name) && !windowsNameProblem(name) ? name : `my_${name}`;
 }

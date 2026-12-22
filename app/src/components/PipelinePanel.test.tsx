@@ -14,7 +14,7 @@ import { PipelinePanel, type PipelinePanelProps } from "./PipelinePanel";
 import { textWithInfo } from "../ui/testing";
 
 vi.mock("../api/client", () => ({
-  api: { listPipelines: vi.fn(), getPipeline: vi.fn(), startPipeline: vi.fn(), cancelPipeline: vi.fn(), recordExternalOutcome: vi.fn(), earlierRuns: vi.fn() },
+  api: { listPipelines: vi.fn(), getPipeline: vi.fn(), startPipeline: vi.fn(), cancelPipeline: vi.fn(), startJobNow: vi.fn(), recordExternalOutcome: vi.fn(), earlierRuns: vi.fn() },
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -573,6 +573,49 @@ describe("a run in progress", () => {
     expect(api.getPipeline).toHaveBeenCalledTimes(3); // polling stopped once nothing was running
   });
 
+  it("says that the build waits in line and for what, starts it now, and counts no waiting time", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-23T04:20:00Z") });
+    const WAITS = "Waits until the build of CORDIC has ended. Then it starts by itself, with your files as they are at that moment.";
+    const waiting: PipelineRecord = { ...inFlight("lint"), createdAt: "2026-11-23T02:20:00Z", completedAt: null, buildStatus: "queued", waits: WAITS, waitedSeconds: 0 };
+    waiting.stages = waiting.stages.map(item => item.state === "running" ? { ...item, state: "pending" as const } : item);
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running" })] });
+    vi.mocked(api.getPipeline).mockResolvedValue(waiting);
+    vi.mocked(api.cancelPipeline).mockResolvedValue(manifest("running"));
+    await mount();
+    expect(text(host().querySelector('[role="status"]'))).toBe("The build waits in line.");
+    const summary = host().querySelector(".pl-summary")!;
+    expect(text(summary.querySelector(".pl-chip-big"))).toBe("Waits in line");
+    expect(text(summary)).toContain(WAITS);
+    expect(text(summary)).toContain("Two builds at once can need more memory than Linux has.");
+    expect(text(summary)).toContain("asked for ");
+    expect(text(summary)).not.toMatch(/elapsed|started |A run is in progress/);
+    await click(button("Start now"));
+    expect(vi.mocked(api.startJobNow).mock.calls).toEqual([[COUNTER_BUILD]]);
+    // Nothing is lost with it, so taking it out of the line asks no question.
+    await click(button("Cancel run"));
+    expect(openQuestion()).toBeNull();
+    expect(api.cancelPipeline).toHaveBeenCalledTimes(1);
+
+    vi.mocked(api.getPipeline).mockResolvedValue({ ...inFlight("lint"), createdAt: "2026-11-23T02:20:00Z", completedAt: null, buildStatus: "running", waits: null, waitedSeconds: 7170 });
+    await tick(1500);
+    expect(text(host().querySelector('[data-testid="run-progress"]'))).toMatch(/ · 3\d(\.\d)? s elapsed$/);
+    expect(button("Start now")).toBeUndefined();
+    vi.mocked(api.getPipeline).mockResolvedValue({ ...counter(), createdAt: "2026-11-23T02:20:00Z", completedAt: "2026-11-23T04:25:00Z", waitedSeconds: 7200 });
+    await tick(1500);
+    expect(text(host().querySelector(".pl-summary .pl-meta"))).toMatch(/asked for .* · waited 2 h.* · took 5 min/);
+  });
+
+  it("does not speak of finished steps while the run is still in its simulation", async () => {
+    const early: PipelineRecord = { ...inFlight("lint"), jobs: { simulation: "sim-1", build: null }, buildStatus: null, manifest: manifest("running", { phase: "simulation", asicJobId: null }) };
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running", buildJobId: null })] });
+    vi.mocked(api.getPipeline).mockResolvedValue(early);
+    await mount();
+    await click(button("Cancel run"));
+    expect(openQuestion()).toMatchObject({ title: "Stop the run?", message: expect.stringContaining("Its result is lost") });
+    await act(async () => answer("no"));
+    expect(api.cancelPipeline).not.toHaveBeenCalled();
+  });
+
   it("shows the cancel error instead of pretending the run stopped", async () => {
     vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running" })] });
     vi.mocked(api.getPipeline).mockResolvedValue(inFlight("cts"));
@@ -593,6 +636,32 @@ describe("a run in progress", () => {
     expect(api.getPipeline).toHaveBeenCalledWith(project.descriptorPath, PIPELINE_ID);
     expect(stage("synthesis").dataset.state).toBe("running");
     expect(button("Run RTL to GDS").disabled).toBe(true);
+  });
+
+  it("shows the running build of \"Build chip\", although a newer one was cancelled", async () => {
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run("asic-newer", { source: "build", status: "cancelled" }), run(PIPELINE_ID, { source: "build", status: "running" })] });
+    vi.mocked(api.getPipeline).mockImplementation(async (_path, id) => id === PIPELINE_ID ? inFlight("synthesis") : counter());
+    await mount();
+    await settle();
+    expect(stage("synthesis").dataset.state).toBe("running");
+  });
+
+  it("goes back to the running build when it is asked for, and leaves an earlier run alone when it is not", async () => {
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "build", status: "running" }), run(COUNTER_BUILD)] });
+    vi.mocked(api.getPipeline).mockImplementation(async (_path, id) => id === PIPELINE_ID ? inFlight("cts") : counter());
+    const onFollowed = vi.fn();
+    await mount({ onFollowed });
+    await settle();
+    await choose(field("Run"), COUNTER_BUILD);
+    await settle();
+    await mount({ onFollowed, revision: "later" });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 2100)); });
+    expect(stage("cts").dataset.state).toBe("passed");
+    expect(onFollowed).not.toHaveBeenCalled();
+    await mount({ onFollowed, revision: "later", followRequest: 1 });
+    await settle();
+    expect(stage("cts").dataset.state).toBe("running");
+    expect(onFollowed).toHaveBeenCalledTimes(1);
   });
 
   it("offers to show a running run while an older one is on screen, and keeps Run disabled", async () => {

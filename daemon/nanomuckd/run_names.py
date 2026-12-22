@@ -15,12 +15,26 @@ KIND_LABELS = {
 }
 
 
+# The digital checks share one kind: their run's id begins with the name of the check. The window
+# has the same four names (`app/src/ide/runName.ts`), and its cards too.
+CHECK_NAMES = {"formal": "Formal checks", "equivalence": "Reference equivalence",
+               "cdc": "Clock / reset review", "constraints": "Draft constraints"}
+
+
+def run_word(kind: str) -> str:
+    """The kind of a run in the middle of a sentence: "ASIC build", "layout check (DRC, LVS)"."""
+    label = KIND_LABELS.get(kind, kind.replace("_", " "))
+    return label if label[1:2].isupper() else label[:1].lower() + label[1:]
+
+
 def run_name(record: dict[str, Any]) -> str:
     if record.get("runName"):
         return str(record["runName"])
     project = str(record.get("projectName") or "Project")[:80]
     kind = str(record.get("kind") or "run")
     label = KIND_LABELS.get(kind, kind.replace("_", " ").title())
+    if kind == "digital_verification":
+        label = CHECK_NAMES.get(str(record.get("id") or "").partition("-")[0], label)
     block = (record.get("runOptions") or {}).get("block")
     if block:
         label += f" / {str(block)[:40]}"

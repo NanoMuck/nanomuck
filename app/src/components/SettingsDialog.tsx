@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useEffect, useState } from "react";
 import { DEFAULT_PREFERENCES, normalizePreferences, type Preferences } from "../ide/preferences";
 import { THEME_LABELS, applyTheme, type ThemeName } from "../ide/theme";
 import { PaletteChoice } from "./PaletteChoice";
@@ -7,7 +7,13 @@ import { Modal, NumberInput, useNumberProblems } from "../ui";
 import { Help } from "./FieldHelp";
 
 // `updates` (UPD-2, docs/UPDATES.md) is the window's update controller; its choices are saved as they are made, not by Save settings.
-export function SettingsDialog({ preferences, onSave, onClose, updates }: { preferences: Preferences; onSave: (preferences: Preferences) => void; onClose: () => void; updates?: UpdatesHandle }) {
+export function SettingsDialog({ preferences, onSave, onClose, updates, part }: { preferences: Preferences; onSave: (preferences: Preferences) => void; onClose: () => void; updates?: UpdatesHandle; part?: "updates" }) {
+  const updatesPart = useRef<HTMLDivElement>(null);
+  useEffect(() => { // asked for by name: the dialog begins there and not at the colours
+    if (part !== "updates") return;
+    updatesPart.current?.scrollIntoView?.({ block: "start" });
+    updatesPart.current?.querySelector<HTMLElement>("input:not(:disabled), button:not(:disabled)")?.focus({ preventScroll: true });
+  }, [part]);
   const [draft, setDraft] = useState(preferences);
   const numbers = useNumberProblems();
   const set = <K extends keyof Preferences>(key: K, value: Preferences[K]) => setDraft({ ...draft, [key]: value });
@@ -41,7 +47,7 @@ export function SettingsDialog({ preferences, onSave, onClose, updates }: { pref
         <small>New projects are created here unless you choose another folder in the New project form. Leave empty to choose each time.</small>
       </fieldset>
       <fieldset><legend>Terminal</legend>{number("terminalFontSize", "Terminal font size", 8, 32)}</fieldset>
-      {updates && <UpdateSettings updates={updates} />}
+      {updates && <div ref={updatesPart}><UpdateSettings updates={updates} /></div>}
       <div className="dialog-bar"><button onClick={() => { setDraft(DEFAULT_PREFERENCES); void applyTheme(DEFAULT_PREFERENCES.theme, DEFAULT_PREFERENCES.palette); numbers.reset(); }}>Restore defaults</button></div>
     </div>
   </div></Modal>;

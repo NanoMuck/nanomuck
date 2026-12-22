@@ -10,7 +10,7 @@ Netgen, ngspice, Xschem and Verilator do the engineering. NanoMuck installs and
 pins them, drives them reproducibly, shows every step, and reports their results
 without embellishment.
 
-> **Status: 0.5.0-rc.6, a release candidate for Windows 11 x64, unsigned.** What it contains, and what it does
+> **Status: 0.5.0-rc.7, a release candidate for Windows 11 x64, unsigned.** What it contains, and what it does
 > not, is in [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md). Digital RTL → GDS, analog labs and build
 > experiments work with real tools on Windows (managed WSL2) and Linux. Builds are
 > accepted **fail-closed**: a missing, skipped or disabled check blocks acceptance.

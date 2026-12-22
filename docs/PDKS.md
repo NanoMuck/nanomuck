@@ -126,7 +126,8 @@ A separate DC sweep gave switching points of 0.87 V (SKY130), 1.52 V (GF180) and
 
 1. Create a project from **Process nodes** in the template list (*GF180MCU Node Lab* or
    *IHP SG13G2 Node Lab*). Or choose **Create new project** and then the **Chip process**; a process that is not installed cannot be
-   chosen. In an existing project set `asic.pdk` / `asic.scl` and `analog.pdk`.
+   chosen. In an existing project set `asic.pdk` / `asic.scl` and `analog.pdk`, and `layout.pdk` for a Magic drawing: an empty drawing
+   changes with it, one with shapes stays as it is.
 2. **Build ASIC** (search with Ctrl+Shift+P, or the arrow of the run button) runs LibreLane with that PDK and its standard cells. The same
    fail-closed acceptance applies on every node.
 3. **Run SPICE** loads the node's models for the selected corner.
@@ -297,9 +298,11 @@ ASIC** once (it loads several GB); the chip build of another GF180MCU project do
 GF180MCU project in the Magic window, in the layout check and for the wires in **RC transient**, together with the process kit of that
 template. A drawing downloads nothing: until that build, the runtime's Magic opens and a message names the two faults.
 
-In Design Suite leave Magic on `auto`, or write `8.3.660`. When a project asks there for another version or for a program of its own, its
-checks do not get the newer Magic, and the message about the two faults stays if they run with 8.3.623. The Magic window does not read that
-choice. The other processes are not affected.
+In **Design suite** leave Magic on `auto`, or write `8.3.660`. When a project asks there for another version or for a program of its own, the
+Magic window and the checks take that one, and the message about the two faults stays if it is 8.3.623. The other processes do not get the newer Magic.
+
+**Where Magic puts new parts.** Every device of Magic's **Devices** menu becomes a part, a small drawing of its own. The Magic window of NanoMuck runs in the folder of the drawing, so its parts are
+saved beside it. Before, they went into the main folder of the project. Drawings from then still find their parts there. A drawing that names a part by a path from the main folder opens as before.
 
 **Saving a drawing in Magic.** In the Magic window of NanoMuck, `writeall force` writes only the parts that you changed. It leaves out a part of
 the process kit and names it, because other projects and the chip build use the kit. **File > Save** and `save` write nothing

@@ -5,7 +5,7 @@
  * keep views of their own, a re-run names the traces that are gone, and the handle exports and adds traces.
  */
 import { act, createRef } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AnalogIntegration, type AnalogWaveHandle } from "../integration/AnalogIntegration";
 import type { ViewFileStore } from "../integration/persistence";
 import { viewFilePath } from "../state/persist";
@@ -13,7 +13,7 @@ import { MEMORY_DEBOUNCE_MS } from "../state/session";
 import { analogActions } from "../state/slices/analog";
 import { openBudget } from "../worker/cache";
 import { measureActions } from "../state/slices/analog-measure";
-import { RC_AC, RC_PHASE, RC_TRAN, click, dispatch, mountAnalog, until, type Mounted } from "./analog-doc-support";
+import { RC_AC, RC_PHASE, RC_TRAN, click, csv, cursors, dispatch, mountAnalog, until, type Mounted } from "./analog-doc-support";
 
 let mounted: Mounted | null = null;
 afterEach(async () => { await mounted?.unmount(); mounted = null; });
@@ -58,6 +58,63 @@ describe("analog saved views", () => {
     expect(measure.exprs.map((e) => e.name)).toEqual(["drop"]);
     expect(analog.edits.present.lanes.some((lane) => lane.traces.includes("drop"))).toBe(true);
     expect(again.m.host.querySelector("[data-chip]")).toBeNull();
+  });
+
+  describe("the curve that a measurement of the response takes", () => {
+    const BOTH = csv("frequency_hz,mag(v(in)),mag(v(out))", Array.from({ length: 121 }, (_, i) => Math.pow(10, i / 20)).map((f) => [f, 1, 1 / Math.hypot(1, f / 1000)]));
+    const bandwidth = async (m: Mounted) => {
+      await dispatch(m, measureActions.open("response", "bandwidth"));
+      return m.host.querySelector('.wave-measure tr[data-reading="bandwidth"] .wave-measure-value')!.textContent;
+    };
+    const chosen = (m: Mounted) => m.store.getState().analog.selected;
+
+    it("is the output again after the result is opened a second time in the same window", async () => {
+      const files = memoryFiles();
+      const first = await mount(files, BOTH);
+      expect(chosen(first.m)).toBe("mag(v(out))");
+      const value = await bandwidth(first.m);
+      expect(value).toMatch(/kHz|Hz/);
+      await cursors(first.m, 100);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, MEMORY_DEBOUNCE_MS + 100)); });
+      const kept = { ...window.localStorage };
+      await first.m.unmount();
+      mounted = null;
+      for (const [key, text] of Object.entries(kept)) window.localStorage.setItem(key, String(text));
+      const again = await mount(files, BOTH);
+      expect(again.m.store.getState().analog.cursors.a).toBe(100);
+      expect(chosen(again.m)).toBe("mag(v(out))");
+      expect(await bandwidth(again.m)).toBe(value);
+    });
+
+    it("is the output with a saved view, and the first shown curve when the view hides it", async () => {
+      const files = memoryFiles();
+      const first = await mount(files, BOTH);
+      const value = await bandwidth(first.m);
+      await cursors(first.m, 100);
+      await save(first.m);
+      await until(() => files.written.size === 1);
+      await first.m.unmount();
+      mounted = null;
+      const again = await mount(files, BOTH);
+      expect(again.m.store.getState().analog.cursors.a).toBe(100);
+      expect(chosen(again.m)).toBe("mag(v(out))");
+      expect(await bandwidth(again.m)).toBe(value);
+      await dispatch(again.m, analogActions.toggle("mag(v(out))", false));
+      await save(again.m);
+      await until(() => /"hidden":\s*\[\s*"mag\(v\(out\)\)"/.test([...files.written.values()][0]!));
+      await again.m.unmount();
+      mounted = null;
+      const hidden = await mount(files, BOTH);
+      expect(chosen(hidden.m)).toBe("mag(v(in))");
+    });
+
+    it("is the output again after Revert, where nothing is saved", async () => {
+      const { m, ref } = await mount(memoryFiles(), BOTH);
+      await dispatch(m, analogActions.select("mag(v(in))"), analogActions.cursor("a", 100));
+      await act(async () => { ref.current!.runCommand("view.revert"); });
+      await until(() => m.store.getState().analog.cursors.a !== 100);
+      expect(chosen(m)).toBe("mag(v(out))");
+    });
   });
 
   it("W6-A4 keys differ for tran and ac results that share waveforms.csv, and a project file is keyed by its path", async () => {
@@ -135,6 +192,16 @@ describe("data-4 an export holds no memory for the runs it overlays", () => {
     expect(openBudget()).toBe(left);
   });
 
+  it("names the open run as it is called on screen, and holds a run that writes its signals with capital letters", async () => {
+    const runs = [candidate("drawing", RC_TRAN.replace("v(out)", "V(OUT)"))];
+    const { m, ref } = await mount(memoryFiles(), RC_TRAN, { runName: "Circuit: ring.cir", overlayCandidates: runs });
+    await dispatch(m, measureActions.setRuns(["drawing"]));
+    await until(() => m.host.querySelectorAll('[data-run][data-status="ready"]').length === 1);
+    const text = await exported(ref.current!);
+    expect(text).toContain("Circuit: ring.cir,0,v(out),");
+    expect(text).toContain("drawing,0,v(out),");
+  });
+
   it("data-4: an export that fails on one run releases the runs it did read", async () => {
     const runs = [candidate("ss.csv", RC_TRAN), candidate("broken.csv", "not a waveform")];
     const { m, ref } = await mount(memoryFiles(), RC_TRAN, { overlayCandidates: runs });
@@ -178,6 +245,31 @@ describe("PER-01 the plot is on screen while the saved view is still being read"
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, MEMORY_DEBOUNCE_MS + 300)); });
     return Object.values({ ...localStorage }).filter((value) => String(value).includes("viewport"));
   };
+
+  it("a phase file that comes a moment later leaves no sign of missing rows, and one that never comes does", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const files = memoryFiles(), announced = { companions: [{ name: "phase.csv" }] };
+      const first = await mount(files, RC_AC, { companions: [{ name: "phase.csv", source: RC_PHASE }] });
+      await until(() => first.m.store.getState().analog.traces.length === 2);
+      await save(first.m);
+      await until(() => files.written.size === 1);
+      await first.m.unmount();
+      mounted = null;
+      window.localStorage.clear();
+
+      const { m } = await mount(files, RC_AC, announced);
+      const sign = () => m.host.querySelector('[data-chip="missing"]');
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(m.store.getState().analog.traces).toHaveLength(1);
+      expect(sign()).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(sign()!.textContent).toContain("1 row missing");
+      // The sign goes as soon as the row is there.
+      await dispatch(m, analogActions.ready({ ...m.store.getState().analog, traces: [...m.store.getState().analog.traces, { name: "phase_deg(v(out))", unit: "deg", role: "phase" }], keep: true }));
+      expect(sign()).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
 
   it("an untouched view is not remembered because its phase file arrived during the read", async () => {
     expect(await lateRead(async () => undefined)).toEqual([]);

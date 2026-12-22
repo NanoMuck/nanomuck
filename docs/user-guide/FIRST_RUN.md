@@ -4,7 +4,7 @@ NanoMuck does not say **Ready to build** because a folder exists or a file says 
 separate things, each by asking the thing itself, and shows them one by one with what to do about the
 ones that are not fine. This guide walks the first-run path and explains every state and every button.
 
-> **Status of this guide (0.5.0-rc.6).** Written from the source and checked on one developer PC
+> **Status of this guide (0.5.0-rc.7).** Written from the source and checked on one developer PC
 > (Windows 11 Home Single Language, build 26300, managed runtime already installed) with 0.5.0-beta.1; the
 > names of the redesigned window were updated from the source and not tried in the desktop window. Runtime Setup
 > changed after that check: the filled-in folder, the checks above the button, the restart and the messages were

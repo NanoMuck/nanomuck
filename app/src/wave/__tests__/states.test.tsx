@@ -30,6 +30,8 @@ const TABLE: [StateId, Record<string, string | number>, string, string, string[]
   ["R4", { name: "run.vcd", status: 404 }, "Could not read run.vcd", "The service answered 404.", ["Retry", "Show raw output"]],
   ["R5", {}, "The waveform reader stopped", "Your project was not changed.", ["Retry", "Show raw output"]],
   ["R6", { name: "run.vcd" }, "Not enough memory for run.vcd", "Choose fewer signals to load.", ["Choose signals"]],
+  ["R7", { name: "run.vcd" }, "This file is empty", "run.vcd has no content. Run the simulation again. If it stays empty, check $dumpfile in the testbench.", []],
+  ["R7", { name: "run.csv", reason: "analog" }, "This file is empty", "run.csv has no content. Run the simulation again.", []],
   ["M1", { name: "run.vcd", size: "1.2 GB", n: 90000, proj: "2 GB" }, "run.vcd is large (1.2 GB)", "All 90000 signals need about 2 GB. Choose which to load.", ["Choose signals", "Open in GTKWave"]],
   ["M2", { time: "12 us", end: "about 40 us" }, "Memory limit reached", "Loaded up to 12 us of about 40 us. Choose fewer signals to see the rest.", ["Choose signals", "Keep partial view"]],
   ["M3", { name: "run.vcd" }, "run.vcd is too large for this viewer", "Files over 8 GB open in GTKWave.", ["Open in GTKWave"]],
@@ -79,6 +81,18 @@ describe("W3b1-A3 every state shows exactly its strings and actions", () => {
     await act(async () => root.unmount());
   });
 
+  it("W3b1-A3 Show raw output is there only when the host can show it", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => { root.render(<StateView id="R1" params={{ name: "run.vcd" }} />); });
+    expect(texts(host, "button")).toEqual([]);
+    expect(host.querySelector(".wave-state-actions")).toBeNull();
+    await act(async () => { root.render(<StateView id="R3" params={{ name: "run.vcd" }} actions={{ retry: vi.fn() }} />); });
+    expect(texts(host, "button")).toEqual(["Retry"]);
+    await act(async () => root.unmount());
+  });
+
   it("W3b1-A3 loading is aria-busy, progress is a progressbar, skeleton rows appear after 300 ms", async () => {
     vi.useFakeTimers();
     try {
@@ -125,6 +139,19 @@ describe("W3b1-A3 the states in a document, the host's callbacks, and a project 
     expect(onShowRaw).toHaveBeenCalledTimes(2);
     expect(written).not.toHaveBeenCalled();
     written.mockRestore();
+  });
+
+  it("W3b1-A3 R7 for a file without a byte, as a text and from the service, without a button", async () => {
+    const settled = () => document.querySelector("[data-state]") !== null && !document.querySelector('[aria-busy="true"]');
+    for (const props of [{ source: "", sourceName: "empty.vcd" }, { src: { url: "/api/empty.vcd", name: "empty.vcd", key: "1" } }]) {
+      vi.stubGlobal("fetch", async () => new Response("", { status: 200 }));
+      mounted = await mountDocument({ ...props, onShowRaw: vi.fn() }, { wait: settled });
+      expect(mounted.host.querySelector("[data-state]")!.getAttribute("data-state")).toBe("R7");
+      expect(mounted.host.querySelector(".wave-state-line")!.textContent).toContain("empty.vcd has no content.");
+      expect(texts(mounted.host, ".wave-state button")).toEqual([]);
+      await mounted.unmount(); mounted = null;
+    }
+    vi.unstubAllGlobals();
   });
 
   it("W3b1-A3 N1 under 300 by 160 pixels shows Make this panel larger and calls onRequestExpand", async () => {

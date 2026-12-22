@@ -2,13 +2,16 @@
 
 import hashlib
 import json
+import posixpath
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from nanomuckd import project_trust
-from nanomuckd.hdl import dependencies
+from nanomuckd.declared_files import existing, inside, places
+from nanomuckd.design_hierarchy import module_names
+from nanomuckd.hdl import data_files, dependencies, posix_path
 from nanomuckd.projects import ProjectError
 from nanomuckd.projects.project_file import ENDINGS, PROJECT_ENDING
 
@@ -55,6 +58,11 @@ VENDOR = re.compile(
     r"LEDDA_IP|RGBA_DRV|RGB_DRV|IR_DRV|BARCODE_DRV|LED_DRV_CUR|WARMBOOT|FILTER_50NS))\b",
     re.I,
 )
+
+
+SCANNED = 4 * 1024 * 1024   # a larger text is not read here
+TAKEN = ("This folder holds a project with this name already. Open it instead, "
+         "or choose another name.")
 
 
 def import_rtl(request, projects):
@@ -120,14 +128,55 @@ def import_rtl(request, projects):
     projects._validate(descriptor)
     # An import that is refused changes nothing, the person's yes included.
     if any((root / f"{request.name}{ending}").exists() for ending in ENDINGS):
-        raise ProjectError("This folder holds a project with this name already. Open it instead, "
-                           "or choose another name.")
+        raise ProjectError(TAKEN)
+    for top, names in ((request.top, request.sources),
+                       (request.testbenchTop, request.sources + request.testbenches)):
+        if top and (found := other_modules([root / name for name in names], top,
+                                           request.defines)):
+            files = (" and ".join([", ".join(names[:-1]), names[-1]]) if 1 < len(names) < 4
+                     else names[0] if len(names) == 1 else "the chosen files")
+            raise ProjectError(f"There is no module {top} in {files}. Found: "
+                               f"{', '.join(found[:8])}{' and more' if len(found) > 8 else ''}.")
     target = root / f"{request.name}{PROJECT_ENDING}"
     project_trust.forget(root)  # files from elsewhere: ask again
     # Exclusive creation: never overwrite an existing project or its RTL.
-    with target.open("x", encoding="utf-8") as stream:
-        stream.write(json.dumps(descriptor, indent=2) + "\n")
+    try:
+        with target.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(descriptor, indent=2) + "\n")
+    except FileExistsError as error:   # made by somebody else since the look above
+        raise ProjectError(TAKEN) from error
     return projects.open(str(target))
+
+
+def without_comments(text):
+    """The text with every line where it was, and with its strings: a name can hold //."""
+    return re.sub(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*', lambda m: m[0] if m[0][0] == '"'
+                  else "\n" * m[0].count("\n") or " ", text, flags=re.S)
+
+
+def defines_module(text, name):
+    """Whether something with this name begins here that can be a top, in a comment or an `ifdef
+    too. A comment can also stand between the word module and the name."""
+    begins = re.compile(rf"\b(?:(?:macro)?module|program|interface)\s+(?:(?:automatic|static)\s+)?"
+                        rf"{re.escape(name)}(?![\w$])")
+    return any(begins.search(one) for one in (text, without_comments(text)))
+
+
+def may_hide_a_module(text):
+    """Whether a macro or an escaped name brings a module whose name cannot be read here."""
+    return re.search(r"\bmodule\s+[`\\]|`define\b(?:\\\r?\n|[^\n])*\bmodule\b", text) is not None
+
+
+def other_modules(paths, top, defines):
+    """The modules in these files when the top is surely none of them. Empty when it is there, or
+    may be: an included file or a macro can bring a module that these files do not show."""
+    if any(path.stat().st_size > SCANNED for path in paths):
+        return []
+    texts = [path.read_text(encoding="utf-8", errors="replace") for path in paths]
+    if any(defines_module(text, top) or may_hide_a_module(text) or "`include" in text
+           for text in texts):
+        return []
+    return sorted({name for text in texts for name in module_names(text, set(defines))})
 
 
 DECLARED = re.compile(r"\b(?:reg|logic|bit)\b(?:\s+(?:signed|unsigned)\b)?(?:\s*\[[^\]]*\])*")
@@ -198,59 +247,172 @@ def start_values(text):
     return list(found.items())
 
 
+READMEM = re.compile(r'\$readmem[hb]\s*\(\s*(?:"([^"\n]+)"|([^,;]*))')
+
+
+def memory_file(project, projects, name, source, built):
+    """What keeps a tool from the file that ``$readmemh`` names in this source: the words, and the
+    file that belongs on the project's list for it. None when nothing does.
+
+    A simulation gets the listed files under their path in the project and under their bare name
+    (hdl.stage_data_files). The chip build, for a source that is ``built`` into the chip, gets them
+    only under their path: Yosys reads the name from the project folder and then from the folder of
+    the source."""
+    name = re.sub(r"^(?:\./)+", "", name)
+    folder, last = posixpath.dirname(source), name.replace("\\", "/").rpartition("/")[2]
+
+    def written(file):
+        return file == name or "/" not in name and PurePosixPath(file).name == name
+
+    def built_from(file):
+        return not built or file in {name, posixpath.join(folder, name)}
+
+    def one_of(files):
+        return (f"More than one file has the name {name}: {', '.join(files[:4])}. Write it with "
+                f'its folder, for example "{files[0]}".', None)
+
+    listed = data_files(project)
+    fits = [name] if name in listed else [file for file in listed if written(file)]
+    if len(fits) > 1:
+        return one_of(fits)
+    if fits:   # a listed file that is gone is said once
+        return None if built_from(fits[0]) or not (Path(project.root) / fits[0]).is_file() else (
+            f"A simulation finds {name}, the chip build does not: it lies in "
+            f"{posixpath.dirname(fits[0])}/. Move it beside {source}.", None)
+    beside = (Path(project.root) / source).parent
+    found = next(filter(None, (inside(project, file) for file in places(project, name, beside))),
+                 None)
+    if not found:
+        same = [file.path for file in projects.list_files(project.root)
+                if file.kind == "file" and PurePosixPath(file.path).name == last]
+        if last == name:
+            if len(same) > 1:
+                return one_of(same)
+            if not same:
+                return f"The data file {name} was not found. Put it beside {source}.", None
+            found = same[0]
+        elif not same:
+            return (f"The data file {name} was not found. Put it beside {source}, and write "
+                    f'"{last}" there.', None)
+        elif len(same) > 1:
+            return (f"The project has {', '.join(same[:4])}. Write the one you mean in place of "
+                    f'{name}, for example "{same[0]}".', None)
+        else:
+            near = posixpath.dirname(same[0]) == folder
+            return (f'The project has {same[0]}. Write "{last if near else same[0]}" in place of '
+                    f"{name}.", None if same[0] in listed else same[0])
+    if written(found) and not built_from(found):
+        return (f"The data file {name} lies in {posixpath.dirname(found)}/, and the chip build "
+                f"does not look there. Move it beside {source}, then put it on the project's "
+                "list.", None)
+    if written(found):
+        return (f"The data file {found} is in the project folder, but not on the project's list, "
+                "so a simulation does not find it. Add it to the list.", found)
+    return (f'Not every tool finds "{name}". Write "{found}" there, the path from the project '
+            "folder.", None if found in listed else found)
+
+
+def place_of_include(name, file):
+    """How the file ``name`` has to write an include of ``file``, and the include folder for it: the
+    simulators look only in include folders."""
+    folder, _, last = file.rpartition("/")
+    return (last, folder) if folder else (posixpath.relpath(file, posixpath.dirname(name)),
+                                          posixpath.dirname(name))
+
+
+def from_project_folder(name, include, file, folders):
+    """The words for an include that names an existing file by its path in the project."""
+    right, folder = place_of_include(name, file)
+    return (f"{name} includes {include}. The file is there, but an include counts from an include "
+            f'folder, not from the project folder. Write "{right}" in {name}'
+            + ("." if folder in folders else f", and put {folder} on the list of include folders."))
+
+
+def not_there(project, missing):
+    """What ``hdl.dependencies`` did not find, in words."""
+    kind, _, rest = missing.partition(":")
+    name, _, include = rest.partition(":")
+    if kind == "include-directory":
+        return f"The include folder {name} is not there. Take it off the list, or put it back."
+    if kind == "dynamic-include":
+        return (f"In {name} a macro makes the name of an included file, so it was not looked for. "
+                "Put the files it can be on the project's list.")
+    file = existing(project, include)
+    if file and (file := inside(project, file)):
+        folders = map(posix_path, project.descriptor["design"].get("includeDirs", []))
+        return from_project_folder(name, include, file, set(folders))
+    return (f"{name} includes {include}, which was not found. Put the file into the project, or "
+            "its folder on the list of include folders.")
+
+
 def portability(project, projects):
     design = project.descriptor.get("design")
     if not design:
         raise ProjectError("FPGA-to-ASIC review requires a digital design")
     paths, missing = dependencies(project, projects, design["sources"] + design["testbenches"])
-    # A testbench may begin with start values: it is no part of the chip.
-    built, _ = dependencies(project, projects, design["sources"])
+    built, not_found = dependencies(project, projects, design["sources"])
+    # A testbench may begin with start values and read data: it is no part of the chip, also when it
+    # lies in an include folder.
+    chip = built - set(map(posix_path, design["testbenches"]))
     findings = []
 
-    def finding(severity, code, detail, path=None, line=None):
-        findings.append(dict(severity=severity, code=code, detail=detail, path=path, line=line))
+    def finding(severity, code, detail, path=None, line=None, declare=None):
+        findings.append(dict(severity=severity, code=code, detail=detail, path=path, line=line,
+                             **({"declare": declare} if declare else {})))
 
     for name in sorted(missing):
-        finding("blocker", "dependency", f"Unresolved HDL dependency: {name}")
+        finding("blocker", "dependency", not_there(project, name))
+    chosen = [projects._inside_root(project.root, name) for name in built
+              if name.lower().endswith((".v", ".sv", ".vh", ".svh"))]
+    texts = [path.read_text(encoding="utf-8", errors="replace") for path in chosen
+             if path.is_file() and path.stat().st_size <= SCANNED]
+    # A file that is not there or not read here has a finding of its own, and may hold the top.
+    if texts and len(texts) == len(chosen) and not not_found and not any(
+            defines_module(text, design["top"]) or may_hide_a_module(text) for text in texts):
+        finding("warning", "top",
+                f"The top module {design['top']} was not found in the chosen files.")
     if not design["testbenches"]:
         finding(
             "blocker",
             "testbench",
-            "No self-checking testbench selected; simulation is not functional verification.",
+            "No testbench is chosen, so nothing checks what the design does. Add one that compares "
+            "its outputs with what they should be.",
         )
     if not project.descriptor.get("asic"):
         finding(
             "blocker",
             "asic-config",
-            "ASIC clock/PDK configuration is not set. "
-            "Board timing constraints cannot be reused automatically.",
+            "The chip has no process and no clock yet. Set them in Project settings: the timing "
+            "file of an FPGA board does not say them.",
         )
     for name in sorted(paths):
         path = projects._inside_root(project.root, name)
         if not path.is_file():
-            finding("blocker", "missing-file", f"Missing input: {name}", name)
+            finding("blocker", "missing-file", f"{name} is on the project's list, but it is not "
+                    "there. Put it back, or take it off the list.", name)
             continue
         if path.suffix.lower() in {".xci", ".dcp", ".qip", ".vhd", ".vhdl"}:
             finding(
                 "blocker",
                 "unsupported-input",
-                "Vendor IP/checkpoint or VHDL input is not integrated; "
-                "provide a supported, licensed RTL implementation.",
+                "This is VHDL or a finished block of an FPGA maker, and nothing here can build it. "
+                "Bring the same block as Verilog or SystemVerilog.",
                 name,
             )
         if path.suffix.lower() not in {".v", ".sv", ".vh", ".svh"}:
             continue
-        if path.stat().st_size > 4 * 1024 * 1024:
+        if path.stat().st_size > SCANNED:
             finding(
                 "blocker",
                 "scan-limit",
-                "HDL input exceeds 4 MiB text scan limit; review it manually.",
+                "This file is larger than 4 MB and was not looked through. Look through it "
+                "yourself.",
                 name,
             )
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        text = re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: "\n" * m[0].count("\n"), text, flags=re.S)
-        if name in built and (started := start_values(text)):
+        text = without_comments(text)
+        if name in chip and (started := start_values(text)):
             names = [one for one, _ in started]
             finding(
                 "warning",
@@ -267,8 +429,8 @@ def portability(project, projects):
                 finding(
                     "blocker",
                     "vendor-ip",
-                    "Possible FPGA-specific primitive/IP: "
-                    "replace or supply verified ASIC implementation.",
+                    "This line seems to use a part that only an FPGA has. Write it in plain "
+                    "Verilog, or use a tested block made for the chip.",
                     name,
                     number,
                 )
@@ -276,56 +438,49 @@ def portability(project, projects):
                 finding(
                     "blocker",
                     "encrypted-ip",
-                    "Encrypted IP is not supported by this open-source flow.",
+                    "This code is encrypted, and the open tools cannot read it. Ask its maker for "
+                    "code that can be read, or replace it.",
                     name,
                     number,
                 )
-            if "$readmem" in line:
-                match = re.search(r'\$readmem[hb]\s*\(\s*"([^"\n]+)"', line)
-                if not match:
-                    finding(
-                        "blocker",
-                        "memory-file",
-                        "Dynamic memory filename: declare all files in design.dependencies "
-                        "and review initialization semantics.",
-                        name,
-                        number,
-                    )
-                else:
-                    memory = match[1]
-                    try:
-                        location = projects._inside_root(project.root, memory)
-                        declared = memory in paths
-                        valid = location.is_file() and declared
-                    except ProjectError:
-                        valid = False
-                    if not valid:
-                        finding(
-                            "blocker",
-                            "memory-file",
-                            f"Memory file {memory} must exist inside the project "
-                            "and be declared in design.dependencies.",
-                            name,
-                            number,
-                        )
-                    finding(
-                        "warning",
-                        "memory-mapping",
-                        "Review ROM/RAM mapping, initialization, capacity and silicon cost; "
-                        "FPGA memory behavior is not an ASIC macro.",
-                        name,
-                        number,
-                    )
+        for match in READMEM.finditer(text):
+            number, comes_from = text.count("\n", 0, match.start()) + 1, (match[2] or "").strip()
+            if match[1]:
+                if wrong := memory_file(project, projects, match[1], name, name in chip):
+                    finding("blocker", "memory-file", wrong[0], name, number, wrong[1])
+            else:
+                finding(
+                    "warning" if data_files(project) else "blocker",
+                    "memory-file",
+                    f"The name of the data file comes from {comes_from}, so it was not looked for. "
+                    "Make sure that the file is on the project's list."
+                    if re.fullmatch(r"`?\w+", comes_from) else
+                    "The name of the data file is put together here, so it was not looked for. "
+                    "Make sure that every file it can be is on the project's list.",
+                    name,
+                    number,
+                )
+            if name in chip:   # what only a test reads never becomes a part of the chip
+                finding(
+                    "warning",
+                    "memory-mapping",
+                    "An FPGA fills this memory when it starts, a chip does not. Decide what it "
+                    "becomes there (a ROM of gates, or a RAM that the circuit fills after the "
+                    "reset) and look at its size.",
+                    name,
+                    number,
+                )
     finding(
         "warning",
         "coverage",
-        "Heuristic text scan only: native simulation, elaboration, equivalence "
-        "and physical checks are still required.",
+        "This review only looks through the text. Simulate the design and run the RTL lint, the "
+        "synthesis and the chip checks before you rely on it.",
     )
     finding(
         "warning",
         "licenses",
-        "Confirm redistribution rights for RTL, IP, weights and data before sharing.",
+        "Nobody checked the licences here. Make sure that you may pass on the code, the blocks "
+        "and the data before you share them.",
     )
     return {
         "status": "needs-review"

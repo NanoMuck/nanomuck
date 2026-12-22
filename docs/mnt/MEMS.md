@@ -10,7 +10,7 @@ numbers come near a limit, the answer carries a warning in plain words. A warnin
 made a mistake: it says in which direction the real part will differ from the number.
 
 The numbers are labelled **formula**. Only the beam finite elements are labelled **simulated**, because a
-numerical method computes them. Neither label means that anything was measured.
+numerical method computes them; the closed-form values they are compared with say **formula**. Neither label means that anything was measured.
 
 Missing inputs stop the calculation and are named. Material values are never built in: you enter Young's
 modulus, Poisson ratio, density, piezoresistive coefficients and gas viscosity from your own material

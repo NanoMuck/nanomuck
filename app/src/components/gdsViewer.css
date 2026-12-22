@@ -28,6 +28,7 @@
 .gds-scale { position: absolute; bottom: var(--sp-3); left: var(--sp-3); box-sizing: border-box; padding-bottom: 1px; border: 2px solid currentColor; border-top: 0; background: var(--bg); color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.3; text-align: center; white-space: nowrap; pointer-events: none; }
 :root:is([data-theme="light"], [data-theme="soft"]) .gds-scale { background: var(--text); color: var(--on-accent); }
 .gds-overlay { position: absolute; left: 50%; top: 50%; max-width: 80%; padding: var(--sp-2) var(--sp-4); transform: translate(-50%, -50%); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); color: var(--text); text-align: center; pointer-events: none; }
+.gds-overlay-low { top: auto; bottom: var(--sp-3); transform: translateX(-50%); }
 .gds-alert { position: absolute; z-index: 2; top: 12px; right: 12px; left: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--danger-line); border-radius: var(--r-box); background: var(--danger-bg); color: var(--text); box-shadow: var(--elev-1); }
 .gds-alert span { overflow-wrap: anywhere; }
 

@@ -30,7 +30,7 @@ export function registerHdlLanguages(monaco: Monaco) {
       },
     });
   }
-  monaco.languages.register({ id: "spice", extensions: [".cir", ".sp", ".spice"] });
+  monaco.languages.register({ id: "spice", extensions: [".cir", ".sp", ".spi", ".spice"] });
   monaco.languages.setMonarchTokensProvider("spice", {
     ignoreCase: true,
     tokenizer: {

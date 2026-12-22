@@ -6,7 +6,7 @@ those workflows are configured. Target review/export appears only for a selected
 
 ## Results and split views
 
-**Results library** lists recorded outputs from every project run. Search by name, path,
+**Results library** lists the recorded outputs of every project run below their run. Search by name, path,
 run ID or workflow; filter waveforms, layouts, netlists and reports. Open an artifact in
 the existing viewer, or choose **Split →** to keep it beside the current design or native
 workspace. The split-width slider adjusts the two panes. Close split removes the second

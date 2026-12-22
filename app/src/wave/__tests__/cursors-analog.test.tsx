@@ -27,6 +27,34 @@ async function dots(): Promise<string[]> {
 }
 
 describe("W5a-A5 cursors and readouts", () => {
+  it("the values stand in the readout table and not a second time in the status line", async () => {
+    m = await mountAnalog({ source: RC_TRAN });
+    await cursors(m, 1e-4);
+    expect(grid()[2]).toEqual(["v(out)", "632.1 mV"]);
+    expect(m.host.querySelector(".wave-cursor-bar")!.textContent).toBe("Cursor 100 µs");
+    expect(m.host.querySelector("[data-live]")).not.toBeNull();
+  });
+
+  it("a low document keeps the values in one line and opens the table on a click", async () => {
+    m = await mountAnalog({ source: RC_TRAN }, { sizes: { doc: { w: 760, h: 400 }, pane: { w: 572, h: 240 } } });
+    await cursors(m, 1e-4);
+    const line = () => [...m!.host.querySelectorAll(".wave-readout .wave-pair")].map((item) => item.textContent);
+    expect(grid()).toEqual([]);
+    expect(line()).toEqual(["v(in) = 2 V", "v(out) = 632.1 mV"]);
+    await cursors(m, 1e-4, 3e-4);
+    await dispatch(m, analogActions.select("v(out)"));
+    // The differences first, then the selected curve: what has no room goes from the end.
+    expect(line()).toEqual(["Δx 200 µs", "1/Δx 5 kHz", "slope 1.59 kV/s (v(out))", "v(out) Δ 318.1 mV", "v(in) Δ 0 V"]);
+    const button = () => m!.host.querySelector<HTMLButtonElement>(".wave-readout button")!;
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    await click(button());
+    expect(grid()).toHaveLength(3);
+    expect(delta()[0]).toBe("Δx 200 µs");
+    expect(button().getAttribute("aria-expanded")).toBe("true");
+    await click(button());
+    expect(grid()).toEqual([]);
+  });
+
   it("W5a-A5 a click places A, Shift+click places B and the grid shows A, B, delta y, delta x, 1/delta x and the slope", async () => {
     m = await mountAnalog({ source: RC_TRAN });
     await clickPlot(1e-4);

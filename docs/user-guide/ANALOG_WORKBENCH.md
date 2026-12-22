@@ -7,6 +7,11 @@ the drawing (`.sch`) if the project has one, else the circuit file. Xschem makes
 netlist of a drawing again for every run, so save changes in Xschem first. A run keeps
 its ngspice driver and its numbers, and its output names the circuit that ran.
 
+In an empty project, press **+** in the Explorer and add an Xschem schematic or a SPICE netlist. The first circuit of a project is
+the one that is simulated, for 30 ms and with the signals `v(in)` and `v(out)`; change both in **Analysis settings**. A circuit needs a
+ground, the point that is 0 V. Without one the run does not start: press **GND** above the drawing and connect it, or call the node `0` in
+a circuit file.
+
 To simulate another circuit, open its file in the Explorer (`.sch`, `.cir`, `.sp` or `.spice`) and press **Use this circuit**
 beside **Run SPICE**. **Run SPICE** then simulates this file, for a drawing with the sheets that it uses, until you choose another
 one. Choose the time and the signals in **Analysis settings**. A new project with a schematic takes the symbols and transistor models of the **Chip process** that you choose in the
@@ -34,7 +39,7 @@ gave to ngspice. Change the drawing, not this copy. A circuit file must not have
 The example's 1 kΩ resistor and 1 µF capacitor have a cutoff near 159.15 Hz.
 The expected magnitude there is about 0.707 V for the 1 V AC input and phase
 is about −45°. The live integration check verifies both quantities.
-Magnitude is shown in V or A, not dB. The selected source is assigned AC
+The plot shows it in dB: 0.707 V is -3 dB. `waveforms.csv` and a limit hold the plain size, 0.707. The selected source is assigned AC
 magnitude 1 only in the generated run deck. Other AC sources retain their
 saved settings. AC analysis linearizes nonlinear devices around their DC bias;
 set that bias appropriately in Xschem before interpreting an amplifier response.
@@ -64,6 +69,28 @@ The samples **SKY130 Op-Amp**, **PWM to Analog Lab**, **Sine DAC Lab** and both 
 have such a layout.
 Verification and characterization are separate runs; changing a schematic or
 layout requires rerunning the relevant checks.
+
+### Make a layout ready for a chip
+
+A chip needs three files of a block: its layout (GDS), its outline with the pins (LEF) and a Verilog file that names
+the pins and has nothing inside.
+
+1. In Magic, make every pin of the drawing a port. You can also say what a pin does: put the box around its label and type
+   `port class input` (or `output`, `inout`) in Magic's console, and for the supply pins `port use power` or `port use ground`.
+2. Press **DRC + Extract + LVS**.
+3. When the check has passed, press **Make block files (GDS, LEF, Verilog)** below its result. The files go into the folder
+   `layout`, with the name of the cell. A file that is there already is replaced only after your yes. The Verilog file
+   stays as you corrected it while the pins are the same and what the drawing says about them stands in it.
+4. Read the sentence under the button. When the drawing does not say what a pin does, NanoMuck takes a pin for an input
+   when the outline shows gates on it and no output of a transistor (it does not show resistors), every other one for an inout,
+   and knows supply pins by names like `vdd` and `VSS`.
+
+NanoMuck itself places own blocks only in a chip for wafer.space (GF180MCU): add the files to the project of the chip, open
+**wafer.space target** and press **Add own block**.
+
+Magic's form for the 1k resistor of GF180MCU (`ppolyf_u_1k`) always draws a guard ring and has no switch for it. The form
+belongs to the process kit. For a resistor without the ring, type this in Magic's console, with your own name, width and
+length: `magic::gencell gf180mcu::ppolyf_u_1k_6p0 R1 w 1 l 10 nx 1 guard 0`.
 
 ## Current scope
 

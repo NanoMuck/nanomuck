@@ -14,11 +14,13 @@ import { RunReview } from "./components/RunReview";
 import { SwitchedPanel } from "./components/SwitchedPanel";
 import { ProjectSetupWizard } from "./components/ProjectSetupWizard";
 import type { StarterPlan } from "./ide/projectStarter";
+import { starterDocs } from "./ide/starterDocs";
 import { DesignHealthPanel } from "./components/DesignHealthPanel";
 import { Box, CircleDot, FilePlus2, FolderOpen, Play, Plus, RefreshCw, Save, Settings, X, CircleX, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { api, earlierRunJob, HTTP_BASE, WS_URL } from "./api/client";
+import { NO_SERVICE } from "./api/endpoints";
 import { alreadyBuilding, fileChanged } from "./api/requestError";
 import { GdsViewer } from "./components/GdsViewer";
 import { AnalogWorkbench, openAnalysisSettings } from "./components/AnalogWorkbench";
@@ -30,7 +32,7 @@ import type { ProjectTemplate } from "./templates";
 import { CrossProbePanel } from "./components/CrossProbePanel";
 import { FileTree } from "./components/FileTree";
 import { EmbeddedToolViewer } from "./components/EmbeddedToolViewer";
-import { FlowPanel, type PhysicalSettings } from "./components/FlowPanel";
+import { FlowPanel, waitsFor, type PhysicalSettings } from "./components/FlowPanel";
 import { LayoutEditor } from "./components/LayoutEditor";
 import { MappedNetlistViewer } from "./components/MappedNetlistViewer";
 import { OutputViewer, type OutputTarget } from "./components/OutputViewer";
@@ -42,28 +44,31 @@ import { TrashList } from "./components/TrashList";
 import { failureAtTime } from "./wave/integration/FailureAction";
 import { ProjectWaveViewer } from "./components/ProjectWaveViewer";
 import { loadBudget, setCurrentBudget } from "./wave/worker/cache";
-import { PdkSchematicViewer } from "./components/PdkSchematicViewer";
 import { RuntimeSetupPanel, setupIsActive } from "./components/RuntimeSetupPanel";
 import { ReadinessOverlay, ReadinessPanel, SetupBanner, useReadiness } from "./components/ReadinessPanel";
 import { DiagnosticsOverlay, DiagnosticsPanel, type DiagnosticsFocus } from "./components/DiagnosticsPanel";
 import { ProjectTrustDialog } from "./components/ProjectTrustDialog";
+import { TabSign } from "./components/TabSign";
 import { TokenNotice } from "./components/TokenNotice";
 import { UpdateStatusChip, useUpdates } from "./components/UpdateSettings";
 import type { ReadinessAction } from "./ide/readiness";
 import { DesignSuitePanel } from "./components/DesignSuitePanel";
+import { SignalToAnalogDialog, type WaveSignal } from "./components/SignalToAnalogDialog";
+import { withIncludeLine } from "./ide/signalHandoff";
 import { BundleImportDialog } from "./components/BundleImportDialog";
 import { LockRefusalDialog, type RefusedStart } from "./components/LockRefusalDialog";
 import { ask, useQuestion, type Question } from "./ide/ask";
 import { domainOfFile } from "./ide/domainOfFile";
+import { marksOf } from "./editor/marks";
 import { failurePlace } from "./ide/failurePlace";
 import { LAYOUT_RUNS, LAYOUT_RUN_ORDER, layoutChecked, layoutRunOf, type LayoutRun } from "./ide/layoutRuns";
-import { chooseCircuit, chosenCircuit, simulatedCircuit } from "./ide/simulatedCircuit";
+import { chooseCircuit, chosenCircuit, isCircuit, isDrawing, isRunCopy, simulatedCircuit } from "./ide/simulatedCircuit";
 import { closer, minutesSince, runQuestion, type Closing } from "./ide/closing";
 import { unsavedWork, useUnsavedWork } from "./ide/unsaved";
 import { windowTitle } from "./ide/windowTitle";
 import { PROJECT_ENDINGS } from "./ide/projectFile";
 import { daemonUpdates } from "./api/updatesClient";
-import { closeDesktopWindow } from "./ide/desktop";
+import { closeDesktopWindow, showInFolder } from "./ide/desktop";
 import { showSaved, watchSavedFiles } from "./ide/savedFiles";
 import { isRun, isTool, sameFolder, useRunningWork, wholeWork } from "./ide/runningWork";
 import { linuxToolsMissing } from "./ide/sharing";
@@ -102,43 +107,51 @@ import { FIRST_SAMPLE, NEW_PROJECT_NAME, nameAfter, StartCard } from "./componen
 import { TerminalPanel, type TerminalRequest } from "./components/TerminalPanel";
 import { CommandPalette } from "./components/CommandPalette";
 import { appMenu, executeCommand, findCommand, matchShortcut, openPanel, outputPanelId, paletteEntries, primaryAction, primaryMenu, projectMenu, PANELS, REASON, type CommandArgs, type CommandContext, type CommandRuntime, type CommandState, type PanelHost, type PanelId } from "./ide/commands";
-import { askToStop } from "./ide/askToStop";
+import { askToStop, stopping } from "./ide/askToStop";
 import { DEFAULT_STAGE, loadStage, saveStage, stageMarks, type StageId } from "./ide/stages";
 import { isEarlierRun, mainOutput, stageRun } from "./ide/stageFocus";
+import { outputTitles } from "./ide/outputTabs";
 import { clockEdit, clockFits, loadEvidence, nextStep, noteEvidence, type EvidenceSeen } from "./ide/nextStep";
 import { nextZoom } from "./ide/preferences";
 import { makeProjectsFolder, refusedPlace, suggestedProjectsFolder, type ProjectsFolder } from "./ide/projectFolder";
 import { fixesFor, recheckResult, type ProblemFix } from "./ide/problemFixes";
 import { projectNameProblem } from "./ide/projectName";
-import { buildLayout, buildOutput } from "./ide/buildOutput";
+import { buildDatabase, buildLayout, buildOutput, newestChip } from "./ide/buildOutput";
 import { keepUnsavedText } from "./ide/unsavedCopy";
 import { FileLoaded } from "./ide/fileLoaded";
 import { serviceSign } from "./ide/serviceSign";
 import { BusySign } from "./components/BusySign";
-import { folderOf, forgetRecent, noteRecent, recentProjects, rememberedProject, rememberProject, startFolder, type RecentProject } from "./ide/lastProject";
+import { watchWheelZoom } from "./ide/wheelZoom";
+import { withEnded } from "./ide/endedRuns";
+import { folderOf, forgetRecent, lastFile, noteFile, noteRecent, recentProjects, rememberedProject, rememberProject, startFolder, type RecentProject } from "./ide/lastProject";
 import { RecentProjects } from "./components/RecentProjects";
 import { RunningStatus } from "./components/RunningStatus";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { FindInFiles } from "./components/FindInFiles";
 import { NameDialog, validateRelativePath } from "./components/NameDialog";
 import { AddFilesDialog } from "./components/AddFilesDialog";
-import { withFiles, type AddedFile } from "./ide/addFiles";
+import { withFiles, withUsedFile, type AddedFile } from "./ide/addFiles";
 import { putBack } from "./ide/fileUses";
 import { useGone, useProjectFiles } from "./ide/projectFiles";
 import { sameFile, takeOpenedProject, watchOpenedProject } from "./ide/openedProject";
 import { FileGone } from "./components/FileGone";
 import { HelpDialog } from "./components/HelpDialog";
 import { EarlyFinding } from "./components/EarlyFinding";
+import { MemoryWarning } from "./components/MemoryWarning";
 import { NoChipFlow } from "./components/NoChipFlow";
+import { ProjectGone } from "./components/ProjectGone";
 import { Notice } from "./components/Notice";
 import { ChipPlanner } from "./components/ChipPlanner";
 import type { TreeAction, TreeMenuTarget } from "./components/FileTree";
+import { SideFile, canStandBeside } from "./components/SideFile";
 import { loadPreferences, savePreferences, type Preferences } from "./ide/preferences";
+import { useVisualUndo, visualUndo } from "./ide/textHistory";
 import { THEME_LABELS, applyTheme, monacoTheme, type ThemeName } from "./ide/theme";
 import { EditorLoad, SourceEditor, revertModel } from "./editor/SourceEditor";
 import { ToolsRevision } from "./runtime/toolsRevision";
 import { SchematicViewer } from "./components/SchematicViewer";
-import { minimapOptions } from "./editor/minimap";
+import { canFormat } from "./editor/editorKeys";
+import { editorOptionsFor } from "./editor/minimap";
 import { FileViewerDocument, ProbeContext, type ProbeState } from "./components/ViewerDocument";
 import { registerHdlLanguages } from "./editor/registerHdl";
 import { setHdlIndex, setHdlOpener } from "./editor/hdlIndex";
@@ -225,7 +238,7 @@ function savedSize(key: string, fallback: number): number {
 }
 
 export default function App() {
-  const { connection, health, retry, lastEvent, runsEnded, runsChanged, runsRevision } = useDaemon();
+  const { connection, health, retry, lastEvent, runsEnded, endedRuns, runsChanged, runsRevision } = useDaemon();
   const [project, setProject] = useState<ProjectInfo | null>(null);
   const [files, setFiles] = useState<ProjectFile[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
@@ -290,12 +303,21 @@ export default function App() {
   /** A start that was refused because the project records other tools; the dialog offers what can be done. */
   const [refusedStart, setRefusedStart] = useState<RefusedStart | null>(null);
   const [bundleImportOpen, setBundleImportOpen] = useState(false);
-  const [workspaceFocus, setWorkspaceFocus] = useState<{ id: string; sequence: number; quiet?: boolean; passive?: boolean }>();
+  /** The digital signal for the circuit: asked for by a wave (with the signal) or by the command. */
+  const [toAnalog, setToAnalog] = useState<{ project: string; signal?: WaveSignal } | null>(null);
+  const [workspaceFocus, setWorkspaceFocus] = useState<{ id: string; sequence: number; quiet?: boolean; passive?: boolean; before?: string[] }>();
+  /** The panels asked for since the window was last drawn: one command can open two, and each comes to the front of its group. */
+  const askedFor = useRef<string[]>([]);
+  useEffect(() => { askedFor.current = []; }, [workspaceFocus]);
   /** The file whose editor tab was closed: the editor stays closed (no ghost tab) until a file is opened or the editor is asked for. */
   const [editorClosedFor, setEditorClosedFor] = useState<string | null>(null);
   const workspace = useRef<WorkspaceHandle>(null);
   /** Brings one tab to the front of its group. It opens nothing and closes nothing: opening is `openPanel` (app/src/ide/commands.ts). `passive`: the keyboard focus stays where it is. */
-  const focusWorkspace = (id: string, quiet = false, passive = false) => setWorkspaceFocus(previous => ({ id, sequence: (previous?.sequence ?? 0) + 1, quiet, ...(passive ? { passive } : {}) }));
+  const focusWorkspace = (id: string, quiet = false, passive = false) => {
+    const before = askedFor.current.filter(other => other !== id);
+    askedFor.current = [...before, id];
+    setWorkspaceFocus(previous => ({ id, sequence: (previous?.sequence ?? 0) + 1, quiet, ...(passive ? { passive } : {}), ...(before.length ? { before } : {}) }));
+  };
   const [reviewInitialJob, setReviewInitialJob] = useState<string | undefined>();
   const [settingsSection, setSettingsSection] = useState<string | undefined>();
   const [microfabricationOpen, setMicrofabricationOpen] = useState(false);
@@ -315,7 +337,7 @@ export default function App() {
   // The unified workspace: project overview (dashboard tab) and the Problems/Runs dock.
   /** What was read, and of which project: between two projects the old answer is still here for a moment, and must not count for the new one. */
   const [overviewRead, setOverview] = useState<{ of: string; read: ProjectOverview } | null>(null);
-  const overview = overviewRead && overviewRead.of === project?.descriptorPath ? overviewRead.read : null;
+  const overview = useMemo(() => overviewRead && overviewRead.of === project?.descriptorPath ? withEnded(overviewRead.read, endedRuns) : null, [overviewRead, project?.descriptorPath, endedRuns]);
   /** The failed builds whose evidence was opened (per project): the next step then offers the clock constraint. */
   const [evidenceSeen, setEvidenceSeen] = useState<EvidenceSeen>({});
   /** Bumped by Run options: the pipeline then shows its run options. */
@@ -324,6 +346,9 @@ export default function App() {
   const overviewRequest = useRef(0);
   const [overviewVisible, setOverviewVisible] = useState(false);
   const [resultsOpen, setResultsOpen] = useState(false);
+  /** The file that stands beside the open one, to read (SideFile), and how often it was to be read again. */
+  const [sideFile, setSideFile] = useState<string | null>(null);
+  const [sideLook, setSideLook] = useState(0);
   const [resultsView, setResultsView] = useState<"outputs" | "review">("outputs");
   const [toolGuideOpen, setToolGuideOpen] = useState(false);
   const [learningOpen, setLearningOpen] = useState(false);
@@ -368,7 +393,7 @@ export default function App() {
   const [nodesOpen, setNodesOpen] = useState(false);
   const [drcJob, setDrcJob] = useState<Job | null>(null);
   /** The last item that was moved to the trash in this session, and its project: another project has nothing to bring back from it. */
-  const lastTrashed = useRef<{ root: string; trashed: string } | null>(null);
+  const lastTrashed = useRef<{ root: string; trashed: string; /** The file that was on screen and went with it. */ open?: string } | null>(null);
   /** For each item that the settings lost with it: the settings before and after, so that bringing it back brings both back. */
   const trashedSettings = useRef(new Map<string, { before: ProjectInfo["descriptor"]; after: ProjectInfo["descriptor"] }>());
   const [trashOpen, setTrashOpen] = useState(false);
@@ -394,6 +419,8 @@ export default function App() {
     zoomed.current = preferences.zoom;
     void import("@tauri-apps/api/webview").then(({ getCurrentWebview }) => getCurrentWebview().setZoom(preferences.zoom / 100)).catch(() => setNotice("The window could not change its zoom."));
   }, [preferences.zoom, inDesktop]);
+  // Through the command, so that the ends of the scale count here too.
+  useEffect(() => inDesktop ? watchWheelZoom(window, direction => { if (runtimeRef.current) executeCommand(direction > 0 ? "view.zoom-in" : "view.zoom-out", runtimeRef.current); }) : undefined, [inDesktop]);
   // Colour theme, also following Windows when set to "system".
   useEffect(() => {
     void applyTheme(preferences.theme, preferences.palette);
@@ -426,7 +453,7 @@ export default function App() {
     return () => { alive = false; };
   }, [connection, !project]);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [ideSettingsOpen, setIdeSettingsOpen] = useState(false);
+  const [ideSettingsOpen, setIdeSettingsOpen] = useState<false | "all" | "updates">(false);
   const [findOpen, setFindOpen] = useState(false);
   const [helpMode, setHelpMode] = useState<"shortcuts" | "about" | null>(null);
   const [addingFiles, setAddingFiles] = useState(false);
@@ -560,7 +587,18 @@ export default function App() {
   const forms = useUnsavedWork();
   const title = windowTitle(project?.descriptor.name ?? null, dirty || forms.length > 0);
   useEffect(() => { document.title = title; }, [title]);
+  // Opening the project again shows this file.
+  useEffect(() => { if (project && activePath) noteFile(project.descriptorPath, activePath); }, [project?.descriptorPath, activePath]);
+  /** The files that were on screen since this project is open, newest first. */
+  const visited = useRef<{ root: string; files: string[] }>({ root: "", files: [] });
+  useEffect(() => {
+    if (!project || !activePath) return;
+    const before = visited.current.root === project.root ? visited.current.files : [];
+    visited.current = { root: project.root, files: [activePath, ...before.filter(file => file !== activePath)].slice(0, 20) };
+  }, [project?.root, activePath]);
+  const drawing = useVisualUndo();
   const updates = useUpdates({ connection, unsaved: [...(dirty && activePath ? [activePath] : []), ...forms] });
+  const titlesOfOutputs = outputTitles(outputTabs);
   const activeOutput = outputTabs.find(({ job: outputJob, artifact }) => `${outputJob.id}:${artifact.path}` === activeOutputKey) ?? null;
 
   /** `beside`: Split right, the output opens in the second centre column (Compare). */
@@ -655,9 +693,12 @@ export default function App() {
       const readme = options.readme ? files.find((file) => file.kind === "file" && file.path === "README.md")?.path : undefined;
       const preferred = readme ?? next.descriptor.design?.sources[0] ?? next.descriptor.analog?.schematic ?? next.descriptor.layout?.source ?? next.descriptor.analog?.netlist ?? files.find((file) => file.kind === "file")?.path;
       const read = async (path: string) => ({ path, content: isViewOnlyPath(path) ? "" : await api.readFile(next.root, path) });
-      let shown: { path: string; content: string } | null = null;
+      // The file the person had open last, when it is still there.
+      const last = readme ? null : lastFile(next.descriptorPath);
+      let shown: { path: string; content: string } | null = last && files.some((file) => file.kind === "file" && file.path === last.file) ? await read(last.file).catch(() => null) : null;
+      const line = shown ? last?.line ?? null : null;
       let unread: string | null = null;
-      if (preferred) {
+      if (!shown && preferred) {
         try { shown = await read(preferred); } catch (reason) {
           // A declared file that was renamed or deleted: the project still opens, on its project file, where that can be put right.
           const descriptorName = next.descriptorPath.split(/[\\/]/).at(-1)!;
@@ -665,9 +706,9 @@ export default function App() {
           unread = `${preferred} could not be read, so ${next.descriptor.name} opened on ${descriptorName}. ${reason instanceof Error ? reason.message : String(reason)}`;
         }
       }
-      return { files, outputs, readme, shown, unread };
+      return { files, outputs, readme, shown, line, unread };
     };
-    const { files: nextFiles, outputs, readme, shown, unread } = await reading().catch((reason: unknown) => { forget(); throw reason; });
+    const { files: nextFiles, outputs, readme, shown, line, unread } = await reading().catch((reason: unknown) => { forget(); throw reason; });
     if (overtaken()) { forget(); return; }
     if (typedSince(from)) {
       forget();
@@ -675,15 +716,15 @@ export default function App() {
     }
     switches.current.shown = turn;
     shownProject.current = next.descriptorPath;
-    // A project with RTL (or nothing yet, a new empty project) starts in the digital view.
-    const initialDomain = next.descriptor.analog && !next.descriptor.design ? "analog" : next.descriptor.layout && !next.descriptor.design ? "layout" : "digital";
+    // The view belongs to the file on the screen, which may be the one from last time. Else a project with RTL (or nothing yet, a new empty project) starts in the digital view.
+    const initialDomain = (shown && domainOfFile(shown.path, next.descriptor)) ?? (next.descriptor.analog && !next.descriptor.design ? "analog" : next.descriptor.layout && !next.descriptor.design ? "layout" : "digital");
     const question = ++toolQuestion.current; // before the step below: what its effects ask is newer
     // Within this task, as in showFile: a key must not put the old project's text under a file of the new one.
     flushSync(() => {
       setSwitchHold(held => held > turn ? held : 0); // from this step on, auto save writes what is typed in the new project
       // The saved tabs and panels come with the project, in the same step.
       recoveredTabs.current = key;
-      setOutputTabs(outputs); setActiveOutputKey(null); setArrival(null);
+      setOutputTabs(outputs); setActiveOutputKey(null); setArrival(null); setSideFile(null);
       try { const panels = savedPanels(key); setResultsOpen(panels.resultsOpen); setResultsView(panels.resultsView); } catch { /* the workspace effect says so */ }
       setProject(next);
       setRecent(noteRecent(next.descriptorPath, next.descriptor.name));
@@ -692,12 +733,14 @@ export default function App() {
       // The stage in the same step as the project: its workspace mounts with its own saved layout, never with the previous project's stage.
       const opening = loadStage(next.descriptorPath);
       setStage(opening);
-      if (!hasSavedLayout(next.descriptorPath, opening)) focusWorkspace(readme ? "design" : "overview", true); // a saved layout keeps its own front tabs
+      askedFor.current = []; // what the last project was asked to show is not asked of this one
+      if (hasSavedLayout(next.descriptorPath, opening)) setWorkspaceFocus(undefined); // a saved layout keeps its own front tabs
+      else focusWorkspace(readme ? "design" : "overview", true);
       setActivePath(shown?.path ?? null);
       setContent(shown?.content ?? "");
       setSavedContent(shown?.content ?? "");
       setEditorLoad(turn);
-      setProbeLine(null);
+      setProbeLine(line); setRevealRequest(0); // the new editor goes to the line and leaves the focus where it is
       if (unread) setNotice(unread);
       setSelectedDomain(initialDomain);
       setTool(null); setPostLayoutTool(null); setRcTool(null); setFlowTool(null);
@@ -732,6 +775,19 @@ export default function App() {
     void askTools();
   }, []);
 
+  /** The folder of the open project, when it is not there any more. */
+  const [goneRoot, setGoneRoot] = useState<string | null>(null);
+  const openRoot = useRef<string | null>(null); openRoot.current = project?.root ?? null;
+  const lookForProject = useCallback(async (open: ProjectInfo) => {
+    const there = await api.openProject(open.descriptorPath).then(() => true, reason => !/ is not there any more/.test(String(reason)));
+    if (openRoot.current !== open.root) return there; // another project is open by now
+    setGoneRoot(there ? null : open.root);
+    if (!there) setNotice(null);
+    return there;
+  }, []);
+  // Every action in a folder that is gone fails with the same sentence: then the project itself is asked for, once.
+  useEffect(() => { if (project && notice && !notice.good && notice.text.includes("not there any more")) void lookForProject(project); }, [notice, project, lookForProject]);
+  useEffect(() => setGoneRoot(null), [project?.descriptorPath]);
   const initialRecovery = useRef(false);
   /** The last project is back, or there is none to bring back: from here on, what changes in the window is the person's doing. */
   const [recovered, setRecovered] = useState(false);
@@ -743,7 +799,7 @@ export default function App() {
       if (!path) return;
       const started = beginSwitch();
       await api.openProject(path).then(next => loadProject(next, { started })).catch(reason => {
-        setNotice(asked ? `${asked} did not open: ${reason instanceof Error ? reason.message : String(reason)}` : `Could not reopen the last project: ${String(reason)}. Use File → Open project.`);
+        setNotice(asked ? `${asked} did not open: ${reason instanceof Error ? reason.message : String(reason)}` : `Could not reopen the last project. ${reason instanceof Error ? reason.message : String(reason)}`);
       });
     }).finally(() => setRecovered(true));
   }, [connection, project, loadProject]);
@@ -791,6 +847,8 @@ export default function App() {
           await api.fileOperation(next.descriptorPath, "create_file", file.path);
           await api.writeFile(next.root, file.path, file.content);
         }
+        // The template's two texts speak about an example. These speak about this project.
+        for (const text of starterDocs(projectName, starter)) await api.writeFile(next.root, text.path, text.content);
         next = await api.saveSettings(next, { ...next.descriptor, ...starter.settings });
       } catch (reason) {
         setProjectSetupOpen(false);
@@ -801,6 +859,7 @@ export default function App() {
     setProjectSetupOpen(false);
     if (rememberFolder && parentPath.trim() !== preferences.projectsFolder) updatePreferences({ ...preferences, projectsFolder: parentPath.trim() });
     await loadProject(next, { readme: true, started });
+    if (starter?.opens === "microfabrication") setMicrofabricationOpen(true);
   }, "Making the project.");
   const createParentFolder = (path: string) => run(async () => {
     await makeProjectsFolder(path);
@@ -876,7 +935,7 @@ export default function App() {
   };
   useEffect(() => watchSavedFiles(({ number, name, folder, ok }) => {
     if (!ok) { setNotice(`${name} could not be saved. Try again.`); return; }
-    setArrival({ message: `Saved ${name} in ${folder}.`, label: "Show in Explorer", open: () => void showSaved(number).catch(() => setNotice(`${name} is not there any more.`)) });
+    setArrival({ message: `Saved ${name} in ${folder}.`, label: "Show in folder", open: () => void showSaved(number).catch(() => setNotice(`${name} is not there any more.`)) });
   }), []);
   const handedOver = useRef(openHandedOver); handedOver.current = openHandedOver;
   useEffect(() => watchOpenedProject(() => void handedOver.current()), []);
@@ -950,6 +1009,20 @@ export default function App() {
       openPanel(panelHost, "design");
       latest.current.followFile(path);
     });
+  };
+
+  /** Explorer, "Open to the side": a second file beside the open one. The open file and what is typed in it stay. */
+  const openBeside = (path: string) => {
+    setSideFile(path);
+    focusWorkspace("side");
+    if (sideFile === null && !workspace.current?.canSplit()) setNotice("There is no room for a second column in this window, so the file opened as a tab.");
+  };
+  /** The file beside is wanted for writing: it changes places with the open one, which is asked about when it is not saved. */
+  const swapSides = async () => {
+    const beside = sideFile, open = activePath;
+    if (beside === null) return;
+    if (beside !== open) await openFile(beside); else openPanel(panelHost, "design");
+    if (open !== null && open !== beside && buffer.current.path === beside && canStandBeside(open)) setSideFile(open);
   };
 
   // Editor navigation (Go to Definition, hover ports) uses the design's module index:
@@ -1030,12 +1103,17 @@ export default function App() {
       (checked.buildEvidence?.accepted ? tell : setNotice)(recheckResult(checked));
     } catch (reason) { if (shownProject.current === owner) setNotice(reason instanceof Error ? reason.message : String(reason)); } finally { setRechecks(({ [owner]: _done, ...others }) => others); }
   };
+  const [focusParameter, setFocusParameter] = useState<string | null>(null);
   const fixProblem = (problem: Problem, fix: ProblemFix) => {
     if (fix.kind === "settings") openRelevantSettings(fix.section);
     else if (fix.kind === "command") runAction(fix.command, fix.file ? { file: fix.file } : problem);
     else if (fix.kind === "recheck") void recheckBuild(problem.job!);
+    else if (fix.kind === "use-file") addToList(fix.file, fix.useFor);
+    else if (fix.kind === "parameter") { openPanel(panelHost, "flow"); setFocusParameter(fix.name); }
     else void api.getJob(problem.job!).then(setDrcJob).catch(reason => setNotice(String(reason)));
   };
+  const problemFixes = (problem: Problem) => (project ? fixesFor(problem, Boolean((project.descriptor as { chip?: unknown }).chip), project.descriptor.asic?.sdc, targetProfile) : []);
+  const evidenceOf = (problem: Problem) => { if (problem.job) openEvidence(problem.job, problemSelector(problem)); };
   const openRun = (projectRun: ProjectRun) => {
     void api.getJob(projectRun.id).then((found) => {
       if (found.kind === "asic_flow") { setStepFocus(null); setStepJob(found); }
@@ -1209,7 +1287,7 @@ export default function App() {
       // The forms save the project they hold with one value changed: it must be the one that is on disk now. The service has checked the text.
       if (project.descriptorPath.split(/[\\/]/).at(-1) === activePath && buffer.current.root === project.root) holdProject({ ...project, descriptor: JSON.parse(content) as ProjectInfo["descriptor"] });
     } catch (error) {
-      if (error instanceof FileLoaded) tell(error.message); else setNotice(error instanceof Error ? error.message : "Save failed");
+      if (error instanceof FileLoaded) tell(error.message); else setNotice(error instanceof Error ? (error.message.startsWith(NO_SERVICE) ? `Not saved: ${NO_SERVICE} Your text stays in the window. Try again in a moment.` : error.message) : "Save failed");
       throw error;
     } finally {
       done();
@@ -1218,8 +1296,18 @@ export default function App() {
   }, [activePath, content, dirty, project]);
 
   const simulate = () => startRun(async () => {
-    if (!project?.descriptor.simulation) throw new Error("This project does not define a digital simulation.");
+    if (!project) return;
     if (dirty) await save();
+    if (!project.descriptor.simulation) {
+      // A circuit is open and the project names none yet: this one is meant.
+      const path = activePath ?? "", circuit = !project.descriptor.analog && isCircuit(path) && !isRunCopy(path) && withFiles(project.descriptor, [{ path, kind: isDrawing(path) ? "schematic" : "spice", text: "" }]);
+      if (!circuit) throw new Error("This project has no test to simulate yet. Press + in the Explorer and choose Testbench.");
+      void applySavedProject(await saveProject(project, circuit)).catch(() => undefined); // asks the tools again, which can take seconds
+      setAnalogJob(await api.startSpiceSimulation(project.descriptorPath));
+      openPanel(panelHost, "simulation");
+      tell(`Simulate now runs ${path.split("/").at(-1)}. Its time and signals are in Analysis settings.`);
+      return;
+    }
     const next = await api.startSimulation(project.descriptorPath);
     setJob(next);
     openPanel(panelHost, "simulation");
@@ -1312,11 +1400,18 @@ export default function App() {
   }, "Stopping the run.");
 
   /** The chip is being built, or is built and nothing has changed: shows that build, or starts another one when the person says so. */
+  const [followBuild, setFollowBuild] = useState(0);
+  const watchBuild = () => { setFollowBuild(count => count + 1); openPanel(panelHost, "pipeline"); };
+  /** A build that runs: its progress. One that waits in line or has ended: the page with its buttons or its result. */
+  const showBuild = (job: Job) => { startedBuild.current = job.id; if (["queued", "running"].includes(job.status) && !waitsFor(job)) watchBuild(); else openPanel(panelHost, "flow"); };
+  const startedBuild = useRef<string | null>(null);
+  // It is told in its log that a build waits in line, a moment after the start: then the page with "Start now" comes.
+  useEffect(() => { if (flowJob && flowJob.id === startedBuild.current && waitsFor(flowJob)) { startedBuild.current = null; openPanel(panelHost, "flow"); } }, [flowJob]);
   const askAboutBuild = async (jobId: string, question: Question, options: { toStep?: string; block?: string }): Promise<void> => {
     const root = project?.root, answer = await ask(question);
     if (answer === "no" || buffer.current.root !== root) return;
     if (answer === "other") return void latest.current.runAsicFlow({ ...options, again: true });
-    void run(async () => { setFlowJob(await api.getJob(jobId)); openPanel(panelHost, "flow"); });
+    void run(async () => { const job = await api.getJob(jobId); setFlowJob(job); showBuild(job); });
   };
   const runAsicFlow = (options: { toStep?: string; block?: string; again?: boolean } = {}): Promise<void> => startRun(async () => {
     if (!project?.descriptor.asic) throw new Error("This project does not define an ASIC flow.");
@@ -1329,14 +1424,16 @@ export default function App() {
       if (built) return void askAboutBuild(built.job!, { title: "This chip is built already", message: "Nothing has changed since the last build.", yes: "Show the result", other: "Build again" }, options);
     }
     try {
-      setFlowJob(await api.startAsicFlow(project.descriptorPath, options));
+      const started = await api.startAsicFlow(project.descriptorPath, options);
+      setFlowJob(started);
+      showBuild(started);
     } catch (reason) {
       const going = alreadyBuilding(reason);
       if (!going) throw reason;
       const time = minutesSince(going.startedAt);
-      return void askAboutBuild(going.job, { title: "This chip is being built", message: time ? `The build runs for ${time} so far.` : "The build has just started.", yes: "Watch it", other: "Start another" }, options);
+      return void askAboutBuild(going.job, going.waits ? { title: "This chip is in line to be built", message: "That build has not started yet. It starts by itself when the build before it has ended.", yes: "Show it", other: "Start another" }
+        : { title: "This chip is being built", message: time ? `The build runs for ${time} so far.` : "The build has just started.", yes: "Watch it", other: "Start another" }, options);
     }
-    openPanel(panelHost, "flow");
   }, "Starting the build. Waiting for Linux.");
 
   const applyPhysicalConstraints = (settings: PhysicalSettings) => run(async () => {
@@ -1346,12 +1443,12 @@ export default function App() {
     if (!asic) return;
     asic.clock.periodNs = settings.clockPeriodNs;
     if (settings.dieArea) asic.dieArea = settings.dieArea;
-    else delete asic.dieArea;
+    else if (settings.dieArea === null) delete asic.dieArea;
     const descriptorName = project.descriptorPath.split(/[\\/]/).at(-1);
     if (!descriptorName) throw new Error("Project descriptor path is invalid.");
     if (dirty && activePath === descriptorName) throw new Error("Save the project descriptor before changing physical constraints.");
     showSavedProject(await saveProject(project, descriptor));
-    tell(settings.dieArea ? "Physical constraints saved." : "Automatic floorplan sizing enabled.");
+    tell(settings.dieArea === null ? "Automatic floorplan sizing enabled." : "Physical constraints saved.");
   });
 
   const cancelAsicFlow = () => run(async () => {
@@ -1646,6 +1743,7 @@ export default function App() {
     setRuntimeSetup(await api.startRuntimeSetup(setupRequest()));
   });
 
+  const toolCameFrom = useRef<string | null>(null);
   const openEmbeddedTool = (selectedTool: "xschem" | "magic" | "klayout" | "openroad" | "yosys" | "gtkwave", selectedPath?: string, focus?: string, focusNets?: string[], markers?: string) => { let missing = false; return run(async () => {
     if (!project) throw new Error("Open a project before launching an EDA workspace.");
     if (dirty) throw new Error("Save the current file before opening the native tool, so it receives your latest design.");
@@ -1663,23 +1761,36 @@ export default function App() {
       // INT-07: a missing GTKWave is a state of the waveform viewer (M7), not a notice.
       .catch((error: unknown) => { if (selectedTool !== "gtkwave" || !/not (installed|available)|unavailable|require the managed WSL runtime/i.test(String(error))) throw error; missing = true; return null; });
     if (!launch) return;
+    const sheet = selectedPath && selectedPath !== activePath ? outputTabs.find(tab => tab.artifact.path === selectedPath) : undefined, front = workspace.current?.activePanelId();
+    toolCameFrom.current = sheet ? outputPanelId(`${sheet.job.id}:${sheet.artifact.path}`) : selectedPath && selectedPath === activePath ? "design" : front?.startsWith("output:") ? front : "design";
     setEmbeddedTool(launch);
     openPanel(panelHost, "native");
     setRuntimeOpen(false);
   }, `Opening ${toolLabel(selectedTool)}. Waiting for Linux.`).then(() => (missing ? "not-installed" as const : undefined)); };
 
-  const launchInteractiveTool = (selectedTool: "xschem" | "magic" | "klayout" | "openroad", file?: string) => {
+  const launchInteractiveTool = async (selectedTool: "xschem" | "magic" | "klayout" | "openroad", file?: string) => {
     const compatible: Record<string, string[]> = {
       xschem: [".sch", ".sym"], magic: [".mag", ".gds", ".lef"],
       klayout: [".gds", ".gds2", ".oas", ".lef"], openroad: [".odb"],
     };
-    const selectedPath = file ? file : activePath && compatible[selectedTool].some((suffix) => activePath.toLowerCase().endsWith(suffix)) ? activePath : undefined;
+    let selectedPath = file ? file : activePath && compatible[selectedTool].some((suffix) => activePath.toLowerCase().endsWith(suffix)) ? activePath : undefined;
+    // Without a file they show the last finished chip. An empty KLayout is of use; an empty OpenROAD is not.
+    if (!selectedPath && (selectedTool === "openroad" || selectedTool === "klayout")) {
+      const chip = newestChip(overview?.runs);
+      let why = chip ? "The last chip has no file for OpenROAD. Build the chip again." : "No finished chip yet. Build the chip first; OpenROAD then shows it.";
+      const built = chip && await api.getJob(chip.id).catch(reason => { why = reason instanceof Error ? reason.message : String(reason); return undefined; });
+      selectedPath = built && (selectedTool === "openroad" ? buildDatabase : buildLayout)(built)?.path;
+      if (!selectedPath && selectedTool === "openroad") return setNotice(why);
+    }
     void openEmbeddedTool(selectedTool, selectedPath);
   };
 
   const stopEmbeddedTool = () => run(async () => {
     if (!embeddedTool) return;
     await endTool(embeddedTool.id);
+    // Back to where the tool was opened, not to whichever tab the workspace finds first.
+    const from = toolCameFrom.current;
+    if (from && (from === "design" || outputTabs.some(tab => outputPanelId(`${tab.job.id}:${tab.artifact.path}`) === from))) focusWorkspace(from, true, true);
     const pathToRefresh = activePath;
     if (project && pathToRefresh && pathToRefresh === embeddedTool.path && !dirty && !isViewOnlyPath(pathToRefresh)) {
       const updated = await api.readFile(project.root, pathToRefresh);
@@ -1805,7 +1916,19 @@ export default function App() {
   };
   /** Before a step of the Design suite and before opening a ZIP: the open file is saved here, so `dirty` of this render says nothing any more. */
   const saveFirst = async () => { if (dirty) await save(); guardNativeTool(); };
-  const showSavedProject = (next: ProjectInfo) => {
+  /** "Add the line" of a digital signal: into the circuit file, which then stands in the editor. */
+  const addCircuitLine = async (path: string, line: string) => {
+    if (!project) return;
+    await saveFirst();
+    const before = await api.readFile(project.root, path), after = withIncludeLine(before, line);
+    if (after !== before) await api.writeFile(project.root, path, after, before);
+    if (buffer.current.path === path) { setContent(after); setSavedContent(after); } else await openFile(path);
+    void refreshOverview();
+    tell(`Added the digital source to ${path}. Run SPICE next.`);
+  };
+  /** False when another project was opened while the answer was on its way: it must not put the old one back. */
+  const showSavedProject = (next: ProjectInfo): boolean => {
+    if (buffer.current.root !== next.root) return false;
     holdProject(next);
     // Saved settings make older results out of date, and an exported package is a run that nothing announces.
     void refreshOverview();
@@ -1815,9 +1938,10 @@ export default function App() {
       if (buffer.current.dirty) setNotice(`${descriptorName} changed on disk. Your unsaved text is kept: when you save it, you are asked which one stays.`);
       else { const text = JSON.stringify(next.descriptor, null, 2) + "\n"; setContent(text); setSavedContent(text); }
     }
+    return true;
   };
   const applySavedProject = async (next: ProjectInfo) => {
-    showSavedProject(next);
+    if (!showSavedProject(next)) return;
     const domain = selectedDomain === "digital" && next.descriptor.simulation ? "digital"
       : selectedDomain === "analog" && next.descriptor.analog ? "analog"
       : next.descriptor.layout ? "layout" : next.descriptor.simulation ? "digital" : "analog";
@@ -1866,7 +1990,12 @@ export default function App() {
     setTerminalOpen(true);
     focusWorkspace("terminal");
   };
-  const editorAction = (handler: string) => { editorRef.current?.focus(); editorRef.current?.trigger("menu", handler, null); };
+  const editorAction = (handler: string) => {
+    // A drawing on the screen has its own steps; the text editor behind it can hold another file.
+    const drawn = visualUndo();
+    if (drawn && (handler === "undo" || handler === "redo")) { drawn[handler](); return; }
+    editorRef.current?.focus(); editorRef.current?.trigger("menu", handler, null);
+  };
   /** The open file, written by something else (a script, another editor, a drawing tool): read again unless it holds unsaved text. */
   const readOpenFile = (root: string) => {
     const { path, dirty: typed } = buffer.current, shown = savedNow.current, plain = (text: string) => text.replace(/\r\n?/g, "\n");
@@ -1881,7 +2010,7 @@ export default function App() {
   missing.current = gone;
   const closeGone = async () => { if (await closeFile()) { setActivePath(null); setContent(""); setSavedContent(""); } };
   const { look: refreshFiles, problem: filesProblem } = useProjectFiles({ root: project?.root ?? null, busy: terminalMounted || embeddedTool?.status === "running" || embeddedTool?.status === "starting",
-    changed: runsEnded, read: api.listFiles, onFiles: setFiles, onLook: readOpenFile });
+    changed: runsEnded, read: api.listFiles, onFiles: setFiles, onLook: root => { readOpenFile(root); setSideLook(count => count + 1); } });
   const hasChip = Boolean((project?.descriptor as { chip?: unknown } | undefined)?.chip);
   const targetProfile = (project?.descriptor as { target?: { profile?: string } } | undefined)?.target?.profile;
   // Timing-constraint assistant: a commented starting SDC from the design's real ports.
@@ -1906,19 +2035,39 @@ export default function App() {
   const guardProjectFile = (owner: ProjectInfo, then: string) => {
     if (buffer.current.dirty && buffer.current.path === owner.descriptorPath.split(/[\\/]/).at(-1)) throw new Error(`The project file has unsaved text. Save it first, then ${then}.`);
   };
-  const addFiles = async (added: AddedFile[], list: boolean) => {
+  /** A file that lies in the project, such as one with a module that a run did not find, goes on the project's list. */
+  const addToList = (path: string, useFor?: "design" | "test" | boolean) => void run(async () => {
     if (!project) return;
-    const next = list ? withFiles(project.descriptor, added) : null;
-    if (next) guardProjectFile(project, "add the files");
+    const next = withUsedFile(project.descriptor, path, useFor);
+    if (next) { guardProjectFile(project, "add the file"); void applySavedProject(await saveProject(project, next)).catch(() => undefined); }
+    tell(next ? `The project uses ${path} now. Run again.` : `${path} is on the project's list already. Run again.`);
+  });
+  const addFiles = async (added: AddedFile[], list: boolean, left: number) => {
+    if (!project) return [];
+    if (list && withFiles(project.descriptor, added)) guardProjectFile(project, "add the files");
+    const results: { path: string; error?: string }[] = [], made: AddedFile[] = [];
+    let next: ProjectInfo["descriptor"] | null = null;
     try {
-      for (const file of added) {
-        await api.fileOperation(project.descriptorPath, "create_file", file.path);
-        if (file.text) await api.writeFile(project.root, file.path, file.text, "");
+      for (const file of added) { // one that is refused does not stop the others
+        try {
+          if (file.data) await api.uploadFile(project.descriptorPath, file.path, file.data, Boolean(file.replace));
+          else {
+            // The text that is there now is expected: a file that somebody changes at this moment is not written over.
+            const there = file.replace ? await api.readFile(project.root, file.path) : "";
+            if (!file.replace) await api.fileOperation(project.descriptorPath, "create_file", file.path);
+            if (file.text !== there) await api.writeFile(project.root, file.path, file.text, there);
+          }
+          made.push(file); results.push({ path: file.path });
+        } catch (reason) { results.push({ path: file.path, error: reason instanceof Error ? reason.message : String(reason) }); }
       }
+      next = list && made.length ? withFiles(project.descriptor, made) : null;
       if (next) void applySavedProject(await saveProject(project, next)).catch(() => undefined); // asks the tools again, which can take seconds: not a reason to hold the dialog
-    } finally { await refreshFiles(); } // what was made before a refusal is shown too
-    void openFile(added[0]!.path); // not awaited: the dialog closes before openFile asks anything
-    tell(`Added ${added.map(file => file.path).join(", ")}${next ? " and listed in the project settings" : ""}`);
+    } finally { await refreshFiles(); }
+    const out = left + added.length - made.length, names = made.length > 3 ? `${made.length} files` : made.map(file => file.path).join(", ");
+    // Not awaited: the dialog closes before openFile asks anything. The words come after it, because opening a file takes the last message away.
+    const first = made.find(file => !file.data || isViewOnlyPath(file.path)); // a table of 200 MB is not for the text editor
+    if (made.length) void (first ? openFile(first.path) : Promise.resolve()).finally(() => tell(`Added ${names}${next ? " and listed in the project settings" : ""}${out ? `, left out ${out}` : ""}`));
+    return results;
   };
   const treeAction = (action: TreeAction, target: TreeMenuTarget) => {
     if (!project) return;
@@ -1927,6 +2076,8 @@ export default function App() {
     if (action === "refresh") { void refreshFiles(); return; }
     const base = parentOf(target);
     const prefix = base ? `${base}/` : "";
+    if (action === "side") { openBeside(target.path); return; }
+    if (action === "show") { void showInFolder(project.root, target.path).catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason))); return; }
     if (action === "terminal") { openTerminal(target.kind === "file" ? base : target.path); return; }
     if (action === "copy-path") { void navigator.clipboard.writeText(target.path).then(() => tell(`Copied ${target.path}`)).catch(() => setNotice(target.path)); return; }
     if (action === "new-file" || action === "new-folder") {
@@ -1951,6 +2102,7 @@ export default function App() {
         if (open.dirty && holdsOpen) throw new Error("Save the open file before renaming it.");
         const result = await api.fileOperation(project.descriptorPath, "rename", target.path, value, ...(change ? [true] : []));
         if (result.project) void applySavedProject(result.project).catch(() => undefined); // asks the tools again, which can take seconds: not a reason to hold the dialog
+        if (result.path) setSideFile(shown => shown !== null && (shown === target.path || shown.startsWith(`${target.path}/`)) ? result.path + shown.slice(target.path.length) : shown);
         await refreshFiles(); void refreshOverview();
         if (holdsOpen && result.path) await openFile(result.path + open.path!.slice(target.path.length));
         if (result.project) tell(`${target.path} is now ${result.path}, in the project settings too.`);
@@ -1977,10 +2129,12 @@ export default function App() {
       trashedSettings.current.set(result.trashed!, { before: project.descriptor, after: result.project.descriptor });
       void applySavedProject(result.project).catch(() => undefined);
     }
-    const another = holdsOpen ? files.find((file) => file.kind === "file" && !within(file.path) && !isViewOnlyPath(file.path))?.path : undefined;
+    // The file that was on screen before it, or none: never some other file of the list.
+    const another = holdsOpen && visited.current.root === project.root ? visited.current.files.find(path => !within(path) && !isViewOnlyPath(path) && files.some(file => file.kind === "file" && file.path === path)) : undefined;
     if (holdsOpen) { setActivePath(null); setContent(""); setSavedContent(""); }
+    setSideFile(shown => shown !== null && within(shown) ? null : shown);
     await refreshFiles(); void refreshOverview();
-    lastTrashed.current = result.trashed ? { root: project.root, trashed: result.trashed } : null;
+    lastTrashed.current = result.trashed ? { root: project.root, trashed: result.trashed, ...(holdsOpen ? { open: activePath! } : {}) } : null;
     if (another) await openFile(another); // it clears the message line, so the message comes after it
     // Undo is the command as it is when it is pressed: the project settings can have changed until then.
     tell(`Moved ${path} to the project trash.${result.project ? result.left?.length ? " The project settings still name a part of it." : " The project settings no longer name it." : ""}`,
@@ -1992,9 +2146,11 @@ export default function App() {
     const next = settings && putBack(owner.descriptor, settings.before, settings.after);
     if (next) guardProjectFile(owner, "bring the file back");
     const result = await api.fileOperation(owner.descriptorPath, "restore", trashed);
+    const open = lastTrashed.current?.trashed === trashed ? lastTrashed.current.open : undefined;
     if (lastTrashed.current?.trashed === trashed) lastTrashed.current = null;
     trashedSettings.current.delete(trashed);
     await refreshFiles(); void refreshOverview();
+    if (open && !buffer.current.dirty) await openFile(open).catch(() => undefined); // it was on screen when it went
     if (next) {
       try { void applySavedProject(await saveProject(owner, next)).catch(() => undefined); }
       catch (reason) { throw new Error(`${result.path} is back, but the project settings do not name it yet: ${reason instanceof Error ? reason.message : String(reason)}`); }
@@ -2032,6 +2188,7 @@ export default function App() {
   };
   const panelHost: PanelHost = {
     isOpen: id => panelSlots[id].open,
+    isShown: id => panelSlots[id].open && (workspace.current?.isShown(id) ?? true),
     mount: id => panelSlots[id].mount(),
     unmount: id => panelSlots[id].unmount(),
     activate: id => focusWorkspace(id),
@@ -2050,7 +2207,7 @@ export default function App() {
     inferenceLab: files.some(file => file.path.replace(/\\/g, "/") === "ai/inference-lab.json"),
     blocks: Object.keys(project?.descriptor.blocks ?? {}),
     flowJob: flowJob ? (flowJob.kind === "asic_flow" ? "asic" : "other") : stageRun("build", overview?.results ?? [], "") ? "asic" : "none",
-    editor: Boolean(editorRef.current), outputActive: activeOutputKey !== null, nativeVisible: embeddedVisible,
+    editor: Boolean(editorRef.current), format: canFormat(activePath), drawing, outputActive: activeOutputKey !== null, nativeVisible: embeddedVisible,
     recent: recent.filter(item => item.path !== project?.descriptorPath).map(item => ({ ...item, folder: folderOf(item.path) })),
     trashed: Boolean(project) && lastTrashed.current?.root === project?.root, selection, expanded: Boolean(workspace.current?.isExpanded()),
     crossProbe, embedded: Boolean(embeddedTool),
@@ -2099,7 +2256,8 @@ export default function App() {
     openDialog: (dialog) => {
       switch (dialog) {
         case "palette": setPaletteOpen(true); break;
-        case "ide-settings": setIdeSettingsOpen(true); break;
+        case "ide-settings": setIdeSettingsOpen("all"); break;
+        case "updates": setIdeSettingsOpen("updates"); break;
         case "find": setFindOpen(true); break;
         case "hierarchy": setHierarchyOpen(true); break;
         case "chip": setChipOpen(true); break;
@@ -2115,6 +2273,7 @@ export default function App() {
         case "bundle-import": setBundleImportOpen(true); break;
         case "trash": setTrashOpen(true); break;
         case "learn": openLessons(); break;
+        case "signal-to-analog": if (project) setToAnalog({ project: project.descriptorPath }); break;
         case "learn-step": if (!tour.focus()) openLessons(); break;
       }
     },
@@ -2181,7 +2340,13 @@ export default function App() {
     window: (action) => {
       const handle = workspace.current;
       if (!handle) return;
-      if (action === "expand") handle.toggleExpand(); else if (action === "close") handle.close(); else if (action === "pop-out") handle.popOut(); else handle.reset();
+      if (action === "expand") handle.toggleExpand(); else if (action === "close") handle.close(); else if (action === "pop-out") handle.popOut();
+      else if (action === "close-others") { const closed = handle.closeOthers(); tell(closed === 0 ? "There is no other panel to close." : closed === 1 ? "1 panel closed." : `${closed} panels closed.`); }
+      else {
+        handle.reset();
+        const more = handle.others();
+        if (more > 0) setArrival({ message: `Layout reset. ${more === 1 ? "1 more panel is" : `${more} more panels are`} open.`, label: more === 1 ? "Close it" : "Close them", open: () => { workspace.current?.closeOthers(); } });
+      }
     },
     clearActiveOutput: () => setActiveOutputKey(null),
     // Compare is Split right: the output document moves to the second centre column, beside the design.
@@ -2205,10 +2370,10 @@ export default function App() {
   const commandRuntime: CommandRuntime = { state: commandState, context: commandContext };
   runtimeRef.current = commandRuntime;
   /** Runs a registry command; a command that cannot run says why instead of staying silent. */
-  const execute = (id: string, args?: CommandArgs) => { const outcome = executeCommand(id, commandRuntime, args); if (outcome !== true) setNotice(outcome); };
+  const execute = (id: string, args?: CommandArgs) => { if (id === "panel.go.pipeline" && [...liveRuns.values()].some(item => item.kind === "asic_flow" && item.status === "running")) setFollowBuild(count => count + 1); const outcome = executeCommand(id, commandRuntime, args); if (outcome !== true) setNotice(outcome); };
   // "Learn the IDE" reads the window from these facts; it never asks the service anything itself (learning/tourFacts.ts).
   const dialogsOpen: Record<TourDialog, boolean> = {
-    palette: paletteOpen, "ide-settings": ideSettingsOpen, find: findOpen, shortcuts: helpMode === "shortcuts", about: helpMode === "about", "tool-guide": toolGuideOpen,
+    palette: paletteOpen, "ide-settings": Boolean(ideSettingsOpen), find: findOpen, shortcuts: helpMode === "shortcuts", about: helpMode === "about", "tool-guide": toolGuideOpen,
     hierarchy: hierarchyOpen, "process-nodes": nodesOpen, "chip-guide": guideOpen, chip: chipOpen, "tiny-tapeout": ttOpen, "wafer-space": wsOpen, microfabrication: microfabricationOpen && Boolean(project),
     handoff: handoffOpen, "bundle-import": bundleImportOpen, readiness: readinessOpen, runtime: runtimeOpen, diagnostics: diagnosticsOpen, settings: settingsOpen, experiments: experimentsOpen,
     steps: Boolean(stepJob), compare: Boolean(comparison),
@@ -2227,8 +2392,8 @@ export default function App() {
   const commands = paletteEntries(commandRuntime);
   const updatePreferences = (next: Preferences) => { setPreferences(next); savePreferences(next); };
   /** The saved runs, with the state of the jobs this session started (they change before the overview is read again). */
-  const liveRuns = new Map((overview?.runs ?? []).map(item => [item.id, { id: item.id, kind: item.kind, status: item.status, experiment: item.experiment }]));
-  for (const live of [job, analogJob, layoutJob, postLayoutJob, rcJob, flowJob]) if (live) liveRuns.set(live.id, { id: live.id, kind: live.kind, status: live.status, experiment: live.experiment });
+  const liveRuns = new Map((overview?.runs ?? []).map(item => [item.id, { id: item.id, kind: item.kind, status: item.status, experiment: item.experiment, stopping: item.stopping }]));
+  for (const live of [job, analogJob, layoutJob, postLayoutJob, rcJob, flowJob]) if (live) liveRuns.set(live.id, { id: live.id, kind: live.kind, status: live.status, experiment: live.experiment, stopping: stopping(live) !== null || liveRuns.get(live.id)?.stopping });
   const next = nextStep(project ? {
     domain: commandState.domain, hasBench: commandState.hasBench, hasAsic, sdc: project.descriptor.asic?.sdc, target: overview && overview.target.kind !== "none" ? overview.target.kind : !commandState.hasBench && !hasAsic && files.some(file => /^mnt[\\/]/.test(file.path)) ? "microfabrication" : "none",
     targetAction: overview?.guide.find(item => item.number === 1)?.action, results: overview?.results ?? null, runs: overview?.runs, problems: allProblems, evidence: evidenceSeen, unread: overview ? null : overviewError,
@@ -2251,6 +2416,7 @@ export default function App() {
         onSearch={() => execute("palette.open")} onSettings={() => execute("ide.settings")} />
 
       <main className="workspace">
+        {goneRoot && project && <ProjectGone root={goneRoot} unsaved={dirty} onFind={() => execute("file.open")} onAgain={() => void lookForProject(project).then(async there => { if (there) setFiles(await api.listFiles(project.root)); }).catch(() => undefined)} onClose={() => execute("file.close-project")} />}
         {recoveryNotice && <div role="status" className="runtime-warning">{recoveryNotice}<button onClick={() => setRecoveryNotice(null)}>Dismiss</button></div>}
         {health && health.apiVersion !== 1 && <div role="alert" className="runtime-error">This frontend expects daemon API v1, but the running service reports v{health.apiVersion}. Update the app and daemon together before running tools.</div>}
         {project && activePath ? (
@@ -2265,8 +2431,8 @@ export default function App() {
               { id: "review", label: "Review", content: <RunReview overview={overview} root={project.root} descriptorPath={project.descriptorPath} revision={runsRevision(project.root)} initialJob={reviewInitialJob} onOpen={openOutput} onOpenEvidence={openEvidence} onOpenFailure={(job, artifact, focus) => openOutput(job, artifact, undefined, false, focus)} /> },
             ]} /></WorkspaceTile>}
             {learningOpen && <WorkspaceTile id="learning" title="Learn · NAND to computer" onClose={() => setLearningOpen(false)}><LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} ide={learningPart} onStart={() => setLearningOpen(false)} storage={(() => { try { return window.localStorage; } catch { return undefined; } })()} /></WorkspaceTile>}
-            {designHealthOpen && <WorkspaceTile id="design-health" title="Improve design · repair path" onClose={() => setDesignHealthOpen(false)}><DesignHealthPanel overview={overview} error={overviewError} connection={connection} health={health} http={HTTP_BASE} events={WS_URL} onSettings={openRelevantSettings} onInspect={job => { setReviewInitialJob(job); showResults("review"); }} onSource={problemAction} onRuntime={() => void openRuntimeSetup()} onRefresh={() => void refreshOverview()} /></WorkspaceTile>}
-            {suiteOpen && <WorkspaceTile id="suite" title="Design suite · tools, sharing & AI" onClose={() => setSuiteOpen(false)}><DesignSuitePanel key={project.descriptorPath} project={project} onNative={path => { void openEmbeddedTool("gtkwave", path); }} beforeAction={saveFirst} onSaved={async () => { await applySavedProject(await api.openProject(project.descriptorPath)); }} share={shareAsked} onShareShown={shareShown} onWorkflow={action => runAction(action)} /></WorkspaceTile>}
+            {designHealthOpen && <WorkspaceTile id="design-health" title="Improve design · repair path" onClose={() => setDesignHealthOpen(false)}><DesignHealthPanel overview={overview} error={overviewError} connection={connection} health={health} http={HTTP_BASE} events={WS_URL} fixes={problemFixes} onFix={fixProblem} onOpenEvidence={evidenceOf} onBuild={() => runAction("run.asic")} onInspect={job => { setReviewInitialJob(job); showResults("review"); }} onSource={problemAction} onRuntime={() => void openRuntimeSetup()} onRefresh={() => void refreshOverview()} /></WorkspaceTile>}
+            {suiteOpen && <WorkspaceTile id="suite" title="Design suite · tools, sharing & AI" onClose={() => setSuiteOpen(false)}><DesignSuitePanel key={project.descriptorPath} project={project} onNative={path => openEmbeddedTool("gtkwave", path)} onOpenFile={path => void openFile(path)} onAddLine={addCircuitLine} beforeAction={saveFirst} onSaved={async () => { await applySavedProject(await api.openProject(project.descriptorPath)); }} share={shareAsked} onShareShown={shareShown} onWorkflow={action => runAction(action)} /></WorkspaceTile>}
             {characterizationOpen && <WorkspaceTile id="characterization" title="Characterization & signoff" onClose={() => setCharacterizationOpen(false)}><CharacterizationPanel embedded results={overview?.results} project={project} onSettings={openRelevantSettings} onResults={job => runAction("run.outputs", { job })} onTimingNative={(path, pin, nets) => void openEmbeddedTool("openroad", path, pin, nets)} onSource={openProbeSource} onNative={path => void openEmbeddedTool(path.endsWith(".gds") ? "klayout" : "magic", path)} beforeRun={async () => { if (dirty) await save(); }} onOutput={openOutput} /></WorkspaceTile>}
             {overviewVisible && <WorkspaceTile id="overview" title="Project overview" onClose={() => setOverviewVisible(false)}><Dashboard overview={overview} next={next} nextReason={primary.reason} onNext={() => execute(primary.command, primary.args)} onAction={(action, context) => runAction(action, context)} onOpenProblems={() => openDock("problems", "all")} onRefresh={() => void refreshOverview()} notReady={notReady} onCheckTools={recheckTools} onOpenLayout={(id) => void api.getJob(id).then(found => { const layout = buildLayout(found); if (layout) openOutput(found, layout); }).catch(reason => setNotice(String(reason)))} /></WorkspaceTile>}
             {editorClosedFor !== activePath && <WorkspaceTile id="design" renderer="always" title={editorTabTitle(activePath, dirty)} mayClose={() => !buffer.current.dirty || closeFile()} onClose={() => setEditorClosedFor(activePath)}>
@@ -2297,17 +2463,18 @@ export default function App() {
             </PanelTools>
             {gone && <FileGone path={gone} busy={busy} onSave={() => void save().then(refreshFiles).catch(() => undefined)} onClose={() => void closeGone()} />}
             <div className="editor-wrap"><EditorLoad.Provider value={editorLoad}>
-{waveCsv ? <FileViewerDocument key={activePath} path={activePath} kind="analog" source={content}>{probe => <AnalogWaveformViewer source={content} onProbe={probe} project={project.root} viewStore={projectViewStore(project.root)} viewPath={activePath} analysis={null} />}</FileViewerDocument> : activePath.endsWith(".nl.v") ? <FileViewerDocument path={activePath} kind="netlist" source={content}>{() => <MappedNetlistViewer source={content} onOpenNative={(focus) => void openEmbeddedTool("yosys", activePath, focus)} />}</FileViewerDocument> : activePath.endsWith(".sch") && project.descriptor.analog?.pdk ? <FileViewerDocument path={activePath} kind="schematic" source={content}>{() => <PdkSchematicViewer path={activePath} source={content} pdk={project.descriptor.analog?.pdk} onChange={setContent} onOpenNative={() => void openEmbeddedTool("xschem", activePath)} />}</FileViewerDocument> : activePath.endsWith(".sch") ? <FileViewerDocument path={activePath} kind="schematic" source={content}>{() => <SchematicViewer root={project.root} path={activePath} source={content} revision={savedContent} onChange={setContent} />}</FileViewerDocument> : activePath.endsWith(".mag") ? <LayoutEditor path={activePath} source={content} onChange={setContent} /> : isWavePath(activePath) ? <ProjectWaveViewer key={activePath} root={project.root} path={activePath} onOpenNative={() => openEmbeddedTool("gtkwave", activePath)} onSetupTools={() => setRuntimeOpen(true)} /> : isImagePath(activePath) ? <ImageView key={activePath} src={api.rawFileUrl(project.root, activePath)} name={activePath.split("/").at(-1) ?? activePath} /> : isLayoutPath(activePath) ? <GdsViewer key={activePath} descriptorPath={project.descriptorPath} path={activePath} refresh onOpenNative={() => void openEmbeddedTool("klayout", activePath)} /> : isBinaryPath(activePath) ? <BinaryFileNotice path={activePath} /> : activePath.endsWith(".md") && !markdownEdit ? <ProjectMarkdown key={activePath} path={activePath} source={content} files={files} onOpenFile={(path) => void openFile(path)} /> : <SourceEditor
+{waveCsv ? <FileViewerDocument key={activePath} path={activePath} kind="analog" source={content}>{probe => <AnalogWaveformViewer source={content} onProbe={probe} project={project.root} viewStore={projectViewStore(project.root)} viewPath={activePath} analysis={null} />}</FileViewerDocument> : activePath.endsWith(".nl.v") ? <FileViewerDocument path={activePath} kind="netlist" source={content}>{() => <MappedNetlistViewer source={content} onOpenNative={(focus) => void openEmbeddedTool("yosys", activePath, focus)} />}</FileViewerDocument> : activePath.endsWith(".sch") ? <FileViewerDocument path={activePath} kind="schematic" source={content}>{() => <SchematicViewer root={project.root} path={activePath} source={content} revision={savedContent} pdk={project.descriptor.analog?.pdk} onChange={setContent} onOpenNative={() => void openEmbeddedTool("xschem", activePath)} />}</FileViewerDocument> : activePath.endsWith(".mag") ? <LayoutEditor path={activePath} source={content} onChange={setContent} /> : isWavePath(activePath) ? <ProjectWaveViewer key={activePath} root={project.root} path={activePath} onOpenNative={() => openEmbeddedTool("gtkwave", activePath)} onSetupTools={() => setRuntimeOpen(true)} /> : isImagePath(activePath) ? <ImageView key={activePath} src={api.rawFileUrl(project.root, activePath)} name={activePath.split("/").at(-1) ?? activePath} /> : isLayoutPath(activePath) ? <GdsViewer key={activePath} descriptorPath={project.descriptorPath} path={activePath} refresh onOpenNative={() => void openEmbeddedTool("klayout", activePath)} /> : isBinaryPath(activePath) ? <BinaryFileNotice path={activePath} /> : activePath.endsWith(".md") && !markdownEdit ? <ProjectMarkdown key={activePath} path={activePath} source={content} files={files} onOpenFile={(path) => void openFile(path)} /> : <SourceEditor
                 path={activePath}
                 language={languageForPath(activePath)}
                 value={content}
                 beforeMount={registerHdlLanguages}
                 onMount={editor => { editorRef.current = editor; if (probeLine) { editor.setPosition({ lineNumber: probeLine, column: 1 }); editor.revealLineInCenter(probeLine); } }}
                 onChange={setContent}
+                onLine={line => noteFile(project.descriptorPath, activePath, line)}
+                marks={marksOf(allProblems, activePath)}
                 theme={monacoTheme()}
                 options={{
-                  minimap: minimapOptions(preferences.minimap),
-                  wordWrap: preferences.wordWrap ? "on" : "off",
+                  ...editorOptionsFor(activePath, preferences),
                   fontFamily: "'Cascadia Code', 'SFMono-Regular', Consolas, monospace",
                   fontSize: preferences.editorFontSize,
                   lineHeight: Math.round(preferences.editorFontSize * 1.6),
@@ -2320,7 +2487,12 @@ export default function App() {
               />}
             </EditorLoad.Provider></div>
             </WorkspaceTile>}
-            {outputTabs.map(target => <WorkspaceTile key={`${target.job.id}:${target.artifact.path}`} id={`output:${target.job.id}:${target.artifact.path}`} renderer="always" viewer beside={target.beside} background={target.background} title={`${target.artifact.name} · ${target.job.recordedIn ? `Earlier run · ${target.job.runId}` : target.job.id}${isEarlierRun(target.job, overview?.results ?? []) ? " · earlier run" : ""}`} onClose={reason => closeOutput(`${target.job.id}:${target.artifact.path}`, reason === "replaced")}><OutputViewer onFinding={openFinding} netlist={project.descriptor.analog?.netlist} constraintLink={constraintLink} onOpenSource={(file, line) => void openProbeSource(file, line ?? 1)} target={target} descriptorPath={project.descriptorPath} onOpenEvidence={openEvidence} onOpenNative={nativeOpener(target, (tool: Parameters<typeof openEmbeddedTool>[0], path: string, focus?: string) => openEmbeddedTool(tool, path, focus))} onSetupTools={() => setRuntimeOpen(true)} /></WorkspaceTile>)}
+            {sideFile !== null && <WorkspaceTile id="side" renderer="always" beside title={`${sideFile.split("/").at(-1)} · to read`} hint={sideFile} onClose={() => setSideFile(null)}>
+              <PanelTools><button type="button" title="Write in this file. The open file comes to this side." onClick={() => void swapSides()}>Swap sides</button></PanelTools>
+              <SideFile root={project.root} path={sideFile} live={sideFile === activePath ? content : undefined} look={sideLook} read={api.readFile} theme={monacoTheme()}
+                options={{ ...editorOptionsFor(sideFile, preferences), fontFamily: "'Cascadia Code', 'SFMono-Regular', Consolas, monospace", fontSize: preferences.editorFontSize, lineHeight: Math.round(preferences.editorFontSize * 1.6), padding: { top: 16 }, automaticLayout: true, tabSize: preferences.tabSize }} />
+            </WorkspaceTile>}
+            {outputTabs.map((target, i) => <WorkspaceTile key={`${target.job.id}:${target.artifact.path}`} id={`output:${target.job.id}:${target.artifact.path}`} renderer="always" viewer beside={target.beside} background={target.background} title={`${titlesOfOutputs[i]!.title}${target.job.recordedIn || isEarlierRun(target.job, overview?.results ?? []) ? " · earlier run" : ""}`} hint={titlesOfOutputs[i]!.hint} onClose={reason => closeOutput(`${target.job.id}:${target.artifact.path}`, reason === "replaced")}><OutputViewer onFinding={openFinding} onUseInAnalog={signal => setToAnalog({ project: project.descriptorPath, signal })} netlist={project.descriptor.analog?.netlist} constraintLink={constraintLink} onOpenSource={(file, line) => void openProbeSource(file, line ?? 1)} target={target} descriptorPath={project.descriptorPath} onOpenEvidence={openEvidence} onOpenNative={nativeOpener(target, (tool: Parameters<typeof openEmbeddedTool>[0], path: string, focus?: string) => openEmbeddedTool(tool, path, focus))} onSetupTools={() => setRuntimeOpen(true)} /></WorkspaceTile>)}
             {embeddedTool && embeddedVisible && <WorkspaceTile id="native" renderer="always" viewer title={`Native ${embeddedTool.tool}`} onClose={() => setEmbeddedVisible(false)}><EmbeddedToolViewer launch={embeddedTool} onStop={() => void stopEmbeddedTool()} onRestart={restartNative} maximized={nativeMaximized} onToggleMaximize={() => setNativeFocus(!nativeMaximized)} /></WorkspaceTile>}
             {simulationOpen && (
               <WorkspaceTile id="simulation" title="Run output" onClose={() => setSimulationOpen(false)}>
@@ -2334,24 +2506,35 @@ export default function App() {
                 runLabel={isLayoutProject ? LAYOUT_RUNS[selectedLayoutRun].button : isAnalogProject ? "Run SPICE" : "Simulate"}
                 runHint={isLayoutProject ? selectedLayoutRun !== "verification" && !layoutReady ? "Check the layout first (DRC + LVS)." : LAYOUT_RUNS[selectedLayoutRun].hint : isAnalogProject ? `Runs the saved analysis settings on ${circuit?.split("/").at(-1) ?? "the saved circuit"}.` : "Compiles the saved RTL and runs the testbench."}
                 busy={busy}
+                waitsFor={busySign?.text}
                 layoutTabs={isLayoutProject && <div className="layout-run-tabs">{LAYOUT_RUN_ORDER.filter(item => item === "verification" || project.descriptor.layout?.postLayout).map(item => <button key={item} className={selectedLayoutRun === item ? "active" : ""} title={LAYOUT_RUNS[item].name} onClick={() => setSelectedLayoutRun(item)}>{LAYOUT_RUNS[item].tab}</button>)}{selectedLayoutRun === "rc" && project.descriptor.layout?.postLayout && <div className="rc-settings"><Help id="layout.threshold"><label title="Minimum route resistance to extract, in milliohms. Zero extracts all eligible networks.">Threshold (mΩ)<NumberInput label="Threshold (mΩ)" min={0} max={1_000_000_000} whole value={rcThreshold} onValue={setRcThreshold} {...rcNumber.guard} /></label></Help><button onClick={applyRcThreshold} disabled={busy || rcNumber.reason !== null}>Apply</button></div>}</div>}
                 onRun={isLayoutProject ? () => runLayout(selectedLayoutRun) : isAnalogProject ? simulateAnalog : simulate}
                 onStop={cancelSimulation}
+                onBlockFiles={async (check, overwrite) => {
+                  const answer = await api.makeBlockFiles(project.descriptorPath, check.id, overwrite);
+                  if (answer.state === "made") {
+                    void api.listFiles(project.root).then(found => { if (shownProject.current === project.descriptorPath) setFiles(found); }).catch(() => undefined);
+                    void refreshOverview(); // a chip build that used the old files is out of date now
+                  }
+                  return answer;
+                }}
                 onOpen={openOutput}
                 onRuntimeSetup={openRuntimeSetup}
                 onProjectTools={() => runAction("tools.suite")}
                 onResults={(id) => runAction("run.outputs", { job: id })}
                 onPlace={(file, line) => void openProbeSource(file, line)}
                 onSettings={openProjectSettings}
+                findings={overview?.problems}
+                onUseFile={addToList}
               />
               </WorkspaceTile>
             )}
             {dockOpen && <WorkspaceTile id="problems" title="Problems & run history" mark={problemMark} onClose={() => setDockOpen(false)}><ProblemsDock key={`${dockSource}:${dockOpenOnly?.at ?? ""}`} initialOpen={dockOpenOnly} reading={!overview && !overviewError} unread={overview ? null : overviewError} tab={dockTab} onOpenFailure={(job, artifact, focus) => openOutput(job, artifact, undefined, false, focus)} problems={allProblems} runs={overview?.runs ?? []} height={dockHeight} initialSource={dockSource}
-              onTab={setDockTab} onAction={problemAction} fixes={problem => fixesFor(problem, Boolean((project.descriptor as { chip?: unknown }).chip), project.descriptor.asic?.sdc, targetProfile)} onFix={fixProblem} checking={rechecking} onOpenEvidence={problem => { if (problem.job) openEvidence(problem.job, problemSelector(problem)); }} onClose={() => setDockOpen(false)} onResizeStart={resizeDock}
+              onTab={setDockTab} onAction={problemAction} fixes={problemFixes} onFix={fixProblem} checking={rechecking} onOpenEvidence={evidenceOf} onClose={() => setDockOpen(false)} onResizeStart={resizeDock}
               onWaive={async (problem, reason, author) => { if (!problem.job || !problem.check) return; try { await api.addWaiver(project.descriptorPath, problem.job, problem.check, reason, author); await applySavedProject(await api.openProject(project.descriptorPath)); await refreshOverview(); } catch (reason) { setNotice(String(reason)); } }}
               onRemoveWaiver={async (problem) => { if (!problem.job || !problem.check) return; try { await api.removeWaiver(project.descriptorPath, problem.job, problem.check); await applySavedProject(await api.openProject(project.descriptorPath)); await refreshOverview(); } catch (reason) { setNotice(String(reason)); } }}
               onCompareRuns={(newer, older) => void api.compareJobs(newer.id, older.id).then(setComparison).catch((reason) => setNotice(String(reason)))}
-              onOpenRun={openRun} onRunOutputs={(run) => runAction("run.outputs", { job: run.id })} earlierRuns={overview?.earlierRuns} onShowEarlier={() => runAction("run.outputs", { job: "all" })} onCancelRun={(projectRun) => void askToStop({ label: projectRun.kind === "asic_flow" ? "chip build" : "run", startedAt: projectRun.createdAt }).then(yes => yes ? api.cancelJob(projectRun.id).then(() => refreshOverview()) : undefined).catch((reason) => setNotice(String(reason)))} /></WorkspaceTile>}
+              onOpenRun={openRun} onRunOutputs={(run) => runAction("run.outputs", { job: run.id })} earlierRuns={overview?.earlierRuns} onShowEarlier={() => runAction("run.outputs", { job: "all" })} onCancelRun={(projectRun) => void askToStop({ label: projectRun.kind === "asic_flow" ? "chip build" : "run", startedAt: projectRun.startedAt }).then(yes => yes ? api.cancelJob(projectRun.id).then(() => refreshOverview()) : undefined).catch((reason) => setNotice(String(reason)))} /></WorkspaceTile>}
             {terminalMounted && terminalOpen && <WorkspaceTile id="terminal" renderer="always" title="Terminal" onClose={() => setTerminalOpen(false)}><TerminalPanel key={project.descriptorPath} hidden={false} request={terminalRequest} onRequestHandled={nonce => setTerminalRequest(current => current.nonce === nonce ? { ...current, command: "" } : current)} descriptorPath={project.descriptorPath} fontSize={preferences.terminalFontSize} onClose={() => setTerminalOpen(false)} onError={setNotice} /></WorkspaceTile>}
             {setupOpen && (
               <WorkspaceTile id="setup" title="Setup and health" onClose={() => setSetupOpen(false)}>
@@ -2369,6 +2552,8 @@ export default function App() {
                   revision={lastEvent?.timestamp}
                   optionsRequest={runOptionsRequest}
                   onOptionsShown={() => setRunOptionsRequest(0)}
+                  followRequest={followBuild}
+                  onFollowed={() => setFollowBuild(0)}
                   onOpenArtifact={(jobId, artifact) => void api.getJob(jobId).then(found => openOutput(found, artifact)).catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason)))}
                   onInspectSteps={jobId => void api.getJob(jobId).then(found => { setStepFocus(null); setStepJob(found); }).catch(reason => setNotice(reason instanceof Error ? reason.message : String(reason)))}
                   onOpenEvidence={openEvidence}
@@ -2406,9 +2591,11 @@ export default function App() {
                 busy={busy}
                 onRun={runAsicFlow}
                 descriptorPath={project.descriptorPath}
+                target={project.descriptor.target}
                 onInspectSteps={(inspected, step) => { setStepFocus(step ?? null); setStepJob(inspected); }}
                 onOpenEvidence={(id) => openEvidence(id)}
                 onCancel={cancelAsicFlow}
+                onStartNow={(id) => void run(async () => { setFlowJob(await api.startJobNow(id)); }, "Starting the build.")}
                 onApplyConstraints={applyPhysicalConstraints}
                 onSaveResources={(resources) => run(async () => { const descriptor = structuredClone(project.descriptor); descriptor.asic!.resources = resources; await guardSettingsChange(); await applySavedProject(await saveProject(project, descriptor)); })}
                 onOpenOutput={openOutput}
@@ -2416,7 +2603,10 @@ export default function App() {
                 onLocateDrc={setDrcJob}
                 onSaveOverrides={(overrides) => run(async () => { const descriptor = structuredClone(project.descriptor) as typeof project.descriptor & { asic: { overrides?: Record<string, unknown> } }; if (Object.keys(overrides).length) descriptor.asic.overrides = overrides; else delete descriptor.asic.overrides; await guardSettingsChange(); await applySavedProject(await saveProject(project, descriptor)); })}
                 onOpenAllVariables={() => openProjectSettings()}
+                focusParameter={focusParameter}
+                onParameterShown={() => setFocusParameter(null)}
                 waivers={project.descriptor.waivers}
+                problems={allProblems}
                 onRecheck={(checked) => void recheckBuild(checked.id)} checking={rechecking}
                
               /></WorkspaceTile>
@@ -2486,9 +2676,9 @@ export default function App() {
         onClose={() => { setRuntimeOpen(false); void readiness.refresh(true); }}
       />}
 
-      {handoffOpen && <RtlHandoffPanel project={project} chooseFolder={() => selectPath("directory")} beforeImport={async () => { handoffLeaves.current = await leaveProject("The imported project replaces it in the editor.", HANDOFF_TITLE); return handoffLeaves.current !== null; }}
-        onImported={async next => { const left = handoffLeaves.current; await left?.go(); await loadProject(next, { started: beginSwitch(left?.from) }); }} beforeRun={async () => { if (dirty) await save(); }} onSource={(path, line) => { void openProbeSource(path, line); setHandoffOpen(false); }} onClose={() => setHandoffOpen(false)} />}
-      {settingsOpen && project && <ProjectSettingsPanel key={project.descriptorPath} project={project} initialSection={settingsSection} beforeSave={guardSettingsChange} onSaved={async next => {
+      {handoffOpen && <RtlHandoffPanel project={project} chooseFolder={() => selectPath("directory")} propose={api.importProposal} beforeImport={async () => { handoffLeaves.current = await leaveProject("The imported project replaces it in the editor.", HANDOFF_TITLE); return handoffLeaves.current !== null; }}
+        onImported={async next => { const left = handoffLeaves.current; await left?.go(); await loadProject(next, { started: beginSwitch(left?.from) }); }} beforeRun={async () => { if (dirty) await save(); }} onSource={(path, line) => { void openProbeSource(path, line); setHandoffOpen(false); }} saveProject={saveProject} onSaved={applySavedProject} onClose={() => setHandoffOpen(false)} />}
+      {settingsOpen && project && <ProjectSettingsPanel key={project.descriptorPath} project={project} files={files} workbench={overview?.mnt} initialSection={settingsSection} beforeSave={guardSettingsChange} onSaved={async next => {
         await applySavedProject(next);
         tell("Build settings saved; rerun affected checks. Previous outputs are not current signoff evidence.");
       }} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} />}
@@ -2529,12 +2719,13 @@ export default function App() {
       {hierarchyOpen && project && <DesignHierarchyPanel project={project} initialPath={hierarchyPath} onOpenSource={(path, line) => { setHierarchyOpen(false); openProbeSource(path, line); }} onOpenTarget={project.descriptor.target ? () => { setHierarchyOpen(false); setWsOpen(true); } : undefined} onClose={() => { setHierarchyOpen(false); setHierarchyPath(undefined); }} />}
       {wsOpen && project && <WaferSpacePanel project={project} beforeSave={guardSettingsChange} saveProject={saveProject} onSaved={applySavedProject} onBuild={() => { setWsOpen(false); void runAsicFlow(); }} onLocate={(instance) => { setWsOpen(false); setHierarchyPath(`${project.descriptor.design?.top}.${instance}`); setHierarchyOpen(true); }} onInspect={(job) => { void api.getJob(job).then((found) => { setWsOpen(false); setStepJob(found); }).catch((reason) => setNotice(String(reason))); }} onClose={() => setWsOpen(false)} />}
       {ttOpen && project && <TinyTapeoutPanel project={project} beforeSave={guardSettingsChange} saveProject={saveProject} onSaved={applySavedProject} onBuild={() => { setTtOpen(false); void runAsicFlow(); }} onOpenSettings={() => { setTtOpen(false); openProjectSettings(); }} onOpenWaferSpace={() => { setTtOpen(false); setWsOpen(true); }} onClose={() => setTtOpen(false)} />}
-      {chipOpen && project && <ChipPlanner project={project} beforeSave={guardSettingsChange} saveProject={saveProject} onSaved={applySavedProject} onBuild={() => { setChipOpen(false); void runAsicFlow(); }} onClose={() => setChipOpen(false)} />}
+      {chipOpen && project && <ChipPlanner project={project} beforeSave={guardSettingsChange} saveProject={saveProject} onSaved={applySavedProject} onBuild={() => { setChipOpen(false); void runAsicFlow(); }} onOpenTarget={() => { setChipOpen(false); if (typeof project.descriptor.target?.slot === "string") setWsOpen(true); else setTtOpen(true); }} onClose={() => setChipOpen(false)} />}
       {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
-      {ideSettingsOpen && <SettingsDialog preferences={preferences} onSave={updatePreferences} onClose={() => setIdeSettingsOpen(false)} updates={updates} />}
+      {ideSettingsOpen && <SettingsDialog preferences={preferences} onSave={updatePreferences} onClose={() => setIdeSettingsOpen(false)} updates={updates} part={ideSettingsOpen === "updates" ? "updates" : undefined} />}
       {findOpen && project && <FindInFiles descriptorPath={project.descriptorPath} onOpen={(path, line) => { setFindOpen(false); void openProbeSource(path, line); }} onClose={() => setFindOpen(false)} />}
       {helpMode && <HelpDialog mode={helpMode} health={health} toolchain={toolchain} onClose={() => setHelpMode(null)} />}
-      {addingFiles && project && <AddFilesDialog descriptor={project.descriptor} taken={files.map(file => file.path)} onAdd={addFiles} onClose={() => setAddingFiles(false)} />}
+      {toAnalog && toAnalog.project === project?.descriptorPath && <SignalToAnalogDialog project={project} signal={toAnalog.signal} beforeAction={saveFirst} onAddLine={addCircuitLine} onClose={() => setToAnalog(null)} />}
+      {addingFiles && project && <AddFilesDialog descriptor={project.descriptor} taken={files.map(file => file.path)} onAdd={addFiles} asItIs onClose={() => setAddingFiles(false)} />}
       {nameDialog && <NameDialog title={nameDialog.title} label={nameDialog.label} initial={nameDialog.initial} confirmLabel={nameDialog.confirmLabel} note={nameDialog.note} option={nameDialog.option} validate={validateRelativePath} onSubmit={nameDialog.submit} onClose={() => setNameDialog(null)} />}
       <footer className="statusbar">
         <span className="status-daemon" title={`Background service ${health ? `${health.version} (${health.revision ?? "unknown"})` : "does not answer"} · this window ${__APP_REVISION__}`}><Chip {...serviceSign(connection, health)} /></span>
@@ -2544,6 +2735,7 @@ export default function App() {
         {project && <button className="status-problems" data-testid="status-problems" title="Problems (Ctrl+Shift+M)" aria-label={overview ? `Problems: ${problemErrors} ${problemErrors === 1 ? "error" : "errors"}, ${problemWarnings} ${problemWarnings === 1 ? "warning" : "warnings"}` : overviewError ? "Problems: not read" : "Problems: still reading"} onClick={() => execute("view.problems")}>{!overview && problemErrors + problemWarnings === 0 ? (overviewError ? "Problems not read" : "Reading problems") : <><CircleX size={14} aria-hidden="true" data-tone="danger" /> {problemErrors} <TriangleAlert size={14} aria-hidden="true" data-tone="warn" /> {problemWarnings}</>}</button>}
         <RunningStatus work={runningWork} root={project?.root ?? null} onRuns={() => execute("view.runs")} onProject={path => void openProjectPath(path)} />
         {designIssues && <button className={`status-design ${designIssues.length ? "issues" : "clean"}`} title={designIssues.length ? designIssues.slice(0, 6).join("\n") : "Every instance resolves; no unconnected inputs"} onClick={() => execute("tools.hierarchy")}>{designIssues.length ? `⚠ Design: ${designIssues.length} issue${designIssues.length === 1 ? "" : "s"}` : "✓ Design connected"}</button>}
+        <TabSign />
         <span className="status-spacer" />
         <button className="status-theme" title="Colour theme (click to switch; Settings for all options)" onClick={cycleTheme}>◐ {THEME_LABELS[preferences.theme]}</button>
         <span>UTF-8</span>
@@ -2551,8 +2743,9 @@ export default function App() {
       {notice && <Notice key={notice.id} good={notice.good} open={notice.next && { label: notice.next.label, run: () => { setNotice(null); notice.next!.run(); } }} onClose={() => setNotice(null)}>{notice.text}</Notice>}
       {arrival && !notice && <Notice arrival={!arrival.failed} open={{ label: arrival.label, run: () => { setArrival(null); arrival.open(); } }} onClose={() => setArrival(null)}>{arrival.message}</Notice>}
       {!notice && !arrival && <EarlyFinding problems={allProblems} runs={[...liveRuns.values()].filter(item => item.kind === "asic_flow")} onStop={id => run(async () => {
-        if (await askToStop({ label: "chip build", startedAt: overview?.runs?.find(item => item.id === id)?.createdAt })) { await api.cancelJob(id); await refreshOverview(); }
+        if (await askToStop({ label: "chip build", startedAt: overview?.runs?.find(item => item.id === id)?.startedAt })) { await api.cancelJob(id); await refreshOverview(); }
       }, "Stopping the build.")} />}
+      {!notice && !arrival && <MemoryWarning job={flowJob} onStop={() => void cancelAsicFlow()} />}
       {!notice && !arrival && <BusySign sign={busySign} runs={[...liveRuns.values()].filter(item => item.status === "queued" || item.status === "running").length} />}
       <AskDialog />
       {trashOpen && project && <TrashList read={readTrash} onRestore={item => bringBack(item.trashed)} onClose={() => setTrashOpen(false)} />}

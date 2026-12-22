@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HTTP_BASE, api } from "../api/client";
 import { viewFileName } from "../wave/state/persist";
 import { TOKEN_HEADER } from "../api/token";
+import { formatWhen } from "../ide/dates";
 import type { Job, JobArtifact } from "../types";
 import { VCD_2, click, installDom, uninstallDom, until } from "../wave/__tests__/doc-support";
-import { OutputViewer, VIEWER_LIMIT_BYTES } from "./OutputViewer";
+import { OutputViewer, VIEWER_LIMIT_BYTES, layoutPicture } from "./OutputViewer";
 import { ProjectWaveViewer } from "./ProjectWaveViewer";
 import type { WaveDocumentProps } from "../wave";
 
@@ -85,6 +86,19 @@ it("draws every layout file of a run, whatever its ending", async () => {
     await act(async () => root!.unmount());
     root = null;
   }
+});
+
+it("opens the chip beside its layout in OpenROAD, when the build kept its database", async () => {
+  vi.spyOn(api, "gdsInfo").mockReturnValue(new Promise(() => undefined));
+  const onOpenNative = vi.fn(), target = output("chip_top.gds", "application/octet-stream"), database = output("chip_top.odb", "application/octet-stream").artifact;
+  const show = async (artifacts: typeof target.job.artifacts) => mount(<OutputViewer descriptorPath="C:/p/p.nanomuck" target={{ ...target, job: { ...target.job, artifacts } }} onOpenNative={onOpenNative} />);
+  const button = () => document.querySelector<HTMLButtonElement>('button[aria-label="Open in OpenROAD"]');
+  await show([target.artifact, database]);
+  await act(async () => button()!.click());
+  expect(onOpenNative).toHaveBeenCalledWith("openroad", database.path);
+  await act(async () => root!.unmount()); root = null;
+  await show([target.artifact]);
+  expect(button()).toBeNull();
 });
 
 describe("W3c-A3 the output viewer feeds waveforms by URL", () => {
@@ -244,6 +258,56 @@ describe("W3c-A4 (component half) cross-probe from the digital viewer", () => {
   });
 });
 
+describe("a circuit result over another run", () => {
+  const run = (id: string, createdAt: string) => ({ ...job, id, kind: "analog_simulation", benchId: "analog/ota.cir", createdAt, artifacts: [{ name: "waveforms.csv", mediaType: "text/csv; profile=waveform", path: `.wafersmith/runs/${id}/waveforms.csv` }] }) as unknown as Job;
+  const now = run("spice-2", "2026-12-22T14:30:07Z");
+  beforeEach(() => {
+    answer = (url) => (url.includes("waveform-views") ? new Response("{}", { status: 404 })
+      : counted(url.includes("spice-1") ? "time,v(out)\n0,0\n1e-3,0.8\n" : "time,v(out)\n0,0\n1e-3,1\n"));
+  });
+  const more = () => document.querySelector<HTMLButtonElement>('button[data-tool="more"]')!;
+  const overlay = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent!.startsWith("Overlay run..."))!;
+
+  it("asks once for the runs of the project and draws the chosen one", async () => {
+    const list = vi.spyOn(api, "listJobs").mockResolvedValue([now, run("spice-1", "2026-12-22T14:05:07Z")]);
+    const host = await mount(<OutputViewer descriptorPath="C:/p/p.nanomuck" target={{ job: now, artifact: now.artifacts[0]! }} />);
+    await until(() => host.textContent!.includes("v(out)"));
+    await click(more()); await click(overlay());
+    const picker = host.querySelector<HTMLElement>(".wave-run-picker")!;
+    expect(picker.querySelectorAll("li")).toHaveLength(1);
+    expect(picker.textContent).toContain(`SPICE simulation, ota.cir, ${formatWhen("2026-12-22T14:05:07Z")}`);
+    await click(picker.querySelector("input")!); await click(picker.querySelector('[data-action="overlay"]')!);
+    await until(() => host.querySelector('[data-run="run:spice-1/waveforms.csv"]')?.getAttribute("data-status") === "ready");
+    expect(requests.map(r => r.url)).toContain(api.artifactUrl("spice-1", ".wafersmith/runs/spice-1/waveforms.csv"));
+    expect(list.mock.calls).toEqual([["/p", { logs: 0 }]]);
+    list.mockRestore();
+  });
+
+  it("a simulation of the drawing is compared with the newest run of the circuit by one button", async () => {
+    const drawing = { ...run("postlayout-3", "2026-12-22T14:40:07Z"), kind: "post_layout_simulation", benchId: null } as unknown as Job;
+    const list = vi.spyOn(api, "listJobs").mockResolvedValue([drawing, now, run("spice-1", "2026-12-22T14:05:07Z")]);
+    const host = await mount(<OutputViewer descriptorPath="C:/p/p.nanomuck" target={{ job: drawing, artifact: drawing.artifacts[0]! }} />);
+    const button = () => host.querySelector<HTMLElement>('[data-tool="compare"]');
+    await until(() => button() !== null);
+    await click(button()!);
+    await until(() => host.querySelector('[data-run="run:spice-2/waveforms.csv"]')?.getAttribute("data-status") === "ready");
+    expect([...host.querySelectorAll(".wave-run-chip")].map(chip => chip.textContent)).toEqual([
+      `Drawing with wire capacitance, ${formatWhen("2026-12-22T14:40:07Z")} (reference)`, `Circuit: SPICE simulation, ota.cir, ${formatWhen("2026-12-22T14:30:07Z")}`]);
+    expect(host.querySelectorAll(".wave-across tbody tr")).toHaveLength(2);
+    list.mockRestore();
+  });
+
+  it("shows the result as before when the list of runs cannot be read", async () => {
+    const list = vi.spyOn(api, "listJobs").mockRejectedValue(new Error("the service is away"));
+    const host = await mount(<OutputViewer descriptorPath="C:/p/p.nanomuck" target={{ job: now, artifact: now.artifacts[0]! }} />);
+    await until(() => host.textContent!.includes("v(out)"));
+    expect(host.textContent).not.toContain("the service is away");
+    await click(more());
+    expect(overlay().getAttribute("aria-disabled")).toBe("true");
+    list.mockRestore();
+  });
+});
+
 describe("the saved view of a circuit simulation", () => {
   const csv = "time,v(out)\n0,0\n1e-3,1\n2e-3,0\n";
   const curves = (benchId: string) => ({ job: { ...job, kind: "analog_simulation", benchId } as unknown as Job, artifact: output("waveforms.csv", "text/csv; profile=waveform").artifact });
@@ -261,5 +325,19 @@ describe("the saved view of a circuit simulation", () => {
     await mount(<OutputViewer descriptorPath="C:/p/p.nanomuck" target={curves("analog/a.cir")} netlist="analog/a.cir" />);
     await until(() => views().length === 2);
     expect(views()).toEqual(["waveforms.csv#tran@analog/a.cir", "waveforms.csv#tran"].map(key => viewUrl("%2Fp", viewFileName(key))));
+  });
+});
+
+describe("the picture of a finished chip", () => {
+  const run = ".nanomuck/runs/asic-1/design/runs/asic-1";
+  const files = (...paths: string[]) => ({ id: "asic-1", artifacts: paths.map((path) => ({ path, name: path.split("/").at(-1)!, mediaType: "" })) });
+  it("goes only with the finished chip file of the same run", () => {
+    const chip = { path: `${run}/final/gds/chip_top.gds` };
+    const whole = files(chip.path, `${run}/final/layout-preview.png`, `${run}/57-klayout-streamout/chip_top.gds`);
+    expect(layoutPicture(whole, chip)).toContain(encodeURIComponent("layout-preview.png").slice(0, 14));
+    expect(layoutPicture(whole, { path: `${run}/57-klayout-streamout/chip_top.gds` })).toBeUndefined(); // before the metal fill
+    expect(layoutPicture(whole, { path: "layout/chip_top.gds" })).toBeUndefined();
+    expect(layoutPicture(files(chip.path), chip)).toBeUndefined();
+    expect(layoutPicture(files(chip.path, `${run}/final/gds/other.gds`, `${run}/final/layout-preview.png`), chip)).toBeUndefined(); // of which one?
   });
 });

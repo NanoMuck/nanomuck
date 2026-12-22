@@ -19,7 +19,7 @@ it("listens first and then says that it tells the person itself, by the names th
   await showSaved(3); expect(tauri.invoke).toHaveBeenLastCalledWith("show_saved", { number: 3 });
   end(); expect(off).toHaveBeenCalledTimes(1);
   expect(shell).toContain(`SAVED_EVENT: &str = "${name}"`);
-  for (const command of ["page_tells_saved()", "show_saved(number: u64)", "open_web(address: String)"]) expect(shell).toContain(`pub fn ${command}`);
+  for (const command of ["page_tells_saved()", "show_saved(number: u64)", "open_web(address: String)", "show_in_folder(root: String, path: String)"]) expect(shell).toContain(`pub fn ${command}`);
 });
 
 it("in a browser nothing is asked: the browser says it itself", () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, WS_URL } from "../api/client";
-import type { ConnectionState, DaemonEvent, Health } from "../types";
+import type { ConnectionState, DaemonEvent, Health, JobStatus } from "../types";
 
 const MAX_RETRIES = 8;
 /** After the quick retries the window says offline and keeps asking at this pace: a service that comes late connects by itself. */
@@ -22,6 +22,8 @@ export function useDaemon() {
   const [runsEnded, setRunsEnded] = useState(0);
   /** How often the list of runs of a folder changed (a run began or ended); "*" counts the connections. A log line changes nothing. */
   const [runChanges, setRunChanges] = useState<Readonly<Record<string, number>>>({});
+  /** How each run ended that has ended since the window opened. The overview of a large project comes much later than this message. */
+  const [endedRuns, setEndedRuns] = useState<Readonly<Record<string, JobStatus>>>({});
   const [retryNonce, setRetryNonce] = useState(0);
   const generation = useRef(0);
 
@@ -56,9 +58,10 @@ export function useDaemon() {
         try {
           const envelope = JSON.parse(event.data as string) as DaemonEvent;
           setLastEvent(envelope);
-          const run = envelope.payload?.job as { status?: unknown; projectRoot?: unknown } | undefined;
+          const run = envelope.payload?.job as { id?: unknown; status?: unknown; projectRoot?: unknown } | undefined;
           const ended = ENDED.includes(run?.status), connected = envelope.type === "connection.ready";
           if (connected || ended) setRunsEnded((count) => count + 1);
+          if (ended && typeof run?.id === "string") { const id = run.id, status = run.status as JobStatus; setEndedRuns((known) => ({ ...known, [id]: status })); }
           const where = connected ? "*" : envelope.type === "job.created" || ended ? run?.projectRoot : undefined;
           if (typeof where === "string") setRunChanges((counts) => ({ ...counts, [where]: (counts[where] ?? 0) + 1 }));
           if (envelope.type === "connection.ready") {
@@ -114,6 +117,7 @@ export function useDaemon() {
     refreshHealth,
     lastEvent,
     runsEnded,
+    endedRuns,
     /** Goes up when any run began or ended, in any project. */
     runsChanged: Object.values(runChanges).reduce((sum, count) => sum + count, 0),
     runsRevision,

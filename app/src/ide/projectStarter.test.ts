@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildStarter, renameStarter, starterPreset } from "./projectStarter";
+import { buildStarter, nameLabel, renameStarter, setupFields, starterPreset, StarterError, WORKFLOWS, type StarterOptions } from "./projectStarter";
 
 const options = () => ({ top: "my_design", clockNs: 10, physical: false, files: starterPreset("digital") });
 describe("new-project starter plans", () => {
@@ -51,13 +51,13 @@ describe("new-project starter plans", () => {
   });
   it("keeps mixed-signal starters independent and blank drawings unqualified", () => {
     const plan = buildStarter({ ...options(), files: starterPreset("mixed") });
-    expect(plan.settings.analog?.netlist).toBe("analog/circuit.cir");
+    expect(plan.settings.analog?.netlist).toBe("analog/my_design.cir");
     expect(plan.settings.analog?.schematic).toBeUndefined();
     expect(plan.settings.layout).toBeUndefined();
   });
   it("gives a drawing the symbols and models of the chosen process, when its kit is there", () => {
     const node = { id: "gf180mcuD", scl: "gf180mcu_fd_sc_mcu7t5v0" } as const, analog = (more: object) => buildStarter({ ...options(), files: starterPreset("analog"), node, ...more }).settings.analog;
-    expect(analog({ nodeInstalled: true })).toMatchObject({ pdk: "gf180mcuD", corner: "tt", netlist: "analog/circuit.cir" });
+    expect(analog({ nodeInstalled: true })).toMatchObject({ pdk: "gf180mcuD", corner: "tt", netlist: "analog/my_design.cir" });
     expect(analog({ nodeInstalled: false })?.pdk).toBeUndefined(); // the RC example must run without a kit
     expect(analog({ nodeInstalled: true, files: starterPreset("analog").map(file => file.kind === "schematic" ? { ...file, enabled: false } : file) })?.pdk).toBeUndefined();
   });
@@ -95,17 +95,17 @@ describe("new-project starter plans", () => {
     const files = starterPreset("digital"); files.find(file => file.kind === "layout")!.enabled = true;
     const plan = buildStarter({ ...options(), files, physical: true, node: { id, scl } });
     expect(plan.settings.asic).toMatchObject({ pdk: id, scl });
-    const layout = plan.files.find(file => file.path === "layout/cell.mag")!.content;
+    const layout = plan.files.find(file => file.path === "layout/my_design.mag")!.content;
     expect(layout.split("\n").slice(0, 2)).toEqual(["magic", `tech ${id}`]); // the service reads the second line to choose Magic's layers
     expect(layout.endsWith("<< end >>\n")).toBe(true);
     if (id !== "sky130A") expect(JSON.stringify(plan).toLowerCase()).not.toContain("sky130");
   });
   it("keeps SKY130 as the standard process, with the same blank layout as before", () => {
     const plan = buildStarter({ ...options(), files: starterPreset("layout") });
-    expect(plan.files[0]).toEqual({ path: "layout/cell.mag", content: "magic\ntech sky130A\nmagscale 1 2\ntimestamp 0\n<< end >>\n" });
+    expect(plan.files[0]).toEqual({ kind: "layout", path: "layout/my_design.mag", content: "magic\ntech sky130A\nmagscale 1 2\ntimestamp 0\n<< end >>\n" });
     // The project knows its process and what the drawing is compared with, so it opens in the layout view with the right layers.
-    expect(plan.settings.layout).toEqual({ engine: "magic", source: "layout/cell.mag", cell: "cell", pdk: "sky130A", reference: { spice: "reference/cell.spice", cell: "cell" } });
-    expect(plan.files[1]).toMatchObject({ path: "reference/cell.spice", content: expect.stringContaining("\n.subckt cell\n.ends\n") });
+    expect(plan.settings.layout).toEqual({ engine: "magic", source: "layout/my_design.mag", cell: "my_design", pdk: "sky130A", reference: { spice: "reference/my_design.spice", cell: "my_design" } });
+    expect(plan.files[1]).toMatchObject({ path: "reference/my_design.spice", content: expect.stringContaining("\n.subckt my_design\n.ends\n") });
   });
   it("gives a drawing the name of its file as cell, and refuses a name that no circuit can have", () => {
     const files = starterPreset("layout"), of = (path: string) => { files.find(file => file.kind === "layout")!.path = path; return () => buildStarter({ ...options(), files, node: { id: "gf180mcuD", scl: "gf180mcu_fd_sc_mcu7t5v0" } }); };
@@ -137,5 +137,51 @@ describe("new-project starter plans", () => {
     expect(buildStarter({ ...options(), files: starterPreset("custom") }).files).toEqual([]);
     expect(() => buildStarter({ ...options(), top: "module" })).toThrow();
     expect(() => buildStarter({ ...options(), clockNs: NaN })).toThrow();
+  });
+  it("gives the typed name to the drawing, its circuit, the schematic and the netlist", () => {
+    const paths = (domain: string, name: string) => starterPreset(domain, name).filter(file => file.enabled).map(file => file.path);
+    expect(paths("layout", "inv")).toEqual(["layout/inv.mag", "reference/inv.spice", "docs/design.md"]);
+    expect(paths("analog", "bias")).toEqual(["analog/bias.cir", "schematic/bias.sch", "docs/design.md"]);
+    expect(renameStarter(starterPreset("layout", "inv"), "inv", "nand2").find(file => file.kind === "layout")!.path).toBe("layout/nand2.mag");
+  });
+  it("asks for a name and a clock only when a file uses them", () => {
+    const asked = (domain: string) => [...setupFields(starterPreset(domain))].join(" ");
+    expect(Object.fromEntries(Object.keys(WORKFLOWS).map(id => [id, asked(id)]))).toEqual({
+      digital: "process name clock asic", analog: "process name", mixed: "process name clock asic", layout: "process name", micro: "", software: "", firmware: "", custom: "" });
+    expect(["digital", "analog", "mixed", "layout"].map(id => nameLabel(starterPreset(id)))).toEqual(["Top module name", "Circuit name", "Top module name", "Cell name"]);
+    // A clock or a module name that only a circuit has does not stop a drawing or a program.
+    expect(buildStarter({ ...options(), clockNs: 0, top: "buf", files: starterPreset("layout", "buf") }).settings.layout?.cell).toBe("buf");
+    expect(buildStarter({ ...options(), clockNs: 0, top: "", files: starterPreset("software") }).files.length).toBe(6);
+  });
+  it.each(["comparator.cir", "comparator.spice", "comparator.sp", "comparator.spi"])("takes a SPICE netlist with every usual ending: %s", name => {
+    const files = starterPreset("analog"); files.find(file => file.kind === "spice")!.path = `analog/${name}`;
+    expect(buildStarter({ ...options(), files }).settings.analog?.netlist).toBe(`analog/${name}`);
+  });
+  it("names the field that a problem belongs to", () => {
+    const said = (change: (input: StarterOptions) => void, domain = "digital") => {
+      const input: StarterOptions = { ...options(), files: starterPreset(domain) }; change(input);
+      try { buildStarter(input); } catch (reason) { if (reason instanceof StarterError) return [reason.field, reason.message]; throw reason; }
+      return null;
+    };
+    const path = (kind: string, value: string) => (input: StarterOptions) => { input.files.find(file => file.kind === kind)!.path = value; };
+    expect(said(input => { input.top = "traffic light"; })).toEqual(["name", "Use a valid, non-keyword module name, such as my_design."]);
+    expect(said(input => { input.top = "ring osc"; }, "layout")).toEqual(["name", "Give the drawing a name of letters, digits and _."]);
+    expect(said(input => { input.top = "aux"; }, "analog")).toEqual(["name", "Windows keeps the name aux for itself. Choose another name."]);
+    expect(said(input => { input.clockNs = 0; })?.[0]).toBe("clock");
+    expect(said(path("spice", "analog/comparator.txt"), "analog")).toEqual(["spice", "The name of this file must end in .cir, .spice, .sp or .spi."]);
+    expect(said(path("rtl", "../bad.sv"))?.[0]).toBe("rtl");
+    expect(said(path("testbench", "SRC/MY_DESIGN.SV"))?.[0]).toBe("testbench");
+    expect(said(path("layout", "layout/ring-osc.mag"), "layout")?.[0]).toBe("layout");
+    expect(said(input => { input.files.find(file => file.kind === "rtl")!.enabled = false; })?.[0]).toBe("testbench");
+    expect(said(input => { input.files.find(file => file.kind === "layout")!.enabled = false; }, "layout")?.[0]).toBe("reference");
+    expect(said(path("c", "sw/$injected.c"), "software")?.[0]).toBe("c");
+  });
+  it("starts a thin film with the process profile that the service knows, and with no chip settings", () => {
+    const plan = buildStarter({ ...options(), files: starterPreset("micro") });
+    expect(plan.settings).toEqual({ microfabrication: { profile: "process/process-profile.json" } });
+    expect(plan.files.map(file => file.path)).toEqual(["process/process-profile.json"]);
+    expect(JSON.parse(plan.files[0]!.content)).toMatchObject({ schemaVersion: 1, laboratory: null });
+    expect(plan.opens).toBe("microfabrication");
+    expect(buildStarter(options()).opens).toBeUndefined();
   });
 });

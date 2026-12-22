@@ -16,7 +16,7 @@ from nanomuckd.build_evidence import recheck_constraints
 from nanomuckd.chip.finishing import fill_findings_text, filler_at
 from nanomuckd.chip.magic_log import scan_magic_logs
 from nanomuckd.chip.service import ChipService
-from nanomuckd.drc_findings import drawing_findings, run_findings
+from nanomuckd.drc_findings import drawing_findings, klayout_focus_macro, run_findings
 from nanomuckd.events import EventHub
 from nanomuckd.jobs import FlowJobManager
 from nanomuckd.models import Job, ProjectInfo, RuntimeStatus
@@ -875,6 +875,90 @@ def _checked_drawing(root: Path, job: str = "layout-0123456789ab") -> Path:
         encoding="utf-8")
     (run / "layout.gds").write_bytes(b"gds")
     return run
+
+
+def _deep_markers(path: Path, extra: str = "") -> tuple[float, ...]:
+    """The marker file KLayout writes for a cell that stands turned in the chip, and the same place
+    in the coordinates of the chip."""
+    import klayout.rdb as rdb
+
+    layout = db.Layout()
+    top, pad, part = (layout.create_cell(name) for name in ("chip_top", "pad_cell", "part"))
+    metal = layout.layer(69, 20)
+    part.shapes(metal).insert(db.DBox(1, 2, 1.05, 4))
+    pad.insert(db.DCellInstArray(part.cell_index(), db.DTrans(1, False, 10, 0)))
+    top.insert(db.DCellInstArray(pad.cell_index(), db.DTrans(2, False, 540, 203.965)))
+    top.shapes(metal).insert(db.DBox(300, 300, 300.05, 301))
+    report, deep = rdb.ReportDatabase("drc"), db.DeepShapeStore()
+    report.create_category("m2.1").scan_collection(
+        report.create_cell("chip_top"), db.CplxTrans(layout.dbu),
+        db.Region(top.begin_shapes_rec(metal), deep).width_check(140))
+    report.save(str(path))
+    placed = db.Region(top.begin_shapes_rec_touching(metal, db.DBox(500, 100, 560, 210)))
+    box = placed.bbox().to_dtype(layout.dbu)
+    return box.left, box.bottom, box.right, box.top
+
+
+def test_a_finding_in_a_cell_has_its_place_on_the_chip(tmp_path: Path) -> None:
+    from nanomuckd.chip.drc_scope import klayout_markers
+
+    run = tmp_path / "run"
+    (run / "68-klayout-drc" / "reports").mkdir(parents=True)
+    markers = run / "68-klayout-drc" / "reports" / "drc.klayout.lyrdb"
+    placed = _deep_markers(markers)
+    own, inner = run_findings(tmp_path, run)["findings"]
+    assert own["cell"] == "chip_top" and "chipBox" not in own
+    assert inner["cell"] == "part" and inner["box"] == [1, 2, 1.05, 4]
+    assert inner["chipBox"] == pytest.approx(placed)
+    # The check of the pad ring sorts the findings by the same places.
+    assert [box for _, _, box in klayout_markers(markers)] == [
+        pytest.approx((300, 300, 300.05, 301)), pytest.approx(placed)]
+    # Its record explains the finding, with the box of the chip or, from before, of the cell.
+    for box in (inner["chipBox"], inner["box"]):
+        (run / "wafersmith-drc-scope.json").write_text(json.dumps({"findings": {"KLayout DRC": [{
+            "rule": "m2.1", "box": box, "verdict": "review", "reason": "inside"}]}}),
+            encoding="utf-8")
+        assert run_findings(tmp_path, run)["findings"][1]["verdict"] == "review"
+
+
+def test_a_cell_without_a_known_place_is_not_given_one(tmp_path: Path) -> None:
+    from nanomuckd.chip.drc_scope import classify, klayout_findings, pad_footprints
+    from nanomuckd.chip.lef import parse_lef
+
+    run = tmp_path / "run"
+    (run / "68-klayout-drc" / "reports").mkdir(parents=True)
+    markers = run / "68-klayout-drc" / "reports" / "drc.klayout.lyrdb"
+    markers.write_text(
+        "<report-database><top-cell>chip_top</top-cell><cells><cell><name>chip_top</name></cell>"
+        "<cell><name>adder</name><references></references></cell></cells><items><item>"
+        "<category>'m1.1'</category><cell>adder</cell><values><value>polygon: "
+        "(300,50;301,50;301,51)</value></values></item></items></report-database>",
+        encoding="utf-8")
+    (finding,) = run_findings(tmp_path, run)["findings"]
+    assert finding["box"] == [300, 50, 301, 51] and finding["chipBox"] is None
+    # (300, 50) of the cell is no place in the pad that stands at (300, 50) of the chip.
+    footprints = pad_footprints(DEF, parse_lef(FIXTURE))
+    assert classify(klayout_findings(markers), footprints)["elsewhere"] == {"m1.1": 1}
+
+
+def test_klayout_goes_to_the_place_again_once_its_window_stands() -> None:
+    macro = klayout_focus_macro("final/chip.gds", "drc.lyrdb", [540, 203, 540.05, 205])
+    lines = macro.splitlines()
+    assert "place = RBA::DBox.new(538, 201, 542.05, 207)" in lines
+    order = [next(i for i, line in enumerate(lines) if text in line) for text in (
+        "mw.load_layout('final/chip.gds', 0)", "view.max_hier", ".load('drc.lyrdb')",
+        "view.show_rdb", "view.zoom_box(place)", "RBA::Marker.new(view)", "RBA::QTimer.new")]
+    assert order == sorted(order)
+    assert macro.count("view.zoom_box(place)") == 2
+    assert "create_rdb" not in klayout_focus_macro("chip.gds", None, [0, 0, 1, 1])
+    # All levels are asked for before the file is read: KLayout has no question then.
+    assert "\n".join(lines).index("full-hierarchy-new-cell") < macro.index("load_layout")
+
+
+def test_a_file_name_is_only_a_name_to_klayout() -> None:
+    macro = klayout_focus_macro("it's #{exit}\\.gds", "a'b.lyrdb", [0, 0, 1, 1])
+    assert r"mw.load_layout('it\'s #{exit}\\.gds', 0)" in macro
+    assert r".load('a\'b.lyrdb')" in macro
 
 
 def test_rule_findings_of_a_layout_check(tmp_path: Path) -> None:

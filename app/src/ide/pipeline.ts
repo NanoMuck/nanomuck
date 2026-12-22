@@ -163,6 +163,10 @@ export interface PipelineRecord {
   jobs: { simulation: string | null; build: string | null };
   /** How the build job ended as far as the daemon knows ("interrupted": it was running when the daemon stopped). */
   buildStatus?: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "interrupted" | null;
+  /** What a build in line waits for, as the service says it. Null: it does not wait. */
+  waits?: string | null;
+  /** How long the build stood in line. */
+  waitedSeconds?: number;
   /** Where the steps were read from: the saved run, the runtime's working space (a build still going, or lost), or nowhere. */
   stepsSource?: "project" | "runtime" | "none";
   manifest: PipelineManifest | null;
@@ -181,6 +185,8 @@ export interface PipelineRunSummary {
   status: string | null;
   buildJobId: string | null;
   simulationJobId: string | null;
+  buildStatus?: PipelineRecord["buildStatus"];
+  waitedSeconds?: number;
   partial: boolean;
 }
 
@@ -222,6 +228,8 @@ export interface GdsWindowLayer {
   /** Each polygon is a list of rings (hull first, then holes) of flat [x, y, x, y, ...]. */
   polygons: number[][][];
   skippedSmall: number;
+  /** There are at least that many: the count of a very large array ends early. */
+  skippedMore?: boolean;
 }
 
 export interface GdsWindow {
@@ -623,8 +631,16 @@ export function stageSeconds(stage: Pick<PipelineStage, "seconds" | "startedAt" 
   return secondsBetween(stage.startedAt, stage.completedAt);
 }
 
-export function runSeconds(record: Pick<PipelineRecord, "createdAt" | "completedAt">): number | null {
-  return secondsBetween(record.createdAt, record.completedAt);
+/** The time a run worked: what its build stood in line does not count. Null: it has not ended, or never began. */
+export function runSeconds(record: Pick<PipelineRecord, "createdAt" | "completedAt" | "waitedSeconds">): number | null {
+  const waited = record.waitedSeconds ?? 0, all = secondsBetween(record.createdAt, record.completedAt);
+  return all === null || (waited > 0 && all <= waited) ? null : all - waited;
+}
+
+/** From when on the time of a run counts: later by the time its build stood in line. Null while it waits. */
+export function countsFrom(run: { createdAt: string | null; buildStatus?: PipelineRecord["buildStatus"]; waitedSeconds?: number }): string | null {
+  const asked = run.createdAt ? Date.parse(run.createdAt) : Number.NaN;
+  return run.buildStatus === "queued" || !Number.isFinite(asked) ? null : new Date(asked + (run.waitedSeconds ?? 0) * 1000).toISOString();
 }
 
 /** The one date form (see ide/dates.ts): "12 Oct 03:14" in the viewer's time zone. */
@@ -648,10 +664,16 @@ export function shortHash(hash: string | null | undefined, length = 12): string 
   return hash ? hash.slice(0, length) : "";
 }
 
-/** A metric as "5.444 ns": four significant digits, exponent form for tiny values. */
+const PREFIXED = new Set(["W", "A", "F", "s", "m"]);
+/** A metric as "5.444 ns": four significant digits, exponent form for tiny values; a small power, current or time as "0.441 mW". */
 export function formatMetric(metric: Pick<PipelineMetric, "value" | "unit">): string {
   const { value, unit } = metric;
   let text: string;
+  const size = Math.abs(value);
+  if (PREFIXED.has(unit) && size >= 1e-16 && size < 0.1) {
+    const [prefix, one] = ([["m", 1e-3], ["µ", 1e-6], ["n", 1e-9], ["p", 1e-12]] as const).find(([, step]) => size >= 0.1 * step) ?? ["f", 1e-15];
+    return `${Number((value / one).toPrecision(3))} ${prefix}${unit}`;
+  }
   if (!Number.isFinite(value) || Number.isInteger(value)) text = String(value);
   else if (Math.abs(value) >= 0.001 && Math.abs(value) < 1e6) text = String(Number(value.toPrecision(4)));
   else text = value.toExponential(2);

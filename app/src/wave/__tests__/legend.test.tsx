@@ -88,5 +88,8 @@ describe("W5a-A1 the legend", () => {
     const raw = vi.fn();
     m = await mountAnalog({ source: "time,v(out)\n", onShowRaw: raw }, { wait: () => document.body.textContent!.includes("No data rows") });
     expect(m.host.textContent).toContain("This file has a header and no numbers.");
+    await m.unmount();
+    m = await mountAnalog({ source: "", sourceName: "empty.csv" }, { wait: () => document.body.textContent!.includes("empty.csv has") });
+    expect(m.host.querySelector(".wave-state-body")!.textContent).toBe("This file is emptyempty.csv has no content. Run the simulation again.");
   });
 });

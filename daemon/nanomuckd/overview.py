@@ -10,6 +10,7 @@ finding cannot be waived, it must be fixed.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -19,15 +20,24 @@ from typing import Any
 from nanomuckd import drc_findings, earlier_runs, failures
 from nanomuckd.build_evidence import stopped_early
 from nanomuckd.constraints import NOT_PINS
-from nanomuckd.design_hierarchy import hierarchy
+from nanomuckd.design_hierarchy import design_needs, hierarchy, unlisted_modules, where_unlisted
 from nanomuckd.flow_steps import live_run_directory
-from nanomuckd.freshness import staleness
+from nanomuckd.freshness import FILES_CHANGED, changed_files, staleness
+from nanomuckd.freshness import said as changed
 from nanomuckd.guide import _jobs, chip_guide, support_run
 from nanomuckd.jobs.manager import UNOWNED_ERROR, UNOWNED_STAGE
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.run_names import run_name
-from nanomuckd.run_verdict import MODES, check_mode, current_run, ended, verdict
+from nanomuckd.run_verdict import (
+    MODES,
+    check_mode,
+    current_run,
+    ended,
+    is_open,
+    started,
+    verdict,
+)
 from nanomuckd.targets import tinytapeout, wafer_space
 
 KIND_LABELS = {
@@ -68,17 +78,16 @@ CHECK_HINTS = {
     "lvs": "Open the LVS report in the step: usually an unconnected or shorted net, or a macro "
            "without its netlist view.",
     "antenna": "Enable antenna repair or diode insertion; long nets on high layers cause it.",
-    "max_slew": "Inspect the reported pin, corner, load and library limit. Review fanout, "
-                "buffering and supported post-route repair (RUN_POST_GRT_DESIGN_REPAIR). "
-                "Changing a constraint does not repair an existing result: validate a new "
-                "run at all required corners. Passing timing alone does not qualify a slew waiver.",
+    "max_slew": "Switch on the repair after routing (RUN_POST_GRT_DESIGN_REPAIR) and build again. "
+                "If a pin stays in the list, give its net less load or more buffers. A looser "
+                "limit repairs nothing, and good timing alone is no reason to accept it.",
     "max_cap": "Large fanout or long wires: post-route design repair, or buffer the net. "
                "Bond pads driving the off-chip load are expected.",
     "cdc": "Check every crossing has a synchroniser; a reset synchroniser's first flop is "
            "expected to be reset asynchronously.",
     "start_values": "A chip loads no start values when the power comes. Give these registers a "
                     "reset in the RTL and build again. If any start value is good for your design, "
-                    "choose Waive and write down why.",
+                    "press Accept with reason.",
     "ir_drop": "Widen or add power straps (PDN settings) near the reported region.",
     "power_grid": "An instance or macro is not connected to the power grid: check its "
                   "power pins (PDN_MACRO_CONNECTIONS) and the PDN step's report.",
@@ -97,12 +106,13 @@ CHECK_HINTS = {
                   "the metal fill in the chip finishing settings, and build again. The factory "
                   "needs every metal layer evenly filled.",
     "fill_drc": "The metal fill breaks a rule at the places in the list. Show the locations, "
-                "then change the density or turn the fill off and build again.",
+                "then build again. Without the fill the finding goes away, but a factory needs "
+                "the fill: leave it out only for a test.",
     "density": "A layer is too empty or too full for the factory. Look whether metal fill is on in "
-               "the chip finishing settings, or change the core density, and build again.",
+               "the chip finishing settings, or change the placement density, and build again.",
     "startup": "Not a fault of the layout: the circuit board has to do this. Plan the order of "
-               "the supplies and hold the reset until all are up. Then choose Waive and write "
-               "down how your board does it.",
+               "the supplies and hold the reset until all are up. Then press Accept with "
+               "reason and write down how your board does it.",
     "tt_precheck": "Open the precheck log in the build outputs: it stops at the first failing "
                    "check.",
     "ws_precheck": "Open the precheck log in the build outputs: it stops at the first failing "
@@ -112,12 +122,16 @@ CHECK_HINTS = {
 
 def check_hint(check: dict[str, Any]) -> str | None:
     """What to try next for a build check. Without a slack there is nothing to make faster."""
+    if check.get("status") == "not_performed" and is_open(check):
+        name = "metal fill" if check["id"] == "metal_fill" else "seal ring"
+        return (f"Turn the {name} on in the chip finishing settings and build again. Leave it out "
+                "only for a test: a factory round refuses the file.")
     if check.get("id") in {"setup", "hold"} and check.get("value") is None:
         if check.get("status") == "missing":
             return ("A slower clock does not help here: nothing was measured. Correct the clock, "
                     "or run the steps that were left out, and build again.")
         if check.get("status") == "review":
-            return ("Right for a design of gates only: choose Waive and write that down. If your "
+            return ("Right for a design of gates only: accept it and write that down. If your "
                     "design should have registers, look in the synthesis report why they are gone.")
     if (check.get("id") in {"setup", "hold"} and check.get("status") == "review"
             and "Not timed: " in (said := check.get("detail") or "") and "violate" not in said):
@@ -161,6 +175,21 @@ def _in_problems(job: dict[str, Any], files_now: dict[str, str]) -> str:
     if warnings:
         said.append(f"{warnings} warning{'s' * (warnings != 1)}")
     return f" {'. '.join(said)}: see Problems." if said else ""
+
+
+def _semicolon(root: Path, reason: failures.Reason, job: dict[str, Any],
+               files_now: dict[str, str]) -> str | None:
+    """The hint on a missing ``;``: only while the file is the one that the run has read."""
+    if not reason.file or reason.severity != "error":
+        return None
+    read = (job.get("inputFingerprint") or {}).get(reason.file)
+    if not read or read != files_now.get(reason.file):
+        return None
+    try:
+        text = (root / reason.file).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return failures.semicolon_hint(reason, text)
 
 
 def _leads_to(reason: failures.Reason, otherwise: str) -> dict[str, Any]:
@@ -219,8 +248,10 @@ def build_failure(root: Path, build: dict[str, Any]) -> tuple[str | None, str | 
 
 def _accepted(checks: list[dict[str, Any]]) -> str:
     """An accepted build in numbers; what nobody looked at is never counted as good."""
-    good, waived, left_out = (sum(check.get("status") == status for check in checks)
-                              for status in ("passed", "review", "not_performed"))
+    good = sum(check.get("status") == "passed" for check in checks)
+    waived = sum(is_open(check) for check in checks)
+    left_out = sum(check.get("status") == "not_performed" and not is_open(check)
+                   for check in checks)
     if good and good == len(checks):
         return f"Accepted. All {good} checks passed." if good > 1 else "Accepted. 1 check passed."
     said = [f"{good} check{'s' * (good != 1)} passed"]
@@ -256,24 +287,29 @@ def _result(job: dict[str, Any] | None, kind: str, descriptor: dict[str, Any],
     if unowned:
         base["stage"] = UNOWNED_STAGE
     if job.get("status") in {"queued", "running"}:
-        return {**base, "state": "running", "detail": f"{label} is running."}
+        waits = kind == "asic_flow" and job["status"] == "queued"
+        return {**base, "state": "running",
+                "detail": f"{label} {'waits in line' if waits else 'is running'}."}
     stale = staleness(job, descriptor, files_now) or _file_is_back(job, root)
     evidence = job.get("buildEvidence") or {}
     if job.get("status") != "succeeded":
         state, detail = "failed", job.get("error") or f"{label} failed."
     elif kind == "asic_flow" and evidence:
-        review = [check for check in evidence.get("checks", []) if check.get("status") == "review"
+        review = [check for check in evidence.get("checks", []) if is_open(check)
                   and not waiver_for(descriptor, job["id"], check["id"])]
         if not evidence.get("accepted"):
             state, detail = "failed", job.get("error") or "Build not accepted."
         elif review:
             state = "review"
             detail = f"Accepted; {len(review)} item(s) to review: " + ", ".join(
-                check["label"] for check in review[:4])
+                check["label"] + " (left out)" * (check["status"] != "review")
+                for check in review[:4])
         else:
             state, detail = "passed", _accepted(evidence.get("checks", []))
     elif kind == "microfabrication":
-        state, detail = "review", "Review package generated; not approved for fabrication."
+        said = verdict(job, root)
+        state, detail = "review", said.detail if said else (
+            "Review package generated; not approved for fabrication.")
     else:
         state, detail = "passed", f"{label} passed."
         if said := verdict(job, root):
@@ -295,7 +331,8 @@ def _result(job: dict[str, Any] | None, kind: str, descriptor: dict[str, Any],
             base["failedCheck"], detail = name, said
     if stale:
         said = detail if detail.endswith((".", "!", "?")) else f"{detail}."
-        return {**base, "state": "stale", "detail": f"{said} Out of date: {stale}.",
+        why = changed(changed_files(job, files_now)) if stale == FILES_CHANGED else stale
+        return {**base, "state": "stale", "detail": f"{said} Out of date: {why}.",
                 "staleReason": stale, "underlying": state}
     return {**base, "state": state, "detail": detail}
 
@@ -337,6 +374,35 @@ def _file_is_back(job: dict[str, Any], root: Path) -> str | None:
     return "the missing file is there again" if (root / why.file).is_file() else None
 
 
+WORKBENCH_FILES = (("process", "mnt/process.json", "steps", "process"),
+                   ("masks", "mnt/masks.json", "devices", "mask set"))
+MAX_WORKBENCH_BYTES = 1_000_000  # the workbench writes no larger file
+
+
+def _workbench(project: ProjectInfo, projects: ProjectService
+               ) -> tuple[dict[str, dict[str, Any]], list[tuple[str, str]]]:
+    """What the MNT workbench has saved: name, revision and size of the process and of the mask
+    set. And the files that cannot be read, as (path, words)."""
+    found: dict[str, dict[str, Any]] = {}
+    damaged = []
+    for key, path, parts, words in WORKBENCH_FILES:
+        try:
+            if not (size := (Path(project.root) / path).stat().st_size):
+                raise ValueError("empty")
+            if size > MAX_WORKBENCH_BYTES:
+                raise ValueError("too long")
+            doc = json.loads(projects.read_file(project.root, path))
+            if not isinstance(doc[parts], list):
+                raise TypeError(parts)
+            found[key] = {"name": str(doc["name"]), "revision": str(doc["revision"]),
+                          parts: len(doc[parts])}
+        except FileNotFoundError:
+            continue
+        except (ProjectError, OSError, ValueError, TypeError, KeyError, RecursionError):
+            damaged.append((path, words))
+    return found, damaged
+
+
 def _as_known(jobs: list[dict[str, Any]], owned: set[str]) -> list[dict[str, Any]]:
     """The records as the results and the run list tell them. One that reads queued or running
     and that nobody is executing is reported as the job manager reports it: never as running."""
@@ -345,30 +411,39 @@ def _as_known(jobs: list[dict[str, Any]], owned: set[str]) -> list[dict[str, Any
             for job in jobs]
 
 
-def _early(jobs: list[dict[str, Any]], scratch_root: Callable[[], Path | None] | None
+def _early(jobs: list[dict[str, Any]], root: Path,
+           scratch_root: Callable[[], Path | None] | None
            ) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    """(build, check) for each check that a running build has failed already. Only for such a build
-    the runtime is asked for its folder."""
-    from nanomuckd.pipeline import early_findings
+    """(build, check) for each check that a running build has failed already, or that the newest
+    build had failed when it was stopped. Only for a running build the runtime is asked for its
+    folder: the steps of a stopped one are in the project."""
+    from nanomuckd.pipeline import early_findings, is_whole_build, run_dir
 
+    # A build that was taken out of the line has nothing to say about the one before it.
+    began = [job for job in jobs if job.get("startedAt") or job.get("status") != "cancelled"]
+    newest = max(filter(is_whole_build, began), key=started, default=None)
+    found = [(newest, check) for check in early_findings(newest, run_dir(root, newest))
+             ] if newest and newest.get("status") == "cancelled" else []
     going = [job for job in jobs if job.get("kind") == "asic_flow"
              and job.get("status") == "running"]
     if not going or scratch_root is None:
-        return []
+        return found
     try:
         where = scratch_root()
     except OSError:
-        return []
-    return [(build, check) for build in going for check in early_findings(
+        return found
+    return found + [(build, check) for build in going for check in early_findings(
         build, live_run_directory(SimpleNamespace(id=build["id"]), where))]
 
 
 def overview(project: ProjectInfo, projects: ProjectService,
              owned: Callable[[], set[str]] | None = None,
-             scratch_root: Callable[[], Path | None] | None = None) -> dict[str, Any]:
+             scratch_root: Callable[[], Path | None] | None = None,
+             stopping: Callable[[], set[str]] | None = None) -> dict[str, Any]:
     """``owned`` returns the ids of the records this daemon speaks for (``owned_job_ids``); without
     it the saved records are taken as they are. ``scratch_root`` returns the folder where the
-    runtime keeps the builds that are going."""
+    runtime keeps the builds that are going; ``stopping`` the ids of those that were told to
+    stop."""
     descriptor = project.descriptor
     damaged: list[str] = []
     jobs = _jobs(project, damaged)
@@ -408,7 +483,8 @@ def overview(project: ProjectInfo, projects: ProjectService,
         ("characterization", descriptor.get("characterization")),
         ("monte_carlo", descriptor.get("monteCarlo")),
         ("tapeout_signoff", descriptor.get("signoff")),
-        ("microfabrication", descriptor.get("microfabrication"))) if present]
+        ("microfabrication",
+         descriptor.get("microfabrication") or latest("microfabrication"))) if present]
     root = Path(project.root)
     results = [_one_row([(mode, _result(run, kind, descriptor, files_now, root))
                          for mode, run in counted]) if kind == "digital_verification"
@@ -439,6 +515,26 @@ def overview(project: ProjectInfo, projects: ProjectService,
         problem.setdefault("scope", "current")
         problems.append(problem)
 
+    homes: dict[str, tuple[list[str], str]] = {}
+
+    def home(message: str) -> dict[str, Any]:
+        """When a simulator did not find a module that lies in a file no list names: what to do,
+        and the file that one press can add, for the design or only for its test."""
+        name = failures.missing_module(message)
+        if not name:
+            return {}
+        if name not in homes:
+            files = unlisted_modules(project, projects, {name}, "simulation").get(name, [])
+            homes[name] = files, ("design" if files and design_needs(project, projects, name)
+                                  else "test")
+        files, needed_by = homes[name]
+        if not files:
+            return {}
+        one = len(files) == 1
+        what = "it" if one else "one of them in Project settings, RTL inputs, sources"
+        return {"hint": f"The module {name} is {where_unlisted(files)}. Add {what} and run again.",
+                **({"useFile": files[0], "useFor": needed_by} if one else {})}
+
     # Design: the RTL index (synthesis view, as the build sees it).
     if descriptor.get("design"):
         try:
@@ -446,6 +542,7 @@ def overview(project: ProjectInfo, projects: ProjectService,
             for item in index.get("problems", []):
                 add(source="design", severity=item["severity"], message=item["message"],
                     file=item.get("file"), line=item.get("line"), instance=item.get("instance"),
+                    **{key: item[key] for key in ("useFile", "useFor", "hint") if key in item},
                     action="open.file" if item.get("file") else
                     "tools.waferspace" if item.get("target") else "tools.hierarchy")
         except (OSError, ValueError) as error:
@@ -476,9 +573,12 @@ def overview(project: ProjectInfo, projects: ProjectService,
         past = {"scope": "historical", "severity": "info", "hint": OLD_FAILURE} if (
             simulation["status"] == "failed" and old(simulation)) else {}
         for item in located[:MAX_LOCATED]:
+            if not item.hint:
+                item = replace(item, hint=_semicolon(Path(project.root), item, simulation,
+                                                      files_now))
             add(**{"source": "simulation", "severity": item.severity, "message": item.message,
                    "job": simulation["id"], "hint": item.hint, **_leads_to(item, "open.file"),
-                   **past})
+                   **(past or home(item.message))})
         if (more := len(located) - MAX_LOCATED) > 0:
             add(source="simulation", severity="info", job=simulation["id"], action="run.open",
                 message=f"{more} more message{'s are' if more > 1 else ' is'} in the log of this "
@@ -502,30 +602,33 @@ def overview(project: ProjectInfo, projects: ProjectService,
                     and (build.get("status") == "cancelled"
                          or ended(build) < ended(current_build)))
 
-    for build, check in _early(known, scratch_root):
-        add(id=f"early-{build['id']}-{check['id']}", source="build", severity="error",
-            message=f"{check['label']} has failed already: {check['detail']} The build goes on "
-                    "with the other checks.",
+    for build, check in _early(known, root, scratch_root):
+        stopped = build["status"] == "cancelled"
+        past = stopped and old(build)  # what stopped on other files is a note
+        add(id=f"early-{build['id']}-{check['id']}", source="build",
+            severity="info" if past else "error", scope="historical" if past else "current",
+            message=f"{check['label']} had failed when this build was stopped: {check['detail']}"
+            if stopped else f"{check['label']} has failed already: {check['detail']} The build "
+            "goes on with the other checks.",
             job=build["id"], check=check["id"], step=check.get("step"), action="run.steps",
-            hint=check_hint(check))
+            hint=OLD_FAILURE if past else check_hint(check))
     for build in (job for job in jobs if job.get("kind") == "asic_flow"):
         past_build = earlier(build)
         prefix = f"Earlier build {build['id']}: " if past_build else ""
         if build and build.get("status") not in {"queued", "running"}:
             evidence = build.get("buildEvidence") or {}
             for check in evidence.get("checks", []):
-                status = check.get("status")
-                if status in {"passed", "not_performed"}:
+                review = is_open(check)
+                if not review and check.get("status") in {"passed", "not_performed"}:
                     continue
-                waiver = (waiver_for(descriptor, build["id"], check["id"]) if status == "review"
-                          else None)
+                waiver = waiver_for(descriptor, build["id"], check["id"]) if review else None
                 add(id=f"build-{build['id']}-{check['id']}", source="build",
-                    severity="info" if waiver or past_build else "warning" if status == "review"
+                    severity="info" if waiver or past_build else "warning" if review
                     else "error",
                     message=f"{prefix}{check['label']}: {check.get('detail', '')}",
                     job=build["id"], check=check["id"], step=check.get("step"),
                     action="drc.locations" if check["id"] in {"magic_drc", "klayout_drc"} else
-                    "run.steps", waivable=status == "review" and not past_build, waiver=waiver,
+                    "run.steps", waivable=review and not past_build, waiver=waiver,
                     hint=check_hint(check), scope="historical" if past_build else "current")
             if build.get("status") == "failed" and (not evidence or stopped_early(evidence)):
                 error = build.get("error") or "The build failed."
@@ -542,18 +645,27 @@ def overview(project: ProjectInfo, projects: ProjectService,
                 else:
                     # Name what failed, not only the exit code ("Setup timing failed: ...").
                     said = build_failure(Path(project.root), build)[1] or error
+                    why = failures.recorded(build)
                     add(source="build", severity="info" if past_build else "error",
-                        message=f"{prefix}{said}", job=build["id"], action="run.steps",
+                        message=f"{prefix}{said}", job=build["id"], action="run.steps"
+                        if past_build else why.action or "run.steps",
+                        **({"hint": why.hint} if why.hint and not past_build else {}),
                         scope="historical" if past_build else "current")
 
-    # What the lint run found in the files as they are now.
+    # What the lint run and the clock and reset review found in the files as they are now.
     lint = next((row for row in results if row["kind"] == "rtl_lint"), None)
-    if lint and lint["state"] == "review":
-        for item in verdict(latest("rtl_lint"), root).findings:
+    clocks = next((part for row in results for part in row.get("parts") or []
+                   if part["mode"] == "cdc"), None)
+    for row, run, there in ((lint, latest("rtl_lint"), "run.open"),
+                            (clocks, dict(counted).get("cdc"), "tools.characterization")):
+        if not row or row["state"] != "review" or not run or not (said := verdict(run, root)):
+            continue
+        for item in said.findings:
             here = item.file in files_now
-            add(source="simulation", severity=item.severity, message=item.message, job=lint["job"],
+            add(source="simulation", severity=item.severity, message=item.message, job=run["id"],
+                **({"hint": item.hint} if item.hint else {}),
                 **({"file": item.file, "line": item.line, "action": "open.file"} if here
-                   else {"action": "run.open"}))
+                   else {"action": there}))
 
     # Non-ASIC workflows share the same failure feed. Do not infer a passing engineering
     # check by parsing arbitrary log text: link the recorded run and its reports instead.
@@ -569,13 +681,14 @@ def overview(project: ProjectInfo, projects: ProjectService,
                 continue
             why = failures.recorded(recorded)
             past = None if wanted and not old(recorded) else OLD_FAILURE if wanted else NOT_ASKED
-            add(source="simulation",
-                severity="error" if recorded["status"] == "failed" and not past else "info",
-                message=f"{label}: {recorded.get('error') or recorded['status']}",
-                job=recorded["id"], **_leads_to(why, _places(project, recorded) or "run.open"),
-                scope="historical" if past else "current",
-                hint=past or why.hint or "Open the recorded outputs and technical log; "
-                "correct the reported cause before rerunning.")
+            add(**{"source": "simulation",
+                   "severity": "error" if recorded["status"] == "failed" and not past else "info",
+                   "message": f"{label}: {recorded.get('error') or recorded['status']}",
+                   "job": recorded["id"], "scope": "historical" if past else "current",
+                   **_leads_to(why, _places(project, recorded) or "run.open"),
+                   "hint": past or why.hint or "Open the recorded outputs and technical log; "
+                   "correct the reported cause before rerunning.",
+                   **({} if past else home(why.message))})
 
     if damaged:
         count = "1 saved run" if len(damaged) == 1 else f"{len(damaged)} saved runs"
@@ -593,6 +706,10 @@ def overview(project: ProjectInfo, projects: ProjectService,
                 "run.build" if result["kind"] == "asic_flow" else "run.open")
 
     guide = chip_guide(project, projects)
+    workbench, damaged_files = _workbench(project, projects)
+    for path, words in damaged_files:
+        add(source="target", severity="info", action="tools.microfabrication", file=path,
+            message=f"The {words} of the MNT workbench cannot be read.")
     if descriptor.get("microfabrication"):
         from nanomuckd.microfabrication import inspect
         try:
@@ -653,11 +770,17 @@ def overview(project: ProjectInfo, projects: ProjectService,
                     {"number": 1, "title": "Repair the process profile", "status": "blocked",
                      "detail": str(error), "action": "tools.microfabrication",
                      "evidence": None}]}
+    if (workbench and target["kind"] == "none"
+            and not any(descriptor.get(key) for key in ("design", "analog", "layout"))):
+        target = {"kind": "microfabrication", "title": next(iter(workbench.values()))["name"],
+                  "detail": "Exploratory—not approved for fabrication",
+                  "action": "tools.microfabrication"}
     next_stage = next((stage for stage in guide["stages"]
                        if stage["status"] in {"todo", "blocked"}), None)
     order = {"error": 0, "warning": 1, "info": 2}
     problems.sort(key=lambda item: order.get(item["severity"], 3))
     names = {job["id"]: run_name(job) for job in jobs}
+    ending = stopping() if stopping else set()
     for problem in problems:
         if problem.get("job") in names:
             problem["runName"] = names[problem["job"]]
@@ -674,7 +797,7 @@ def overview(project: ProjectInfo, projects: ProjectService,
         "guide": guide["stages"],
         "next": next_stage,
         # The project's runs, newest first (also those from earlier sessions).
-        "runs": [{key: job.get(key) for key in (
+        "runs": [{"stopping": job["id"] in ending} | {key: job.get(key) for key in (
             "id", "kind", "status", "stage", "progress", "error", "createdAt", "startedAt",
             "completedAt", "experiment")} | {"runName": run_name(job),
                                "label": KIND_LABELS.get(job.get("kind", ""), job.get("kind")),
@@ -687,4 +810,5 @@ def overview(project: ProjectInfo, projects: ProjectService,
         # Runs that came with a copied or moved folder: shown in Results, counted nowhere above.
         "earlierRuns": earlier_runs.count(project),
         "waivers": descriptor.get("waivers") or [],
+        "mnt": workbench or None,
     }

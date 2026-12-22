@@ -14,6 +14,7 @@ projects open unchanged and a project without the file simply has no process yet
 from __future__ import annotations
 
 import copy
+import difflib
 import hashlib
 import json
 import math
@@ -21,7 +22,7 @@ import threading
 from pathlib import Path
 from typing import Any
 
-from nanomuckd.mnt import process_sim, showcase
+from nanomuckd.mnt import materials, process_sim, showcase
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
 
@@ -396,10 +397,55 @@ def save(
         return inspect(project, projects)
 
 
+# What people in the laboratory say, for a film that has another name in the library.
+LAB_WORDS = {"oxide": "sio2", "silicon oxide": "sio2", "chrome": "cr"}
+REMOVING = {"etch", "release", "strip"}
+
+
+def _same_words(word: str, name: str) -> bool:
+    """Whether every word differs by a slip only: "nitrid" is nitride, "oxynitride" is not."""
+    ours, theirs = word.split(), name.split()
+    return len(ours) == len(theirs) and all(
+        difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
+        for a, b in zip(ours, theirs, strict=True))
+
+
+def _unknown_material(typed: str, known: dict[str, str], *, drawn: bool = True) -> str | None:
+    """What to say about a material that the library does not have; None when it has it. ``drawn``:
+    this step puts it on."""
+    if typed in known:
+        return None
+    said, word = f'"{typed}" is not in the materials library.', typed.strip().lower()
+    # "nitride" is a part of one name. The other way round it is another material: aluminium oxide
+    # is no aluminium. Short names are formulas, and there one letter more is another material too.
+    near = next((i for i, name in known.items() if word in (i.lower(), name.lower())), None)
+    near = near or next((i for i, name in known.items() if word in name.lower().split()), None)
+    near = near or (LAB_WORDS.get(word) if LAB_WORDS.get(word) in known else None)
+    if near is None and len(word) > 4:
+        names = {name.lower(): i for i, name in known.items()}
+        near = next((names[name] for name in difflib.get_close_matches(word, names, 3, 0.8)
+                     if _same_words(word, name)), None)
+    if near is None and not drawn:
+        return f"{said} No step before this one puts it on."
+    if near is None:
+        return f"{said} It is drawn, but no values are known for it."
+    return f"{said} Did you mean {near} ({known[near]})?"
+
+
 def simulate(process: dict) -> dict[str, Any]:
     validate(process)
     try:
         result = process_sim.simulate(process)
     except process_sim.ProcessError as error:
         raise ProjectError(str(error)) from error
+    known = {m["id"]: m["name"].split(" (")[0] for m in materials.library()["materials"]}
+    seen = set()
+    for source, drawn in zip(
+        [process["substrate"], *process["steps"]], result["steps"], strict=True
+    ):
+        name = source.get("material")
+        if name and name not in seen and (said := _unknown_material(
+                name, known, drawn=source.get("kind") not in REMOVING)):
+            drawn["notes"].append(said)
+        seen.add(name)
     return {**result, "digest": digest(process), "fabricationApproved": False}

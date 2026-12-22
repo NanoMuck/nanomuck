@@ -74,6 +74,45 @@ def test_registration(calc_id):
         assert 0 < len(series["points"]) <= 400
 
 
+def test_the_curves_of_a_coating_can_be_compared_with_the_bare_substrate():
+    answer = registry.run(
+        "optics-quarter-wave",
+        {"n_incident": 1.0, "n_substrate": 1.52, "design_wavelength": 532.0, "n_coating": 1.38},
+    )
+    bare = next(o["value"] for o in answer["outputs"] if o["key"] == "bare_reflectance")
+    first, second = answer["series"]
+    assert first["percent"] and second["percent"]
+    assert first["lines"] == [{"y": bare, "name": "bare substrate"}]
+    assert first["mark"] == {"x": 532.0, "name": "design wavelength"}
+    # The points stay shares from 0 to 1; only the picture says percent.
+    assert max(y for _, y in second["points"]) == pytest.approx(bare, rel=0.05)
+
+
+def test_a_film_stack_shows_reflection_in_a_picture_of_its_own():
+    values = {
+        "layers": [[1.38, 0.0, 96.4]],
+        "n_incident": 1.0,
+        "n_substrate": 1.52,
+        "k_substrate": 0.1,
+        "wavelength_start": 400.0,
+        "wavelength_stop": 700.0,
+        "points": 101.0,
+        "target_wavelength": 532.0,
+    }
+    series = {item["name"]: item for item in registry.run("optics-film-stack", values)["series"]}
+    assert {name: item["panel"] for name, item in series.items()} == {
+        "Reflectance": "R",
+        "Transmittance": "T",
+        "Absorptance": "T",
+    }
+    assert all(item["percent"] for item in series.values())
+    nothing = registry.run("optics-film-stack", {**values, "layers": []})
+    bare = next(o["value"] for o in nothing["outputs"] if o["key"] == "reflectance")
+    assert series["Reflectance"]["lines"] == [{"y": bare, "name": "bare substrate"}]
+    assert series["Reflectance"]["mark"] == {"x": 532.0, "name": "target wavelength"}
+    assert "lines" not in nothing["series"][0]  # it is the bare substrate itself
+
+
 @pytest.mark.parametrize("calc_id", OPTICS_IDS)
 def test_missing_inputs_are_named(calc_id):
     calc = registry.get(calc_id)

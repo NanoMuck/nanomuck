@@ -43,7 +43,7 @@ function Gallery({ initial }: { initial: GalleryInitial }) {
   }, []); // once, on mount
   const menu: MenuEntry[] = [
     { kind: "heading", id: "h", label: "Panels" },
-    { id: "expand", label: "Expand", shortcut: "Ctrl+M", onSelect: () => {} },
+    { id: "expand", label: "Expand", shortcut: "Alt+M", onSelect: () => {} },
     { id: "pop", label: "Pop out", disabled: true, onSelect: () => {} },
     { kind: "separator", id: "s" },
     { kind: "check", id: "explorer", label: "Explorer", checked: true, onSelect: () => {} },

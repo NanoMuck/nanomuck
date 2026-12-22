@@ -1,12 +1,15 @@
+import { stopping } from "../ide/askToStop";
 import { CHECKING } from "../ide/problemFixes";
 import { PanelTools } from "./PanelTools";
 import { Bug, ChevronDown, ListTree, Maximize2, SlidersHorizontal, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
+import { failedAlready } from "./EarlyFinding";
 import { KeyParameters } from "./KeyParameters";
+import { memoryWarning } from "./MemoryWarning";
 import { buildLayout } from "../ide/buildOutput";
 import { useUnsaved } from "../ide/unsaved";
-import type { BuildCheck, FlowAdapterStatus, FlowStage, Job, JobArtifact, ProjectInfo, Waiver } from "../types";
+import type { BuildCheck, FlowAdapterStatus, FlowStage, Job, JobArtifact, Problem, ProjectInfo, Waiver } from "../types";
 import { Button, NumberInput, ProblemLine, useNumberProblems, type DisabledState } from "../ui";
 import { Explain } from "./Prose";
 import { Help } from "./FieldHelp";
@@ -16,15 +19,26 @@ const EMPTY_STAGES: FlowStage[] = [
   "Clock tree", "Routing", "Timing analysis", "DRC & LVS", "GDSII",
 ].map((label) => ({ id: label.toLowerCase().replaceAll(" ", "_"), label, status: "idle", startedAt: null, completedAt: null }));
 
-/** The LibreLane step a running job is in, from the newest step directory in its log
- * (runs/<job>/<NN>-<step>/...). */
+/** The LibreLane step a running job is in: the highest step directory (runs/<job>/<NN>-<step>/...) since LibreLane last said that
+ * it starts one. Not simply the newest: a step also names the directories of the steps before it. The log cuts long names. */
 export function currentStep(logs: string[], jobId: string): { number: number; name: string } | null {
-  const pattern = new RegExp(`runs/${jobId}/(\\d+)-([a-z0-9_-]+)`, "i");
+  const directory = new RegExp(`runs/${jobId}/(\\d+)-([a-z0-9_-]+)`, "i");
+  let found: { number: number; name: string } | null = null;
   for (let index = logs.length - 1; index >= 0; index--) {
-    const match = pattern.exec(logs[index]);
-    if (match) return { number: Number(match[1]), name: match[2].replace(/-\d+$/, "") };
+    const match = directory.exec(logs[index]);
+    if (match && Number(match[1]) > (found?.number ?? 0)) found = { number: Number(match[1]), name: match[2].replace(/-\d+$/, "") };
+    const started = found && /Running '([a-z0-9]+)\.([a-z0-9]+)'/i.exec(logs[index]);
+    if (!found || !started) continue;
+    const whole = `${started[1]}-${started[2]}`.toLowerCase();
+    return whole.startsWith(found.name) ? { ...found, name: whole } : found;
   }
-  return null;
+  return found;
+}
+
+/** What a build in line waits for, as the service says it in the log (jobs/flow_manager.py). */
+export function waitsFor(job: Pick<Job, "status" | "logs"> | null): string | null {
+  const line = job?.status === "queued" ? job.logs.filter(item => item.startsWith("[nanomuck] Waits ")).at(-1) : undefined;
+  return line?.slice("[nanomuck] ".length) ?? null;
 }
 
 /** The word above a failed build's message. A build that no check stopped says just that: the service calls those "runtime" and "unknown". */
@@ -42,7 +56,8 @@ export function duration(start: string | null, end: string | null, now = Date.no
 type Die = [number, number, number, number];
 export interface PhysicalSettings {
   clockPeriodNs: number;
-  dieArea: Die | null;
+  /** Left out when the round decides the size: what the project file says stays. */
+  dieArea?: Die | null;
 }
 
 type Resources = NonNullable<NonNullable<ProjectInfo["descriptor"]["asic"]>["resources"]>;
@@ -57,10 +72,13 @@ interface FlowPanelProps {
   busy: boolean;
   onRun: (options?: { toStep?: string }) => void;
   descriptorPath?: string;
+  /** The round the chip is made in; its slot or tile decides the size. */
+  target?: { [key: string]: unknown };
   /** Opens what the saved files of a failed build say about the step that stopped it. */
   onOpenEvidence?: (job: string) => void;
   onInspectSteps?: (job: Job, step?: string | null) => void;
   onCancel: () => void;
+  /** Starts a build that waits in line beside the one that runs. */ onStartNow?: (jobId: string) => void;
   onApplyConstraints: (settings: PhysicalSettings) => Promise<void>;
   onOpenOutput: (job: Job, artifact: JobArtifact) => void;
   onOpenNative: (tool: "klayout" | "openroad", path: string) => void;
@@ -71,10 +89,12 @@ interface FlowPanelProps {
   onSaveOverrides?: (overrides: Record<string, unknown>) => Promise<void>;
   onSaveResources?: (resources: Resources) => Promise<void>;
   onOpenAllVariables?: () => void;
+  /** The setting that a finding in Problems is about. */ focusParameter?: string | null; onParameterShown?: () => void;
   waivers?: Waiver[];
+  /** The rows of Problems: they know what the running build has failed already. */ problems?: readonly Problem[];
 }
 
-export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, onInspectSteps, onOpenEvidence, onCancel, onApplyConstraints, onOpenOutput, onOpenNative, onLocateDrc, onRecheck, checking, onSaveOverrides, onSaveResources, onOpenAllVariables, waivers }: FlowPanelProps) {
+export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target, onInspectSteps, onOpenEvidence, onCancel, onStartNow, onApplyConstraints, onOpenOutput, onOpenNative, onLocateDrc, onRecheck, checking, onSaveOverrides, onSaveResources, onOpenAllVariables, focusParameter, onParameterShown, waivers, problems = [] }: FlowPanelProps) {
   const savedResources = asic.resources ?? {};
   const [resources, setResources] = useState<Resources>(savedResources);
   useEffect(() => setResources(savedResources), [JSON.stringify(savedResources)]); // not with every new object of the same project: that would take away what is typed
@@ -102,14 +122,34 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, onInsp
   const cpuReason = running ? "A build is running" : busy ? "Wait until the window is ready" : cpu.reason ?? (cpuChanged ? null : "Nothing is changed");
   const cpuBlocked: DisabledState = cpuReason ? { disabled: true, disabledReason: cpuReason } : {};
   const step = job && running ? currentStep(job.logs, job.id) : null;
-  const stages = job?.stages.length ? job.stages : EMPTY_STAGES;
+  const memory = memoryWarning(job);
+  const waits = waitsFor(job);
+  const ends = stopping(job);
+  const already = failedAlready(problems, job);
+  // The step of the timing analysis has ended, which the log calls a success. Its result is not one.
+  const stages = (job?.stages.length ? job.stages : EMPTY_STAGES).map(stage => already && stage.id === "sta" ? { ...stage, status: "failed" as const } : stage);
   const metrics = job?.metrics;
   const preview = job?.artifacts.find((artifact) => artifact.mediaType === "image/png");
   const finalGds = job ? buildLayout(job) : undefined;
   // The layout first: it is what the build was for. The rest keeps the order the run recorded.
   const outputs = (job?.artifacts ?? []).filter((artifact) => artifact !== preview && artifact !== finalGds);
   if (finalGds) outputs.unshift(finalGds);
-  const [fixedDie, setFixedDie] = useState(Boolean(asic.dieArea));
+  // With a wafer.space slot or a Tiny Tapeout tile the round decides the size. Numbers in the file stay there, and no build reads them.
+  const slot = typeof target?.slot === "string" ? target.slot : null, tile = typeof target?.tiles === "string" ? target.tiles : null;
+  const sized = target ? slot ? `The slot ${slot} decides the size` : `${tile ? `The tile ${tile}` : "The round"} decides the size` : null;
+  const [slotSize, setSlotSize] = useState<{ slot: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!slot || !descriptorPath) return;
+    let wanted = true;
+    const read = async () => {
+      const found = (await api.waferSpaceStatus(descriptorPath)).slots.find(item => item.name === slot);
+      if (wanted && found) setSlotSize({ slot, text: `${((found.dieArea[2] - found.dieArea[0]) / 1000).toFixed(2)} × ${((found.dieArea[3] - found.dieArea[1]) / 1000).toFixed(2)} mm` });
+    };
+    void read().catch(() => undefined); // without an answer the slot's name alone stands there
+    return () => { wanted = false; };
+  }, [slot, descriptorPath]);
+  const [dieTicked, setFixedDie] = useState(Boolean(asic.dieArea));
+  const fixedDie = dieTicked && !sized;
   const [clockPeriod, setClockPeriod] = useState(asic.clock.periodNs);
   const [die, setDie] = useState<Die>(asic.dieArea ?? [0, 0, 100, 100]);
   const constraints = useNumberProblems();
@@ -121,7 +161,7 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, onInsp
     setDie(asic.dieArea ?? [0, 0, 100, 100]);
   }, [asic.clock.periodNs, dieAreaKey]);
 
-  const constraintsChanged = constraints.reason !== null || clockPeriod !== asic.clock.periodNs || (fixedDie ? die.join(",") : "automatic") !== dieAreaKey;
+  const constraintsChanged = constraints.reason !== null || clockPeriod !== asic.clock.periodNs || (!sized && (fixedDie ? die.join(",") : "automatic") !== dieAreaKey);
   useUnsaved("ASIC flow settings", constraintsChanged || (onSaveResources !== undefined && (cpuChanged || cpu.reason !== null)), "flow");
   const constraintsProblem = constraints.reason
     ?? (fixedDie && die[2] <= die[0] ? "X max must be larger than X min." : fixedDie && die[3] <= die[1] ? "Y max must be larger than Y min." : null);
@@ -158,15 +198,16 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, onInsp
       <section className="flow-constraints">
         <div className="flow-section-title"><SlidersHorizontal size={13} /><strong>Physical constraints</strong></div>
         <Help id="flow.clock" fill><label className="flow-clock">Clock period <span><NumberInput label="Clock period" above={0} unit="ns" note={false} value={clockPeriod} onValue={setClockPeriod} disabled={running} {...constraints.guard} /> ns</span></label></Help>
-        <Help id="flow.fixedDie" row><label className="flow-sizing"><input type="checkbox" checked={fixedDie} onChange={(event) => setFixedDie(event.target.checked)} disabled={running} /><span><strong>Fixed die area</strong><small>{fixedDie ? "Editable rectangle in micrometres" : "Let LibreLane estimate the floorplan"}</small></span></label></Help>
+        {sized && <p className="flow-sized">{sized}{slotSize && slotSize.slot === slot ? `: ${slotSize.text}` : ""}.</p>}
+        {!sized && <Help id="flow.fixedDie" row><label className="flow-sizing"><input type="checkbox" checked={fixedDie} onChange={(event) => setFixedDie(event.target.checked)} disabled={running} /><span><strong>Fixed die area</strong><small>{fixedDie ? "Editable rectangle in micrometres" : "Let LibreLane estimate the floorplan"}</small></span></label></Help>}
         {fixedDie && <div className="die-grid">
           {["X min", "Y min", "X max", "Y max"].map((label, index) => <Help key={label} id="flow.coordinate"><label>{label}<NumberInput label={label} {...(index < 2 ? { min: 0 } : { above: 0 })} unit="µm" note={false} value={die[index]} disabled={running} {...constraints.guard}
             onValue={(value) => setDie((current) => current.map((entry, at) => at === index ? value : entry) as Die)} /></label></Help>)}
         </div>}
         <ProblemLine text={constraintsProblem} />
-        <button className="apply-constraints" disabled={busy || running || constraintsProblem !== null} title={constraintsProblem ?? undefined} onClick={() => void onApplyConstraints({ clockPeriodNs: clockPeriod, dieArea: fixedDie ? die : null })}>Apply constraints</button>
+        <button className="apply-constraints" disabled={busy || running || constraintsProblem !== null} title={constraintsProblem ?? undefined} onClick={() => void onApplyConstraints({ clockPeriodNs: clockPeriod, ...(sized ? {} : { dieArea: fixedDie ? die : null }) })}>Apply constraints</button>
       </section>
-      {descriptorPath && onSaveOverrides && onOpenAllVariables && <KeyParameters descriptorPath={descriptorPath} overrides={(asic as { overrides?: Record<string, unknown> }).overrides ?? {}} disabled={busy || running} onSave={onSaveOverrides} onOpenAll={onOpenAllVariables} />}
+      {descriptorPath && onSaveOverrides && onOpenAllVariables && <KeyParameters descriptorPath={descriptorPath} overrides={(asic as { overrides?: Record<string, unknown> }).overrides ?? {}} disabled={busy || running} focus={focusParameter} onFocused={onParameterShown} onSave={onSaveOverrides} onOpenAll={onOpenAllVariables} />}
       {descriptorPath && <details className="flow-debug" onToggle={(event) => { if ((event.target as HTMLDetailsElement).open) loadSteps(); }}>
         <summary><Bug size={12} /> Debug run (stop after a step)</summary>
         <p>A partial run is never reported as a finished build. <Explain label="About debug runs" docs="asicFlow">Runs the real flow only up to the selected LibreLane step, then keeps every step directory for inspection.</Explain></p>
@@ -174,11 +215,17 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, onInsp
         {stepIds ? <><select aria-label="Stop after step" value={toStep} onChange={(event) => setToStep(event.target.value)}>{stepIds.map((id, index) => <option key={id} value={id}>{String(index + 1).padStart(2, "0")} · {id}</option>)}</select>
           <button disabled={busy || running || !tool?.available || !toStep} onClick={() => onRun({ toStep })}>Build to step</button></> : !stepError && <p className="muted">Reading the installed LibreLane step list…</p>}
       </details>}
-      {running && <button className="flow-stop" onClick={onCancel}><Square size={12} /> Stop flow</button>}
+      {already && <div className="flow-error"><strong>{running ? "This build cannot pass any more" : "This build could not have passed"}</strong><span>{already}</span></div>}
+      {memory && <div className="flow-error"><strong>Memory is {memory.state}</strong><span>{memory.build && `The build of ${memory.build} runs. `}{memory.text}</span></div>}
+      {job && waits && <><div className="flow-now" aria-live="polite"><strong>Waits in line</strong><span>{waits}</span></div>
+        {onStartNow && <><button className="flow-run" title="Starts this build beside the one that runs" onClick={() => onStartNow(job.id)}>Start now</button>
+          <p className="muted">Two builds at once can need more memory than Linux has. Then both get slow.</p></>}</>}
+      {running && <button className="flow-stop" disabled={ends !== null} onClick={onCancel}><Square size={12} /> {ends ? "Stopping…" : waits ? "Take it out of the line" : "Stop flow"}</button>}
       <div className="flow-stages">
         {stages.map((stage) => <div className={`flow-stage ${stage.status}`} key={stage.id}><i /><span>{stage.label}</span><small>{stage.status}{stage.startedAt && stage.status !== "idle" ? ` · ${duration(stage.startedAt, stage.completedAt)}` : ""}</small></div>)}
       </div>
-      {job && running && <div className="flow-now" aria-live="polite"><strong>{step ? `Step ${step.number} · ${step.name}` : "Starting…"}</strong><span>running for {duration(job.startedAt ?? job.createdAt, null)}</span></div>}
+      {ends && <div className="flow-now" aria-live="polite"><strong>Stopping</strong><span>{ends}</span></div>}
+      {job && running && !waits && !ends && <div className="flow-now" aria-live="polite"><strong>{step ? `Step ${step.number} · ${step.name}` : "Starting…"}</strong><span>running for {duration(job.startedAt ?? job.createdAt, null)}</span></div>}
       {job && !running && job.startedAt && <div className="flow-now done"><span>Took {duration(job.startedAt, job.completedAt)}</span></div>}
       {job && <div className="flow-job"><span className={`job-status ${job.status}`}>{job.stage === "partial" ? "partial run" : job.status}</span><span>{Math.round(job.progress * 100)}%</span><code>{job.id}</code>{onInspectSteps && <button className="inspect-steps" onClick={() => onInspectSteps(job)}><ListTree size={12} /> Inspect steps</button>}</div>}
       {job?.stage === "partial" && <div className="flow-error"><strong>Partial run</strong><span>Stopped after {job.runOptions?.toStep ?? "the requested step"} by request. No final GDS or signoff was produced.</span></div>}
@@ -221,7 +268,7 @@ export function BuildEvidenceList({ job, onInspect, onLocate, onRecheck, checkin
     <ul>{[...evidence.checks].sort((one, other) => OPEN_FIRST.indexOf(one.status) - OPEN_FIRST.indexOf(other.status)).map((check) => <li key={check.id} className={`evidence-${check.status}`}>
       <span className="evidence-status">{CHECK_MARK[check.status]}</span>
       <span className="evidence-label">{check.label}{check.required ? "" : <em> advisory</em>}</span>
-      <span className="evidence-detail">{check.detail}{(() => { const waiver = check.status === "review" ? waivers?.find((item) => item.job === job.id && item.check === check.id) : undefined; return waiver ? <em className="evidence-waived"> Waived by {waiver.author} ({waiver.date}): {waiver.reason}</em> : check.status === "review" ? <em className="evidence-waivable"> Review it, then waive it in the Problems panel if it is acceptable.</em> : null; })()}</span>
+      <span className="evidence-detail">{check.detail}{(() => { const waiver = check.status === "review" || check.status === "not_performed" ? waivers?.find((item) => item.job === job.id && item.check === check.id) : undefined; return waiver ? <em className="evidence-waived"> Accepted by {waiver.author} ({waiver.date}): {waiver.reason}</em> : check.status === "review" ? <em className="evidence-waivable"> Review it, then waive it in the Problems panel if it is acceptable.</em> : null; })()}</span>
       {check.step && onInspect && <button title={`Open ${check.step} in the step inspector`} onClick={() => onInspect(job, check.step)}>{check.step}</button>}
       {onLocate && DRC_CHECKS.has(check.id) && (chip || check.id !== "illegal_overlap") && (check.status === "passed" ? /proven not to be faults/.test(check.detail) : check.status !== "not_performed") && <button title="List the findings with their layer, cells and reason, and open each in KLayout" onClick={() => onLocate(job)}>Show locations</button>}
       {onRecheck && chip && RING_CHECKS.has(check.id) && check.status !== "passed" && check.status !== "not_performed" && <button className="evidence-fix" disabled={Boolean(checking)} title="Checks these findings again on the real layout of this build, with Magic's full rule set, and follows every supply rail. It takes a few minutes; nothing is built again." onClick={() => onRecheck(job)}>{checking === job.id ? CHECKING : "Check the pad ring again"}</button>}

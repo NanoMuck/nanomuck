@@ -258,7 +258,7 @@ export interface Job {
   error: string | null;
   errorDetails: FlowError | null;
   experiment?: { experimentId: string; candidateId: string } | null;
-  runOptions?: { toStep?: string; skipSteps?: string[] } | null;
+  runOptions?: { toStep?: string; skipSteps?: string[]; analysis?: string; circuit?: string; corner?: string | null } | null;
   buildEvidence?: BuildEvidence | null;
   /** Hash of the project settings this kind of run read (daemon freshness.py). Missing: recorded before it existed. */
   settingsDigest?: string | null;
@@ -482,7 +482,8 @@ export interface Experiment {
   environment: { toolVersions?: Record<string, string>; pdk?: string; scl?: string; pdkRoot?: string; pdkNodeInfo?: Record<string, unknown> | null; runtime?: RuntimeStatus };
   measurementsConfig: AnalogMeasurementSpec[];
   candidates: ExperimentCandidate[];
-  notes: { at: string; message: string }[];
+  /** waitsFor and since: the experiment waits for this run, which began then. */
+  notes: { at: string; message: string; waitsFor?: string | null; since?: string | null }[];
   limitations: string[];
   ownedElsewhere: boolean;
 }
@@ -661,6 +662,8 @@ export interface WaferSpaceStatus {
   profile: string;
   title: string;
   deadline: string;
+  /** The last day to hand in has passed. */
+  closed?: boolean;
   fab: string;
   librelaneVersion: string;
   buildPdk: string;
@@ -775,6 +778,10 @@ export interface Problem {
   waivable?: boolean; waiver?: Waiver | null;
   /** What to try next. */
   hint?: string | null;
+  /** The file of the project that holds the missing module and that no list names yet: one press adds it. */
+  useFile?: string;
+  /** Who needs that module: the design itself, or only a test. */
+  useFor?: "design" | "test";
   /** Earlier-run evidence stays visible but is not a current-design blocker. */
   scope?: "current" | "historical";
 }
@@ -824,6 +831,8 @@ export interface ProjectRun {
   partial?: boolean; block?: string | null; accepted?: boolean | null;
   /** Set on a candidate run of a build experiment. */
   experiment?: Job["experiment"];
+  /** It was told to stop and has not ended yet. */
+  stopping?: boolean;
   /** A tool install or an inference lab run: it shares the verification kind and checks nothing about the design. */
   support?: boolean;
   /** What the report of a finished run says; absent for builds and old services. */
@@ -842,4 +851,6 @@ export interface ProjectOverview {
   runs: ProjectRun[];
   /** Runs that came with a copied or moved folder: counted nowhere above. Absent from an older service. */
   earlierRuns?: number;
+  /** What the MNT workbench has saved: absent from an older service. */
+  mnt?: { process?: { name: string; revision: string; steps: number }; masks?: { name: string; revision: string; devices: number } } | null;
 }

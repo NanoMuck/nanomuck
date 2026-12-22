@@ -396,6 +396,16 @@ def test_own_blocks_are_checked_against_their_lef(tmp_path: Path) -> None:
     folder = tmp_path / "design"
     assert ws.block_placement_errors(descriptor, folder) == [
         "block u_vref: layout/vref_block.lef cannot be read"]
+    # A file of the same name in another folder is named; one in a hidden folder is a build's own.
+    hidden = folder / ".wafersmith" / "runs" / "asic-1"
+    hidden.mkdir(parents=True)
+    (hidden / "vref_block.lef").write_text(BLOCK_LEF, encoding="utf-8")
+    assert ws.block_placement_errors(descriptor, folder) == [
+        "block u_vref: layout/vref_block.lef cannot be read"]
+    (folder / "vref_block.lef").write_text(BLOCK_LEF, encoding="utf-8")
+    assert ws.block_placement_errors(descriptor, folder) == [
+        "block u_vref: layout/vref_block.lef is not there. A file with this name is at "
+        "vref_block.lef"]
     (folder / "layout").mkdir(parents=True)
     (folder / "layout" / "vref_block.lef").write_text(BLOCK_LEF, encoding="utf-8")
     errors = ws.block_placement_errors(descriptor, folder)

@@ -234,11 +234,12 @@ def inside(project: ProjectInfo, name: str) -> str | None:
     return target.relative_to(root).as_posix() if root in target.parents else None
 
 
-def spice_includes(project: ProjectInfo) -> set[str]:
+def spice_includes(project: ProjectInfo, places_of: tuple[str, ...] = SPICE_FILES) -> set[str]:
     """The project files that its SPICE files include, also through each other. Which folder a
-    simulator reads a name from depends on the run, so a file in any of them counts."""
+    simulator reads a name from depends on the run, so a file in any of them counts. ``places_of``:
+    only what the SPICE files at these places of the descriptor include."""
     found: set[str] = set()
-    pending = [file for place in SPICE_FILES for name in named(project.descriptor, place)
+    pending = [file for place in places_of for name in named(project.descriptor, place)
                if (file := existing(project, name)) and inside(project, file)]
     while pending:
         path = Path(project.root) / pending.pop()

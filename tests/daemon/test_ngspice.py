@@ -107,6 +107,8 @@ async def test_ngspice_job_creates_plot_ready_waveforms(tmp_path: Path) -> None:
     assert current.kind == "analog_simulation"
     assert current.toolVersions == {"ngspice": "ngspice-44"}
     assert current.artifacts[0].mediaType == "text/csv; profile=waveform"
+    # Without a process there is no corner to name.
+    assert current.runOptions["analysis"] == "transient" and current.runOptions["corner"] is None
     csv_text = (Path(project.root) / current.artifacts[0].path).read_text(encoding="utf-8")
     assert csv_text.splitlines()[0] == "time,v(in),v(out)"
 
@@ -227,8 +229,10 @@ async def test_ihp_netlist_loads_corner_and_passes_pdk_environment(tmp_path: Pat
     project.descriptor["analog"]["corner"] = "ss"
     runtime = FakeNgSpiceRuntime()
     adapter = NgSpiceAdapter(runtime, projects)
-    await adapter.run(Job(id="ihp", projectRoot=project.root, projectName="IHP"), project,
-                      asyncio.Event(), ignore, ignore)
+    job = Job(id="ihp", projectRoot=project.root, projectName="IHP")
+    await adapter.run(job, project, asyncio.Event(), ignore, ignore)
+    circuit = Path(project.descriptor["analog"]["netlist"]).name
+    assert job.runOptions == {"analysis": "transient", "circuit": circuit, "corner": "ss"}
     driver = Path(project.root) / ".wafersmith" / "runs" / "ihp" / "simulation.cir"
     assert "models/cornerMOSlv.lib\" mos_ss" in driver.read_text(encoding="utf-8")
     assert runtime.commands[0][1].endswith("ihp-sg13g2/libs.tech/ngspice/.spiceinit")

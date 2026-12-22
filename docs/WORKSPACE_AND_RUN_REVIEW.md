@@ -14,7 +14,7 @@ Each region has a minimum: Explorer 200 px, right panels 320 px, console 120 px 
 document column 360 px wide and 240 px high. When the window cannot give every open region
 its minimum, the least recently used side region collapses to a 36 px rail of icons and marks;
 opening a rail collapses the next least recently used one. At most 5 panes are visible from
-1252 px wide, 4 from 892 px, 3 from 608 px and 1 below. **Expand** (Ctrl+M, or a double-click on a
+1252 px wide, 4 from 892 px, 3 from 608 px and 1 below. **Expand** (Alt+M, or a double-click on a
 tab) fills the workspace with one panel and Esc restores it. A tab never shrinks below
 96 px; the chevron in a strip lists the tabs that do not fit.
 
@@ -35,7 +35,10 @@ source-editor groups are not implemented here.
 
 ## Completed runs
 
-**Results library** (the panel **Results**) has a run selector with status, elapsed time and date. Select
+**Results library** (the panel **Results**) has one card for each run, the newest first: what it was (for a
+circuit the analysis, the circuit and the corner), when it ran, how it ended and its files. The newest run is
+open; press an older one to open it. A search or a format shows only the runs with a hit, open. The large
+folders of a chip build are folded and named by their timing case. The run selector shows a single run: select
 an old run, then Layouts to find GDS/ODB. Opening an output does not rerun tools.
 GDS and ODB launch their native viewers through the existing runtime.
 

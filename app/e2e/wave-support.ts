@@ -58,6 +58,14 @@ export async function openRun(page: Page, project: Project, file = "wave.vcd", d
 
 export const option = (page: Page, label: string): Locator => page.locator('.wave-doc:visible [role="option"]').filter({ hasText: new RegExp(`^${label.replace(/[[\]]/g, "\\$&")}$`) });
 export const saveButton = (page: Page): Locator => page.locator('[data-command="view.save"]:visible');
+/** The one menu of a viewer's header: what its strip has no room for stands there. */
+export const viewerMenu = (page: Page): Locator => page.getByRole("button", { name: /^Panel menu, (wave\.vcd|waveforms\.csv)/ });
+/** Save view, on its button or, in a tight strip, on the menu of the header. */
+export async function saveView(page: Page): Promise<void> {
+  if (await saveButton(page).count()) { await saveButton(page).click(); return; }
+  await viewerMenu(page).click();
+  await page.getByRole("menuitem", { name: /^Save view/ }).click();
+}
 
 /** The saved views of the project: file name to parsed text. */
 export function savedViews(project: Project): Record<string, { key: string; kind: string; rows: unknown[]; hidden?: string[]; layout: { nameWidth: number; valueWidth: number } }> {

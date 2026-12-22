@@ -104,6 +104,36 @@ describe("run output panel", () => {
     expect(props.onResults).toHaveBeenCalledWith("sim-1");
   });
 
+  it("a run without a waveform does not ask to open one, and says why there is none", async () => {
+    const card = () => host().querySelector(".simulation-result")!.textContent, log = [{ name: "sim.log", path: "runs/x/sim.log", mediaType: "text/plain" }];
+    const onSettings = vi.fn(), checks = "A finished run is not a passing testbench unless the testbench checks it.";
+    await render({ onSettings, job: job("sim-1", "succeeded", { artifacts: log }) });
+    expect(card()).toContain(`It recorded no waveform: trace was off in the simulation settings. ${checks}`);
+    expect(card()).not.toContain("Open the waveform");
+    await act(async () => { button("Open the simulation settings").click(); });
+    expect(onSettings).toHaveBeenCalledWith("simulation");
+    await render({ onSettings, job: job("sim-2", "succeeded", { artifacts: log, commands: [["/opt/tools/verilator", "--binary", "--trace"], ["./counter_tb"]] }) });
+    expect(card()).toContain(`The testbench wrote no waveform file: $dumpfile and $dumpvars write one. ${checks}`);
+    expect(button("Open the simulation settings")).toBeUndefined();
+    await render({ onSettings, job: job("sim-3", "succeeded", { artifacts: log, commands: [["iverilog", "-g2012"], ["vvp", "simulation.vvp"]] }) });
+    expect(card()).toContain("The testbench wrote no waveform file");
+    await render({ onSettings, job: job("sim-4", "succeeded") });
+    expect(card()).toContain("Open the waveform to check the behaviour");
+    await render({ domain: "analog", job: job("spice-1", "succeeded", { kind: "analog_simulation", artifacts: log }) });
+    expect(card()).not.toContain("Open the waveform");
+  });
+
+  it("the grey button says what the window waits for, and speaks of a run only while one goes on", async () => {
+    const reason = () => [button(/Simulate/).disabled, button(/Simulate/).title, host().querySelector(".ro-actions .ro-muted")!.textContent];
+    await render({ busy: true });
+    expect(reason()).toEqual([true, "One moment…", "One moment…"]);
+    const text = "Starting the simulation. Waiting for Linux.";
+    await render({ busy: true, waitsFor: text });
+    expect(reason()).toEqual([true, text, text]);
+    await render({ busy: true, waitsFor: text, job: job("sim-3", "running", { completedAt: null }) });
+    expect(reason()).toEqual([true, "A run is in progress.", "A run is in progress."]);
+  });
+
   it("has no title row or close button of its own, and puts Stop with the panel's tools", async () => {
     const idle = await render({ job: null });
     expect(host().querySelector("header")).toBeNull();
@@ -161,6 +191,23 @@ describe("run output panel", () => {
     expect(host().querySelector(".simulation-result button")).toBeNull();
   });
 
+  it("offers the file that holds the missing module, for this run and only while the project does not use it", async () => {
+    const onPlace = vi.fn(), onUseFile = vi.fn();
+    const run = failed({ message: "src/dice.sv, line 12: Cannot find file containing module: 'debounce'.", file: "src/dice.sv", line: 12 });
+    const hint = "The module debounce is in src/debounce.sv, which the project does not use yet. Add it and run again.";
+    const found = { job: run.id, hint, useFile: "src/debounce.sv" };
+    await render({ onPlace, onUseFile, findings: [{ ...found, job: "sim-0", useFile: "src/other.sv" }, found], job: run });
+    expect(box().at(-1)).toBe(hint);
+    expect([...host().querySelectorAll(".simulation-result button")].map(item => item.textContent)).toEqual(["Use src/debounce.sv", "Open src/dice.sv, line 12"]);
+    await act(async () => { button("Use src/debounce.sv").click(); });
+    expect(onUseFile).toHaveBeenLastCalledWith("src/debounce.sv", undefined);
+    await render({ onPlace, onUseFile, findings: [{ ...found, useFor: "design" }], job: run }); // the design needs it, not only the test
+    await act(async () => { button("Use src/debounce.sv").click(); });
+    expect(onUseFile).toHaveBeenLastCalledWith("src/debounce.sv", "design");
+    await render({ onPlace, onUseFile, findings: [{ job: run.id, hint: null }], job: run });
+    expect(button(/^Use /)).toBeUndefined();
+  });
+
   it("keeps the tool's first error in the box when the reason is not known", async () => {
     await render({ job: failed({ message: "ngspice failed with exit code 1" }, ["Error: no such vector v(out)"]) });
     expect(box()).toEqual(["Error: no such vector v(out)", "ngspice failed with exit code 1"]);
@@ -185,6 +232,22 @@ describe("run output panel", () => {
     await act(async () => { second.resolve(job("sim-b", "succeeded")); });
     await act(async () => { first.resolve(job("sim-a", "failed")); });
     expect(host().querySelector('[aria-label="Last recorded run"] .job-status')!.textContent).toBe("Passed");
+  });
+
+  it("a layout check that passed offers the files for a chip, no other run does", async () => {
+    const onBlockFiles = vi.fn(async () => ({ state: "made" as const, files: ["layout/ring.gds"], message: "3 files are made." }));
+    const offer = () => [...host().querySelectorAll("button")].find(item => item.textContent === "Make block files (GDS, LEF, Verilog)");
+    const check = job("layout-1", "succeeded", { kind: "layout_verification" });
+    await render({ domain: "layout", job: check, onBlockFiles });
+    await act(async () => { offer()!.click(); });
+    expect(onBlockFiles).toHaveBeenCalledExactlyOnceWith(check, false);
+    expect(host().textContent).toContain("3 files are made.");
+    await render({ domain: "layout", job: job("layout-2", "failed"), onBlockFiles });
+    expect(offer()).toBeUndefined();
+    await render({ domain: "layout", layoutRun: "rc", job: check, onBlockFiles });
+    expect(offer()).toBeUndefined();
+    await render({ domain: "digital", job: check, onBlockFiles });
+    expect(offer()).toBeUndefined();
   });
 
   it("says when the last recorded run cannot be loaded instead of waiting forever", async () => {

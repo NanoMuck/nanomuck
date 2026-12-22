@@ -9,13 +9,14 @@ import type { ProcessFact, ProcessProfile } from "./MicrofabricationPanel";
 
 // The service of this test keeps what was saved, so that "discard" has something to go back to.
 const api = {
-  openProject: vi.fn(), processProfile: vi.fn(), saveProcessProfile: vi.fn(),
+  openProject: vi.fn(), processProfile: vi.fn(), saveProcessProfile: vi.fn(), listFiles: vi.fn(async () => []),
   microDevice: vi.fn(), previewMicroDevice: vi.fn(), saveMicroDevice: vi.fn(), exportMicroDevice: vi.fn(),
-  microCoupon: vi.fn(), previewMicroCoupon: vi.fn(), saveMicroCoupon: vi.fn(),
+  microCoupon: vi.fn(), previewMicroCoupon: vi.fn(), saveMicroCoupon: vi.fn(), exportMicroCoupon: vi.fn(),
 };
 const mntApi = {
   materials: vi.fn(), showcase: vi.fn(), process: vi.fn(), simulate: vi.fn(), saveProcess: vi.fn(),
   masks: vi.fn(), maskLibrary: vi.fn(), previewMasks: vi.fn(), saveMasks: vi.fn(),
+  readings: vi.fn(), compareReadings: vi.fn(), adoptFit: vi.fn(),
 };
 vi.mock("../api/client", async importOriginal => ({ ...(await importOriginal<typeof import("../api/client")>()), api }));
 vi.mock("../api/mntClient", async importOriginal => ({ ...(await importOriginal<typeof import("../api/mntClient")>()), mntApi }));
@@ -86,6 +87,39 @@ it("01: unsaved process values lock the other tabs until they are saved", async 
   expect(locked()).toEqual([]);
 });
 
+/** What stands directly under the row of this button. */
+const under = (text: string) => button(text).closest(".micro-actions")!.nextElementSibling as HTMLElement;
+
+it("01: the answer to a save stands under the button that was pressed, and only there", async () => {
+  await openTab("01");
+  await type("Process profile JSON", field("Process profile JSON").value.replace("0.1.0", "0.2.0"));
+  api.saveProcessProfile.mockRejectedValueOnce(new Error("Thickness must be more than 0"));
+  await pressButton("Validate & save profile");
+  expect(document.querySelectorAll("[role=alert]")).toHaveLength(1);
+  expect(under("Validate & save profile").textContent).toBe("Thickness must be more than 0 Load the saved values");
+  expect(document.activeElement).toBe(under("Validate & save profile"));
+  await click(button("Edit process values"));
+  api.saveProcessProfile.mockRejectedValueOnce(new Error("The revision is used already"));
+  await pressButton("Save process revision");
+  expect(document.querySelectorAll("[role=alert]")).toHaveLength(1);
+  expect(under("Save process revision").textContent).toContain("The revision is used already");
+  await pressButton("Save process revision");
+  expect(document.querySelector("[role=alert]")).toBeNull();
+});
+
+it("02 and 03: the recorded review package stands under the row of its button", async () => {
+  const written = (name: string) => ({ id: `micro-${name}`, artifacts: [{ name: `${name}.gds`, path: `runs/${name}.gds`, sizeBytes: 1 }], geometry: {}, fabricationApproved: false });
+  api.exportMicroDevice.mockResolvedValueOnce(written("device")); api.exportMicroCoupon.mockResolvedValueOnce(written("coupon"));
+  await openTab("02");
+  await pressButton("Export review package");
+  expect(under("Export review package").textContent).toContain("Review package recorded · micro-device");
+  expect(document.activeElement).toBe(under("Export review package"));
+  await click(tabs()[2]); await settle();
+  await pressButton("Export review package");
+  expect(under("Export review package").textContent).toContain("Review package recorded · micro-coupon");
+  expect(document.activeElement).toBe(under("Export review package"));
+});
+
 it("01: a refused save says what is missing, in a sentence and apart from the button", async () => {
   await openTab("01");
   await click(button("Edit process values"));
@@ -112,7 +146,7 @@ it("02: an unsaved device locks the other tabs until it is saved", async () => {
   await type("Track width", "20");
   expect(locked()).toEqual(["01", "03", "04"]);
   await pressButton("Save device");
-  expect(api.saveMicroDevice).toHaveBeenCalledWith(project.descriptorPath, { ...device, widthUm: 20 }, "d1");
+  expect(api.saveMicroDevice).toHaveBeenCalledWith(project.descriptorPath, { ...device, widthUm: 20, revision: "0.1.1" }, "d1"); // the service takes no change under the old number
   expect(locked()).toEqual([]);
 });
 
@@ -136,6 +170,33 @@ it("03: an unsaved test mask locks the other tabs until it is saved or typed bac
   await pressButton("Save coupon");
   expect(api.saveMicroCoupon).toHaveBeenCalledWith(project.descriptorPath, expect.objectContaining({ separationUm: 150, revision: "0.2.0" }), "c1");
   expect(locked()).toEqual([]);
+});
+
+it("03: the table of devices has the whole width and a scroll box of its own, so the drawing stays where it is", async () => {
+  await openTab("03");
+  const box = document.querySelector<HTMLElement>("[role=region][aria-label='Devices and measurement map']")!;
+  expect(box.querySelector(".coupon-table")).not.toBeNull();
+  expect(box.tabIndex).toBe(0); // the arrow keys move it
+  expect(box.closest(".micro-design-main, .micro-design-grid")).toBeNull();
+});
+
+it("04: one warning in one line that can be opened, and no button has the name of another one", async () => {
+  await openTab("01");
+  const warnings = () => [...document.querySelectorAll<HTMLElement>(".runtime-warning")];
+  expect((warnings()[0] as HTMLDetailsElement).open).toBe(true);
+  await click(tabs()[3]); await settle();
+  expect(warnings()).toHaveLength(1);
+  const [warning] = warnings() as HTMLDetailsElement[];
+  expect(warning.open).toBe(false);
+  expect(warning.querySelector("summary")!.textContent).toBe("Exploratory—not approved for fabrication"); // always in sight
+  expect(warning.textContent).toContain("nothing here approves a device, a process or a person for the cleanroom");
+  expect(document.body.textContent).toContain("MNT means micro and nano technology");
+  const names = [...document.querySelectorAll("nav button")].map(item => item.textContent!.replace(/^0\d · /, ""));
+  expect(names).toContain("Process profile");
+  expect(names.filter(name => /materials/i.test(name))).toEqual(["Materials"]);
+  await pressButton("Materials"); // a sentence that sends to another tab uses the name it has
+  const [, named] = /\(tab "(.*?)"\)/.exec(document.body.textContent!)!;
+  expect(names).toContain(named);
 });
 
 // The workbench has two texts that can be unsaved. Both lock the device tab too.
@@ -176,6 +237,68 @@ const keys = async (label: string, text: string) => { await type(label, ""); for
 const choose = (label: string, value: string) => act(async () => { const select = document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!; select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
 const drawing = (name: string) => document.querySelector(`svg[aria-label="${name}"]`);
 
+it("01: a changed profile gets the next revision by itself, and the save is confirmed", async () => {
+  api.processProfile.mockResolvedValue({ configured: true, fabricationApproved: false, path: "process/profile.json", sha256: "p", counts: { unknown: 2, assumed: 2, confirmed: 0 }, profile: { ...profile, rules: [{ ...profile.rules[0], valueUm: { ...unknown, value: 5, status: "assumed" } }] } });
+  await openTab("01");
+  await click(button("Edit process values"));
+  expect(document.body.textContent).not.toContain("Will be saved as");
+  await type("minimum-width value", "6");
+  expect(document.body.textContent).toContain("Will be saved as 0.1.1.");
+  await pressButton("Save process revision");
+  expect(api.saveProcessProfile).toHaveBeenCalledWith(project.descriptorPath, expect.objectContaining({ revision: "0.1.1" }), "p");
+  expect(document.querySelector(".runtime-body [role=status]")!.textContent).toBe("Saved as revision 0.1.1.");
+  await type("minimum-width value", "7");
+  expect(document.querySelector(".runtime-body [role=status]")).toBeNull(); // it was about the text before
+});
+
+it.each([
+  { number: "02", name: "Device", type: ["Track width", "12"], button: "Save device", saved: api.saveMicroDevice, untouched: "Example values" },
+  { number: "03", name: "Coupon", type: ["Device separation", "150"], button: "Save coupon", saved: api.saveMicroCoupon, untouched: "Example values" },
+])("$number: the state is quiet until something is typed, and a save raises the revision and says so", async tab => {
+  const badge = () => { const item = document.querySelector(".micro-designer .state-badge")!; return [item.textContent, item.className]; };
+  api.microDevice.mockResolvedValue({ configured: false, device, sha256: "" });
+  api.microCoupon.mockResolvedValue({ configured: false, coupon, sha256: "" });
+  await openTab(tab.number);
+  expect(badge()).toEqual([tab.untouched, "state-badge state-not_run"]);
+  await type(tab.type[0], tab.type[1]);
+  expect(badge()).toEqual(["Not saved yet", "state-badge state-review"]);
+  await pressButton(tab.button);
+  expect(tab.saved).toHaveBeenLastCalledWith(project.descriptorPath, expect.objectContaining({ revision: "0.1.0" }), ""); // the first one
+  expect(badge()).toEqual(["Saved", "state-badge state-not_run"]);
+  await type(tab.type[0], "140");
+  expect(document.body.textContent).toContain("Will be saved as 0.1.1.");
+  await pressButton(tab.button);
+  expect(tab.saved).toHaveBeenLastCalledWith(project.descriptorPath, expect.objectContaining({ revision: "0.1.1" }), expect.any(String));
+  expect([...document.querySelectorAll(".micro-designer [role=status]")].map(item => item.textContent)).toContain(`${tab.name} saved as revision 0.1.1.`);
+});
+
+it("04: a saved mask set is read into the project overview, and the button does not wait for it", async () => {
+  const onSaved = await openTab("04");
+  await click(button("Masks"));
+  await settle();
+  api.openProject.mockRejectedValueOnce(new Error("The service does not answer"));
+  await type("Mask set JSON", JSON.stringify({ ...maskset, name: "Wide" }));
+  await pressButton("Save mask set");
+  expect(document.body.textContent).toContain("Mask set saved as revision 1.0.1."); // the save is good, whatever the overview does
+  expect(onSaved).not.toHaveBeenCalled();
+  await type("Mask set JSON", JSON.stringify({ ...maskset, name: "Wider" }));
+  await pressButton("Save mask set");
+  expect(onSaved).toHaveBeenCalledExactlyOnceWith(project);
+});
+
+it("04: the masks can take the rules of the profile that is saved in tab 01", async () => {
+  api.processProfile.mockResolvedValue({ configured: true, fabricationApproved: false, path: "process/profile.json", sha256: "p", counts: { unknown: 2, assumed: 2, confirmed: 0 },
+    profile: { ...profile, rules: [{ ...profile.rules[0], valueUm: { ...unknown, value: 5, status: "assumed" } }] } });
+  mntApi.masks.mockResolvedValue({ configured: true, maskset: { ...maskset, layers: [{ id: "m1", gdsLayer: 1 }] }, sha256: "m1" });
+  await openTab("04");
+  await click(button("Masks"));
+  await settle();
+  await pressButton("Take the rules of the profile");
+  expect(locked()).toEqual(["01", "02", "03"]); // a change that is not saved yet
+  await pressButton("Save mask set");
+  expect(mntApi.saveMasks).toHaveBeenCalledWith("/lab/film.sbproj", expect.objectContaining({ rules: [expect.objectContaining({ id: "minimum-width-m1", kind: "width", layer: "m1" })] }), "m1");
+});
+
 it("02: reads a decimal comma, and a size typed key by key never counts as 0", async () => {
   await openTab("02");
   await keys("Track width", "0,5");
@@ -190,7 +313,7 @@ it("02: reads a decimal comma, and a size typed key by key never counts as 0", a
   await type("Sheet resistance", ""); // no estimate is an answer
   await type("Track width", "12");
   await pressButton("Save device");
-  expect(api.saveMicroDevice).toHaveBeenCalledWith(project.descriptorPath, { ...device, widthUm: 12 }, "d1");
+  expect(api.saveMicroDevice).toHaveBeenCalledWith(project.descriptorPath, { ...device, widthUm: 12, revision: "0.1.1" }, "d1");
 });
 
 it("02: the last good drawing stays, marked, while a size is wrong or refused", async () => {
@@ -384,4 +507,30 @@ it("02: the button beside a refused device asks too, and only when something was
   await pressButton("Export review package");
   await pressButton("Reload saved device");
   expect(openQuestion()).toBeNull();
+});
+
+it("03: a measured value goes into the profile, and an unsaved edit of the coupon stays", async () => {
+  const film = { ...profile, materials: [{ id: "metal", material: unknown, thicknessNm: unknown }] } as unknown as ProcessProfile;
+  const profileState = (revision: string) => ({ configured: true, fabricationApproved: false, profile: { ...film, revision }, path: "process/profile.json", sha256: `sha-${revision}`, counts: { unknown: 2, assumed: 2, confirmed: 0 } });
+  api.processProfile.mockResolvedValue(profileState("0.1.0"));
+  mntApi.readings.mockResolvedValue({ problems: [], datasets: [{ id: "meas-1", importedAt: "2026-12-22T16:28:05Z", originalFilename: "run1.csv", rowCount: 1, summary: { devices: ["R01"] }, integrity: { ok: true, problems: [] } }] });
+  mntApi.compareReadings.mockResolvedValue({ datasetId: "meas-1", estimate: { available: false, ambiguousMaterials: null, profile: null }, devices: [], caveats: [],
+    fit: { id: "fit-1", result: { sheetResistanceOhmSq: 2.1, standardErrorOhmSq: 0.1, standardErrorWithScatterOhmSq: null, pointCount: 1 } } });
+  mntApi.adoptFit.mockResolvedValue({ adopted: { revision: "0.1.1" } });
+  await openTab("03");
+  await type("Coupon sheet resistance", "3");
+  const box = document.querySelector<HTMLDetailsElement>(".measured-values")!;
+  await act(async () => { box.open = true; box.dispatchEvent(new Event("toggle")); });
+  await settle();
+  await pressButton("Compare with the estimate");
+  api.processProfile.mockResolvedValue(profileState("0.1.1"));
+  await click(button("Use this value in the process profile"));
+  await act(async () => answer("yes"));
+  await settle();
+  expect(mntApi.adoptFit).toHaveBeenCalledWith(project.descriptorPath, "meas-1", "fit-1", "metal", "sha-0.1.0");
+  expect(field("Coupon sheet resistance").value).toBe("3");
+  await click(button("Use this value in the process profile"));
+  await act(async () => answer("yes"));
+  await settle();
+  expect(mntApi.adoptFit).toHaveBeenLastCalledWith(project.descriptorPath, "meas-1", "fit-1", "metal", "sha-0.1.1");
 });

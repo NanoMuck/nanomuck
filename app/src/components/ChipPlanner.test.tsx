@@ -46,6 +46,26 @@ let root: Root | null = null;
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = null; vi.clearAllMocks(); document.body.innerHTML = ""; });
 
 describe("Chip planner", () => {
+  it("offers no pad ring when the round supplies it, or when the process has other pads", async () => {
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    const onOpenTarget = vi.fn(), nothing = vi.fn();
+    const draw = (descriptor: Partial<ProjectInfo["descriptor"]>) => act(async () => root!.render(<ChipPlanner key={JSON.stringify(descriptor)} project={{ ...project, descriptor: { ...project.descriptor, ...descriptor } }}
+      beforeSave={nothing} saveProject={api.saveSettings} onSaved={nothing} onBuild={nothing} onOpenTarget={onOpenTarget} onClose={nothing} />));
+    const text = () => document.body.textContent!, open = (name: string) => [...document.querySelectorAll("button")].find(button => button.textContent === name)!;
+    await draw({ target: { profile: "tiny-tapeout-ihp27a", tiles: "1x2" } });
+    expect(text()).toContain("This tile needs no pads. Tiny Tapeout supplies the ring, the power and the pads.");
+    expect(text()).not.toMatch(/sky130_ef_io|Create a plan/);
+    await click(open("Open pin table"));
+    await draw({ target: { profile: "wafer-space-gf180-run3", slot: "0p5x0p5" } });
+    expect(text()).toContain("The slot 0p5x0p5 brings its ring");
+    await click(open("Open wafer.space"));
+    expect(onOpenTarget).toHaveBeenCalledTimes(2);
+    await draw({ asic: { ...project.descriptor.asic!, pdk: "gf180mcuD" } });
+    expect(text()).toContain("This project uses gf180mcuD, so there is no ring to plan here.");
+    expect(api.chipCorePorts).not.toHaveBeenCalled();
+  });
+
   it("creates a plan from core ports, shows validation and saves it", async () => {
     vi.mocked(api.chipCorePorts).mockResolvedValue({ top: "counter", ports, ...reference });
     const valid: ChipPlanResult = { valid: true, error: null, ...reference, plan: { top: "chip_top", die: [0, 0, 1000, 1000], coreArea: [241, 241, 759, 759], ringDepth: 210.965, sideUsage: { south: { available: 600, used: 230 }, east: { available: 600, used: 310 }, north: { available: 600, used: 160 }, west: { available: 600, used: 230 } }, warnings: ["Core output count[3] is not brought to a pad"], clockPort: "clk_pad", ties: {}, pads: [] } };
@@ -109,6 +129,19 @@ describe("Chip planner", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
     await press("Save chip plan");
     expect(document.querySelector("p[role=status]")!.textContent).toMatch(/so the build does not use it\. Choose the clock pin: without it no register is timed\.$/);
+  });
+
+  it.each([["no pad carries it", null, ["No input pad carries clk, the clock of the design."], "warn", "The plan has no clock pin"],
+    ["a timing file of the project names it", null, [], "ok", "Plan is valid"], ["a pad carries it", "clk_pad", [], "ok", "Plan is valid"]])("the clock: %s", async (_case, clockPort, warnings, tone, heading) => {
+    vi.mocked(api.chipCorePorts).mockResolvedValue({ top: "counter", ports, ...reference });
+    vi.mocked(api.chipPlan).mockResolvedValue({ valid: true, error: null, ...reference, plan: { top: "chip_top", die: [0, 0, 1000, 1000], coreArea: [241, 241, 759, 759], ringDepth: 210.965, sideUsage: {} as never, warnings, clockPort, ties: {}, pads: [] } });
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint); root = createRoot(mountPoint);
+    await act(async () => { root!.render(<ChipPlanner project={project} beforeSave={vi.fn()} saveProject={vi.fn()} onSaved={vi.fn()} onBuild={vi.fn()} onClose={() => {}} />); });
+    await act(async () => { [...document.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Create a plan"))!.click(); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
+    const box = document.querySelector(".chip-validation")!;
+    expect(box.classList.contains(tone)).toBe(true);
+    expect(box.querySelector("strong")!.textContent).toBe(heading);
   });
 
   it("shows why a plan is not buildable", async () => {

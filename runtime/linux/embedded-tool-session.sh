@@ -20,8 +20,24 @@ selected_pdk="${11:-}"
 pdk_root="${12:?process kit folder}"
 kit_file="${13:-}"
 kit_layers="${14:-}"
-# The program to start when it is not the runtime's own of that name (only for Magic).
+# The program to start when it is not the runtime's own of that name.
 tool_program="${15:-$tool}"
+# The size of the private screen, and of the tool's main window on it.
+width="${16:-1600}"
+height="${17:-1000}"
+window_width="${18:-1570}"
+window_height="${19:-940}"
+# Magic only: the folder of the drawing, where it runs, and its start-up file for that.
+start_folder="${20:-}"
+start_file="${21:-}"
+for size in "$width" "$height" "$window_width" "$window_height"; do
+  if [[ ! "$size" =~ ^[0-9]{3,4}$ ]]; then
+    echo "The size of the tool's screen is not a number of 3 or 4 digits: $size" >&2
+    exit 2
+  fi
+done
+# Most windows carry the name of their program. Other signs than letters fit any sign in it.
+window_class="$tool|$(basename -- "$tool_program" | tr -c 'A-Za-z0-9\n' .)"
 if [[ -n "$probe_script" ]]; then probe_script="$(realpath "$probe_script")"; fi
 for kit_path in "$kit_file" "$kit_layers"; do
   if [[ -n "$kit_path" && ! -f "$kit_path" ]]; then
@@ -48,7 +64,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 printf '%s\n' "$$" > "$pid_file"
 
-Xvfb ":$display_number" -screen 0 1600x1000x24 -nolisten tcp &
+Xvfb ":$display_number" -screen 0 "${width}x${height}x24" -nolisten tcp &
 xvfb_pid=$!
 sleep 0.6
 if ! kill -0 "$xvfb_pid" 2>/dev/null; then
@@ -78,26 +94,35 @@ export QT_QPA_PLATFORM=xcb
 
 case "$tool" in
   gtkwave)
-    GDK_BACKEND=x11 gtkwave --rcvar 'initial_window_x 1570' --rcvar 'initial_window_y 940' "$input" &
+    GDK_BACKEND=x11 "$tool_program" --rcvar "initial_window_x $window_width" \
+      --rcvar "initial_window_y $window_height" "$input" &
     ;;
   klayout)
     klayout_args=(-e)
     if [[ -n "$kit_file" && -n "$kit_layers" ]]; then
       klayout_args+=(-nn "$kit_file" -l "$kit_layers")
     fi
-    if [[ -n "$probe_script" ]]; then
-      # The startup macro opens the layout, loads the DRC markers and zooms to the finding.
-      klayout "${klayout_args[@]}" -rm "$probe_script" &
+    # The startup macro switches all levels on.
+    if [[ -n "$probe_script" ]]; then klayout_args+=(-rm "$probe_script"); fi
+    if [[ -n "$focus" ]]; then
+      # It also opens the layout, loads the DRC markers and zooms to the finding.
+      "$tool_program" "${klayout_args[@]}" &
     elif [[ -n "$input" ]]; then
-      klayout "${klayout_args[@]}" "$input" &
+      "$tool_program" "${klayout_args[@]}" "$input" &
     else
-      klayout "${klayout_args[@]}" &
+      "$tool_program" "${klayout_args[@]}" &
     fi
     ;;
   magic)
     if [[ -z "$kit_file" ]]; then
       echo "Magic needs the start-up file of a process kit" >&2
       exit 2
+    fi
+    if [[ -n "$start_folder" ]]; then
+      kit_file="$(realpath "$start_file")"
+      cd -- "$start_folder"
+      input="$(basename -- "$input")"
+      if [[ "$input" == -* ]]; then input="./$input"; fi
     fi
     if [[ -n "$input" ]]; then "$tool_program" -rcfile "$kit_file" "$input" ${probe_script:+"$probe_script"} &
     else "$tool_program" -rcfile "$kit_file" ${probe_script:+"$probe_script"} & fi
@@ -106,11 +131,11 @@ case "$tool" in
     xschem_args=(--pipe)
     if [[ -n "$kit_file" ]]; then xschem_args+=(--rcfile "$kit_file"); fi
     if [[ -n "$probe_script" ]]; then xschem_args+=(--script "$probe_script"); fi
-    if [[ -n "$input" ]]; then xschem "${xschem_args[@]}" "$input" &
-    else xschem "${xschem_args[@]}" & fi
+    if [[ -n "$input" ]]; then "$tool_program" "${xschem_args[@]}" "$input" &
+    else "$tool_program" "${xschem_args[@]}" & fi
     ;;
   openroad)
-    if [[ -n "$input" ]]; then openroad -gui -db "$input" ${probe_script:+"$probe_script"} & else openroad -gui & fi
+    if [[ -n "$input" ]]; then "$tool_program" -gui -db "$input" ${probe_script:+"$probe_script"} & else "$tool_program" -gui & fi
     ;;
   yosys)
     if [[ -z "$input" || -z "$scl" || -z "$top" ]]; then
@@ -130,7 +155,7 @@ case "$tool" in
     selection="$top"
     if [[ -n "$focus" ]]; then selection="$top/$focus %x3"; fi
     yosys_commands="read_liberty -lib \"$kit_file\"; read_verilog \"$input\"; hierarchy -top $top; show -format dot -viewer none -prefix $schematic_prefix $selection"
-    yosys -Q -p "$yosys_commands"
+    "$tool_program" -Q -p "$yosys_commands"
     GDK_BACKEND=x11 xdot "$schematic_prefix.dot" &
     ;;
   *) echo "Unsupported embedded tool: $tool" >&2; exit 2 ;;
@@ -148,10 +173,10 @@ for _ in {1..80}; do
   elif [[ "$tool" == yosys ]]; then
     window_id="$(xdotool search --onlyvisible --name ' - Dot Viewer$' 2>/dev/null | head -n 1 || true)"
   else
-    window_id="$(xdotool search --onlyvisible --class "$tool" 2>/dev/null | head -n 1 || true)"
+    window_id="$(xdotool search --onlyvisible --class "$window_class" 2>/dev/null | head -n 1 || true)"
   fi
   if [[ -n "$window_id" ]]; then
-    xdotool windowsize "$window_id" 1570 940 windowmove "$window_id" 0 0 || true
+    xdotool windowsize "$window_id" "$window_width" "$window_height" windowmove "$window_id" 0 0 || true
     printf 'SB_EMBED_READY\n'
     break
   fi

@@ -206,7 +206,7 @@ def test_w6_a3_view_file_roundtrip_folder_that_refuses_new_files(
 
     monkeypatch.setattr("nanomuckd.projects.service.tempfile.mkstemp", refuse)
     refused = put_view(client, project, VIEW_PATH, VIEW + "\n")
-    assert refused.status_code == 400 and "Permission denied" in refused.json()["detail"]
+    assert refused.status_code == 400 and "write-protected" in refused.json()["detail"]
     assert (project / VIEW_PATH).read_bytes() == VIEW.encode("utf-8")
 
 

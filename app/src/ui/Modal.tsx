@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { CircleCheck, CircleX, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useUnsaved } from "../ide/unsaved";
@@ -6,7 +6,7 @@ import { Button, IconButton } from "./Button";
 import { LAYER_ATTRIBUTE, focusableIn, layerProps, warnDev } from "./util";
 import "./ui.css";
 
-export type ModalSize = 480 | 640 | 880;
+export type ModalSize = 480 | 640 | 880 | 1200; // the last one only for wide tables
 
 export type ModalAction = {
   label: string;
@@ -32,6 +32,8 @@ export type ModalProps = {
   secondary?: string;
   /** A second answer of a question that has two, drawn before the primary one, for example "Discard changes" beside "Save". */
   alternate?: ModalAction;
+  /** What came of the last press, in plain words. It stands beside the buttons, where nothing scrolls it out of sight. */
+  message?: { tone: "error" | "done"; text: string } | null;
   /** Unsaved changes: closing first asks "Discard unsaved changes?" and only then calls onClose. */
   dirty?: boolean;
   /** What closing with unsaved changes asks; say what is lost when that is more than the default. */
@@ -55,10 +57,10 @@ const stack: string[] = [];
 export const modalOpen = (): boolean => stack.length > 0;
 
 /**
- * The one dialog shell: a scrim, three widths, Escape closes, focus is trapped inside and returned to the opener,
+ * The one dialog shell: a scrim, four widths, Escape closes, focus is trapped inside and returned to the opener,
  * one primary action in the footer and a named close button. It is a modal dialog (aria-modal).
  */
-export function Modal({ open, title, onClose, size = 640, children, primary, secondary, alternate, dirty = false, discardQuestion = "Discard unsaved changes?", closeLabel = "Close dialog", blockedReason, keepMounted = false, initialFocus, testId }: ModalProps) {
+export function Modal({ open, title, onClose, size = 640, children, primary, secondary, alternate, message, dirty = false, discardQuestion = "Discard unsaved changes?", closeLabel = "Close dialog", blockedReason, keepMounted = false, initialFocus, testId }: ModalProps) {
   const id = useId();
   const titleId = `${id}-title`;
   const dialog = useRef<HTMLDivElement>(null);
@@ -234,6 +236,8 @@ export function Modal({ open, title, onClose, size = 640, children, primary, sec
             : <IconButton label={closeLabel} icon={<X size={16} aria-hidden="true" />} onClick={requestClose} />}
         </div>
         <div className="ui-modal-body">{children}</div>
+        {message && <div className="ui-modal-message" data-tone={message.tone} role={message.tone === "error" ? "alert" : "status"}>
+          {message.tone === "error" ? <CircleX size={16} aria-hidden="true" /> : <CircleCheck size={16} aria-hidden="true" />}<span>{message.text}</span></div>}
         {footer}
       </div>
     </div>, document.body);

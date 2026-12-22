@@ -238,10 +238,10 @@ describe("the service's update routes", () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     const read = await daemonUpdates.getSettings().catch((error: unknown) => error);
     expect(read).toBeInstanceOf(UpdatesRequestError);
-    expect((read as UpdatesRequestError).message).toContain("Cannot reach the NanoMuck service");
+    expect((read as UpdatesRequestError).message).toContain("NanoMuck's service does not answer");
     expect((read as UpdatesRequestError).message).not.toContain("may already have reached");
     const write = await daemonUpdates.saveSettings({ mode: "off" }).catch((error: unknown) => error);
-    expect((write as UpdatesRequestError).message).toContain("may already have reached the service");
+    expect((write as UpdatesRequestError).message).toContain("may have been done already");
     expect((write as UpdatesRequestError).status).toBeNull();
   });
 

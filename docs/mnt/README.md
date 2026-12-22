@@ -33,8 +33,8 @@ looking at the masks in KLayout does. Their measured values are made up for the 
 ## Process: the wafer cut open
 
 The process is a list of steps in the file `mnt/process.json`. The picture shows one straight cut through
-the wafer after every step. Change the step with the buttons, with *Previous step* and *Next step*, or with
-the arrow keys. *Show* switches between the front side, the back side and the whole wafer. A wafer is about a
+the wafer after every step. The list of steps stands beside the picture. Change the step there, with
+*Previous step* and *Next step*, or with the arrow keys. *Show* switches between the front side, the back side and the whole wafer. A wafer is about a
 thousand times thicker than its films, so heights are stretched; the line under the picture says how much. A
 short piece of the whole wafer is narrower than it is thick: there the width is stretched, and the line says so. In the whole wafer very thin films can hide each other; look
 at the front side or the back side to see each film.
@@ -57,6 +57,8 @@ example: a film that a lift-off cannot remove or removes completely, resist that
 line that the columns of the drawing make more than a tenth wider or narrower, a `release` that leaves material
 under the layer above, and a part that nothing holds. The cut is one line: a part can be held in front of it or
 behind it. So loose pieces are only information when another piece of the same film has a foot in the cut.
+A material whose name the library does not have is drawn all the same, and the step says so: "gold" is asked
+"Did you mean au (Gold)?".
 
 What the picture does not know: the third dimension, stress, redeposited material, crystal faces other than
 the 54.74° one, sideways growth of oxide under a nitride edge (the "bird's beak"), sideways doping, and the
@@ -66,18 +68,28 @@ simulator. A real one would be ViennaPS; it is not installed and the workbench d
 Limits: 120 steps, 4000 columns. A process that would need too much work is refused with a message that says
 what to make smaller.
 
+*Add step* puts a new step behind the chosen one: choose its kind, then fill in the fields. *Change step*, *Earlier*,
+*Later* and *Remove step* work on the chosen step, and *Undo* takes one change back. An exposure can use a mask of the
+process or a new one: say from where to where along the cut it is open. A change is taken only when the process can still
+be drawn; otherwise nothing changes and the reason is shown. The wafer, the length of the cut and the equipment of a step
+stand only in the text.
+
 *Edit the process as text* opens the file. *Draw without saving* tries a change. *Save as a new revision*
-raises the revision number by itself, so that run cards can tell which process they were made from.
+raises the revision number by itself, so that run cards can tell which process they were made from. A higher number
+that you type is kept; a lower one is replaced by the next, and the window says so. The masks do the same.
 
 ## Materials
 
 Values from the literature, each with its source. The density is shown in g/cm³ and in kg/m³, because the
 calculators ask for kg/m³. *Adopt as assumed* copies one value into the process profile
-of your project. "Assumed" means: from the literature, not confirmed by your lab. Thin films often differ from
-these values.
+of your project, where it stands under its layer in tab 01 and can be taken out again. When the layer is another
+material, or its name says more than the library's (aluminium oxide, gold on chromium), you are asked first.
+"Assumed" means: from the literature, not confirmed by your lab. Thin films often differ from these values.
 
 In a calculator, `10,5` is read as 10.5, and `10^18` or `5*10^17` can stand as in a paper. `1,000` is refused,
-because it can mean 1 or 1000.
+because it can mean 1 or 1000. A wavelength, a film of a stack or a doping far outside the usual range is calculated, and
+the answer asks: "0.532 nm is outside the usual 100 to 20000 nm. Did you mean 532 nm?" A step of a process with a film
+thinner than an atom asks the same.
 
 *Keep in project*, below a result, writes one readable file into `mnt/results/` of your project: the date, the
 inputs as you typed them, the results, the warnings and the whole table with all digits (a semicolon between the
@@ -87,7 +99,17 @@ columns). *Copy the table* takes all rows to a spreadsheet. A kept result is a n
 
 A mask set (`mnt/masks.json`) has **layers** (one per mask, each with its number in the GDS file), **devices**
 from a library of 20, and **rules**. *Add device* puts a new device beside the drawn ones. A device with
-several parts (for example metal and opening) gets a layer for each part.
+several parts (for example metal and opening) gets a layer for each part. Press a name in the list *Devices* under the
+picture to change its sizes, its place and its layers in fields; *Copy* and *Remove* stand below them, and *Undo* takes
+one step back. The fields and *Edit the mask set as text* are the same mask set: a change in one shows in the other.
+
+The picture is the layout viewer that also shows finished chips: the wheel zooms, dragging moves it, the bar in the
+corner is the scale, and layers can be hidden. *Show the smallest part* goes to the thinnest line of all masks.
+
+For a row of equal nanowires between two common pads take **one** *Nanowire with contact pads* and set
+*Number of wires* and *Pitch of the wires* (the distance from one wire to the next); the pads grow with the row. In a *Cantilever
+with anchor* and a *Bridge* the plate covers the anchor opening on every side; *What the devices are* says how long
+the beam is from the edge of the plate and from the edge of the opening.
 
 | Rule | Meaning |
 |---|---|
@@ -98,9 +120,13 @@ several parts (for example metal and opening) gets a layer for each part.
 | `separation` | The two layers stay at least the value apart |
 
 Results: *failed*; *passed* (only if your lab confirmed the value, with a source); *to review* (no fault
-found, but the value is not confirmed); *not run* (no value, or nothing drawn). Red frames mark the first
-faults. KLayout, an open-source layout program, does all the geometry. The rules look at the drawing before the
-size correction below.
+found, but the value is not confirmed); *not run* (no value, or nothing drawn). *Show* and *Next place* beside the
+number of findings move the picture to the places, which are red there. KLayout, an open-source layout program, does all
+the geometry. The rules look at the drawing before the size correction below.
+
+When the profile in tab 01 has a smallest width or a smallest gap, *Take the rules of the profile* makes a rule of it
+for every layer. Save the mask set to keep them. When the value in the profile changes later, the button comes back.
+When the profile no longer has the value, the window names the old rule, and the button takes it out.
 
 Two masks never lie exactly on top of each other. Put the largest shift of your mask aligner into
 `alignmentToleranceUm`, and set `includeAlignment` in an `enclosure` or `separation` rule: the shift is then
@@ -128,8 +154,9 @@ A back-side mask is given in the same x positions as the front side, as if you l
 your mask shop whether it needs the mirrored pattern.
 
 *Export GDS and read back* writes `.wafersmith/runs/microfab-masks-<id>/maskset.gds`, reads the file again
-and compares every layer with the drawing. The window stays open and says where the file is; *Open in KLayout*
-opens it and closes the window. The same mask set always gives the same file. GDS cannot store a
+and compares every layer with the drawing. The window stays open and says where the file is and how the rules
+ended: a rule that failed does not stop the export, so read the warning. *Results*, *Review* lists every rule of the
+file. *Open in KLayout* opens it and closes the window. The same mask set always gives the same file. GDS cannot store a
 shape with a hole, so such a shape (a ring) is written with a cut line; its corners are rounded to the 1 nm
 grid. Positions up to 300 mm are accepted.
 
@@ -141,7 +168,7 @@ A run card is the list you take into the cleanroom: one row per step, with the p
 the actual values, the operator, the date, the status and what was different. Write actual values as
 `name = value`, with a semicolon between two values: `temperature = 1049; time = 62`. The status is *to do*,
 *done*, *skipped* or *done differently*, on the screen and on paper. For *done differently*, first write down
-what was different. If the process changed after the card was made, the card says so.
+what was different, in the field below the status. If the process changed after the card was made, the card says so.
 *Print* hands the card to the print window of your computer.
 
 `mnt/lab.json` can list your machines with their limits (highest temperature, thickest film). A step above the
@@ -173,7 +200,7 @@ Nothing was compared with a real wafer, and no cleanroom has reviewed the exampl
 ## HTTP routes
 
 All under `/api/v1/mnt` (see `mnt/api.py`): `calculators`, `calculators/{id}`, `calculators/{id}/examples`,
-`materials`, `materials/adopt`, `showcase`, `process`, `process/simulate`, `masks/library`, `masks`,
+`materials`, `materials/adopt`, `showcase`, `process`, `process/kinds`, `process/simulate`, `masks/library`, `masks`,
 `masks/preview`, `masks/export`, `masks/import`, `lab`, `runs`, `runs/{id}`, `runs/{id}/row`,
 `runs/{id}/print`. Wrong input, or a file that somebody else changed in the meantime, gives status 400
 with a sentence that says what is wrong. When `app.py` passes `guard=trusted_suite_request`, every POST and PUT must come from

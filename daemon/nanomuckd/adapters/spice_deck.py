@@ -143,6 +143,29 @@ def pins_like(wanted: list[str], text: str, cell: str) -> str:
                   in_order, text, count=1, flags=re.I | re.M)
 
 
+def refuse_old_order(text: str, place: str, cell: str, drawn: list[str],
+                     wanted: list[str]) -> None:
+    """A bench that gives the pins in the order of the drawing, as its own names say. It was right
+    until the circuit from the drawing got the order of the reference; now it would connect wrong
+    pins and give a curve that means nothing. Two inputs swapped on purpose are no such bench."""
+    for number, line in statements(text):
+        head = PARAMETERS.split(line, maxsplit=1)[0]
+        name, *given = head.split()
+        if name[0].lower() != "x" or not given or given.pop().lower() != cell.lower():
+            continue
+        in_drawing, in_reference = (
+            sum(node.lower() == pin.lower() for node, pin in zip(given, order, strict=False))
+            for order in (drawn, wanted))
+        if len(given) != len(drawn) or in_drawing < 2 or in_drawing <= in_reference:
+            continue
+        node_of = {pin.lower(): node for pin, node in zip(drawn, given, strict=True)}
+        right = " ".join([name, *(node_of[pin.lower()] for pin in wanted), cell]) + line[len(head):]
+        reason = Reason(f"the pins stand in the order of the drawing ({' '.join(drawn)}), but the "
+                        f"order of the circuit counts ({' '.join(wanted)}).",
+                        file=place, line=number, hint=f"Write this line instead: {right}")
+        raise SimulationFailed(sentence(reason), reason)
+
+
 def with_included(project: ProjectInfo, place: str) -> Iterator[tuple[str, str]]:
     """A SPICE file of the project and the project files that it includes, each with its text."""
     from nanomuckd.declared_files import IN_SPICE, existing  # it imports the adapters

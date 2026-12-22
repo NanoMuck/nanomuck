@@ -82,7 +82,7 @@ export function describeKey(spec: KeySpec): string {
 /** The keys the shell owns: a viewer command may never use them (5.7, NAV-06). */
 export const SHELL_KEYS: readonly KeySpec[] = [
   { key: "b", ctrl: true }, { key: "m", ctrl: true }, { key: "w", ctrl: true }, { key: "p", ctrl: true, shift: true },
-  { key: "1", alt: true }, { key: "2", alt: true }, { key: "3", alt: true }, { key: "4", alt: true },
+  { key: "1", alt: true }, { key: "2", alt: true }, { key: "3", alt: true }, { key: "4", alt: true }, { key: "m", alt: true },
   { key: "F6" }, { key: "Tab", ctrl: true },
 ];
 

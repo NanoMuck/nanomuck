@@ -54,6 +54,9 @@ describe("learning workbench (real engine)", () => {
     await act(async () => { button(host, "Start NAND explorer").click(); });
     const output = () => host.querySelector('[aria-label="Output out"]')!.textContent;
     expect(output()).toBe("1");                                      // a=0, b=0
+    const parts = [...host.querySelector(".learn-live")!.children].map(part => part.className);
+    expect(parts.indexOf("learn-toggles")).toBeLessThan(parts.indexOf("learn-outputs"));        // switch and result stand first, beside the editor
+    expect(parts.indexOf("learn-outputs")).toBeLessThan(parts.indexOf("learn-experiment"));
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Input a is 0"]')!.click(); });
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="Input b is 0"]')!.click(); });
     expect(output()).toBe("0");                                      // only 1,1 gives 0
@@ -109,6 +112,85 @@ describe("learning workbench (real engine)", () => {
   });
 });
 
+describe("where a chosen lesson opens", () => {
+  const box = (top: number, height: number) => ({ top, bottom: top + height, height, left: 0, right: 780, width: 780, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  /** The panel stands at 113 and is 340 high; the heading lies where `heading` says, moved by what was scrolled. */
+  function places(heading: number) {
+    return vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const panel = this.closest(".learn-workbench");
+      return this === panel ? box(113, 340) : this.tagName === "H2" ? box(heading - (panel?.scrollTop ?? 0), 24) : box(0, 0);
+    });
+  }
+  const open = async (props: Partial<Parameters<typeof LearningWorkbench>[0]> = {}) => {
+    const host = await mount(<LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={memoryStorage().storage} {...props} />);
+    return { host, panel: host.querySelector<HTMLElement>(".learn-workbench")!, heading: () => host.querySelector("article h2") };
+  };
+
+  it("leaves the place and the keyboard alone when the course opens", async () => {
+    const measured = places(569);
+    try {
+      const { panel } = await open();
+      expect(panel.scrollTop).toBe(0);
+      expect(document.activeElement).toBe(document.body);
+    } finally { measured.mockRestore(); }
+  });
+
+  it("brings the heading of a lesson chosen in the map to the top, and gives it the keyboard", async () => {
+    const measured = places(569);
+    try {
+      const { host, panel, heading } = await open();
+      await act(async () => { button(host, /^Turn a bit upside down/).click(); });
+      expect(heading()!.textContent).toBe("Turn a bit upside down");
+      expect(document.activeElement).toBe(heading());
+      const under = heading()!.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      expect(under).toBeGreaterThanOrEqual(0);
+      expect(under).toBeLessThan(40);
+      // The person read on, and presses the same lesson again: it shows its beginning again.
+      panel.scrollTop = 1200;
+      await act(async () => { button(host, /^Turn a bit upside down/).click(); });
+      expect(heading()!.getBoundingClientRect().top - panel.getBoundingClientRect().top).toBeLessThan(40);
+    } finally { measured.mockRestore(); }
+  });
+
+  it("goes up to the heading when the panel was scrolled down, also for the explorer, a project and the lessons about the window", async () => {
+    const measured = places(160);
+    try {
+      const { host, panel, heading } = await open();
+      for (const [press, title] of [["Start NAND explorer", nandIntro.title], [/^3\. Memory/, "Project 3: Memory"], ["Learn the IDE", "Learn the IDE"], ["Start here", "Start here: digital design"]] as const) {
+        panel.scrollTop = 710;
+        await act(async () => { button(host, press).click(); });
+        expect(heading()!.textContent).toBe(title);
+        expect(document.activeElement).toBe(heading());
+        expect(heading()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(113);
+      }
+    } finally { measured.mockRestore(); }
+  });
+
+  it("does not move the page when the heading stands in sight already", async () => {
+    const measured = places(200);
+    try {
+      const { host, panel, heading } = await open();
+      await act(async () => { button(host, /^Turn a bit upside down/).click(); });
+      expect(panel.scrollTop).toBe(0);
+      expect(document.activeElement).toBe(heading());
+    } finally { measured.mockRestore(); }
+  });
+
+  it("goes to the lessons about the window when the menu asks for them", async () => {
+    const measured = places(160);
+    try {
+      const { storage } = memoryStorage();
+      const course = (asked: number) => <LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={storage} ide={{ ide: asked > 0, asked }} />;
+      const host = await mount(course(0)), panel = host.querySelector(".learn-workbench")!;
+      panel.scrollTop = 710;
+      await act(async () => { root!.render(course(1)); });
+      expect(host.querySelector("article h2")!.textContent).toBe("Learn the IDE");
+      expect(document.activeElement).toBe(host.querySelector("article h2"));
+      expect(panel.scrollTop).toBeLessThan(710);
+    } finally { measured.mockRestore(); }
+  });
+});
+
 describe("learning workbench (dependencies, stand-in engine)", () => {
   // Passing is faked by a marker so no working solutions live in the repository.
   const fake: LearningEngine = {
@@ -132,6 +214,50 @@ describe("learning workbench (dependencies, stand-in engine)", () => {
     await act(async () => { button(host, /^And/).click(); });
     expect(host.querySelector(".learn-status")!.textContent).toBe("Needs an earlier chip");
     expect(host.textContent).toContain("which does not pass yet");
+  });
+
+  it("says what the starter costs before it replaces a draft, and gives the draft back", async () => {
+    const mine = "CHIP Not { PARTS: } // works";
+    const { storage } = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ schemaVersion: 1, drafts: { not: mine, and: "CHIP And { PARTS: } // works" }, passes: {}, hintsShown: {}, selected: "not" }) });
+    const host = await mount(<LearningWorkbench engine={fake} lessons={lessons} intro={intro} storage={storage} />);
+    const area = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="HDL source"]')!;
+    const replace = async () => { await act(async () => { button(host, "Reset to starter…").click(); }); await act(async () => { button(host, "Replace").click(); }); };
+    const back = () => button(host, "Bring my draft back");
+    expect(back()).toBeUndefined();
+    await act(async () => { button(host, "Reset to starter…").click(); });
+    expect(host.querySelector('.learn-actions [role="alert"]')!.textContent).toContain("1 later gate that passes uses this one: it stops passing until this one passes again.");
+    await act(async () => { button(host, "Keep my draft").click(); });
+    expect(area().value).toBe(mine);
+
+    await replace();
+    expect(area().value).toBe("CHIP Not { PARTS: }");
+    expect(button(host, /^And/).textContent).toContain("Needs an earlier chip");
+    await act(async () => { back().click(); });
+    expect(area().value).toBe(mine);
+    expect(host.querySelector(".learn-status")!.textContent).toBe("Passes");
+    expect(button(host, /^And/).textContent).toContain("Passes");
+    expect(back()).toBeUndefined();
+
+    // Ctrl+Z does the same, from the place where the keyboard is after the answer.
+    await replace();
+    expect(document.activeElement).toBe(area());
+    await act(async () => { area().dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true })); });
+    expect(area().value).toBe(mine);
+
+    // A text begun in between is not lost either: the two change places.
+    await replace();
+    await type(area(), "CHIP Not { PARTS: } // second try");
+    await act(async () => { back().click(); });
+    expect(area().value).toBe(mine);
+    await act(async () => { back().click(); });
+    expect(area().value).toBe("CHIP Not { PARTS: } // second try");
+  });
+
+  it("does not speak of later gates when none is lost", async () => {
+    const { storage } = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ schemaVersion: 1, drafts: { not: "CHIP Not { PARTS: } // open" }, passes: {}, hintsShown: {}, selected: "not" }) });
+    const host = await mount(<LearningWorkbench engine={fake} lessons={lessons} intro={intro} storage={storage} />);
+    await act(async () => { button(host, "Reset to starter…").click(); });
+    expect(host.querySelector('.learn-actions [role="alert"]')!.textContent).not.toContain("later");
   });
 });
 
@@ -174,14 +300,44 @@ describe("course map on narrow windows", () => {
       const toggle = button(host, "Show course map");
       expect(toggle.getAttribute("aria-expanded")).toBe("false");
       const picker = host.querySelector<HTMLSelectElement>('select[aria-label="Go to lesson"]')!;
+      picker.focus();
       await act(async () => { picker.value = "xor"; picker.dispatchEvent(new Event("change", { bubbles: true })); });
       expect(host.querySelector("article h2")!.textContent).toBe(nandLessons.find(item => item.id === "xor")!.title);
       expect(host.querySelector('textarea[aria-label="HDL source"]')).not.toBeNull();
+      expect(document.activeElement).toBe(picker);                 // the arrow keys go on through the list
       await act(async () => { toggle.click(); });
       expect(host.querySelector('nav[aria-label="Course roadmap"]')).not.toBeNull();
       expect(button(host, "Hide course map").getAttribute("aria-expanded")).toBe("true");
       expect(host.querySelector('select[aria-label="Go to lesson"]')).toBeNull();
     } finally { window.matchMedia = original; }
+  });
+});
+
+describe("the course by its own width", () => {
+  /** jsdom lays nothing out: the panel is `width` wide with the padding of the style sheet. */
+  const openAt = async (width: number) => {
+    const style = document.createElement("style"); style.textContent = ".learn-workbench { padding: 12px 16px; }"; document.head.append(style);
+    const measured = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width, height: 340, top: 0, left: 0, right: width, bottom: 340, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+    try {
+      const { storage } = memoryStorage();
+      const host = await mount(<LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={storage} />);
+      return host.querySelector('nav[aria-label="Course roadmap"]') !== null;
+    } finally { measured.mockRestore(); rect.mockRestore(); style.remove(); }
+  };
+  it("starts with the map away in the middle panel (780), where the style sheet has no column for it", async () => {
+    expect(await openAt(780)).toBe(false);
+  });
+  it("shows the map where it has a column of its own", async () => {
+    expect(await openAt(900)).toBe(false);
+    expect(await openAt(932)).toBe(true);
+  });
+  it("sets the editor and Try it side by side from 640 px on, and says so with more weight than the rule for one column", async () => {
+    // @ts-expect-error the window's own types know no files
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/components/learning-workbench.css", "utf8") as string;
+    expect(css).toMatch(/@container learn \(min-width: 640px\) and \(max-width: 1100px\)/);
+    expect(css).toMatch(/\.learn-workbench \.learn-grid\.map-hidden:has\(\.learn-live\)\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) \d+px/);
   });
 });
 

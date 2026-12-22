@@ -2,7 +2,8 @@
 
 Reads the newest KLayout and Magic DRC marker databases (``reports/*.lyrdb``) in the run and
 returns each finding's rule, cell and bounding box in micrometres. The IDE opens the
-final GDS in KLayout with the same marker database loaded and zoomed to the box.
+final GDS in KLayout with the same marker database loaded and zoomed to the box. The box of a
+finding inside another cell is in that cell's coordinates; ``chipBox`` is its place on the chip.
 
 The check of a drawing (``layout-...``) keeps its markers and its GDS in the run folder itself.
 
@@ -18,6 +19,8 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+
+from nanomuckd.chip.drc_scope import CellPlaces
 
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 LIMIT = 500
@@ -47,15 +50,20 @@ def parse_lyrdb(path: Path, tool: str, root: Path) -> list[dict[str, Any]]:
     except (OSError, ET.ParseError):
         return []
     findings = []
+    places = CellPlaces(tree)
     for item in tree.iter("item"):
         value = item.findtext("values/value") or ""
         box = _box(value.split(":", 1)[-1])
         if box is None:
             continue
-        findings.append({
+        cell = (item.findtext("cell") or "").strip("'")
+        finding = {
             "tool": tool, "rule": (item.findtext("category") or "").strip("'"),
-            "cell": (item.findtext("cell") or "").strip("'"), "box": box,
-            "markers": path.relative_to(root).as_posix()})
+            "cell": cell, "box": box, "markers": path.relative_to(root).as_posix()}
+        if not places.is_top(cell):
+            placed = places.box(cell, box)
+            finding["chipBox"] = placed and [round(value, 4) for value in placed]
+        findings.append(finding)
         if len(findings) >= LIMIT:
             break
     return findings
@@ -94,6 +102,10 @@ def _same_rule(marker: str, report: str) -> bool:
     return marker == report or bool(marker) and report.endswith(f"({marker})")
 
 
+def _same_box(box: list[float], other: list[float]) -> bool:
+    return all(abs(a - b) < 0.011 for a, b in zip(box, other, strict=True))
+
+
 def _explain(finding: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
     return {**finding, "layer": record.get("layer"), "pads": record.get("pads") or [],
             "shapes": record.get("shapes") or [], "verdict": record.get("verdict"),
@@ -120,8 +132,9 @@ def run_findings(project_root: Path, run: Path) -> dict[str, Any]:
                          if finding["tool"] == name
                          and _same_rule(finding["rule"], record["rule"])
                          and "verdict" not in finding
-                         and all(abs(a - b) < 0.011 for a, b in
-                                 zip(finding["box"], record["box"], strict=True))), None)
+                         and any(_same_box(box, record["box"])
+                                 for box in (finding["box"], finding.get("chipBox")) if box)),
+                        None)
             if same is not None:
                 findings[same] = _explain(findings[same], record)
     gds = next(iter(sorted((run / "final" / "gds").glob("*.gds"))), None)
@@ -129,19 +142,86 @@ def run_findings(project_root: Path, run: Path) -> dict[str, Any]:
             "findings": findings[:LIMIT], "truncated": len(findings) > LIMIT}
 
 
+def _ruby_text(text: str) -> str:
+    """A Ruby string with exactly this text: in single quotes ``#{...}`` is not run."""
+    return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+# KLayout draws only the top level of a layout and asks at every start whether that is meant. The
+# name of the setting is that of KLayout 0.30; a version that does not know it goes on as before.
+KLAYOUT_ALL_LEVELS = """\
+begin
+  RBA::Application.instance.set_config("full-hierarchy-new-cell", "true")
+rescue StandardError => error
+  puts "NanoMuck: KLayout will ask about the levels: #{error.message}"
+end"""
+
+
+def klayout_start_macro() -> str:
+    """KLayout startup macro for a layout that KLayout opens itself: all its levels are drawn."""
+    return KLAYOUT_ALL_LEVELS + """
+window = RBA::Application.instance.main_window
+view = window && window.current_view
+view.max_hier if view
+"""
+
+
 def klayout_focus_macro(gds: str, markers: str | None, box: list[float]) -> str:
-    """KLayout startup macro: open the GDS, load the marker database, zoom to ``box``."""
+    """KLayout startup macro: open the GDS, load the marker database, zoom to ``box`` (in the
+    coordinates of the top cell) and draw a frame around it.
+
+    KLayout runs it before its window stands, and draws its own first picture after it. So a
+    timer looks at the picture and zooms again until the place stays in it."""
     x1, y1, x2, y2 = box
     margin = max(2.0, 0.5 * max(x2 - x1, y2 - y1))
     lines = [
+        KLAYOUT_ALL_LEVELS,
         "mw = RBA::Application.instance.main_window",
-        f"mw.load_layout({gds!r}, 0)",
+        f"mw.load_layout({_ruby_text(gds)}, 0)",
         "view = mw.current_view",
+        "view.max_hier",
     ]
     if markers:
         lines += ["index = view.create_rdb('NanoMuck DRC')",
-                  f"view.rdb(index).load({markers!r})",
+                  f"view.rdb(index).load({_ruby_text(markers)})",
                   "view.show_rdb(index, view.active_cellview_index)"]
-    lines.append(f"view.zoom_box(RBA::DBox.new({x1 - margin}, {y1 - margin}, "
-                 f"{x2 + margin}, {y2 + margin}))")
-    return "\n".join(lines) + "\n"
+    lines += [f"place = RBA::DBox.new({x1 - margin:.12g}, {y1 - margin:.12g}, "
+              f"{x2 + margin:.12g}, {y2 + margin:.12g})",
+              "view.zoom_box(place)",
+              "begin",
+              "  $nanomuck_mark = RBA::Marker.new(view)",
+              f"  $nanomuck_mark.set(RBA::DBox.new({x1}, {y1}, {x2}, {y2}))",
+              "  $nanomuck_mark.line_width = 3",
+              FOCUS_TIMER]
+    return "\n".join(lines)
+
+
+# Three looks in a row that find the place end it, so it does not hold the picture against a person.
+FOCUS_TIMER = """\
+  $nanomuck_timer = RBA::QTimer.new(mw)
+  $nanomuck_timer.interval = 300
+  looks = 0
+  still = 0
+  $nanomuck_timer.timeout do
+    begin
+      looks += 1
+      shown = view.box
+      there = shown.contains?(place.center) &&
+              (shown.width < 1.1 * place.width || shown.height < 1.1 * place.height)
+      still = there ? still + 1 : 0
+      view.zoom_box(place) unless there
+      if still == 3 || looks == 20
+        $nanomuck_timer.stop
+        puts "NanoMuck: the picture shows #{view.box}, the place is in #{place}"
+        $stdout.flush
+      end
+    rescue => error
+      $nanomuck_timer.stop
+      puts "NanoMuck: the place could not be shown again: #{error.message}"
+    end
+  end
+  $nanomuck_timer.start
+rescue StandardError => error
+  puts "NanoMuck: the place could not be marked: #{error.message}"
+end
+"""

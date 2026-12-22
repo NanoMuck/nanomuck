@@ -17,6 +17,7 @@ from jsonschema import Draft202012Validator
 
 from nanomuckd.default_folder import default_projects_folder
 from nanomuckd.earlier_name import RUN_FOLDER
+from nanomuckd.freshness import Fingerprint
 from nanomuckd.job_records import may_be_this_folders
 from nanomuckd.models import ProjectFile, ProjectInfo
 from nanomuckd.projects.parent_folder import (
@@ -25,6 +26,7 @@ from nanomuckd.projects.parent_folder import (
     not_usable,
     parent_folder,
 )
+from nanomuckd.projects.plain_errors import json_fault
 from nanomuckd.projects.project_file import OLD_ENDING, PROJECT_ENDING, is_project_file
 from nanomuckd.projects.refusal import refusal
 from nanomuckd.projects.templates import KEEPS_OLD_ENDING, TEMPLATES
@@ -289,7 +291,11 @@ class ProjectService:
         return self.open(str(target_descriptor))
 
     def open(self, descriptor_path: str) -> ProjectInfo:
-        path = Path(descriptor_path).expanduser().resolve(strict=True)
+        try:
+            path = Path(descriptor_path).expanduser().resolve(strict=True)
+        except (FileNotFoundError, NotADirectoryError) as error:
+            raise ProjectError(f"{descriptor_path} is not there any more. It was moved, renamed or "
+                               "deleted. Press Open project and choose it again.") from error
         if not is_project_file(path) or not path.is_file():
             raise ProjectError("Choose a NanoMuck project: a file that ends in .nanomuck, or in "
                                ".sbproj from an older version.")
@@ -307,13 +313,16 @@ class ProjectService:
         self._atomic_write(Path(project.descriptorPath), json.dumps(descriptor, indent=2) + "\n")
         return self.open(project.descriptorPath)
 
-    def input_fingerprint(self, project: ProjectInfo) -> dict[str, str]:
+    def input_fingerprint(self, project: ProjectInfo) -> Fingerprint:
+        """The digest of every file that a run of this project can read. ``groups`` says which part
+        of the project names each, so that a run is compared with its own files (freshness.READS);
+        a file in no group counts for every run."""
         descriptor = project.descriptor
-        result = {
-            "descriptor": hashlib.sha256(
-                json.dumps(descriptor, sort_keys=True).encode()
-            ).hexdigest()
-        }
+        groups: dict[str, set[str]] = {}
+        result = Fingerprint(project.root, groups)
+        result["descriptor"] = hashlib.sha256(
+            json.dumps(descriptor, sort_keys=True).encode()
+        ).hexdigest()
         paths = set()
         # Shared requirements and private executable bindings affect reproducibility.
         # These files contain tool intent/paths only, never AI credentials.
@@ -328,58 +337,83 @@ class ProjectService:
             for key in ("device", "coupon"):
                 if descriptor["microfabrication"].get(key):
                     paths.add(descriptor["microfabrication"][key])
-        for group in ("sources", "testbenches"):
-            paths.update(descriptor.get("design", {}).get(group, []))
+            groups["process"] = set(paths) - {suite_file}
+        from nanomuckd.declared_files import (
+            drawing_parts,
+            mnt_inputs,
+            schematic_parts,
+            spice_includes,
+            words,
+        )
+
+        design = {*descriptor.get("design", {}).get("sources", []),
+                  *descriptor.get("design", {}).get("dependencies", [])}
         # Hardened blocks: a changed block makes the assembled top stale too.
         for block in (descriptor.get("blocks") or {}).values():
-            paths.update(block["sources"])
+            design.update(block["sources"])
+        tests = set(descriptor.get("design", {}).get("testbenches", []))
         verification = descriptor.get("digitalVerification", {})
-        paths.update(verification.get("formal", {}).get("sources", []))
-        paths.update(verification.get("equivalence", {}).get("referenceSources", []))
-        paths.update(verification.get("equivalence", {}).get("candidateSources", []))
-        paths.update(verification.get("equivalence", {}).get("cellModels", []))
+        checks = {*verification.get("formal", {}).get("sources", []),
+                  *verification.get("equivalence", {}).get("referenceSources", []),
+                  *verification.get("equivalence", {}).get("candidateSources", []),
+                  *verification.get("equivalence", {}).get("cellModels", [])}
+        build = set()
         if descriptor.get("asic", {}).get("sdc"):
-            paths.add(descriptor["asic"]["sdc"])
+            build.add(descriptor["asic"]["sdc"])
         # The own hard blocks of a wafer.space chip (layout, outline, black box, netlist).
         for block in (descriptor.get("target") or {}).get("blocks") or []:
-            paths.update(block[key] for key in ("gds", "lef", "verilog", "spice")
+            build.update(block[key] for key in ("gds", "lef", "verilog", "spice")
                          if isinstance(block, dict) and isinstance(block.get(key), str)
                          and block[key])
+        paths |= design | tests | checks | build
         if descriptor.get("design"):
             from nanomuckd.hdl import dependencies
 
+            named = set(paths)
             paths, missing = dependencies(project, self, paths)
             result.update({name: "missing" for name in missing})
-        for key in ("schematic", "netlist"):
-            if descriptor.get("analog", {}).get(key):
-                paths.add(descriptor["analog"][key])
+            # What the files bring in themselves. Only when there is such a file is it asked again
+            # which of them the design brings in; the others belong to a test or to a check.
+            if paths - named:
+                reached = dependencies(project, self, design)[0]
+                design |= reached
+                for part in (tests, checks, build):
+                    if part:
+                        part |= dependencies(project, self, part)[0] - reached
+        groups.update(design=design, tests=tests, checks=checks, build=build)
+        analog = {descriptor["analog"][key] for key in ("schematic", "netlist")
+                  if descriptor.get("analog", {}).get(key)}
+        groups["analog"] = (analog | schematic_parts(project)
+                            | spice_includes(project, ("analog.netlist",)))
         layout = descriptor.get("layout", {})
-        if layout.get("source"):
-            paths.add(layout["source"])
-        if layout.get("reference", {}).get("spice"):
-            paths.add(layout["reference"]["spice"])
-        if layout.get("postLayout", {}).get("bench"):
-            paths.add(layout["postLayout"]["bench"])
+        drawn = {name for name in (layout.get("source"), layout.get("reference", {}).get("spice"))
+                 if name}
+        groups["layout"] = (drawn | drawing_parts(project)
+                            | spice_includes(project, ("layout.reference.spice",)))
+        bench = layout.get("postLayout", {}).get("bench")
+        groups["bench"] = (({bench} if bench else set())
+                           | spice_includes(project, ("layout.postLayout.bench",)))
+        paths |= groups["analog"] | groups["layout"] | groups["bench"]
         if descriptor.get("characterization"):
             datasheet = descriptor["characterization"]["datasheet"]
-            paths.add(datasheet)
+            groups["characterization"] = {datasheet}
             directory = self._inside_root(project.root, datasheet).parent
             for path in directory.rglob("*"):
                 if path.is_file() and (
                     path.suffix in {".sch", ".sym", ".tcl", ".yaml", ".yml", ".py", ".spice"}
                     or path.name == "xschemrc"
                 ):
-                    paths.add(path.relative_to(project.root).as_posix())
-        paths.update(descriptor.get("signoff", {}).get("inputs", []))
-        from nanomuckd.declared_files import (
-            drawing_parts,
-            mnt_inputs,
-            schematic_parts,
-            spice_includes,
-        )
-
-        paths |= spice_includes(project) | schematic_parts(project) | mnt_inputs(project)
-        paths |= drawing_parts(project)
+                    groups["characterization"].add(path.relative_to(project.root).as_posix())
+            paths |= groups["characterization"]
+        groups["signoff"] = set(descriptor.get("signoff", {}).get("inputs", []))
+        paths |= groups["signoff"]
+        for name in mnt_inputs(project):
+            paths.add(name)
+            groups.setdefault("masks" if name.lower().endswith("masks.json") else "process",
+                              set()).add(name)
+        # A setting of the chip build can name any file, also one of another part.
+        build |= {text.removeprefix("dir::") for part in ("asic", "chip", "target")
+                  for text in words(descriptor.get(part))} & paths
         from nanomuckd.design_suite import runtime_generation
 
         generation = runtime_generation(project.root)
@@ -438,7 +472,10 @@ class ProjectService:
         try:
             return target.read_text(encoding="utf-8")
         except UnicodeError as error:
-            raise ProjectError("Only UTF-8 text files can be opened in Phase 1") from error
+            raise ProjectError(
+                "This file is not plain text in UTF-8, so the editor cannot show it. "
+                "If it is a text, save it as UTF-8 in the program it comes from."
+            ) from error
 
     def file_sha256(self, root: str, path: str) -> str:
         """SHA-256 of a project file's bytes, the same digest input_fingerprint records.
@@ -471,7 +508,7 @@ class ProjectService:
             try:
                 descriptor = json.loads(content)
             except json.JSONDecodeError as error:
-                raise ProjectError(f"Invalid project JSON: {error.msg}") from error
+                raise ProjectError(f"Not saved. Project file, {json_fault(error)}.") from error
             self._validate(descriptor)
             self._check_limits(descriptor)
         with self._settings_lock:
@@ -503,19 +540,24 @@ class ProjectService:
                 handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
-            for attempt in range(7):
-                try:
-                    os.replace(temp_name, target)
-                    break
-                except OSError as error:
-                    # Windows readers/scanners can briefly deny atomic replacement.
-                    # Never fall back to truncating the destination or mask permanent errors.
-                    if getattr(error, "winerror", None) not in {5, 32, 33} or attempt == 6:
-                        raise
-                    time.sleep(0.02 * (2 ** attempt))
+            ProjectService._into_place(temp_name, target)
         except BaseException:
             try:
                 os.unlink(temp_name)
             except FileNotFoundError:
                 pass
             raise
+
+    @staticmethod
+    def _into_place(finished: str | Path, target: Path) -> None:
+        """A finished file of the same disk under its name, in one step."""
+        for attempt in range(7):
+            try:
+                os.replace(finished, target)
+                break
+            except OSError as error:
+                # Windows readers/scanners can briefly deny atomic replacement.
+                # Never fall back to truncating the destination or mask permanent errors.
+                if getattr(error, "winerror", None) not in {5, 32, 33} or attempt == 6:
+                    raise
+                time.sleep(0.02 * (2 ** attempt))

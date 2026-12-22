@@ -56,3 +56,35 @@ export function checkExpr(text: string, names: readonly string[]): Checked {
   const compiled = compileExpr(text, names);
   return compiled.ok ? { ok: true } : { ok: false, position: compiled.error.position, message: problemText(compiled.error) };
 }
+
+/** The signals of an AC result, which has only mag(v(out)) and the phase of them. */
+const signalsOf = (names: readonly string[]): string[] => names.flatMap((name) => /^mag\((.+)\)$/i.exec(name)?.[1] ?? []);
+
+/** A sum or a difference of signals: its size is not that of the sizes, two outputs of opposite phase would cancel. */
+export function needsPhase(text: string, names: readonly string[]): boolean {
+  const signals = signalsOf(names), compiled = compileExpr(text, [...names, ...signals]);
+  return compiled.ok && compiled.expr.adds(new Set(signals));
+}
+
+/** An AC result has mag(v(out)) where a person writes v(out): the text with the sizes put in, null when that is no expression or means something else. */
+export function withSizes(text: string, names: readonly string[]): string | null {
+  if (needsPhase(text, names)) return null;
+  const known = [...names].sort((a, b) => b.length - a.length);
+  const signals = signalsOf(known);
+  const lower = text.toLowerCase();
+  const at = (list: readonly string[], i: number) => list.find((name) => lower.startsWith(name.toLowerCase(), i));
+  let out = "";
+  for (let i = 0; i < text.length;) {
+    const whole = at(known, i), signal = whole === undefined && !/[a-z0-9_]/i.test(text[i - 1] ?? "") ? at(signals, i) : undefined;
+    const length = (whole ?? signal)?.length ?? 1, part = text.slice(i, i + length);
+    out += signal === undefined ? part : `mag(${signal})`;
+    i += length;
+  }
+  return out !== text && checkExpr(out, names).ok ? out : null;
+}
+
+/** The grey example in the field: for an AC result one that works there. */
+export function exampleFor(names: readonly string[]): string {
+  const sizes = names.filter((name) => /^mag\(.+\)$/i.test(name));
+  return sizes.length === 0 ? S.expr.placeholder : sizes.length === 1 ? `db(${sizes[0]})` : `db(${sizes.at(-1)}/${sizes[0]})`;
+}

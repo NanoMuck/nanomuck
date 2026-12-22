@@ -3,12 +3,13 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import { signalDefaults } from "../ide/signalHandoff";
 import type { ProjectInfo } from "../types";
-import { describedBy, typeText } from "../ui/testing";
 import { SuiteAdvanced } from "./SuiteAdvanced";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-vi.mock("../api/client", () => ({ api: { prepareAiFile: vi.fn(), approveAiFile: vi.fn(), rejectAiFile: vi.fn(), startSta: vi.fn(), exportSignalHandoff: vi.fn() } }));
+vi.mock("../api/client", () => ({ HTTP_BASE: "", api: { prepareAiFile: vi.fn(), approveAiFile: vi.fn(), rejectAiFile: vi.fn(), startSta: vi.fn(), exportSignalHandoff: vi.fn() } }));
+vi.mock("../ide/signalHandoff", async original => ({ ...await original<typeof import("../ide/signalHandoff")>(), signalDefaults: vi.fn(async () => ({ highVolts: 1.8, run: null, signals: [], more: 0 })) }));
 const project = { root: "/lab", descriptorPath: "/lab/lab.sbproj", descriptor: { name: "lab", design: { top: "counter" } } } as ProjectInfo;
 async function setup(mode: "tools" | "ai") {
   vi.clearAllMocks();
@@ -64,18 +65,16 @@ it("requires trusted input consent for OpenSTA and sends explicit inputs", async
     expect(ui.host.textContent).toContain("Timing run sta-test");
   } finally { await ui.close(); }
 });
-it("exports explicit recorded signal mapping without launching SPICE", async () => {
+it("opens the dialog for a digital signal, which asks for no run and no path", async () => {
   const ui = await setup("tools");
-  vi.mocked(api.exportSignalHandoff).mockResolvedValue({ includePath: ".wafersmith/handoffs/test/signals.cir", manifestPath: ".wafersmith/handoffs/test/handoff.json" });
   try {
-    expect(ui.button("Export SPICE signal include").disabled).toBe(true);
-    await ui.set("VCD or FST path", "chip.vcd");
-    await ui.set("Simulation run ID", "sim-recorded");
-    await ui.set("Hierarchical scalar signal", "TOP.dut.enable");
-    await ui.set("High voltage (V)", "3.3");
-    await act(async () => ui.button("Export SPICE signal include").click());
-    expect(api.exportSignalHandoff).toHaveBeenCalledWith(expect.objectContaining({ sourceJob: "sim-recorded", artifactPath: "chip.vcd", mappings: [{ signal: "TOP.dut.enable", node: "DIGITAL_IN", low: 0, high: 3.3, transitionSeconds: 1e-12 }] }));
-    expect(ui.host.textContent).toContain('.include "../../handoffs/test/signals.cir"');
+    for (const typed of ["Simulation run ID", "Hierarchical scalar signal"]) expect(ui.host.textContent).not.toContain(typed);
+    await act(async () => ui.button("Use a digital signal in an analog circuit…").click());
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Use a digital signal in an analog circuit");
+    expect(signalDefaults).toHaveBeenCalledWith("/lab/lab.sbproj", undefined);
+    await act(async () => [...dialog.querySelectorAll("button")].find(node => node.textContent === "Cancel")!.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(api.startSta).not.toHaveBeenCalled();
   } finally { await ui.close(); }
 });
@@ -96,33 +95,4 @@ it("launches native GTKWave only on explicit valid-waveform action", async () =>
     expect(beforeAction).toHaveBeenCalledOnce();
     expect(onNative).toHaveBeenCalledWith("outputs/trace.fst");
   } finally { await act(async () => root.unmount()); host.remove(); }
-});
-
-it("reads voltages and the transition time as SPICE numbers and says why a signal cannot be exported", async () => {
-  const ui = await setup("tools");
-  vi.mocked(api.exportSignalHandoff).mockResolvedValue({ includePath: ".wafersmith/handoffs/test/signals.cir", manifestPath: ".wafersmith/handoffs/test/handoff.json" });
-  const field = (label: string) => ui.host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
-  const type = (label: string, value: string) => typeText(field(label), value);
-  const send = () => ui.button("Export SPICE signal include");
-  const why = () => describedBy(send()).join(" ");
-  const transition = "Transition time (s), for example 1n";
-  try {
-    expect(why()).toBe("Enter the run ID of a passed simulation.");
-    await type("Simulation run ID", "sim-recorded");
-    await type("Hierarchical scalar signal", "TOP.dut.enable");
-    expect(why()).toContain("VCD");
-    await ui.set("VCD or FST path", "chip.vcd");
-    await type("High voltage (V)", "1,000");
-    expect(why()).toContain('High voltage (V): "1,000" can mean 1 or 1000.');
-    expect(describedBy(field("High voltage (V)")).join()).toContain('"1,000" can mean 1 or 1000.');
-    expect(send().disabled).toBe(true);
-    await type("High voltage (V)", "0");
-    expect(why()).toBe("High voltage must be larger than low voltage.");
-    await type("High voltage (V)", "3,3");
-    await type(transition, "0");
-    expect(why()).toBe("Transition time must be more than 0.");
-    await type(transition, "1n");
-    await act(async () => send().click());
-    expect(api.exportSignalHandoff).toHaveBeenCalledWith(expect.objectContaining({ mappings: [{ signal: "TOP.dut.enable", node: "DIGITAL_IN", low: 0, high: 3.3, transitionSeconds: 1e-9 }] }));
-  } finally { await ui.close(); }
 });

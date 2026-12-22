@@ -30,19 +30,22 @@ const withRunner = (tools: SuiteState["manifest"]["tools"]): SuiteState["manifes
   tools.iverilog?.enabled ? { ...tools, vvp: { version: tools.vvp?.version ?? "auto", enabled: true } } : tools;
 const failure = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
 
-export function DesignSuitePanel({ project, beforeAction, share, onShareShown, onWorkflow, onSaved, onNative }: {
+export function DesignSuitePanel({ project, beforeAction, share, onShareShown, onWorkflow, onSaved, onNative, onOpenFile, onAddLine }: {
   project: ProjectInfo; beforeAction: () => Promise<void>;
   /** "Share project…" was asked for: the panel goes to its share tab and says that it did. */
   share?: boolean; onShareShown?: () => void;
   onWorkflow: (action: string) => void;
   onSaved?: () => Promise<void>;
-  onNative?: (path: string) => void;
+  /** Opens a waveform in GTKWave; "not-installed" is the answer when it is not there. */
+  onNative?: (path: string) => void | Promise<"not-installed" | undefined>;
+  onOpenFile?: (path: string) => void;
+  /** Writes a line into this circuit file and shows it. */ onAddLine?: (path: string, line: string) => Promise<void>;
 }) {
   const [tab, setTab] = useState<Tab>("tools"), [state, setState] = useState<SuiteState | null>(null), [saved, setSaved] = useState<SuiteState | null>(null);
   const [check, setCheck] = useState<SuiteCheck | null>(null);
   /** What the last button answered, and beside which button it stands. */
   const [said, setSaid] = useState<{ place: string; text: string; bad?: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), [install, setInstall] = useState<{ tool: string } | null>(null);
   const [files, setFiles] = useState<string[]>([]), [sharing, setSharing] = useState<Sharing>(NOTHING_SHARED);
   const [endpoint, setEndpoint] = useState("https://api.openai.com/v1/chat/completions");
   const [model, setModel] = useState(""), [key, setKey] = useState(""), [prompt, setPrompt] = useState("");
@@ -61,10 +64,11 @@ export function DesignSuitePanel({ project, beforeAction, share, onShareShown, o
     }).catch(reason => { if (live) setSaid({ place: "suite", text: failure(reason), bad: true }); });
     return () => { live = false; };
   }, [project.descriptorPath, project.root]);
-  const action = async (work: () => Promise<string | void>, place: string) => {
+  /** `refused` takes what goes wrong, for a part of the panel that shows it itself. */
+  const action = async (work: () => Promise<string | void>, place: string, refused = (why: string) => setSaid({ place, text: why, bad: true })) => {
     setBusy(true); setSaid(null);
     try { await beforeAction(); const text = await work(); if (text) setSaid({ place, text }); }
-    catch (reason) { setSaid({ place, text: failure(reason), bad: true }); }
+    catch (reason) { refused(failure(reason)); }
     finally { setBusy(false); }
   };
   const answerAt = (place: string) => said?.place === place && <p role={said.bad ? "alert" : "status"}>{said.text}</p>;
@@ -96,7 +100,7 @@ export function DesignSuitePanel({ project, beforeAction, share, onShareShown, o
         <p className="eng-muted">{state.limits} Checks inspect the saved configuration, not unsaved edits.</p>
         <div className="eng-cards">{state.catalogue.map(tool => {
           const requirement = state.manifest.tools[tool.id] ?? { enabled: false, version: "auto" };
-          return <article className="eng-card" key={tool.id}><label><input type="checkbox" disabled={busy} checked={requirement.enabled} onChange={event => update(tool.id, { ...requirement, enabled: event.target.checked })} /> {tool.name}</label><small>{tool.domain}</small><p className="eng-muted">{tool.support}</p><Help id="tool.version"><label className="eng-field">Requested {tool.name} version<input disabled={!requirement.enabled || busy} value={requirement.version} onChange={event => update(tool.id, { ...requirement, version: event.target.value })} /></label></Help><Help id="tool.path"><label className="eng-field">Local {tool.name} executable<input disabled={!requirement.enabled || busy} placeholder={tool.id} value={state.bindings[tool.id] ?? ""} onChange={event => { const bindings = { ...state.bindings }; if (event.target.value) bindings[tool.id] = event.target.value; else delete bindings[tool.id]; setState({ ...state, bindings }); setCheck(null); }} /></label></Help><ExternalLink url={tool.url} label="Official install / version instructions" name={`${tool.name} install instructions`} /></article>;
+          return <article className="eng-card" key={tool.id}><label><input type="checkbox" disabled={busy} checked={requirement.enabled} onChange={event => update(tool.id, { ...requirement, enabled: event.target.checked })} /> {tool.name}</label><small>{tool.domain}</small><p className="eng-muted">{tool.support}</p>{requirement.enabled && <><Help id="tool.version"><label className="eng-field">Requested {tool.name} version<input disabled={busy} value={requirement.version} onChange={event => update(tool.id, { ...requirement, version: event.target.value })} /></label></Help><Help id="tool.path"><label className="eng-field">Local {tool.name} executable<input disabled={busy} placeholder={tool.id} value={state.bindings[tool.id] ?? ""} onChange={event => { const bindings = { ...state.bindings }; if (event.target.value) bindings[tool.id] = event.target.value; else delete bindings[tool.id]; setState({ ...state, bindings }); setCheck(null); }} /></label></Help></>}<ExternalLink url={tool.url} label="Official install / version instructions" name={`${tool.name} install instructions`} /></article>;
         })}</div>
         <p>Install side-by-side using the upstream instructions, then bind its executable here. This version does not download or execute arbitrary installers. LibreLane/OpenLane dependencies and PDK revisions must stay matched.</p>
         <h3>Architecture → RTL → verification → synthesis → P&amp;R → review → GDS</h3>
@@ -107,10 +111,10 @@ export function DesignSuitePanel({ project, beforeAction, share, onShareShown, o
         </>}
         <div className="eng-actions"><button onClick={() => onWorkflow("tools.settings")}>Design & parameters</button><button onClick={() => onWorkflow("tools.characterization")}>Verification & analysis</button><button onClick={() => onWorkflow("tools.results")}>Netlists, layouts & reports</button><button onClick={() => onWorkflow("tools.run-review")}>Review findings</button></div>
         <p className="eng-muted">RISC-V is an RTL/firmware workflow, not a separate guarantee of ISA compliance. Python analysis scripts can be shared as inputs; imported scripts never run on open. Mixed-signal bridging is explicit, not general bidirectional co-simulation.</p>
-        <SuiteAdvanced project={project} mode="tools" beforeAction={beforeAction} onNative={onNative} />
-        <VersionInstallPanel descriptorPath={project.descriptorPath} beforeAction={beforeAction} />
+        <SuiteAdvanced project={project} mode="tools" beforeAction={beforeAction} onNative={onNative} onInstall={tool => setInstall({ tool })} onOpenFile={onOpenFile} onAddLine={onAddLine} />
+        <VersionInstallPanel descriptorPath={project.descriptorPath} beforeAction={beforeAction} wanted={install} />
       </> : tab === "share" ? <>
-        <SharePanel project={project} busy={busy} sharing={sharing} keep={setSharing} action={work => action(work, "share")} onImport={() => onWorkflow("file.import-bundle")} />
+        <SharePanel project={project} busy={busy} sharing={sharing} keep={setSharing} action={(work, refused) => action(work, "share", refused)} onImport={() => onWorkflow("file.import-bundle")} />
         {answerAt("share")}
       </> : <>
         <h3>Your AI provider</h3><p>Text generation and design review through an OpenAI-compatible endpoint. Provider keys are not interchangeable: this does not support every API protocol. No images, native-window control or autonomous runs in this version.</p>

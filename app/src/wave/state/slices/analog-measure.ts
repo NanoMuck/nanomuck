@@ -8,10 +8,13 @@ import type { WaveAction } from "../actions";
 
 export type MeasureKind = "window" | "crossings" | "edge" | "pulse" | "delay" | "response";
 export const MEASURE_KINDS: readonly MeasureKind[] = ["window", "crossings", "edge", "pulse", "delay", "response"];
+/** Edges, pulses and delays are read over time, bandwidths and margins over frequency. An x axis without a unit can be time. */
+export const kindFits = (kind: MeasureKind, xUnit: string): boolean =>
+  kind === "window" || kind === "crossings" || (kind === "response" ? xUnit === "Hz" : xUnit === "s" || xUnit === "");
 export type LoopSign = "auto" | "inverting" | "noninverting";
 export type ColourBy = "auto" | "run" | "trace";
-export type AcrossKind = "atCursor" | "min" | "max" | "mean" | "gainAt" | "bandwidth" | "unity" | "phaseMargin";
-export const ACROSS_KINDS: readonly AcrossKind[] = ["atCursor", "min", "max", "mean", "gainAt", "bandwidth", "unity", "phaseMargin"];
+export type AcrossKind = "atCursor" | "min" | "max" | "mean" | "frequency" | "gainAt" | "bandwidth" | "unity" | "phaseMargin";
+export const ACROSS_KINDS: readonly AcrossKind[] = ["atCursor", "min", "max", "mean", "frequency", "gainAt", "bandwidth", "unity", "phaseMargin"];
 export const MAX_RUNS = 64;
 export const MAX_EXPRS = 32;
 
@@ -33,6 +36,8 @@ export interface MeasureState {
   panel: MeasureKind | null;
   /** The reading a menu entry asked for; the panel marks it. */
   focus: string | null;
+  /** Counts the questions: the panel brings the marked reading into view for each of them, also when it is the same one again. */
+  asked: number;
   params: MeasureParams;
   exprOpen: boolean;
   exprs: readonly ViewExpr[];
@@ -49,7 +54,7 @@ export const DEFAULT_PARAMS: MeasureParams = { level: null, edge: "either", thre
 
 export function initialMeasure(): MeasureState {
   return {
-    panel: null, focus: null, params: DEFAULT_PARAMS, exprOpen: false, exprs: [], runs: [], colourBy: "auto", picker: false,
+    panel: null, focus: null, asked: 0, params: DEFAULT_PARAMS, exprOpen: false, exprs: [], runs: [], colourBy: "auto", picker: false,
     across: false, acrossKinds: ["atCursor", "min", "max"], fft: null,
   };
 }
@@ -78,7 +83,7 @@ export function reduceMeasure(state: MeasureState, action: WaveAction): MeasureS
   const name = action.type.slice("ext/measure.".length);
   const payload = (action as { payload?: unknown }).payload;
   switch (name) {
-    case "open": { const p = payload as { kind: MeasureKind; focus: string | null }; return { ...state, panel: p.kind, focus: p.focus }; }
+    case "open": { const p = payload as { kind: MeasureKind; focus: string | null }; return { ...state, panel: p.kind, focus: p.focus, asked: state.asked + 1 }; }
     case "close": return state.panel === null ? state : { ...state, panel: null, focus: null };
     case "toggle": return { ...state, panel: state.panel === null ? "window" : null, focus: null };
     case "params": return { ...state, params: { ...state.params, ...(payload as Partial<MeasureParams>) } };

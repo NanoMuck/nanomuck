@@ -4,8 +4,10 @@ import { createPortal } from "react-dom";
 import type { ProjectFile } from "../types";
 import { buildTree, type TreeNode } from "../project/tree";
 import { openAt } from "../wave/ui/ContextMenu";
+import { inDesktopApp } from "../ide/desktop";
+import { canStandBeside } from "./SideFile";
 
-export type TreeAction = "add-files" | "new-file" | "new-folder" | "rename" | "trash" | "trash-list" | "refresh" | "terminal" | "copy-path";
+export type TreeAction = "add-files" | "new-file" | "new-folder" | "rename" | "trash" | "trash-list" | "refresh" | "terminal" | "copy-path" | "show" | "side";
 export interface TreeMenuTarget { path: string; kind: "file" | "directory" | "root" }
 
 /** Where the menu opens: at the mouse, or under the row when a key asked for it. */
@@ -89,6 +91,7 @@ export function FileTree({ files, problem = false, selected, onOpen, onAction }:
     {problem && <p role="status" className="file-tree-problem">The project folder cannot be read now. This list may be old.</p>}
     <ul className="file-tree">{tree.map((node) => <Node key={node.path} node={node} selected={selected} onOpen={onOpen} onMenu={openMenu} />)}</ul>
     {menu && createPortal(<div ref={list} className="tree-menu" role="menu" aria-label={menu.target.path || "Project folder"} onKeyDown={menuKeys} onClick={(event) => event.stopPropagation()} onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}>
+      {menu.target.kind === "file" && item("side", "Open to the side", canStandBeside(menu.target.path))}
       {item("new-file", "New file…", menu.target.kind !== "file")}
       {item("new-folder", "New folder…", menu.target.kind !== "file")}
       {item("rename", "Rename / move…", menu.target.kind !== "root")}
@@ -97,6 +100,7 @@ export function FileTree({ files, problem = false, selected, onOpen, onAction }:
       {item("trash-list", "Project trash…")}
       {item("refresh", "Refresh the file list")}
       {item("terminal", "Open terminal here")}
+      {inDesktopApp() && item("show", "Show in folder")}
       {item("copy-path", "Copy relative path", menu.target.kind !== "root")}
     </div>, document.body)}
   </div>;

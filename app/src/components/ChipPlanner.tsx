@@ -5,6 +5,7 @@ import { needsTrust } from "../ide/projectTrust";
 import type { ChipDriveMode, ChipPin, ChipPlanResult, ChipPort, ChipReference, ChipSection, ChipSide, ChipSupplyKind, ProjectInfo } from "../types";
 import { Modal, NumberInput, ProblemLine, useNumberProblems } from "../ui";
 import { Help, HelpMark } from "./FieldHelp";
+import "./chip-planner.css";
 
 const KIND_COLOR: Record<string, string> = {
   input: "#4f8cff", output: "#3fcf9a", inout: "#b07cff", analog: "#ffad4f",
@@ -33,8 +34,9 @@ export function ChipPadPreview({ chip }: { chip: ChipSection }) {
   </svg>;
 }
 
-export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild, onClose }: {
-  project: ProjectInfo; beforeSave: () => Promise<void>; saveProject: typeof api.saveSettings; onSaved: (project: ProjectInfo) => Promise<void>; onBuild: () => void; onClose: () => void;
+export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild, onOpenTarget, onClose }: {
+  project: ProjectInfo; beforeSave: () => Promise<void>; saveProject: typeof api.saveSettings; onSaved: (project: ProjectInfo) => Promise<void>; onBuild: () => void;
+  /** Opens the page of the round the project is made for. */ onOpenTarget?: () => void; onClose: () => void;
 }) {
   const [ports, setPorts] = useState<Record<string, ChipPort> | null>(null);
   const [reference, setReference] = useState<ChipReference | null>(null);
@@ -46,6 +48,13 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
   // Reading the ports runs Yosys on the project's RTL. Nobody clicked for it, so it does not open the trust question by itself.
   const [waits, setWaits] = useState(false);
   const saved = (project.descriptor as { chip?: ChipSection }).chip;
+  // A round brings its own pads, and the pads this page knows are those of SKY130. A plan that exists is still shown.
+  const target = project.descriptor.target, slot = typeof target?.slot === "string" ? target.slot : null, process = project.descriptor.asic?.pdk;
+  const noRing = saved || draft ? null : target
+    ? slot ? { text: `This chip needs no pad ring from here. The slot ${slot} brings its ring, its power pads and its places for your signals.`, open: "Open wafer.space" }
+      : { text: "This tile needs no pads. Tiny Tapeout supplies the ring, the power and the pads. Your signals are named in its pin table.", open: "Open pin table" }
+    : process && process !== "sky130A" ? { text: `This page builds a pad ring from the pads of sky130A. This project uses ${process}, so there is no ring to plan here.`, open: null } : null;
+  const without = noRing !== null;
   const plan = JSON.stringify(saved ?? null);
   const dieNumbers = useNumberProblems(), timingNumbers = useNumberProblems();
   const numberProblem = dieNumbers.reason ?? timingNumbers.reason;
@@ -56,13 +65,14 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
   useEffect(() => replace(saved ?? null), [plan]);
 
   useEffect(() => {
+    if (without) return; // nothing to plan: Yosys has no work here
     let alive = true;
     void api.chipCorePorts(project.descriptorPath).then((response) => {
       if (!alive) return;
       setPorts(response.ports); setReference({ driveModes: response.driveModes, supplies: response.supplies });
     }).catch((reason) => { if (!alive) return; if (needsTrust(reason)) setWaits(true); else setError(message(reason)); });
     return () => { alive = false; };
-  }, [project.descriptorPath]);
+  }, [project.descriptorPath, without]);
   const askForTrust = async () => {
     try {
       const response = await api.chipCorePorts(project.descriptorPath, true);
@@ -86,6 +96,8 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
   const outputBits = bits.filter((bit) => bit.direction === "output").map((bit) => bit.bit);
   const usage = draft ? sideUsage(draft) : null;
   const clockPort = project.descriptor.asic?.clock?.port, carrier = draft && clockCarrier(draft, clockPort);
+  /** No pad brings the clock in, and no timing file of the project names it. */
+  const untimed = Boolean(result?.valid && !result.plan?.clockPort && result.plan?.warnings.some((warning) => warning.startsWith("No input pad carries ")));
   const update = (next: ChipSection) => setDraft(next);
   const updatePin = (index: number, patch: Partial<ChipPin>) => draft && update({ ...draft, pins: draft.pins.map((pin, position) => position === index ? { ...pin, ...patch } : pin) });
 
@@ -103,12 +115,15 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
   };
 
   return <Modal open title={"Chip & pads"} size={880} dirty={dirty} onClose={onClose}><div className="project-settings chip-planner">
-    <div className="dialog-bar"><span className="experiments-subtitle">Pinout, ESD-protected sky130_ef_io pads, supply pads and pad ring for the LibreLane Chip flow</span></div>
+    <div className="dialog-bar"><span className="experiments-subtitle">{noRing ? "Pads and pad ring" : "Pinout, ESD-protected sky130_ef_io pads, supply pads and pad ring for the LibreLane Chip flow"}</span></div>
     <div className="runtime-body chip-body">
       {error && <p role="alert" className="runtime-error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {waits && <p role="status">Waits until you trust this project. <button onClick={() => void askForTrust()}>Trust this project…</button></p>}
-      {!draft ? <div className="chip-empty">
+      {noRing ? <div className="chip-empty">
+        <p>{noRing.text}</p>
+        {noRing.open && onOpenTarget && <button className="primary" onClick={onOpenTarget}>{noRing.open}</button>}
+      </div> : !draft ? <div className="chip-empty">
         <p>This project has no chip plan yet. A plan wraps the digital core <code>{project.descriptor.design?.top}</code> in a pad ring: every core port bit goes to a foundry I/O pad with ESD, plus core, I/O and analog supply pads.</p>
         <button className="primary" disabled={!ports} onClick={() => ports && setDraft(autoPlan(ports, "chip_top", clockPort))}>{ports ? "Create a plan from the core ports" : waits ? "The core ports are not read yet" : "Reading core ports with Yosys…"}</button>
       </div> : <div className="chip-layout">
@@ -162,9 +177,9 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
             const available = result?.plan?.sideUsage[side]?.available ?? ((side === "south" || side === "north" ? draft.dieArea[2] - draft.dieArea[0] : draft.dieArea[3] - draft.dieArea[1]) - 2 * CORNER);
             return <tr key={side} className={usage[side] > available ? "over" : ""}><td>{side}</td><td>{usage[side]}</td><td>{Math.round(available)}</td></tr>;
           })}</tbody></table>}
-          <div className={`chip-validation ${result?.valid ? "ok" : "bad"}`} role="status">
+          <div className={`chip-validation ${untimed ? "warn" : result?.valid ? "ok" : "bad"}`} role="status">
             {!result ? waits ? "Not checked yet." : "Validating against the core ports and the PDK pad library…" : result.valid ? <>
-              <strong>Plan is valid</strong>: {result.plan?.pads.length} pads, ring depth {result.plan?.ringDepth} µm, core area {result.plan?.coreArea.map((value) => Math.round(value)).join(", ")} µm{result.plan?.clockPort ? `, clock on ${result.plan.clockPort}` : ""}.
+              {untimed ? <><strong>The plan has no clock pin</strong>: it can be built, but the timing of the chip is then not checked. It has </> : <><strong>Plan is valid</strong>: </>}{result.plan?.pads.length} pads, ring depth {result.plan?.ringDepth} µm, core area {result.plan?.coreArea.map((value) => Math.round(value)).join(", ")} µm{result.plan?.clockPort ? `, clock on ${result.plan.clockPort}` : ""}.
               {result.plan?.warnings.map((warning) => <small key={warning}>{warning}</small>)}
             </> : <><strong>Not buildable yet</strong>: {result.error}</>}
           </div>

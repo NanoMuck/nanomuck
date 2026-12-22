@@ -36,7 +36,8 @@ PROBE_TIMEOUT = 10
 
 @contextmanager
 def suite_scope(project):
-    root = Path(project.root)
+    """``project``: the project, or its folder as text."""
+    root = Path(project if isinstance(project, str) else project.root)
     manifest_path, local_path = root / suite_name(root), binding_path(root)
     for path in (manifest_path,):
         if path.exists() and not path.resolve().is_relative_to(root.resolve()):
@@ -92,6 +93,10 @@ class SuiteRuntime(Runtime):
         version = asked.get("version") or "auto"
         return None if version == "auto" else version
 
+    def project_program(self, executable):
+        selected = _selection.get()
+        return selected[2].get(executable, executable) if selected else executable
+
     async def path_is_file(self, path):
         return await self.delegate.path_is_file(path)
 
@@ -123,9 +128,7 @@ class SuiteRuntime(Runtime):
                                    or executable in selected[2])
 
     async def tool_is_there(self, executable):
-        selected = _selection.get()
-        program = selected[2].get(executable, executable) if selected else executable
-        return await self.delegate.tool_is_there(program)
+        return await self.delegate.tool_is_there(self.project_program(executable))
 
     async def tool_version(self, executable):
         if not self._named(executable):

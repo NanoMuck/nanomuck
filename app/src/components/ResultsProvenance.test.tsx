@@ -5,6 +5,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import { formatWhen } from "../ide/dates";
 import { outputFolder, shortRunName } from "../ide/runName";
 import type { EarlierRun, Job } from "../types";
 import { EarlierRuns } from "./EarlierRuns";
@@ -105,7 +106,7 @@ it("says that a chosen run wrote no files and where its log is", async () => {
     { id: "sim-9", projectRoot: "D:/new/p", kind: "simulation", status: "failed", error: "It did not compile.", logs: ["%Error: a.sv:1"], startedAt: null, completedAt: null, artifacts: [] },
   ] as unknown as Job[]);
   const host = await mount(<ResultsBrowser root="D:/new/p" descriptorPath="D:/new/p/p.sbproj" filter={{ text: "", nonce: 1, runId: "sim-9" }} onOpen={() => {}} onPin={() => {}} />);
-  expect(words(host)).toContain("This run wrote no files. Its log is above: open the line with its name.");
+  expect(words(host)).toContain("This run wrote no files. Its log is above: open Last lines of the log.");
   expect(words(host.querySelector("details")!)).toContain("%Error: a.sv:1");
   expect(words(host)).not.toContain("clear the filters");
 });
@@ -189,9 +190,10 @@ it("names this folder's own runs in the same date form, and finds them by either
     artifacts: reports("asic-9") } as unknown as Job]);
   vi.mocked(api.earlierRuns).mockResolvedValue({ runs: [], notShown: 0 });
   const host = await mount(<ResultsBrowser root="D:/new/p" descriptorPath="D:/new/p/p.sbproj" onOpen={() => {}} onPin={() => {}} onReview={() => {}} />);
-  const named = () => [host.querySelector('select[aria-label="Results run"] option:nth-child(2)'), host.querySelector(".result-run-navigation strong"),
-    host.querySelector(".result-library-list article button")].map(found => words(found!));
-  for (const text of named()) { expect(text).toContain(shortRunName(own)); expect(text).not.toContain("UTC"); }
+  // The name of the open project is left out: every run of the list has it.
+  const named = () => [host.querySelector('select[aria-label="Results run"] option:nth-child(2)'), host.querySelector(".result-run > summary")].map(found => words(found!));
+  for (const text of named()) { expect(text).toContain("ASIC build"); expect(text).toContain(formatWhen("2026-11-24T10:27:39Z")); expect(text).not.toContain("UTC"); }
+  expect(host.querySelector(".result-run > summary")!.getAttribute("title")).toBe(own);
   expect(host.querySelector(".result-library-list article button")!.getAttribute("title")).toContain(own);
   for (const needle of [shortRunName(own), own]) {
     await act(async () => {

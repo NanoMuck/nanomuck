@@ -197,6 +197,7 @@ test("a syntax error: one click opens the file at the line, and Problems says wh
   await next(page).getByRole("button", { name: "Open failing check" }).click();
   await expect(page.locator(".dv-tab, [role=tab]").filter({ hasText: "counter.sv" }).first()).toBeVisible();
   await expect(cursorLine(page)).toHaveText("11");
+  await expect(page.locator(".squiggly-error").first()).toBeVisible(); // the line is marked in red
   await page.getByRole("button", { name: "Open Problems" }).click();
   await expect(page.getByText("syntax error, unexpected always_ff").first()).toBeVisible();
 });

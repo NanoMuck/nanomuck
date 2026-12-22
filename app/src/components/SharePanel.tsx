@@ -2,24 +2,25 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { api } from "../api/client";
 import { declaredFiles } from "../api/sharingClient";
 import { getProjectLock, pinProject } from "../api/toolchainClient";
-import { projectFilePath } from "../ide/desktop";
 import { alwaysSent, canDoWithout, MOST_FILES, nameList, type SharedFile, type ShareList, type Sharing } from "../ide/sharing";
 import { EARLIER_LOCK_FILES, LOCK_FILE, pinOffer, type RecoveryOption } from "../ide/toolchain";
 import type { ProjectInfo } from "../types";
+import { Answer } from "../ui";
 import { useCopy } from "./CopyCommand";
+import { FileLocation } from "./FileLocation";
 
 const words = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
 
 /** The share tab of the Design suite: which files go into the ZIP, what is left out, and the ZIP once it is made. */
 export function SharePanel({ project, busy, sharing, keep, action, onImport }: {
   project: ProjectInfo; busy: boolean;
-  /** The list, what is ticked and the finished ZIP. The Design suite holds them, so a look at another tab loses nothing. */
+  /** The list, what is ticked, and the finished ZIP or why there is none. The Design suite holds them, so a look at another tab loses nothing. */
   sharing: Sharing; keep: Dispatch<SetStateAction<Sharing>>;
-  /** Runs one step of the panel: saves the open file first and shows what goes wrong. */
-  action: (work: () => Promise<void>) => Promise<void>;
+  /** Runs one step of the panel: saves the open file first. What goes wrong, there too, goes to `refused`; without it, it is shown at the end of the tab. */
+  action: (work: () => Promise<void>, refused?: (why: string) => void) => Promise<void>;
   onImport: () => void;
 }) {
-  const { list, selected, made } = sharing;
+  const { list, selected, made, refused = null } = sharing;
   const [read, setRead] = useState(false), [unread, setUnread] = useState(""), [rights, setRights] = useState(false);
   /** Shows a list of the service with the files the project needs ticked. `returned`: the tab was opened again, so a finished ZIP stays while the list is the same. What the person ticked or unticked in the list before stays. */
   const take = (next: ShareList, returned = false) => {
@@ -27,7 +28,7 @@ export function SharePanel({ project, busy, sharing, keep, action, onImport }: {
     keep(now => {
       const unticked = (now.list?.files ?? []).filter(file => file.state === "present" && !now.selected.includes(file.path)).map(file => file.path);
       const ticked = [...now.selected, ...next.files.map(file => file.path).filter(path => !unticked.includes(path))];
-      return { list: next, made: returned && JSON.stringify(now.list) === JSON.stringify(next) ? now.made : null,
+      return { list: next, made: returned && JSON.stringify(now.list) === JSON.stringify(next) ? now.made : null, refused: returned ? now.refused : null,
         selected: [...next.files, ...next.others].filter(file => file.state === "present" && ticked.includes(file.path)).map(file => file.path) };
     });
   };
@@ -51,7 +52,11 @@ export function SharePanel({ project, busy, sharing, keep, action, onImport }: {
   const left = list.others.filter(file => !selected.includes(file.path)).length;
   const recorded = list.files.find(file => file.path === LOCK_FILE || EARLIER_LOCK_FILES.includes(file.path))?.path;
 
-  const create = () => action(async () => {
+  const create = () => {
+    keep(now => ({ ...now, made: null, refused: null }));
+    return action(zip, why => keep(now => ({ ...now, refused: why })));
+  };
+  const zip = async () => {
     // The project may have changed since the list was read: nothing is left out without a word.
     const now = await declaredFiles(project.descriptorPath);
     if (JSON.stringify(now) !== JSON.stringify(list)) {
@@ -59,8 +64,8 @@ export function SharePanel({ project, busy, sharing, keep, action, onImport }: {
       throw new Error("The project changed, so its files were listed again. Look at them once more, then create the ZIP.");
     }
     const result = await api.exportSuite(project.descriptorPath, selected, rights);
-    keep(state => ({ ...state, made: { path: projectFilePath(project.root, result.path), sha256: result.sha256 } }));
-  });
+    keep(state => ({ ...state, made: { path: result.path, sha256: result.sha256 } }));
+  };
 
   return <>
     <h3>Share this project</h3>
@@ -76,11 +81,12 @@ export function SharePanel({ project, busy, sharing, keep, action, onImport }: {
     {selected.length > MOST_FILES && <p className="eng-alert" role="note">A ZIP holds at most {MOST_FILES} files, and {selected.length} are ticked. Untick some.</p>}
     <label><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} /> I reviewed this selection for secrets, missing dependencies and redistribution rights.</label>
     <div className="eng-actions"><button disabled={busy || !rights || !selected.length || selected.length > MOST_FILES} onClick={() => void create()}>Create the ZIP</button></div>
-    {made && <section className="eng-card" role="status">
+    <Answer tone="error" text={refused} />
+    <Answer tone="done" className="eng-card" text={made?.path ?? null}>{made && <>
       <strong>The ZIP is ready.</strong>
-      <Copied label="ZIP file" value={made.path} /><Copied label="SHA-256" value={made.sha256} />
+      <div className="eng-actions"><span>ZIP file</span><FileLocation root={project.root} path={made.path} /></div><Copied label="SHA-256" value={made.sha256} />
       <p>Send the ZIP and its SHA-256 to the other person.</p>
-    </section>}
+    </>}</Answer>
     <h3>Open a project somebody sent you</h3>
     <div className="eng-actions"><button disabled={busy} onClick={onImport}>Open a shared project (ZIP)…</button></div>
     <p className="eng-muted">The other person needs NanoMuck, the Linux tools and the PDK of the project. The same NanoMuck version does not guarantee the same tool versions. The SHA-256 shows whether the ZIP arrived unchanged, not whether its code is harmless.</p>

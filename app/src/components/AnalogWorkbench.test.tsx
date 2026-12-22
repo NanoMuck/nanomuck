@@ -45,6 +45,24 @@ it("rejects empty or fractional AC points and missing required analysis fields",
     await ui.set("Stop", ""); expect(ui.save.disabled).toBe(true);
   } finally { await ui.close(); }
 });
+it("a new DC sweep ends at the voltage of the project, and a value that was typed first stays", async () => {
+  let answer: (body: unknown) => void = () => undefined;
+  const asked = vi.fn((_url: string) => new Promise(resolve => { answer = body => resolve({ ok: true, json: async () => body }); }));
+  vi.stubGlobal("fetch", asked);
+  const ui = await setup();
+  const answers = (highVolts: number | null) => act(async () => { answer({ highVolts, run: null, signals: [], more: 0 }); await new Promise(done => setTimeout(done, 0)); });
+  try {
+    expect(asked).not.toHaveBeenCalled(); // only a new sweep needs it
+    await ui.set("Analysis", "dc"); await answers(5);
+    expect(asked.mock.calls[0]![0]).toContain("/api/v1/mixed/defaults?descriptorPath=lab%2Fdesign.sbproj");
+    expect(ui.field("Stop").value).toBe("5");
+    await ui.set("Analysis", "ac"); await ui.set("Analysis", "dc");
+    await ui.set("Stop", "2.5"); await answers(5);
+    expect(ui.field("Stop").value).toBe("2.5");
+    await ui.set("Analysis", "ac"); await ui.set("Analysis", "dc"); await answers(null);
+    expect(ui.field("Stop").value).toBe("1.8");
+  } finally { await ui.close(); vi.unstubAllGlobals(); }
+});
 it("keeps the actual source name through transient, AC and DC changes", async () => {
   const ui = await setup();
   try {

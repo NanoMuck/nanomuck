@@ -35,6 +35,17 @@ def test_starter_is_explicitly_exploratory() -> None:
     assert all(rule["valueUm"]["value"] is None for rule in profile["rules"])
 
 
+def test_rows_that_the_window_adds_are_valid_before_anything_is_known() -> None:
+    profile = starter()
+    unknown = {"value": None, "status": "unknown", "source": None, "note": ""}
+    for number in (2, 3):  # two masks without a layer number do not share one
+        profile["materials"].append({"id": f"layer-{number}", "material": dict(unknown),
+                                     "thicknessNm": dict(unknown)})
+        profile["masks"].append({"id": f"mask-{number}", "purpose": "", "layer": dict(unknown),
+                                 "datatype": dict(unknown), "polarity": dict(unknown)})
+    validate(profile)
+
+
 @pytest.mark.parametrize("change", ["confirmed-source", "negative-thickness", "duplicate-mask",
                                     "unknown-value", "future-version"])
 def test_rejects_invalid_process_knowledge(change: str) -> None:

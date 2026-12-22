@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { S } from "../src/wave/ui/strings";
-import { counter, createProject, recordRun, reopen, savedViews, type Project } from "./wave-support";
+import { counter, createProject, recordRun, reopen, saveButton, savedViews, viewerMenu, type Project } from "./wave-support";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corner = (name: string) => readFileSync(join(here, "fixtures", "wave", "analog", name), "utf8");
@@ -63,6 +63,10 @@ async function menuItem(page: Page, button: Locator, name: string | RegExp): Pro
   await expect(item).toBeFocused();
   await page.keyboard.press("Enter");
 }
+
+/** Save view by keyboard, on its button or, in a tight strip, on the menu of the header. */
+const saveByKeyboard = async (page: Page): Promise<void> =>
+  await saveButton(page).count() ? pressOn(page, saveButton(page)) : menuItem(page, viewerMenu(page), /^Save view/);
 
 /** Where the focus is, by the part of the viewer: the order of 7.5. */
 const stop = (page: Page) => page.evaluate(() => {
@@ -171,7 +175,7 @@ test("W8-A1 S-BEG by keyboard only: open, radix, steps, second cursor, find a si
   const download = page.waitForEvent("download", { timeout: 30_000 });
   await menuItem(page, page.locator('[data-tool="export"]:visible'), S.export.image);
   expect((await (await download).createReadStream().then((s) => new Promise<Buffer>((done) => { const parts: Buffer[] = []; s.on("data", (c) => parts.push(c as Buffer)); s.on("end", () => done(Buffer.concat(parts))); }))).subarray(1, 4).toString()).toBe("PNG");
-  await pressOn(page, page.locator('[data-command="view.save"]:visible'));
+  await saveByKeyboard(page);
   await expect.poll(() => Object.keys(savedViews(project))).toEqual(["wave.vcd.sbview.json"]);
   await page.keyboard.press("Control+w");
   await openByKeyboard(page, "wave.vcd", "Digital");
@@ -270,7 +274,7 @@ test("W8-A1 S-FAIL by keyboard only: open at the failure, walk back, cross-probe
   await expect.poll(() => probes).toEqual(["TOP.counter_tb.count"]);
 
   // Step 6: save the view, export a PNG, copy the values; after a re-run the flag is gone.
-  await pressOn(page, page.locator('[data-command="view.save"]:visible'));
+  await saveByKeyboard(page);
   await expect.poll(() => Object.keys(savedViews(project))).toEqual(["wave.vcd.sbview.json"]);
   const download = page.waitForEvent("download", { timeout: 30_000 });
   await menuItem(page, page.locator('[data-tool="export"]:visible'), S.export.image);
@@ -337,7 +341,7 @@ test("W8-A1 S-ANA by keyboard only: lanes, cursors, measure, expression, overlay
     await menuItem(page, page.locator('[data-tool="export"]:visible'), item);
     expect((await download).suggestedFilename()).toMatch(/\.(csv|png)$/);
   }
-  await pressOn(page, page.locator('[data-command="view.save"]:visible'));
+  await saveByKeyboard(page);
   await expect.poll(() => Object.keys(savedViews(project)).length).toBe(1);
 
   // Tab through the analog viewer and out of it: no trap, every stop with a ring, targets of 24 px, 200 % zoom.

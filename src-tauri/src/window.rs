@@ -32,7 +32,11 @@ fn open(
 ) -> tauri::Result<WebviewWindow> {
     let mut builder = WebviewWindowBuilder::from_config(handle, config)?
         .on_new_window(|url, _| outside::new_window(&url))
-        .on_download(outside::download);
+        .on_download(outside::download)
+        // "Counter Lab - NanoMuck": the page has this title, but Windows shows it only when it is told.
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        });
     if let Some(script) = script {
         builder = builder.initialization_script(script);
     }

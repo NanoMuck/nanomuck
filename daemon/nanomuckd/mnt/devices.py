@@ -39,6 +39,7 @@ import math
 from collections.abc import Callable
 from typing import Any
 
+from nanomuckd.mnt.calculators import USUAL_DOPING
 from nanomuckd.mnt.registry import (
     Calculator,
     CalculatorError,
@@ -201,6 +202,7 @@ NA_INPUT = Input(
     minimum=0.0,
     exclusive_minimum=True,
     help="Ionised acceptor density of the p side (uniform).",
+    usual=USUAL_DOPING,
 )
 ND_INPUT = Input(
     "nd",
@@ -209,6 +211,7 @@ ND_INPUT = Input(
     minimum=0.0,
     exclusive_minimum=True,
     help="Ionised donor density of the n side (uniform).",
+    usual=USUAL_DOPING,
 )
 SWEEP_START = Input(
     "sweep_start",
@@ -1117,6 +1120,7 @@ register(
                 minimum=0.0,
                 exclusive_minimum=True,
                 help="Uniform ionised acceptor (p-type) or donor (n-type) density.",
+                usual=USUAL_DOPING,
             ),
             NI_INPUT,
             EPS_S_INPUT,
@@ -1511,8 +1515,22 @@ register(
                 exclusive_minimum=True,
                 help="Electrons in the p base of an npn transistor, at the base doping.",
             ),
-            Input("n_e", "Emitter doping N_E", "cm⁻³", minimum=0.0, exclusive_minimum=True),
-            Input("n_b", "Base doping N_B", "cm⁻³", minimum=0.0, exclusive_minimum=True),
+            Input(
+                "n_e",
+                "Emitter doping N_E",
+                "cm⁻³",
+                minimum=0.0,
+                exclusive_minimum=True,
+                usual=USUAL_DOPING,
+            ),
+            Input(
+                "n_b",
+                "Base doping N_B",
+                "cm⁻³",
+                minimum=0.0,
+                exclusive_minimum=True,
+                usual=USUAL_DOPING,
+            ),
             Input("w_b", "Neutral base width W_B", "µm", minimum=0.0, exclusive_minimum=True),
             Input(
                 "l_e",
@@ -1886,6 +1904,7 @@ register(
                 minimum=0.0,
                 exclusive_minimum=True,
                 help="Uniform ionised doping of the wire.",
+                usual=USUAL_DOPING,
             ),
             EPS_S_INPUT,
             Input(

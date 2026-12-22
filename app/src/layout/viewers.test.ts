@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIST_POPOVER_BELOW, RAW_LIMIT_CHARS, VIEWER_MINIMUM, clipRaw, listPlacement, outputKind, sizeWords, viewerFits, viewerLine } from "./viewers";
+import { LIST_POPOVER_BELOW, RAW_LIMIT_CHARS, VIEWER_MINIMUM, clipRaw, listPlacement, outputKind, probePlacement, sizeWords, viewerFits, viewerLine } from "./viewers";
 import { MINIMUM } from "./regions";
 
 describe("the viewer minimum (section 1: at least 360 x 240 or it opens Expanded)", () => {
@@ -17,6 +17,13 @@ describe("the viewer minimum (section 1: at least 360 x 240 or it opens Expanded
     expect(viewerFits({ width: 0, height: 0 })).toBe(true);
     expect(viewerFits({ width: 0, height: 500 })).toBe(true);
     expect(viewerFits({ width: Number.NaN, height: 500 })).toBe(true);
+  });
+});
+
+describe("where the references of a signal stand (they must not take the height of the waves)", () => {
+  it("is beside the drawing from 720 px and below it when narrower, and unknown counts as wide", () => {
+    expect([720, 1100, 0].map(probePlacement)).toEqual(["beside", "beside", "beside"]);
+    expect([719, 480].map(probePlacement)).toEqual(["below", "below"]);
   });
 });
 

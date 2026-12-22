@@ -14,6 +14,8 @@ import { MINIMUM } from "./regions";
 export const VIEWER_MINIMUM = { width: MINIMUM.column, height: MINIMUM.centreHeight } as const;
 /** A list (layers, signals) beside the drawing needs this much width in the document; narrower, it is a popover from the strip. */
 export const LIST_POPOVER_BELOW = 480;
+/** The references of a cross-probed signal stand beside the drawing from this width on; narrower, below it. */
+export const PROBE_BESIDE_FROM = 720;
 /** A document narrower than this shows the icons of its strip tools without their words (the names stay for assistive technology), so the tab keeps its room. */
 export const COMPACT_BELOW = 560;
 /** The most the raw output view draws; a waveform can be tens of megabytes and a page of text that size would freeze the window. */
@@ -32,6 +34,9 @@ export function viewerFits(box: { width: number; height: number }): boolean {
 export function listPlacement(width: number): "beside" | "popover" {
   return width > 0 && width < LIST_POPOVER_BELOW ? "popover" : "beside";
 }
+
+/** Where the references of a signal stand: beside the drawing, so the waves keep their height, or below it. Unknown width (0) counts as wide. */
+export const probePlacement = (width: number): "beside" | "below" => (width > 0 && width < PROBE_BESIDE_FROM ? "below" : "beside");
 
 /** What a viewer document knows about its file: the run that made it, the file, and when. */
 export interface ViewerInfo { run?: string | null; file: string; time?: Moment }

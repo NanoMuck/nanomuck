@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from nanomuckd import build_evidence, failures
+from nanomuckd import build_evidence, failures, project_trust
+from nanomuckd.design_hierarchy import wrong_clock
 from nanomuckd.events import EventHub
 from nanomuckd.flows import FlowAdapter, FlowFailed
 from nanomuckd.freshness import settings_digest
+from nanomuckd.jobs import memory_watch
+from nanomuckd.jobs.build_slot import BuildSlot
 from nanomuckd.jobs.manager import UNOWNED_STAGE, JobManager, copies, starting
 from nanomuckd.models import EventEnvelope, FlowError, FlowStage, Job, ProjectInfo
-from nanomuckd.projects import ProjectService
+from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.runtime.suite import project_suite
 
 ACTIVE = frozenset({"queued", "running"})
@@ -39,6 +43,23 @@ def owned_job_ids(managers) -> set[str]:
             if job.stage != UNOWNED_STAGE}
 
 
+# The first words of a build in line. FlowPanel.tsx (waitsFor) looks for them.
+WAITS = "[nanomuck] Waits"
+
+
+def waits_for(job: dict) -> str | None:
+    """What a saved build in line waits for, in the words of its log."""
+    line = next((line for line in reversed(job.get("logs") or []) if line.startswith(WAITS)), None)
+    return line.removeprefix("[nanomuck] ") if line and job.get("status") == "queued" else None
+
+
+def _the_builds(names: list[str]) -> str:
+    """In words: the build of A, the builds of A, B and C."""
+    if len(names) < 2:
+        return f"the build of {names[0]}" if names else "the other build"
+    return f"the builds of {', '.join(names[:-1])} and {names[-1]}"
+
+
 class FlowJobManager:
     def __init__(
         self,
@@ -61,6 +82,12 @@ class FlowJobManager:
         # The toolchain resolver (nanomuckd.toolchains.resolve), set by the daemon app: a run
         # whose project is pinned to a toolchain the runtime does not have is refused. None: off.
         self.environment = None
+        # Reads /proc/meminfo of the Linux that builds, set by the daemon app. None: not watched.
+        self.memory_read: Callable[[], Awaitable[str | None]] | None = None
+        self.memory_every = 10.0
+        # One build at a time, for all managers that share the slot, set by the daemon app. None:
+        # every build starts at once.
+        self.slot: BuildSlot | None = None
 
     def load_history(self, project: ProjectInfo) -> None:
         JobManager.load_history(self, project)
@@ -84,6 +111,8 @@ class FlowJobManager:
         if not status.available:
             category = "pdk" if status.toolAvailable else "missing_dependency"
             raise FlowFailed(status.detail, category=category)
+        if wrong := await asyncio.to_thread(wrong_clock, project, self.projects):
+            raise ProjectError(wrong)
         environment = (await self.environment.resolve(project, run_kind="asic_flow")
                        if self.environment is not None else None)
         job = Job(
@@ -138,6 +167,12 @@ class FlowJobManager:
         """Ids of the queued or running jobs, without copying any job (see active_job_ids)."""
         return active_job_ids((self,))
 
+    def stopping(self) -> set[str]:
+        """Ids of the jobs that were told to stop and have not ended yet. A build copies its
+        finished steps first, which can take minutes."""
+        return {job.id for job in tuple(self._jobs.values()) if job.status in ACTIVE
+                and (cancel := self._cancel.get(job.id)) is not None and cancel.is_set()}
+
     def get(self, job_id: str) -> Job | None:
         job = self._jobs.get(job_id)
         return job.model_copy(deep=True) if job else None
@@ -152,6 +187,16 @@ class FlowJobManager:
             self._cancel[job_id].set()
             await self._append_log(job, "[nanomuck] Cancellation requested")
         return job.model_copy(deep=True)
+
+    async def start_now(self, job_id: str) -> Job | None:
+        """Starts a build that waits in line, beside those that run."""
+        job = self._jobs.get(job_id)
+        if job is not None and self.slot is not None:
+            beside = self.slot.running()  # the others in line wait on
+            if self.slot.start_now(job_id):
+                await self._append_log(
+                    job, f"[nanomuck] Started at once, beside {_the_builds(beside)}")
+        return job.model_copy(deep=True) if job else None
 
     async def recheck(self, job_id: str, project: ProjectInfo) -> Job | None:
         """Re-assess a finished build's acceptance with the current rules, from its own run
@@ -204,6 +249,68 @@ class FlowJobManager:
         return job.model_copy(deep=True)
 
     async def _run(self, job: Job, project: ProjectInfo, cancel: asyncio.Event) -> None:
+        if self.slot is None:
+            return await self._build(job, project, cancel)
+        waited = False
+        settings = self._settings_now(project)
+        trusted = project_trust.trust_of(project.root) is not None
+
+        async def say(ahead: list[str]) -> None:
+            nonlocal waited
+            waited = True
+            await self._append_log(
+                job, f"{WAITS} until {_the_builds(ahead)} {'has' if len(ahead) == 1 else 'have'} "
+                     "ended. Then it starts by itself, with your files as they are at that moment.")
+            try:  # the overview and the record of the run read it there
+                await self._save(job)
+            except OSError as error:  # only for display: the build waits on and starts by itself
+                await self._append_log(job, f"[nanomuck] The record of this build could not be "
+                                            f"written while it waits: {error}")
+
+        async def hear(line: str) -> None:
+            await self._append_log(job, line)
+
+        try:
+            if not await self.slot.take(job.id, job.projectName, cancel, say, hear):
+                job.status, job.error = "cancelled", "Cancelled by user"
+                job.completedAt = datetime.now(UTC)
+                await self._save(job)
+                await self._emit("job.completed", job)
+                await self._emit("job.updated", job)
+                return
+            if waited and self._settings_now(project) != settings:
+                await self._append_log(
+                    job, "[nanomuck] The settings of the project were changed while this build "
+                         "waited. It still uses the ones from when it was asked for.")
+            await self._build(job, project, cancel, waited=waited, trusted=trusted)
+        finally:
+            self.slot.release(job.id)
+
+    def _settings_now(self, project: ProjectInfo) -> str | None:
+        """What the project file says about a build. A build that waits keeps the settings it was
+        asked for with."""
+        try:
+            return settings_digest(self.projects.open(project.descriptorPath).descriptor,
+                                   "asic_flow")
+        except (OSError, ValueError):
+            return None
+
+    async def _inputs_after_waiting(self, job: Job, project: ProjectInfo, trusted: bool) -> None:
+        """Hours can lie between the button and the start: the record names what is built, and
+        files that came from elsewhere in between are not built without the question."""
+        if trusted and project_trust.trust_of(project.root) is None:
+            raise FlowFailed("Files from elsewhere came into this project while the build waited. "
+                             "Build it again: NanoMuck then asks whether you trust them.",
+                             category="runtime")
+        now = await asyncio.to_thread(self.projects.input_fingerprint, self._input_project(project))
+        if job.experiment and now != job.inputFingerprint:
+            raise FlowFailed("The files were changed while this build waited, so its numbers "
+                             "could not be compared with the others. Start it again.",
+                             category="runtime")
+        job.inputFingerprint = now
+
+    async def _build(self, job: Job, project: ProjectInfo, cancel: asyncio.Event, *,
+                     waited: bool = False, trusted: bool = False) -> None:
         job.status = "running"
         job.startedAt = datetime.now(UTC)
         await self._update(job)
@@ -237,7 +344,22 @@ class FlowJobManager:
         async def on_log(line: str) -> None:
             await self._append_log(job, line)
 
+        async def on_memory(line: str) -> None:
+            settings = (project.descriptor.get("asic") or {}).get("overrides") or {}
+            free = line.startswith(memory_watch.FREE)
+            advice = "" if free else memory_watch.advice(
+                memory_watch.running_step(job.logs), settings)
+            await self._append_log(job, line + advice)
+            if self.slot is not None:
+                await self.slot.tell(
+                    job.id, memory_watch.for_the_line(line, job.projectName), over=free)
+
+        watching = (asyncio.create_task(
+            memory_watch.watch(self.memory_read, on_memory, every=self.memory_every))
+            if self.memory_read else None)
         try:
+            if waited:
+                await self._inputs_after_waiting(job, project, trusted)
             await self.adapter.run(job, project, cancel, on_stage, on_log)
             if cancel.is_set():
                 job.status = "cancelled"
@@ -289,6 +411,12 @@ class FlowJobManager:
                 log=f".wafersmith/runs/{job.id}/job.json"))
             await self._append_log(job, f"[nanomuck] {job.error}")
         finally:
+            if watching is not None:  # whatever became of the watch, the build ends as it did
+                watching.cancel()
+                (end,) = await asyncio.gather(watching, return_exceptions=True)
+                if isinstance(end, Exception):
+                    await self._append_log(
+                        job, f"[nanomuck] The memory of Linux was not watched to the end: {end}")
             job.completedAt = datetime.now(UTC)
             # Persist before announcing: listeners (the chip guide, the UI) read job.json.
             await self._save(job)

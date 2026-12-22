@@ -27,6 +27,13 @@ def test_custom_name_and_missing_legacy_dates():
     assert "SPICE simulation" in run_name({"kind": "analog_simulation"})
 
 
+def test_the_four_digital_checks_have_four_names():
+    names = [run_name({"id": f"{mode}-1a2b", "kind": "digital_verification"}).split(" · ")[1]
+             for mode in ("formal", "equivalence", "cdc", "constraints", "script")]
+    assert names == ["Formal checks", "Reference equivalence", "Clock / reset review",
+                     "Draft constraints", "Digital verification"]
+
+
 def test_block_identity_and_time_zone():
     name = run_name({"projectName": "CPU", "kind": "asic_flow", "runOptions": {"block": "alu"},
                      "createdAt": datetime(2026, 10, 12, 7, 30, tzinfo=UTC)})

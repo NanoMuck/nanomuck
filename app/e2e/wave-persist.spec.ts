@@ -4,7 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { counter, createProject, openRun, option, recordRun, saveButton, savedViews } from "./wave-support";
+import { counter, createProject, openRun, option, recordRun, saveButton, savedViews, saveView } from "./wave-support";
 
 const rows = (page: Page) => page.locator('.wave-doc:visible [role="option"]');
 const countValue = (page: Page) => page.locator(".wave-doc:visible .wave-value").nth(3);
@@ -33,7 +33,7 @@ test("W6-A4 Save view and reopening restore the view, and a teammate's changed v
   await option(page, "count [7:0]").click();
   await page.keyboard.press("r");
   await expect(countValue(page)).toHaveText(/^\d+$/);
-  await saveButton(page).click();
+  await saveView(page);
   await expect.poll(() => Object.keys(savedViews(project))).toEqual(["wave.vcd.sbview.json"]);
   expect(savedViews(project)["wave.vcd.sbview.json"]).toMatchObject({ key: "wave.vcd", kind: "digital" });
 
@@ -105,11 +105,11 @@ test("W6-A4 tran and ac results that share waveforms.csv keep views of their own
   const project = await createProject(page, "E2E Wave Analog", "rc-transient");
   recordRun(project, { "waveforms.csv": TRAN }, { kind: "analog_simulation" });
   await openRun(page, project, "waveforms.csv", "Analog");
-  await saveButton(page).click();
+  await saveView(page);
   await expect.poll(() => Object.values(savedViews(project)).map((v) => v.key)).toEqual(["waveforms.csv#tran"]);
   recordRun(project, { "waveforms.csv": AC }, { kind: "analog_simulation" });
   await openRun(page, project, "waveforms.csv", "Analog");
-  await saveButton(page).click();
+  await saveView(page);
   await expect.poll(() => Object.values(savedViews(project)).map((v) => v.key).sort()).toEqual(["waveforms.csv#ac", "waveforms.csv#tran"]);
   expect(new Set(Object.keys(savedViews(project))).size).toBe(2);
 });
@@ -118,7 +118,7 @@ test("W6-A4 tran and ac results that share waveforms.csv keep views of their own
 for (const [domain, template, file] of [["Digital", "counter", "wave.vcd"], ["Analog", "rc-transient", "waveforms.csv"]] as const) {
   for (const delay of [0, 1000]) {
     test(`W6-A4 an untouched ${domain.toLowerCase()} view is not remembered, its saved view read after ${delay} ms`, async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.setViewportSize({ width: 1920, height: 1080 }); // room for the buttons: only there a missing Revert view says that nothing was changed
       let reads = 0;
       await page.route((url) => url.href.includes("waveform-views"), async (route) => {
         reads++;

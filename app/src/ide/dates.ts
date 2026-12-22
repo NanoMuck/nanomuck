@@ -16,6 +16,12 @@ export function toMoment(value: Moment): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** Today in the viewer's time zone, written like the last day of a round: "2026-12-22". */
+export const today = (): string => new Date().toLocaleDateString("sv-SE");
+/** The last day of a round in words. That day itself still counts. "passed" is never said here: beside a chip it reads like a check. */
+export const roundClosed = (lastDay: string | null | undefined, now = today()): boolean => Boolean(lastDay && now > lastDay);
+export const roundDate = (lastDay: string, now = today()): string => `${roundClosed(lastDay, now) ? "closed on" : "hand in by"} ${lastDay}`;
+
 /** "20 Nov 12:00" in the viewer's time zone; empty when the stamp is missing or unreadable. */
 export function formatWhen(value: Moment): string {
   const date = toMoment(value);

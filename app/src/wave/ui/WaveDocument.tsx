@@ -32,6 +32,7 @@ import { ShortcutSheet } from "./ShortcutSheet";
 import { SignalTree, decodeDrag, formatCount, rowForDecl, type AddInfo } from "./SignalTree";
 import { Strip, stripLayout } from "./Strip";
 import { DigitalPanels, rowDecor, useDigitalPanels } from "./digital";
+import { signalOfRow, toAnalogEntry } from "./toAnalog";
 import { normalizeBits } from "./digital/bits";
 import { ClockChip } from "./digital/panels";
 import { CursorBar } from "./CursorBar";
@@ -61,6 +62,8 @@ export interface WaveDocumentProps {
   sourceName?: string;
   /** Cross-probe: the hierarchical path of a signal (Enter or double-click on its name). */
   onProbe?: (signal: string) => void;
+  /** Takes a digital signal into an analog circuit. The name has [3] for one wire of a bundle. */
+  onUseInAnalog?: (signal: { path: string; width: number }) => void;
   onShowRaw?: () => void;
   onRun?: () => void;
   /** INT-07: opens the file in GTKWave; resolving to "not-installed" shows state M7. */
@@ -196,6 +199,7 @@ export function deriveState(load: Load, name: string, hasInput: boolean, ready: 
   if (!hasInput) return { id: "E1", params: {} };
   if (load.phase === "error" && load.error) {
     const { code, status, format } = load.error;
+    if ((code === "not-a-vcd" || code === "not-analog") && load.progress?.bytes === 0) return { id: "R7", params: { name } };
     if (code === "not-a-vcd") return format === "fst" || format === "binary" ? { id: "M4", params: { name } } : { id: "R1", params: { name } };
     if (code === "not-analog") return { id: "R2", params: { name } };
     if (code === "network") return { id: "R3", params: { name } };
@@ -540,7 +544,8 @@ function DigitalDocument(props: WaveDocumentProps) {
           onRemove={(keys) => { store.dispatch({ type: "rows/remove", keys }); setMessage(S.removed.replace("{n}", String(keys.length))); }}
           onCopyPath={(view) => { try { void navigator.clipboard?.writeText(view.path).catch(() => undefined); } catch { /* no clipboard */ } }}
           onScroll={scrollBy} onReorder={onReorder}
-          lead={decor.lead} trail={decor.trail} rename={decor.rename} extraMenu={decor.extraMenu}
+          lead={decor.lead} trail={decor.trail} rename={decor.rename}
+          extraMenu={(view, keys) => [...(view.kind === "signal" && !view.missing ? toAnalogEntry(props.onUseInAnalog, () => signalOfRow(view)) : []), ...decor.extraMenu(view, keys)]}
           onDropText={(text) => {
             const decls = decodeDrag(text, declCount(ready.model.header));
             if (decls.length > 0) addToView(ready.model, ready.index, decls, { kind: decls.length === 1 ? "signal" : "scope", total: decls.length });
@@ -574,7 +579,7 @@ function DigitalDocument(props: WaveDocumentProps) {
   const signalPanel = ready && panel.open && !tooSmall ? (
     <div id={panelId} className="wave-panel" data-layout={panelLayout === "wide" ? "drawer" : panelLayout === "medium" ? "sheet" : "overlay"}>
       <SignalTree
-        header={ready.model.header} activity={activity} shown={shownKeys} focusRequest={panel.focus} onClose={closePanel}
+        header={ready.model.header} activity={activity} shown={shownKeys} focusRequest={panel.focus} onClose={closePanel} onUseInAnalog={props.onUseInAnalog}
         notLoaded={hasSubset ? (decl) => ready.model.header.store[decl] === NO_STORE : undefined}
         onAdd={(decls, info) => addToView(ready.model, ready.index, decls, info)} onLoadMore={loadMore}
       />

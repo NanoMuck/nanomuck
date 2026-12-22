@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from nanomuckd import design_hierarchy
 from nanomuckd.app import app
-from nanomuckd.design_hierarchy import hierarchy, module_names, parse, preprocess
+from nanomuckd.design_hierarchy import (
+    design_needs,
+    hierarchy,
+    module_names,
+    parse,
+    preprocess,
+    unlisted_modules,
+)
 from nanomuckd.projects import ProjectService
 
 SOURCE = """
@@ -272,6 +281,189 @@ def test_missing_modules_are_reported(tmp_path: Path) -> None:
                       encoding="utf-8")
     body = hierarchy(project, ProjectService())
     assert any("nowhere is not defined" in issue for issue in body["issues"])
+
+
+def _with_debounce(tmp_path: Path, *files: str, text: str = "module debounce; endmodule\n",
+                   ) -> tuple[Any, ProjectService]:
+    """A counter whose source uses the module debounce, with files that no list names."""
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "C", "counter")
+    root = Path(project.root)
+    source = root / project.descriptor["design"]["sources"][0]
+    source.write_text(source.read_text(encoding="utf-8").replace(
+        "endmodule", "  debounce u_d ();\nendmodule", 1), encoding="utf-8")
+    for name in files:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+    return project, projects
+
+
+def _missing(project: Any, projects: ProjectService) -> dict:
+    return next(item for item in hierarchy(project, projects)["problems"]
+                if item.get("instance", "").endswith(".u_d"))
+
+
+def test_a_missing_module_in_an_unlisted_file_is_named(tmp_path: Path) -> None:
+    project, projects = _with_debounce(tmp_path, "src/debounce.sv")
+    said = "is in src/debounce.sv, which the project does not use yet"
+    found = _missing(project, projects)
+    assert (found["message"], found["useFile"]) == (f"Module debounce {said}", "src/debounce.sv")
+    top = project.descriptor["design"]["top"]
+    assert f"{top}.u_d: module debounce {said}" in hierarchy(project, projects)["issues"]
+    # In the list it is a module like the others, however its path is written there.
+    project.descriptor["design"]["sources"].append("src\\debounce.sv")
+    assert hierarchy(project, projects)["issues"] == []
+
+
+def test_two_files_with_the_module_offer_none(tmp_path: Path) -> None:
+    project, projects = _with_debounce(tmp_path, "src/debounce.sv", "old/debounce.v")
+    found = _missing(project, projects)
+    assert found["message"] == ("Module debounce is in 2 files that the project does not use yet: "
+                                "old/debounce.v, src/debounce.sv")
+    assert "useFile" not in found
+
+
+@pytest.mark.parametrize(("name", "text"), [
+    ("src/debounce_tb.sv", "module debounce; endmodule\n"),       # a test is no part of a design
+    (".wafersmith/runs/x/debounce.v", "module debounce; endmodule\n"),   # what a run wrote
+    (".hidden/debounce.v", "module debounce; endmodule\n"),
+    ("src/debounce.txt", "module debounce; endmodule\n"),
+    ("src/debounce.sv", "// module debounce;\nmodule debounce_x; endmodule\n"),
+    ("src/debounce.sv", "`ifdef OFF\nmodule debounce; endmodule\n`endif\n"),
+])
+def test_a_file_that_would_not_help_is_not_offered(tmp_path: Path, name: str, text: str) -> None:
+    found = _missing(*_with_debounce(tmp_path, name, text=text))
+    assert found["message"] == "Module debounce is not defined in any source"
+    assert "useFile" not in found
+
+
+def _lines(project: Any, projects: ProjectService) -> list[tuple[str, str]]:
+    return [(item["severity"], item["message"]) for item in hierarchy(project, projects)["problems"]
+            if "debounce" in item["message"]]
+
+
+def _put(project: Any, name: str, text: str, end: str = "") -> None:
+    """Writes a text in front of a file of the project, and another one behind it."""
+    path = Path(project.root) / name
+    path.write_text(text + path.read_text(encoding="utf-8") + end, encoding="utf-8")
+
+
+@pytest.mark.parametrize(("directories", "written"), [
+    (["src"], "debounce.v"), ([], "debounce.v"), (["lib"], "lib/debounce.v")])
+def test_a_module_that_comes_in_with_an_include_is_there(
+        tmp_path: Path, directories: list[str], written: str) -> None:
+    folder = "src/lib" if "/" in written else "src"
+    project, projects = _with_debounce(tmp_path, f"{folder}/debounce.v",
+                                       text="module debounce;\n  helper u_h ();\nendmodule\n")
+    project.descriptor["design"]["includeDirs"] = directories
+    source = project.descriptor["design"]["sources"][0]
+    _put(project, source, f'`include "{written}"\n')
+    found = hierarchy(project, projects)
+    assert _lines(project, projects) == []
+    assert found["definitions"]["debounce"]["file"] == f"{folder}/debounce.v"
+    assert [item["message"] for item in found["problems"] if item["severity"] == "error"] == [
+        "Module helper is not defined in any source"]   # it is read like a source
+    # A simulator that did not get the file is no reason to list it: then it is defined twice.
+    assert unlisted_modules(project, projects, {"debounce"}, "simulation") == {}
+
+
+def test_only_what_an_include_brings_in_counts_as_used(tmp_path: Path) -> None:
+    project, projects = _with_debounce(tmp_path, "src/debounce.v")
+    project.descriptor["design"]["includeDirs"] = ["src"]   # it lies there, and nothing reads it
+    assert _missing(project, projects)["useFile"] == "src/debounce.v"
+    source = project.descriptor["design"]["sources"][0]
+    _put(project, source, '// `include "debounce.v"\n`include "../../outside.v"\n`include "no.v"\n')
+    assert _missing(project, projects)["useFile"] == "src/debounce.v"
+    _put(project, source, '`ifdef FPGA\n`include "debounce.v"\n`endif\n')
+    found = _missing(project, projects)   # off in this view, and in the list it would come twice
+    assert found["message"] == "Module debounce is not defined in any source"
+    assert "useFile" not in found
+
+
+def test_files_that_include_each_other_come_to_an_end(tmp_path: Path) -> None:
+    project, projects = _with_debounce(tmp_path, "src/debounce.v",
+                                       text='`include "back.vh"\nmodule debounce; endmodule\n')
+    (Path(project.root) / "src/back.vh").write_text('`include "debounce.v"\n', encoding="utf-8")
+    _put(project, project.descriptor["design"]["sources"][0], '`include "debounce.v"\n')
+    assert _lines(project, projects) == []
+
+
+def test_a_header_with_a_guard_keeps_its_module(tmp_path: Path) -> None:
+    """The headers of the include folders are read first for what they define, the guard too."""
+    project, projects = _with_debounce(
+        tmp_path, "inc/debounce.svh",
+        text="`ifndef D_SVH\n`define D_SVH\nmodule debounce; endmodule\n`endif\n")
+    project.descriptor["design"]["includeDirs"] = ["inc"]
+    _put(project, project.descriptor["design"]["sources"][0],
+         '`include "debounce.svh"\n`include "debounce.svh"\n')
+    assert _lines(project, projects) == []
+
+
+def test_a_file_that_is_listed_and_included_defines_its_module_twice(tmp_path: Path) -> None:
+    project, projects = _with_debounce(tmp_path, "src/debounce.v")
+    _put(project, project.descriptor["design"]["sources"][0], '`include "debounce.v"\n')
+    project.descriptor["design"]["sources"].append("src/debounce.v")
+    assert _lines(project, projects) == [("warning", "Module debounce is defined twice: "
+                                          "src/debounce.v is a source and also comes in with "
+                                          "`include")]
+
+
+def test_a_module_in_a_declared_dependency_offers_no_second_place(tmp_path: Path) -> None:
+    project, projects = _with_debounce(tmp_path, "src/debounce.v")
+    project.descriptor["design"]["dependencies"] = ["src/debounce.v"]
+    found = _missing(project, projects)
+    assert "useFile" not in found
+    assert found["message"] == ("Module debounce is in src/debounce.v, which is listed only as a "
+                                "dependency")
+    # This include cannot be followed, and the list of dependencies says which file it means.
+    _put(project, project.descriptor["design"]["sources"][0], "`include `DEBOUNCE\n")
+    assert _lines(project, projects) == []
+
+
+def test_a_module_in_a_test_bench_is_named_as_such(tmp_path: Path) -> None:
+    project, projects = _with_debounce(tmp_path, "tb/debounce.sv")
+    found = _missing(project, projects)
+    assert (found["useFile"], found["useFor"]) == ("tb/debounce.sv", "design")
+    project.descriptor["design"]["testbenches"].append("tb/debounce.sv")
+    found = _missing(project, projects)
+    assert found["message"] == ("Module debounce is in tb/debounce.sv, which is listed only as a "
+                                "test bench")
+    assert "useFile" not in found
+    assert found["hint"] == ("The design is built only from its sources. Move the module there: "
+                             "Project settings, RTL inputs.")
+
+
+def test_who_needs_a_module_is_told_from_the_design(tmp_path: Path) -> None:
+    project, projects = _with_debounce(tmp_path)
+    design = project.descriptor["design"]
+    _put(project, design["sources"][0], "", "`ifndef SYNTHESIS\nmodule probe;\n  model u_m ();\n"
+                                            "endmodule\n`endif\n")
+    _put(project, design["testbenches"][0], "", "module more;\n  uart_model u_u ();\nendmodule\n")
+    assert [design_needs(project, projects, name) for name in (
+        "debounce", design["top"], "model", "uart_model")] == [True, True, False, False]
+
+
+def test_the_design_top_in_an_unlisted_file_is_named(tmp_path: Path) -> None:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "C", "counter")
+    source = project.descriptor["design"]["sources"].pop()
+    top = project.descriptor["design"]["top"]
+    found = next(item for item in hierarchy(project, projects)["problems"] if item.get("useFile"))
+    assert found["useFile"] == source
+    assert found["message"] == (f"The design top {top} is in {source}, which the project does not "
+                                "use yet")
+
+
+def test_the_search_for_a_module_has_limits(tmp_path: Path,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    project, projects = _with_debounce(tmp_path, "src/debounce.sv")
+    want = {"debounce": ["src/debounce.sv"]}
+    assert unlisted_modules(project, projects, {"debounce"}) == want
+    for limit, value in (("UNLISTED_FILES", 0), ("UNLISTED_BYTES", 5), ("UNLISTED_SECONDS", -1)):
+        with monkeypatch.context() as patch:
+            patch.setattr(design_hierarchy, limit, value)
+            assert unlisted_modules(project, projects, {"debounce"}) == {}, limit
+    assert unlisted_modules(project, projects, {"debounce"}) == want
 
 
 def test_unconnected_inputs_and_unused_modules_are_reported(tmp_path: Path) -> None:

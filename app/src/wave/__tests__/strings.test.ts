@@ -49,7 +49,7 @@ describe("W3b1 strings: one file, short sentences, every string used", () => {
     const used = new Set(Object.values(STATES).flatMap((s) => s.actions));
     for (const id of used) expect(ACTION_LABELS[id], id).toBeTruthy();
     expect(new Set(Object.keys(ACTION_LABELS))).toEqual(used);
-    expect(Object.keys(STATES).length).toBe(27);
+    expect(Object.keys(STATES).length).toBe(28);
   });
 
   it("the key list says where a command without a key stands, by names that are on the screen", () => {

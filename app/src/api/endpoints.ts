@@ -13,7 +13,9 @@ export function daemonEndpoints(pageUrl: string | undefined, httpOverride?: stri
   return { http: httpBase, events: ws.href };
 }
 
+export const NO_SERVICE = "NanoMuck's service does not answer.";
+/** The address is for the console: a person can do nothing with it. */
 export function connectionFailure(base: string, mutation: boolean): string {
-  return `Cannot reach the NanoMuck service at ${base}. Check that the desktop service is running and the configured address is reachable; browser origin permissions may also block it. `
-    + (mutation ? "The operation may already have reached the service. Refresh its status before retrying; do not submit duplicate runs." : "Reconnect or refresh after the service is available.");
+  console.warn(`No answer from ${base}`);
+  return mutation ? `${NO_SERVICE} What you asked for may have been done already: look before you repeat it.` : `${NO_SERVICE} Try again in a moment.`;
 }

@@ -33,7 +33,7 @@ function printPage(page: string) {
 /** For a service of an earlier build, which does not send its words. */
 const STATUS_WORDS: Record<RunRow["status"], string> = { pending: "to do", done: "done", skipped: "skipped", deviated: "done differently" };
 
-export function RunSection({ project }: { project: ProjectInfo }) {
+export function RunSection({ project, onSaved }: { project: ProjectInfo; onSaved?: () => void }) {
   const [listing, error, reload] = useLoad<RunListing>(() => mntApi.runs(project.descriptorPath), [project.descriptorPath]);
   const [open, setOpen] = useState<RunCardState | null>(null);
   const [title, setTitle] = useState("");
@@ -50,7 +50,7 @@ export function RunSection({ project }: { project: ProjectInfo }) {
     setProblem(null); setBusy(true);
     try { await action(); } catch (reason) { setProblem(errorText(reason)); } finally { setBusy(false); }
   };
-  const create = () => attempt(async () => { show(await mntApi.createRun(project.descriptorPath, title.trim(), samples.split(",").map(s => s.trim()).filter(Boolean))); setTitle(""); setSamples(""); reload(); });
+  const create = () => attempt(async () => { show(await mntApi.createRun(project.descriptorPath, title.trim(), samples.split(",").map(s => s.trim()).filter(Boolean))); setTitle(""); setSamples(""); reload(); onSaved?.(); });
   const openCard = (id: string) => attempt(async () => { await queue.current; show(await mntApi.run(project.descriptorPath, id)); });
   const update = (id: string, number: number, changes: Partial<RunRow>) => {
     queue.current = queue.current.then(async () => {
@@ -91,14 +91,14 @@ export function RunSection({ project }: { project: ProjectInfo }) {
     {open && <div key={open.card.id}><h3>{open.card.title}</h3>
       {open.outOfDate && <p className="mnt-warning"><strong>Warning:</strong> The process changed after this card was made. The planned values below are the old ones.</p>}
       <p>{done} of {open.card.rows.length} steps are filled in{open.card.samples.length ? ` · samples: ${open.card.samples.join(", ")}` : ""} · <button disabled={busy} onClick={() => void attempt(async () => { await queue.current; printPage(await mntApi.printRun(project.descriptorPath, open.card.id)); })}>Print</button></p>
-      <div className="mnt-run-table"><table className="ws-table"><thead><tr><th scope="col">#</th><th scope="col">Step</th><th scope="col">Planned</th><th scope="col">Actual values</th><th scope="col">Operator</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">What was different</th></tr></thead><tbody>
-        {open.card.rows.map(row => <tr key={row.number}><td>{row.number}</td><td>{row.title}<small> {row.kind}{sideWords(row.title, row.side)}{row.equipment ? ` · ${row.equipment}` : ""}</small>{row.note && <small className="mnt-note">{row.note}</small>}{row.labWarnings.map((w, i) => <small key={i} className="mnt-warning">{w}</small>)}</td>
+      <div className="mnt-run-table wide-table" role="region" aria-label="Steps of the run card" tabIndex={0}><table className="ws-table"><thead><tr><th scope="col">#</th><th scope="col">Step and status</th><th scope="col">Planned</th><th scope="col">Actual values</th><th scope="col">Operator and date</th></tr></thead><tbody>
+        {open.card.rows.map(row => <tr key={row.number}><td>{row.number}</td><td>{row.title}<small> {row.kind}{sideWords(row.title, row.side)}{row.equipment ? ` · ${row.equipment}` : ""}</small>
+            <div className="mnt-run-state"><select aria-label={`Status of step ${row.number}`} value={row.status} onChange={event => update(open.card.id, row.number, { status: event.target.value as RunRow["status"] })}>{Object.entries(open.statusWords ?? STATUS_WORDS).map(([status, words]) => <option key={status} value={status}>{words}</option>)}</select>
+              <input key={row.deviation ?? ""} aria-label={`What was different in step ${row.number}`} placeholder="What was different" defaultValue={row.deviation ?? ""} onBlur={event => write(row, "deviation", event.target.value)} /></div>{row.note && <small className="mnt-note">{row.note}</small>}{row.labWarnings.map((w, i) => <small key={i} className="mnt-warning">{w}</small>)}</td>
           <td><small>{planned(row).map(text => <span key={text} className="mnt-note">{text}</span>)}</small></td>
           <td><input key={actualText(row.actual)} aria-label={`Actual values of step ${row.number}`} placeholder="name = value; name = value" defaultValue={actualText(row.actual)} onBlur={event => writeActual(row, event.target.value)} /></td>
-          <td><input key={row.operator ?? ""} aria-label={`Operator of step ${row.number}`} defaultValue={row.operator ?? ""} onBlur={event => write(row, "operator", event.target.value)} /></td>
-          <td><input key={row.date ?? ""} type="date" aria-label={`Date of step ${row.number}`} defaultValue={row.date ?? ""} onBlur={event => write(row, "date", event.target.value)} /></td>
-          <td><select aria-label={`Status of step ${row.number}`} value={row.status} onChange={event => update(open.card.id, row.number, { status: event.target.value as RunRow["status"] })}>{Object.entries(open.statusWords ?? STATUS_WORDS).map(([status, words]) => <option key={status} value={status}>{words}</option>)}</select></td>
-          <td><input key={row.deviation ?? ""} aria-label={`What was different in step ${row.number}`} defaultValue={row.deviation ?? ""} onBlur={event => write(row, "deviation", event.target.value)} /></td></tr>)}
+          <td className="mnt-run-who"><input key={`name ${row.operator ?? ""}`} aria-label={`Operator of step ${row.number}`} placeholder="Operator" defaultValue={row.operator ?? ""} onBlur={event => write(row, "operator", event.target.value)} />
+            <input key={`date ${row.date ?? ""}`} type="date" aria-label={`Date of step ${row.number}`} defaultValue={row.date ?? ""} onBlur={event => write(row, "date", event.target.value)} /></td></tr>)}
       </tbody></table></div></div>}
   </div>;
 }

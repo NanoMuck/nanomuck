@@ -45,7 +45,7 @@ Proposal of 2026-11-24, approved by the owner the same day (layout A); phases 0 
 
 **One next action (P04).** A pure function `nextStep(project, runs, setup)` returns one answer, drawn as the **split primary button** (verb + object; its menu holds the other runs and "Run options") and as the highlighted **Next** row of the Overview's Journey list (m1). One filled-accent button per view. Navigation never starts a run; only these buttons do, on click.
 
-Answers by state: not simulated -> **Run simulation**; simulation failed -> **Open failing check** (waveform at the first failure); simulated, no build -> **Build chip**; build failed -> **Open evidence** (report at the failing line), then **Edit clock constraint** (m3) while nothing has changed; inputs changed since the run -> **Re-run build**; passed with findings -> **Review 1 finding** (m2); passed and reviewed -> **Choose a fabrication target**. Set up tools and Watch build cover the remaining states. The fabrication-target card appears only in the last state, never beside a failure.
+Answers by state: not simulated -> **Run simulation**; simulation failed -> **Open failing check** (waveform at the first failure); simulated, no build -> **Build chip**; build failed -> **Open evidence** (report at the failing line), then **Edit clock constraint** (m3) while nothing has changed; inputs changed since the run -> the simulation first, then **Re-run build**; passed with findings -> **Review 1 finding** (m2); passed and reviewed -> **Choose a fabrication target**. Set up tools and Watch build cover the remaining states. The fabrication-target card appears only in the last state, never beside a failure.
 
 ## 3. Chrome, tokens and kit
 

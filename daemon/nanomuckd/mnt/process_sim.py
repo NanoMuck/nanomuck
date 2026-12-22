@@ -43,6 +43,7 @@ from nanomuckd.mnt import calculators
 KOH_ANGLE_DEG = math.degrees(math.atan(math.sqrt(2.0)))  # 54.7356°
 KOH_TAN = math.sqrt(2.0)  # tan(54.7356°)
 EPS = 1e-6  # nm
+THINNEST_NM = 0.3  # about one atom: a film below it is a slip of the unit
 # Bounds on one drawing. A normal process stays far below them (the largest showcase project makes
 # about 2,000 rectangles); beyond them the answer would take minutes or not fit the screen.
 MAX_WORK = 20_000_000
@@ -928,7 +929,14 @@ def diffuse(
         section.columns[index] = [*kept, Seg(cut, surface_z, "si", info)]
     if not doped:
         return ["No silicon is uncovered on this side: nothing was doped."]
+    usual = calculators.USUAL_DOPING
+    asked = [f"{name}: {text}" for name, value, range_ in (
+        ("Doping of the wafer", background, usual),
+        ("Doping at the surface", surface,
+         calculators.Usual(usual.low, SILICON_ATOMS_CM3, usual.slip)),
+    ) if value is not None and (text := range_.question(value, "per cm³"))]
     warnings: list[str] = [
+        *asked,
         Note(
             f"Junction depth {xj_nm / 1000.0:.3g} µm. The formula holds while the doping stays "
             "below the intrinsic carrier density (about 7·10¹⁸ per cm³ at 1000 °C); heavier doping "
@@ -960,6 +968,12 @@ def _sides(step: dict) -> list[str]:
     return ["front", "back"] if side == "both" else [side]
 
 
+def _thinner_than_an_atom(thickness: float) -> str:
+    text = f"{thickness:g} nm is thinner than an atom."
+    meant = thickness * 1000.0  # micrometres typed as nanometres
+    return f"{text} Did you mean {meant:g} nm?" if meant >= THINNEST_NM else text
+
+
 def apply_step(
     section: Section, step: dict, masks: dict[str, dict], orientation: str | None
 ) -> list[str]:
@@ -973,6 +987,8 @@ def apply_step(
         return strip(section, step["material"], False)
     for side in _sides(step):
         work = flipped(section) if side == "back" else section
+        if kind in ("deposit", "spin") and float(step["thicknessNm"]) < THINNEST_NM:
+            warnings.append(_thinner_than_an_atom(float(step["thicknessNm"])))
         if kind == "deposit":
             warnings += deposit(
                 work, step["material"], float(step["thicknessNm"]), step["mode"], step["id"]

@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from nanomuckd.mnt import masks, materials, process, registry, runcards, showcase
+from nanomuckd.mnt import masks, materials, process, registry, runcards, showcase, step_kinds
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
 
@@ -199,6 +199,10 @@ def build_router(
         return guarded(
             lambda: process.save(project, projects, request.process, request.expectedSha256)
         )
+
+    @router.get(f"{PREFIX}/process/kinds")
+    def process_step_kinds() -> dict:
+        return step_kinds.describe()
 
     @router.post(f"{PREFIX}/process/simulate")
     def process_simulate(request: SimulateRequest) -> Any:

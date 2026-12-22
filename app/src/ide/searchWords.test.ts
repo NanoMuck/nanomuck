@@ -37,7 +37,10 @@ function buttons(): Map<string, { label: string; command: string; domain: NextPr
     for (const state of ["other_version", "off", "no_answer"]) add({ ...base, results: [result(kinds[domain], "not_run")] }, [], { ...ready, simulator: false, simulatorIssue: { state, detail: "" } });
     add({ ...base, results: [result(kinds[domain], "passed"), result("asic_flow", "passed"), { ...result("digital_verification", "stale"), underlying: "failed" }] });
     for (const kind of ["asic_flow", "simulation", "setup"]) add(base, [{ id: "r", kind, status: "running" }]);
+    for (const open of domain === "digital" ? ["rtl_lint", ""] : ["layout_verification", "post_layout_simulation", "rc_transient", ""]) // one check left, or none
+      if (hasBench && !hasAsic && open !== kinds[domain]) add({ ...base, results: [result(kinds[domain], "passed"), ...(open ? [result(open, "not_run")] : [])] });
     add({ ...base, results: [{ ...result(kinds[domain], "not_run"), empty: "layout/cell.mag" }] });
+    add({ ...base, hasAsic: true, hasBench: false, results: [result("asic_flow", "failed")], problems: [{ ...finding(5), source: "build" as const, severity: "error" as const, job: "asic_flow-1", action: "settings.asic" }] });
     for (const simulated of states) for (const built of states) for (const rtl of ["not_run", "passed"] as const) for (const target of ["none", "tinytapeout", "waferspace", "chip", "microfabrication"])
       for (const problems of [[], [finding(1)], [finding(1), finding(2), finding(3)], [{ ...finding(4), source: "simulation" as const, severity: "error" as const, job: `${kinds[domain]}-1`, file: "gone.sv", action: "settings.design" }]]) for (const check of ["setup", "hold", null]) for (const sdc of [null, "chip.sdc"]) for (const tools of [true, false])
         add({ ...base, target, problems, sdc, evidence: { "asic_flow-1": { relevant: !!check, check, constraint: null } }, results: [result(kinds[domain], simulated), ...(domain === "digital" ? [] : [result("simulation", rtl)]), result("asic_flow", built)] }, [],
@@ -49,7 +52,7 @@ function buttons(): Map<string, { label: string; command: string; domain: NextPr
 
 /** Buttons whose command needs a run or a file, so the search does not list it, and the row that leads to the same place. */
 const LEADS_THERE: Record<string, string> = {
-  "Open failing check": "view.problems", "Open the list of files": "project.settings", "Open evidence": "tools.run-review", "Show the early pins": "tools.run-review", "Edit clock constraint": "panel.go.flow",
+  "Open failing check": "view.problems", "Open the list of files": "project.settings", "Open these settings": "project.settings", "Open evidence": "tools.run-review", "Show the early pins": "tools.run-review", "Edit clock constraint": "panel.go.flow",
   "Retry connection": "tools.readiness", "Reconnecting": "tools.readiness",
 };
 // @ts-ignore no types of Node in the window's program

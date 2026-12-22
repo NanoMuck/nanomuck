@@ -7,11 +7,35 @@ import re
 from pathlib import Path
 
 from nanomuckd.cdc import start_values
+from nanomuckd.freshness import FILES_CHANGED, OTHER_INPUTS, changed_files, staleness
 from nanomuckd.job_records import read_record, readable
+
+
+def _net_names(module):
+    """The name in the source of each bit: a port before a signal, a short name before a long."""
+    ports = module.get("ports", {})
+    nets = {**{name: net for name, net in module.get("netnames", {}).items()
+               if not net.get("hide_name")}, **ports}
+    named = {}
+    for name in sorted(nets, key=lambda name: (name not in ports, len(name), name)):
+        for bit in nets[name]["bits"]:
+            if isinstance(bit, int):
+                named.setdefault(bit, name)
+    return named
 
 
 def structural_review(module, config=None):
     config = config or {}
+    names = _net_names(module)
+
+    def name_of(bits):
+        return next((names[bit] for bit in bits if bit in names), None)
+
+    def origin(clock):
+        if isinstance(clock[0], str) and clock[0].startswith("async:"):
+            return f"from the input {clock[0][6:]}, which belongs to no clock"
+        return f"from the clock {name}" if (name := name_of(clock)) else "from another clock"
+
     cells = module.get("cells", {})
     registers = {}
     domains = {}
@@ -84,6 +108,9 @@ def structural_review(module, config=None):
                     "sourceClockBits": [list(c) for c in sorted(foreign, key=repr)],
                     "source": cell.get("attributes", {}).get("src"),
                     "status": "review_required",
+                    "signal": name_of(cell["connections"]["Q"]),
+                    "clock": name_of(clock),
+                    "from": sorted(origin(c) for c in foreign),
                 }
             )
         for port in ("ARST", "SRST"):
@@ -95,6 +122,8 @@ def structural_review(module, config=None):
                         "bits": cell["connections"][port],
                         "clockBits": list(clock),
                         "releaseSynchronization": "not_proven",
+                        "reset": name_of(cell["connections"][port]),
+                        "source": cell.get("attributes", {}).get("src"),
                     }
                 )
     synchronizers = []
@@ -284,41 +313,130 @@ def timing_paths(text):
     return paths
 
 
+# A report of a big chip has 1,000 paths and 13 MB. The list shows 100 of them, from the first part;
+# the worst path is looked for in the whole file, and only a file larger than this is named instead.
+PATH_BYTES = 4_000_000
+REPORT_BYTES = 64_000_000
+_SLACK = re.compile(rb"^[ \t]*([-+]?\d+(?:\.\d+)?)[ \t]+slack", re.M | re.I)
+
+
+def _worst_path(content):
+    """The path with the smallest slack in the whole report, and its line."""
+    lowest = min(_SLACK.finditer(content), key=lambda match: float(match[1]), default=None)
+    start = content.rfind(b"Startpoint:", 0, lowest.start()) if lowest else -1
+    if start < 0:
+        return None
+    (path,) = timing_paths(content[start:lowest.end()].decode(errors="replace")) or [None]
+    return path and {**path, "line": content.count(b"\n", 0, start) + 1}
+
+
+def _timing_files(job_path):
+    """The setup and hold reports of the last timing step that a build finished, and whether that
+    step came after layout. A step that was stopped has the reports of only some cases. A build that
+    was not made by the usual steps gives all its reports."""
+    files = sorted(job_path.parent.rglob("*.rpt"))
+    steps, usual = {}, False
+    for path in files:
+        for parent in path.parents:
+            step = re.fullmatch(r"(\d+)-openroad-sta(pre|mid|post)pnr", parent.name)
+            usual = usual or bool(step)
+            if (step and path.name in {"max.rpt", "min.rpt"}
+                    and (parent / "state_out.json").is_file()):
+                steps.setdefault((step[2] == "post", int(step[1])), []).append(path)
+    if not steps:
+        return [] if usual else files, False
+    last = max(steps)
+    return steps[last], last[0]
+
+
+def _only_tools(job, files_now) -> bool:
+    """Whether nothing but the tools is another one since this build: no source is to be blamed."""
+    names = changed_files(job, files_now)
+    return bool(names) and set(names) <= set(OTHER_INPUTS)
+
+
+def _whole(job):
+    """Whether this build is one of the chip itself: not of one block, not a candidate of an
+    experiment, and not a run up to one step (the overview leaves out the same ones)."""
+    options = job.get("runOptions") or {}
+    return not (job.get("experiment") or job.get("stage") == "partial"
+                or options.get("toStep") or options.get("block"))
+
+
 def timing_inventory(project, projects):
+    """The timing paths of the newest build that has them after layout, the worst one first."""
     root = Path(project.root)
-    fingerprint = projects.input_fingerprint(project)
-    reports = []
+    files_now = projects.input_fingerprint(project)
+    builds = []
     for job_path in (root / ".wafersmith/runs").glob("*/job.json"):
         job = read_record(job_path)
         if job is None or not readable(job):
             continue
-        if job.get("kind") != "asic_flow" or job.get("projectRoot") != project.root:
+        if (job.get("kind") == "asic_flow" and job.get("projectRoot") == project.root
+                and _whole(job)):
+            builds.append((str(job.get("createdAt") or ""), job_path, job))
+    builds.sort(key=lambda build: (build[0], build[1].as_posix()), reverse=True)
+    early = None
+    for _, job_path, job in builds:
+        files, final = _timing_files(job_path)
+        if not files or (early and not final):
             continue
-        for path in sorted(job_path.parent.rglob("*.rpt")):
-            relative = path.relative_to(root).as_posix()
-            safe = projects._inside_root(project.root, relative)
-            if safe.stat().st_size > 4_000_000:
-                continue
-            content = safe.read_bytes()
-            paths = timing_paths(content.decode(errors="replace"))
-            if paths:
-                reports.append(
-                    {
-                        "path": relative,
-                        "jobId": job["id"],
-                        "current": job.get("inputFingerprint") == fingerprint,
-                        "sha256": hashlib.sha256(content).hexdigest(),
-                        "paths": paths[:100],
-                        "database": next(
-                            (
-                                p.relative_to(root).as_posix()
-                                for p in sorted(job_path.parent.rglob("*.odb"))
-                                if "/final/odb/" in p.as_posix()
-                            ),
-                            None,
-                        ),
-                    }
-                )
-            if len(reports) >= 100:
-                return {"reports": reports, "truncated": True}
-    return {"reports": reports, "truncated": False}
+        old = staleness(job, project.descriptor, files_now)
+        found = _timing_of(root, projects, project, job_path, job, files, old is None)
+        if not found["reports"] and not found["cut"]:
+            continue
+        found["build"] = {
+            "id": job["id"], "createdAt": job.get("createdAt"), "status": job["status"],
+            "current": old is None,
+            "changed": None if old is None else "tools" if _only_tools(job, files_now)
+            else "files" if old == FILES_CHANGED
+            else "settings" if job.get("settingsDigest") else "unknown",
+            "accepted": (job.get("buildEvidence") or {}).get("accepted"),
+            "newest": job_path == builds[0][1], "final": final}
+        if final:
+            return found
+        early = found
+    return early or {"reports": [], "truncated": False, "cut": [], "build": None,
+                     "worst": {"setup": None, "hold": None}}
+
+
+def _timing_of(root, projects, project, job_path, job, files, current):
+    reports, cut = [], []
+    worst = {"setup": None, "hold": None}
+    database = next((path.relative_to(root).as_posix()
+                     for path in sorted(job_path.parent.rglob("*.odb"))
+                     if "/final/odb/" in path.as_posix()), None)
+    for path in files:
+        if len(reports) >= 100:
+            return {"reports": reports, "worst": worst, "cut": cut, "truncated": True}
+        relative = path.relative_to(root).as_posix()
+        safe = projects._inside_root(project.root, relative)
+        size = safe.stat().st_size
+        if size > REPORT_BYTES:
+            cut.append(relative)
+            continue
+        content = safe.read_bytes()
+        paths = timing_paths(content[:PATH_BYTES].decode(errors="replace"))
+        if not paths:
+            continue
+        if size > PATH_BYTES:
+            cut.append(relative)
+        kind = {"max.rpt": "setup", "min.rpt": "hold"}.get(path.name)
+        corner = path.parent.name if re.match(r"(min|nom|max)_", path.parent.name) else None
+        lowest = _worst_path(content) if kind else None
+        if lowest and (worst[kind] is None or lowest["slackNs"] < worst[kind]["slackNs"]):
+            worst[kind] = {"report": relative, "corner": corner, **lowest}
+        reports.append({
+            "path": relative,
+            "jobId": job["id"],
+            "current": current,
+            "sha256": hashlib.sha256(content).hexdigest(),
+            "paths": paths[:100],
+            "corner": corner,
+            "kind": kind,
+            "slackNs": lowest["slackNs"] if lowest else None,
+            "database": database,
+        })
+    reports.sort(key=lambda item: (item["kind"] != "setup", item["slackNs"] is None,
+                                   item["slackNs"] or 0, item["path"]))
+    return {"reports": reports, "worst": worst, "cut": cut, "truncated": False}

@@ -84,6 +84,31 @@ def _pieces(path: Path, limit: int) -> Iterator[tuple[list[str], int, int, int]]
             start = end
 
 
+def _mask_rules(path: Path) -> list[dict]:
+    """The rules of an exported mask set as checks. Its record holds them, not the job."""
+    if path.stat().st_size > MAX_LOG_BYTES:
+        raise ValueError("the record is too long to read")
+    found = []
+    for rule in json.loads(path.read_text(encoding="utf-8"))["checks"]:
+        value, count = rule.get("requiredUm"), rule["count"]
+        least = "" if value is None else f" at least {value:g} µm"
+        layers = " and ".join(filter(None, (rule["layer"], rule.get("other"))))
+        not_run = rule["status"] == "not_run"
+        found.append(
+            {
+                "id": str(rule["id"]),
+                "label": f"{rule['id']}: {rule['kind']}{least} on {layers}",
+                "status": "not_performed" if not_run else rule["status"],
+                "required": False,
+                "value": None,
+                "detail": ("" if not_run else f"{count} finding{'s' * (count != 1)}. ")
+                + rule.get("detail", ""),
+                "step": None,
+            }
+        )
+    return found
+
+
 def review_run(job: Job) -> dict:
     root = Path(job.projectRoot).resolve()
     run = root / ".wafersmith" / "runs" / job.id
@@ -287,10 +312,17 @@ def review_run(job: Job) -> dict:
             events.append(item)
     from nanomuckd.run_evidence import index
 
+    checks = job.buildEvidence.model_dump()["checks"] if job.buildEvidence else []
+    record = run / "maskset.json"
+    if job.kind == "microfabrication" and is_readable_file(record) and not record.is_symlink():
+        try:
+            checks = _mask_rules(record)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+            omitted.append(f"{rel(record)}: {error}")
     return {
         "jobId": job.id,
         "status": job.status,
-        "checks": job.buildEvidence.model_dump()["checks"] if job.buildEvidence else [],
+        "checks": checks,
         # The findings an evidence report can be opened for (see run_evidence.py).
         "findings": index(job),
         "events": events,

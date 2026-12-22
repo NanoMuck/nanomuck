@@ -49,6 +49,11 @@ describe("the Monte Carlo report", () => {
     expect([...host.querySelectorAll("svg text")].map(text => text.textContent)).toEqual(
       expect.arrayContaining(["← at least 0.1 V", "at most 0.306 V"]));
     expect(host.querySelectorAll("line.mc-limit")).toHaveLength(1);
+    // The words of the limits stand above the bars and their numbers, and inside the picture.
+    const texts = [...host.querySelectorAll<SVGTextElement>("svg text")], y = (text: SVGTextElement) => Number(text.getAttribute("y"));
+    const words = texts.filter(text => /at (least|most)/.test(text.textContent!)).map(y), top = Number(host.querySelector("svg")!.getAttribute("viewBox")!.split(" ")[1]);
+    expect(Math.max(...words)).toBeLessThan(Math.min(...texts.filter(text => /^\d+$/.test(text.textContent!)).map(y)) - 12);
+    expect(Math.min(...words)).toBeGreaterThan(top + 9);
   });
 
   it("a report from before the limits were kept says only what it knows", async () => {

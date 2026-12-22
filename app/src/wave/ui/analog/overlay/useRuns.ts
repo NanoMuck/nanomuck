@@ -10,7 +10,7 @@ import { S, fill } from "../../strings";
 import { formatBytes } from "../../WaveDocument";
 import { withComputed } from "../expr/computed";
 import { PlotData } from "../plot";
-import { candidateKey, refusal, runLabel, type OverlayCandidate, type ShownRun } from "./runs";
+import { candidateKey, refusal, runLabel, spelled, type OverlayCandidate, type ShownRun } from "./runs";
 
 type Session = ReturnType<typeof openWave>;
 /** `failed` says why the run is not drawn; empty while it loads and once it has. */
@@ -42,6 +42,10 @@ export interface RunEntry {
   model: AnalogModel | null;
   /** Shown traces of the main run that this run does not have. */
   missing: string[];
+  /** It has none of several shown traces. */
+  none: boolean;
+  /** Its own traces that the main run does not have. */
+  only: string[];
 }
 
 export function useRuns(
@@ -51,6 +55,7 @@ export function useRuns(
   const loads = useRef(new Map<string, Load>());
   const [version, setVersion] = useState(0);
   const keys = chosen.map((run) => run.key).join("\n");
+  const offered = candidates.map(candidateKey).join("\n");
 
   useEffect(() => {
     const wanted = new Set(chosen.map((run) => run.key));
@@ -74,8 +79,8 @@ export function useRuns(
       });
     }
     setVersion((n) => n + 1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a run is identified by its key
-  }, [keys, env]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a run is identified by its key; a saved one may be offered later
+  }, [keys, offered, env]);
 
   useEffect(() => {
     const map = loads.current;
@@ -86,15 +91,18 @@ export function useRuns(
   const entries = useMemo<RunEntry[]>(() => chosen.flatMap((run): RunEntry[] => {
     const candidate = candidates.find((c) => candidateKey(c) === run.key);
     if (!candidate) return [];
-    const base = { key: run.key, label: runLabel(candidate), name: candidate.src.name, visible: run.visible, model: null, missing: [] as string[] };
+    const base = { key: run.key, label: runLabel(candidate), name: candidate.src.name, visible: run.visible, model: null, missing: [] as string[], none: false, only: [] as string[] };
     const load = loads.current.get(run.key);
     if (load?.failed) return [{ ...base, status: "failed", why: load.failed }];
     if (!load?.model || !main) return [{ ...base, status: "loading", why: "" }];
     const why = refusal(main, load.model);
     if (why !== null) return [{ ...base, status: "refused", why }];
-    const model = withComputed(load.model, exprs).model;
-    const names = new Set(model.traces.map((t) => t.name));
-    return [{ ...base, status: "ready", why: "", model, missing: shown.filter((name) => !names.has(name)) }];
+    const file = spelled(load.model, main), model = withComputed(file, exprs).model;
+    const names = new Set(model.traces.map((t) => t.name)), known = new Set(main.traces.map((t) => t.name));
+    const missing = shown.filter((name) => !names.has(name));
+    // The phase files of the two runs arrive one after the other: a phase is not told apart by it.
+    const only = file.traces.filter((t) => t.role !== "phase" && !known.has(t.name)).map((t) => t.name);
+    return [{ ...base, status: "ready", why: "", model, missing, none: shown.length > 1 && missing.length === shown.length, only }];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` stands for the loads
   }), [chosen, candidates, main, exprs, shownNames, version]);
 

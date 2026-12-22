@@ -1,7 +1,9 @@
+import microProfile from "../../../daemon/nanomuckd/resources/microfabrication-starter.json?raw";
+import { emptyDrawing } from "./emptyDrawing";
 import { hdlNameProblem, windowsNameProblem } from "./fileNames";
 import type { PdkNode, ProjectInfo } from "../types";
 
-export type StarterKind = "rtl" | "verilog" | "testbench" | "sdc" | "xdc" | "spice" | "schematic" | "layout" | "reference" | "header" | "vhdl" | "tcl" | "notes" | "python" | "c" | "cpp" | "cHeader" | "assembly" | "linker" | "cmake" | "platformGuide";
+export type StarterKind = "rtl" | "verilog" | "testbench" | "sdc" | "xdc" | "spice" | "schematic" | "layout" | "reference" | "header" | "vhdl" | "tcl" | "notes" | "python" | "c" | "cpp" | "cHeader" | "assembly" | "linker" | "cmake" | "platformGuide" | "process";
 export interface StarterFile { kind: StarterKind; path: string; enabled: boolean }
 /** The chip process of a new project, with the cell library its ASIC build uses. */
 export interface StarterNode { id: PdkNode; scl: string }
@@ -9,70 +11,104 @@ export const DEFAULT_NODE: StarterNode = { id: "sky130A", scl: "sky130_fd_sc_hd"
 /** The size of the starting chip in micrometres. Without one the build makes it as small as its cells, and then the power lines do not fit. */
 const STARTER_DIE: Partial<Record<PdkNode, [number, number, number, number]>> = { sky130A: [0, 0, 100, 100], "ihp-sg13g2": [0, 0, 100, 100], "ihp-sg13cmos5l": [0, 0, 100, 100] };
 export interface StarterOptions { top: string; clockNs: number; physical: boolean; files: StarterFile[]; node?: StarterNode; /** The process kit of `node` is on this computer. */ nodeInstalled?: boolean }
-export interface StarterPlan { files: { path: string; content: string }[]; settings: Partial<ProjectInfo["descriptor"]> }
-export const FILE_TYPES: { kind: StarterKind; label: string; path: string; extension: string }[] = [
-  { kind: "rtl", label: "SystemVerilog design", path: "src/top.sv", extension: ".sv" },
-  { kind: "verilog", label: "Verilog design", path: "src/top.v", extension: ".v" },
-  { kind: "testbench", label: "SystemVerilog testbench", path: "tb/top_tb.sv", extension: ".sv" },
-  { kind: "sdc", label: "ASIC timing constraints (SDC)", path: "constraints/top.sdc", extension: ".sdc" },
-  { kind: "xdc", label: "FPGA constraints (XDC; manual board configuration)", path: "constraints/board.xdc", extension: ".xdc" },
-  { kind: "spice", label: "SPICE simulation netlist", path: "analog/circuit.cir", extension: ".cir" },
-  { kind: "schematic", label: "Xschem schematic (blank drawing)", path: "schematic/circuit.sch", extension: ".sch" },
-  { kind: "layout", label: "Magic layout (blank cell)", path: "layout/cell.mag", extension: ".mag" },
-  { kind: "reference", label: "Circuit the drawing is compared with", path: "reference/cell.spice", extension: ".spice" },
-  { kind: "header", label: "Verilog include file", path: "include/definitions.svh", extension: ".svh" },
-  { kind: "vhdl", label: "VHDL source (manual external flow)", path: "src/component.vhd", extension: ".vhd" },
-  { kind: "tcl", label: "Tcl script (not executed automatically)", path: "scripts/setup.tcl", extension: ".tcl" },
-  { kind: "notes", label: "Design notes", path: "docs/design.md", extension: ".md" },
-  { kind: "python", label: "Python automation / host script", path: "scripts/analyze.py", extension: ".py" },
-  { kind: "c", label: "C software source", path: "sw/main.c", extension: ".c" },
-  { kind: "cpp", label: "C++ host software source", path: "host/main.cpp", extension: ".cpp" },
-  { kind: "cHeader", label: "C/C++ header", path: "sw/include/platform.h", extension: ".h" },
-  { kind: "assembly", label: "Assembly startup scaffold (target setup required)", path: "sw/startup.S", extension: ".s" },
-  { kind: "linker", label: "Firmware linker scaffold (memory map required)", path: "sw/link.ld", extension: ".ld" },
-  { kind: "cmake", label: "CMake host build (requires compiler and CMake)", path: "CMakeLists.txt", extension: "CMakeLists.txt" },
-  { kind: "platformGuide", label: "Software / platform usage guide", path: "docs/platform.md", extension: ".md" },
+/** `opens`: the window in which the work on such a project begins. */
+export interface StarterPlan { files: { path: string; content: string; kind?: StarterKind }[]; settings: Partial<ProjectInfo["descriptor"]>; opens?: "microfabrication" }
+/** What the form asks for beside the files. */
+export type SetupField = "process" | "name" | "clock" | "asic";
+/** Why there is no plan, and the field that has to change. */
+export class StarterError extends Error {
+  readonly field: SetupField | StarterKind;
+  constructor(field: SetupField | StarterKind, message: string) { super(message); this.field = field; }
+}
+/** The kinds of starting file. The first ending is the usual one; `top` in a path stands for the name of the module, circuit or cell. */
+export const FILE_TYPES: { kind: StarterKind; label: string; path: string; extensions: string[] }[] = [
+  { kind: "rtl", label: "SystemVerilog design", path: "src/top.sv", extensions: [".sv"] },
+  { kind: "verilog", label: "Verilog design", path: "src/top.v", extensions: [".v"] },
+  { kind: "testbench", label: "SystemVerilog testbench", path: "tb/top_tb.sv", extensions: [".sv"] },
+  { kind: "sdc", label: "ASIC timing constraints (SDC)", path: "constraints/top.sdc", extensions: [".sdc"] },
+  { kind: "xdc", label: "FPGA constraints (XDC; manual board configuration)", path: "constraints/board.xdc", extensions: [".xdc"] },
+  { kind: "spice", label: "SPICE simulation netlist", path: "analog/top.cir", extensions: [".cir", ".spice", ".sp", ".spi"] },
+  { kind: "schematic", label: "Xschem schematic (blank drawing)", path: "schematic/top.sch", extensions: [".sch"] },
+  { kind: "layout", label: "Magic layout (blank cell)", path: "layout/top.mag", extensions: [".mag"] },
+  { kind: "reference", label: "Circuit the drawing is compared with", path: "reference/top.spice", extensions: [".spice", ".cir", ".sp", ".spi"] },
+  { kind: "header", label: "Verilog include file", path: "include/definitions.svh", extensions: [".svh", ".vh"] },
+  { kind: "vhdl", label: "VHDL source (manual external flow)", path: "src/component.vhd", extensions: [".vhd", ".vhdl"] },
+  { kind: "tcl", label: "Tcl script (not executed automatically)", path: "scripts/setup.tcl", extensions: [".tcl"] },
+  { kind: "notes", label: "Design notes", path: "docs/design.md", extensions: [".md"] },
+  { kind: "python", label: "Python automation / host script", path: "scripts/analyze.py", extensions: [".py"] },
+  { kind: "c", label: "C software source", path: "sw/main.c", extensions: [".c"] },
+  { kind: "cpp", label: "C++ host software source", path: "host/main.cpp", extensions: [".cpp"] },
+  { kind: "cHeader", label: "C/C++ header", path: "sw/include/platform.h", extensions: [".h"] },
+  { kind: "assembly", label: "Assembly startup scaffold (target setup required)", path: "sw/startup.S", extensions: [".S"] },
+  { kind: "linker", label: "Firmware linker scaffold (memory map required)", path: "sw/link.ld", extensions: [".ld"] },
+  { kind: "cmake", label: "CMake host build (requires compiler and CMake)", path: "CMakeLists.txt", extensions: ["CMakeLists.txt"] },
+  { kind: "platformGuide", label: "Software / platform usage guide", path: "docs/platform.md", extensions: [".md"] },
+  { kind: "process", label: "Process profile (materials, thicknesses, masks)", path: "process/process-profile.json", extensions: [".json"] },
 ];
+/** The kinds of project: the files each one starts with, and what a person has to know before the first step. */
+export const WORKFLOWS: Record<string, { label: string; kinds: StarterKind[]; about?: string }> = {
+  digital: { label: "Digital RTL", kinds: ["rtl", "testbench", "sdc", "notes"], about: "The design is a small counter with a test that runs at once. Put your own circuit in its place." },
+  analog: { label: "Analog SPICE / schematic", kinds: ["spice", "schematic", "notes"], about: "The netlist is a small RC example that can be simulated at once. The schematic is empty: draw it in Xschem." },
+  mixed: { label: "Mixed-signal starting files", kinds: ["rtl", "testbench", "sdc", "spice", "schematic", "notes"], about: "The digital and the analog files are two separate starts, not yet one mixed-signal chip." },
+  layout: { label: "Physical layout drawing", kinds: ["layout", "reference", "notes"], about: "The layout check compares the drawing with a circuit, a SPICE netlist. Both are empty at first, and an empty one never passes." },
+  micro: { label: "Thin film / MEMS", kinds: ["process"], about: "For films, sensors and masks, not for a transistor chip. The process profile holds the values of your lab; what is not known yet says so." },
+  software: { label: "Python / C / C++ host software", kinds: ["python", "c", "cpp", "cHeader", "cmake", "platformGuide"], about: "Programs for a computer, not a circuit. CMake builds the C and C++ files that are ticked here." },
+  firmware: { label: "Processor firmware / platform scaffolding", kinds: ["c", "cHeader", "assembly", "linker", "platformGuide"], about: "Firmware needs the start code and the memory map of your processor. These files mark where they go." },
+  custom: { label: "Custom / completely empty", kinds: [] },
+};
+const HDL: StarterKind[] = ["rtl", "verilog", "testbench", "sdc"];
+const USED_BY: Record<SetupField, StarterKind[]> = {
+  process: ["rtl", "verilog", "schematic", "layout"], name: [...HDL, "spice", "schematic", "layout", "reference"], clock: HDL, asic: ["rtl", "verilog"],
+};
+const ticks = (files: StarterFile[], kinds: StarterKind[]) => files.some(file => file.enabled && kinds.includes(file.kind));
+/** What has to be asked: only what a ticked file uses. */
+export const setupFields = (files: StarterFile[]): Set<SetupField> => new Set((Object.keys(USED_BY) as SetupField[]).filter(field => ticks(files, USED_BY[field])));
+/** What the one name of the starting files is the name of. */
+export const nameLabel = (files: StarterFile[]) => ticks(files, HDL) ? "Top module name" : ticks(files, ["layout"]) ? "Cell name" : "Circuit name";
 /** The module of the Verilog file that stands beside a SystemVerilog design. */
 const besideName = (top: string) => `${top}_verilog`;
 const bothDesigns = (files: StarterFile[]) => files.filter(file => file.enabled && (file.kind === "rtl" || file.kind === "verilog")).length === 2;
-/** Where a starting file goes: a circuit file has the name of its module, or lint reports every one of them. */
+/** Where a starting file goes: it has the name of its module, circuit or cell. Lint reports a module in a file of another name. */
 const starterPath = (kind: StarterKind, top: string, both = false) =>
   FILE_TYPES.find(type => type.kind === kind)!.path.replace(/\btop(?=(_tb)?\.)/, () => kind === "verilog" && both ? besideName(top) : top);
 /** The files after the module got another name, or after a kind of file was chosen or left out. A path that the person wrote stays. */
 export const renameStarter = (files: StarterFile[], from: string, to = from): StarterFile[] =>
   files.map(file => [false, true].some(both => file.path === starterPath(file.kind, from, both)) ? { ...file, path: starterPath(file.kind, to, bothDesigns(files)) } : file);
 export function starterPreset(domain: string, top = "my_design"): StarterFile[] {
-  const kinds = domain === "digital" ? ["rtl", "testbench", "sdc", "notes"] : domain === "analog" ? ["spice", "schematic", "notes"] : domain === "mixed" ? ["rtl", "testbench", "sdc", "spice", "schematic", "notes"] : domain === "layout" ? ["layout", "reference", "notes"] : domain === "software" ? ["python", "c", "cpp", "cHeader", "cmake", "platformGuide"] : domain === "firmware" ? ["c", "cHeader", "assembly", "linker", "platformGuide"] : [];
+  const kinds = WORKFLOWS[domain]?.kinds ?? [];
   return FILE_TYPES.map(type => ({ kind: type.kind, path: starterPath(type.kind, top), enabled: kinds.includes(type.kind) }));
 }
 export function buildStarter(options: StarterOptions): StarterPlan {
-  const selected = options.files.filter(file => file.enabled);
-  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(options.top) || hdlNameProblem(options.top)) throw new Error("Use a valid, non-keyword module name, such as my_design.");
-  const reserved = windowsNameProblem(options.top);
-  if (reserved) throw new Error(reserved);
-  if (!Number.isFinite(options.clockNs) || options.clockNs < 0.01 || options.clockNs > 1000000) throw new Error("Clock period must be between 0.01 and 1000000 ns.");
-  const used = new Set<string>();
+  const selected = options.files.filter(file => file.enabled), asked = setupFields(options.files);
+  if (asked.has("name")) {
+    const circuit = ticks(options.files, HDL);
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(options.top) || circuit && hdlNameProblem(options.top)) throw new StarterError("name", circuit ? "Use a valid, non-keyword module name, such as my_design." : `Give the ${ticks(options.files, ["layout"]) ? "drawing" : "circuit"} a name of letters, digits and _.`);
+    const reserved = windowsNameProblem(options.top);
+    if (reserved) throw new StarterError("name", reserved);
+  }
+  if (asked.has("clock") && (!Number.isFinite(options.clockNs) || options.clockNs < 0.01 || options.clockNs > 1000000)) throw new StarterError("clock", "Clock period must be between 0.01 and 1000000 ns.");
+  const used = new Map<string, StarterKind>();
   const paths = new Map<StarterKind, string>();
   for (const file of selected) {
-    const path = file.path.trim().replaceAll("\\", "/");
-    const type = FILE_TYPES.find(type => type.kind === file.kind);
-    if (!type || !path.toLowerCase().endsWith(type.extension.toLowerCase())) throw new Error(`Choose a ${type?.extension ?? "supported"} path for ${file.kind}.`);
-    if (file.kind === "cmake" && path !== "CMakeLists.txt") throw new Error("The host build file must be CMakeLists.txt in the project root.");
-    if (!path || path.startsWith("/") || path.split("/").some(part => !part || part === "." || part === ".." || windowsNameProblem(part))) throw new Error("File paths must be safe project-relative paths, such as src/top.sv.");
+    const path = file.path.trim().replaceAll("\\", "/"), wrong = (message: string) => new StarterError(file.kind, message);
+    const endings = FILE_TYPES.find(type => type.kind === file.kind)!.extensions;
+    if (file.kind === "cmake" && path !== "CMakeLists.txt") throw wrong("The host build file must be CMakeLists.txt in the project root.");
+    if (!endings.some(ending => path.toLowerCase().endsWith(ending.toLowerCase()))) throw wrong(`The name of this file must end in ${endings.join(", ").replace(/, ([^,]*)$/, " or $1")}.`);
+    if (path.startsWith("/") || path.split("/").some(part => !part || part === "." || part === ".." || windowsNameProblem(part))) throw wrong("File paths must be safe project-relative paths, such as src/top.sv.");
     const key = path.toLowerCase();
-    if (used.has(key) || ["readme.md", "guide.md"].includes(key) || key.startsWith(".wafersmith/")) throw new Error(`Duplicate or reserved path: ${path}`);
-    used.add(key); paths.set(file.kind, path);
+    if (used.has(key) || ["readme.md", "guide.md"].includes(key) || key.startsWith(".wafersmith/")) throw wrong(`Duplicate or reserved path: ${path}`);
+    used.set(key, file.kind); paths.set(file.kind, path);
   }
-  for (const path of used) if ([...used].some(other => other !== path && other.startsWith(`${path}/`))) throw new Error(`A file cannot also be a folder: ${path}`);
+  for (const [path, kind] of used) if ([...used.keys()].some(other => other !== path && other.startsWith(`${path}/`))) throw new StarterError(kind, `A file cannot also be a folder: ${path}`);
   const rtl = paths.get("rtl") ?? paths.get("verilog"), bench = paths.get("testbench"), spice = paths.get("spice");
   const drawing = paths.get("layout"), reference = paths.get("reference"), cell = (drawing ?? "cell").split("/").at(-1)!.replace(/\.mag$/i, "");
-  if (reference && !drawing) throw new Error("Select a Magic layout for the circuit it is compared with, or uncheck that circuit.");
-  if (drawing && reference && !/^[A-Za-z_][A-Za-z0-9_$]*$/.test(cell)) throw new Error("Give the drawing a name of letters, digits and _.");
-  if (bench && !rtl) throw new Error("Select a design source for the testbench, or uncheck the testbench.");
-  if (options.physical && !rtl) throw new Error("ASIC setup needs a Verilog or SystemVerilog design source.");
-  if (paths.has("cmake") && !paths.has("c") && !paths.has("cpp")) throw new Error("Select a C or C++ source for the host CMake build.");
-  if (paths.has("cmake") && [paths.get("c"), paths.get("cpp"), paths.get("cHeader")].some(path => path && /[$;\[\]]/.test(path))) throw new Error("CMake source/header paths must not contain $, semicolons or brackets.");
+  if (reference && !drawing) throw new StarterError("reference", "Select a Magic layout for the circuit it is compared with, or uncheck that circuit.");
+  if (drawing && reference && !/^[A-Za-z_][A-Za-z0-9_$]*$/.test(cell)) throw new StarterError("layout", "Give the drawing a name of letters, digits and _.");
+  if (bench && !rtl) throw new StarterError("testbench", "Select a design source for the testbench, or uncheck the testbench.");
+  if (options.physical && !rtl) throw new StarterError("asic", "ASIC setup needs a Verilog or SystemVerilog design source.");
+  if (paths.has("cmake") && !paths.has("c") && !paths.has("cpp")) throw new StarterError("cmake", "Select a C or C++ source for the host CMake build.");
+  const unsafe = paths.has("cmake") && (["c", "cpp", "cHeader"] as const).find(kind => /[$;\[\]]/.test(paths.get(kind) ?? ""));
+  if (unsafe) throw new StarterError(unsafe, "CMake source/header paths must not contain $, semicolons or brackets.");
   const top = options.top, period = options.clockNs, node = options.node ?? DEFAULT_NODE;
   const ns = (value: number) => Number(value.toPrecision(4));
   const shellPath = (path: string) => `'${path.replaceAll("'", `'"'"'`)}'`;
@@ -96,10 +132,9 @@ export function buildStarter(options: StarterOptions): StarterPlan {
     xdc: "# Board-specific starter. Add approved pins, IOSTANDARD and clocks from your board documentation.\n# Not automatically consumed by the ASIC flow.\n",
     spice: "* Generic RC learning starter; no transistor PDK is required\nVin in 0 PULSE(0 1 0 1u 1u 5m 10m)\nR1 in out 1k\nC1 out 0 1u\n.end\n",
     schematic: "v {xschem version=3.4.6 file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}\n",
-    // Magic's technology has the name of the node (pdks.py, magic_tech), and the service opens the file by it. magscale is the
-    // scale of the shapes: an empty cell has none, so only SKY130's usual line is written and Magic adds the line of the others.
-    layout: `magic\ntech ${node.id}\n${node.id === "sky130A" ? "magscale 1 2\n" : ""}timestamp 0\n<< end >>\n`,
+    layout: emptyDrawing(node.id),
     reference: `* The circuit that the drawing is compared with. Write the parts of the drawing here, with the same names\n* of the pins as in the drawing, for example:\n* .subckt ${cell} in out vdd gnd\n.subckt ${cell}\n.ends\n`,
+    process: microProfile,
     header: "// Shared definitions. Include explicitly from RTL when needed.\n`ifndef SB_DEFINITIONS_SVH\n`define SB_DEFINITIONS_SVH\n`endif\n",
     vhdl: `library ieee;\nuse ieee.std_logic_1164.all;\nentity component_stub is\n  port(a: in std_logic; y: out std_logic);\nend entity;\narchitecture rtl of component_stub is begin y <= a; end architecture;\n-- Manual external VHDL flow required; not registered with Verilator/Yosys.\n`,
     tcl: "# Add reviewed tool-specific commands here. Not executed automatically.\n",
@@ -115,5 +150,6 @@ export function buildStarter(options: StarterOptions): StarterPlan {
   // The check of a drawing needs a circuit to compare it with. An empty one never passes, so nothing looks finished too early.
   if (drawing && reference) settings.layout = { engine: "magic", source: drawing, cell, pdk: node.id, reference: { spice: reference, cell } };
   if (options.physical && rtl) settings.asic = { flow: "librelane", pdk: node.id, scl: node.scl, clock: { port: "clk", periodNs: period }, dieArea: STARTER_DIE[node.id] ?? [0, 0, 150, 150], ...(paths.has("sdc") ? { sdc: paths.get("sdc") } : {}) };
-  return { files: [...paths].map(([kind, path]) => ({ path, content: content[kind] })), settings };
+  if (paths.has("process")) settings.microfabrication = { profile: paths.get("process")! };
+  return { files: [...paths].map(([kind, path]) => ({ kind, path, content: content[kind] })), settings, ...(paths.has("process") ? { opens: "microfabrication" as const } : {}) };
 }

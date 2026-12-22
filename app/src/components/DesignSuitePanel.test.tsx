@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { DesignSuitePanel, type SuiteState } from "./DesignSuitePanel";
 import type { ProjectInfo } from "../types";
 import { unsavedWork } from "../ide/unsaved";
+import { click, mount, typeText } from "../ui/testing";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 vi.mock("../api/client", () => ({ api: { suiteState: vi.fn(), listFiles: vi.fn(), saveSuite: vi.fn(), checkSuite: vi.fn(), exportSuite: vi.fn(), aiReview: vi.fn(), startSimulation: vi.fn() } }));
 const project = { root: "/lab", descriptorPath: "/lab/lab.sbproj", descriptor: { name: "lab", schemaVersion: 1, design: { top: "counter", sources: ["src/counter.sv"], testbenches: [] } } } as ProjectInfo;
@@ -150,4 +151,28 @@ it("a simulator that is switched off cannot be started, and says why", async () 
     expect([button("Simulate with Verilator").disabled, button("Simulate with Icarus").disabled]).toEqual([false, true]);
     expect(ui.host.textContent).toContain("Icarus Verilog is switched off in this project's tools. Tick it above and save.");
   } finally { await ui.close(); }
+});
+it("says beside the button that GTKWave is not installed, with the way to install it and the program's own viewer", async () => {
+  const onNative = vi.fn(async () => "not-installed" as const), onOpenFile = vi.fn();
+  const { host } = await mount(<DesignSuitePanel project={project} beforeAction={async () => {}} onWorkflow={vi.fn()} onNative={onNative} onOpenFile={onOpenFile} />);
+  const button = (name: string) => [...host.querySelectorAll("button")].find(item => item.textContent === name);
+  const path = [...host.querySelectorAll("label")].find(label => label.textContent === "VCD or FST path")!.querySelector("input")!;
+  await typeText(path, "waves/run.vcd");
+  await click(button("Open native GTKWave")!);
+  expect(onNative).toHaveBeenCalledWith("waves/run.vcd");
+  const answer = button("Open native GTKWave")!.nextElementSibling!;
+  expect(answer.getAttribute("role")).toBe("status");
+  expect(answer.textContent).toContain("GTKWave is not installed.");
+  await click(button("Open it in NanoMuck")!);
+  expect(onOpenFile).toHaveBeenCalledWith("waves/run.vcd");
+  await click(button("Install GTKWave…")!);
+  const choice = [...host.querySelectorAll("label")].find(label => label.textContent?.startsWith("Tool package"))!.querySelector("select")!;
+  expect(choice.value).toBe("gtkwave");
+  expect(document.activeElement).toBe(choice);
+  // The viewer of the program cannot read an .fst file, and another path is another question.
+  await typeText(path, "waves/run.fst");
+  expect(host.textContent).not.toContain("GTKWave is not installed.");
+  await click(button("Open native GTKWave")!);
+  expect(host.textContent).toContain("GTKWave is not installed.");
+  expect(button("Open it in NanoMuck")).toBeUndefined();
 });

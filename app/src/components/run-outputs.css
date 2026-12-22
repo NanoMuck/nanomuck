@@ -1,0 +1,13 @@
+/* The files of one run (RunOutputs.tsx) and the card of a run in Results (ResultsBrowser.tsx). */
+.result-library-list article small { display: block; color: var(--muted); }
+/* The ASIC flow panel lays its buttons out in one line; the folder stands below the name. */
+.flow-artifacts .result-library-list button { display: block; }
+.run-case { margin-top: var(--sp-2); overflow-wrap: anywhere; }
+.run-case > summary, .result-run > summary, .result-run-log > summary { cursor: pointer; }
+.run-case > summary strong, .result-run > summary strong { font-size: var(--fs-caption); }
+.run-case > summary small { display: block; color: var(--muted); }
+.result-run { margin-block: var(--sp-2); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); overflow-wrap: anywhere; }
+.result-run > summary small { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.result-run > p { margin: var(--sp-2) 0 0; }
+.result-run .result-run-navigation article { margin: var(--sp-1) 0 0; padding: 0; border: 0; }
+.result-run-log { margin-top: var(--sp-2); }

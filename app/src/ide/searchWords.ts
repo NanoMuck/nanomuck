@@ -9,12 +9,12 @@ export const OTHER_NAMES: Readonly<Record<string, readonly string[]>> = {
   "run.layout-rc": ["RC transient"],
   "run.asic": ["Build chip", "Re-run build"],
   "panel.go.pipeline": ["Watch build"],
-  "panel.go.simulation": ["Watch simulation"],
+  "panel.go.simulation": ["Watch simulation", "Watch layout check"],
   "view.runs": ["Watch run"],
   "view.problems": ["Review findings", "Review finding", "Open failing check"],
   "tools.run-review": ["Open evidence", "Show the early pins"],
   "panel.go.flow": ["Edit clock constraint"],
-  "project.settings": ["Open project settings", "Open the list of files"],
+  "project.settings": ["Open project settings", "Open the list of files", "Open these settings"],
   "tools.magic": ["Draw in Magic"],
   "tools.runtime": ["Set up tools"],
   "tools.suite": ["Choose the tools"],
@@ -26,6 +26,8 @@ export const OTHER_NAMES: Readonly<Record<string, readonly string[]>> = {
   "tools.waferspace": ["Open wafer.space"],
   "tools.chip": ["Open chip planner"],
   "tools.microfabrication": ["Open microfabrication"],
+  "tools.lint": ["Check the code"],
+  "tools.layout": ["Check the layout", "Open C transient", "Open RC transient"],
 };
 
 /** The same command does something else in the Layout view, and there it has the title "Verify layout": it checks a drawing, it simulates nothing. */

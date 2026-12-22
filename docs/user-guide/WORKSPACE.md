@@ -8,7 +8,7 @@ New here? **Help → Learn the IDE** has short lessons that run inside the windo
 
 On this page: [the top bar](#the-top-bar-and-the-stages), [the next step](#the-next-step), [panels](#panels),
 [files](#files), [find text in all files](#find-text-in-all-files), [saving and finished runs](#unsaved-changes-and-finished-runs),
-[Overview](#overview-the-dashboard), [Problems](#problems), [waivers](#waivers), [History](#history-all-runs),
+[Overview](#overview-the-dashboard), [Problems](#problems), [accepted findings](#accepted-findings), [History](#history-all-runs),
 [trust](#trusting-a-project), [settings and themes](#settings-text-size-and-themes), [the terminal](#the-terminal).
 
 ## The top bar and the stages
@@ -22,7 +22,7 @@ One bar at the top is the only navigation:
 - **Project name**: go back to one of the last five projects, start, open or import a project, open this project's settings, or close it.
 - **Stages** (middle): **Write**, **Simulate**, **Build**, **Review**, or **Alt+1** to **Alt+4**. A stage arranges the panels: which tab is in
   front, which region is open, the sizes. It never closes a document, never touches a file and never starts a run. Your changes to the
-  arrangement are kept per project and per stage; **Reset this layout** puts the current stage back.
+  arrangement are kept per project and per stage; **Reset this layout** puts the current stage back. It closes nothing; the message after it offers **Close them** for the panels the stage does not need, and **Close the other panels** in the search does the same. Documents, terminals and panels with unsaved work stay.
 - **Find an action** (**Ctrl+Shift+P**): the complete list of commands. Type a word and press Enter: the marked row starts, and the best fitting one
   stands first. The words on the Run button are found too. Some commands are only here. A command that cannot run is grey, with the reason under its
   title; choosing it says the reason and starts nothing.
@@ -52,10 +52,12 @@ While a project is open, the run button and the highlighted row of the [Overview
 | The last simulation failed | **Open failing check**: the waveform at the failure time when the run's log names one, else the source line, else the run's trace |
 | The simulation passed and no build is recorded | **Build chip** |
 | The last build failed | **Open evidence**: the report of the check that stopped it. If it was the clock, the button then says **Edit clock constraint**. If signals arrive too early (hold), it says **Show the early pins**: a slower clock does not help there |
-| The inputs changed since the last build | **Re-run build** |
+| The files changed since the last build, and the simulation passed again | **Re-run build** |
 | The build passed with items to look at | **Review N findings** |
 | Nothing failed and nothing is out of date | **Choose a fabrication target**, or the target you chose |
-| A run is going | **Watch simulation**, **Watch build** or **Watch run** |
+| No chip build in the project, and one check was never made | **Check the code**, **Check the layout** or the simulation of the drawing |
+| No chip build in the project, and every check passed | **Share project**. F5 repeats the run |
+| A run is going | **Watch simulation**, **Watch layout check**, **Watch build** or **Watch run** |
 | A tool is missing | **Set up tools** |
 | The project has no testbench and no ASIC flow | **Open project settings** |
 | The connection to the service dropped | **Reconnecting** during the first quick tries, then **Retry connection**. The window still tries again every 10 seconds; the button tries at once |
@@ -65,8 +67,8 @@ While a project is open, the run button and the highlighted row of the [Overview
 ## Panels
 
 Every panel is a tab. Open or close one from the menu button under **Panels**, or search for its name. The panel menu (`...` in the strip of
-tabs) has **Expand**, **Keep open**, **Split right**, the moves to the left, right, bottom or centre, **Pop out (experimental)** and
-**Close**. **Ctrl+M** or a double-click on a tab enlarges one panel, **Esc** brings the others back. Closing a panel does not stop a run.
+tabs) has **Expand**, **Keep open**, **Split right**, the moves to the left, right, bottom or centre, **Float inside the window** and
+**Close**. **Alt+M** or a double-click on a tab enlarges one panel, **Esc** brings the others back. Closing a panel does not stop a run. In the text, **Ctrl+M** makes Tab leave the text; the bar at the bottom shows it.
 
 - **Compare two things:** **Split right** puts a document beside the other one. In Results, **Split →** does the same for a file of a run.
 - **Review workspace** (in the search box) opens Results and Problems together.
@@ -81,14 +83,16 @@ All rules of the regions are in [Workspace regions and historical review](../WOR
 
 ## Files
 
-The **Explorer** on the left shows the files of the project. Click one to open it.
+The **Explorer** on the left shows the files of the project. Click one to open it. A project opens on the file you had open last, at the same line.
 
 **To add files,** press the **plus button** (+) at the top of the Explorer. It works in every project:
 
 - **A new file:** choose the kind (circuit `.sv` or `.v`, testbench, schematic, layout, timing, C, notes and more), type a name and press **Enter**.
   The (i) beside each kind says in one sentence what it is for. The ending and the folder are added for you, and the file starts with the few lines its tool needs.
-- **Files you already have:** **Choose files from this PC…** copies them into the project. Each one goes to the folder of its kind. Text files up to 5 MB; copy
-  anything else into the project folder with Windows Explorer.
+- **Files you already have:** **Choose files from this PC…** copies them into the project. Each one goes to the folder of its kind, and
+  you can change the place in the list. When the project has a file with that name, leave the new one out or replace the old one; the other files
+  go in all the same. Text files can have up to 5 MB. Layouts (`.gds`, `.oas`, `.lef`, `.lib`, `.def`: they go to `layout/`), pictures, PDF, `.csv`, `.vcd`, `.hex`, `.mem` and
+  `.bin` can have up to 256 MB and arrive unchanged. Copy anything else into the project folder with Windows Explorer (**Show in folder** opens it).
 - **Use it in the project** is ticked for circuit files, testbenches, include files and timing files. It writes the file into the project settings, so that the simulation and the build use it.
 
 **The list keeps itself current.** It is read again when you come back to the window, after everything that you save or make here, when a run
@@ -105,6 +109,8 @@ Right-click for the rest:
 | **Project trash…** | What you moved to the trash, also weeks ago, and the way back |
 | **Refresh the file list** | Reads the project folder now |
 | **Open terminal here** | A terminal in that folder |
+| **Open to the side** | Shows a second text file beside the open one, for example the test beside the circuit. It is there to read; **Swap sides** changes the two, so you can write in the other one. On a narrow window it opens as a tab |
+| **Show in folder** | Opens the folder in Windows and marks the file. Only in the desktop program |
 | **Copy relative path** | The path as the project file writes it |
 
 The same from the keyboard: search for **Add files…**, for **New file…**, for **New folder…**, for **Rename / move the open file…** or for
@@ -162,10 +168,10 @@ the number of the run and its buttons. The row of the next step carries the mark
 
 | State | Meaning |
 | --- | --- |
-| Passed | Ran on the current files and settings and passed every check, or every review finding was waived |
+| Passed | Ran on the current files and settings and passed every check, or every finding to look at was accepted |
 | Needs review | Passed the required checks, with findings someone must look at |
 | Failed | Did not complete, or a required check failed |
-| Out of date | Recorded on other files or settings; run it again |
+| Out of date | A file that this run reads, or one of its settings, changed since; the line names the file. Run it again. A new timing file does not touch a simulation, and a changed testbench does not touch the chip |
 | Running | In progress |
 | Not run | Never run, or the last run was cancelled |
 
@@ -183,14 +189,14 @@ Below the list, folded:
 - **Target & technology**: the fabrication target with its deadline, the top module, the process, the cells and the clock.
 - **Evidence & prerequisites**: the seven stages from an idea to a chip, each with **Open step →**. The same list is in **Chip project guide**.
 
-**Waivers** shows what somebody accepted, with the reason and the name.
+**Accepted findings** shows what somebody accepted, with the reason and the name.
 
 In a copied or moved project the Overview also says how many earlier runs came with the folder and are not
 counted, with **Show in Results** ([copying or moving a project](PROJECTS.md#copying-or-moving-a-project)).
 
 ## Problems
 
-Open it with **Ctrl+Shift+M**, or with the two numbers in the bar at the bottom (errors and warnings). It has two views, **Current** and **History**.
+Open it with **Ctrl+Shift+M** (the same keys bring it to the front when it is behind another tab, and close it when it is in front), or with the two numbers in the bar at the bottom (errors and warnings). It has two views, **Current** and **History**.
 **Current** lists:
 
 * **design**: missing modules, unconnected inputs, unused modules, memory placements that name no instance; each opens the file and line;
@@ -201,8 +207,8 @@ Open it with **Ctrl+Shift+M**, or with the two numbers in the bar at the bottom 
 * **runtime**: settings that an older installation lacks. Repair in **Runtime Setup** adds them.
 
 A finding of a run names the run with its local date; point at it to see the exact time and the run ID. A build finding also says what to
-try next. The buttons of a row are **Open evidence**, which shows the line of the report it came from ([how](OPEN_EVIDENCE.md)), and **Waive…** where a waiver is
-possible.
+try next. The buttons of a row are **Open evidence**, which shows the line of the report it came from ([how](OPEN_EVIDENCE.md)), and **Accept with reason…** where
+that is possible.
 
 **The button in the top bar counts the open findings,** and shows exactly these: *Shown: the 3 open findings*. **Show all** brings the notes and the earlier builds back.
 
@@ -211,19 +217,19 @@ possible.
 
 Messages that the chip tools print in every run are not errors of your design. They are in [Run review](../WORKSPACE_AND_RUN_REVIEW.md#completed-runs) under *events*.
 
-## Waivers
+## Accepted findings
 
 Some findings ask for a decision, not for a repair, for example a slightly slow signal edge in an accepted build. If you looked at it and
 accept it:
 
-1. Press **Waive…** beside the finding.
-2. Write the reason (at least ten characters) and your name, then press **Record waiver**.
+1. Press **Accept with reason…** beside the finding.
+2. Write the reason (at least ten characters) and your name, then press **Accept this finding**.
 
-The waiver is stored in the project file (`waivers`) with the build, the check, the reason, the name and the date, so it is
-reviewed and versioned with the design. It covers that build only: the next build shows the finding again. **Remove waiver** takes it back.
+The decision is stored in the project file (`waivers`) with the build, the check, the reason, the name and the date, so it is
+reviewed and versioned with the design. It covers that build only: the next build shows the finding again. **Undo acceptance** takes it back.
 
-Findings that block a build (design rules, the comparison with the circuit, failed timing…) cannot be waived; they must be fixed.
-A build reads *Passed* once every review finding is waived.
+Findings that block a build (design rules, the comparison with the circuit, failed timing…) cannot be accepted; they must be fixed.
+A build reads *Passed* once every finding to look at is accepted.
 
 ## History: all runs
 
@@ -282,7 +288,7 @@ theme and its colours show at once; **Save settings** keeps your choices. **Rest
 settings of a design are in **Project settings**.
 
 **Larger text.** In the editor only: search for **Increase editor font size** or for **Decrease editor font size**. The whole window, in the installed app:
-**Ctrl+=** and **Ctrl+-** (90 to 150 %), **Ctrl+0** for 100 %. In a browser use the zoom of the browser. **Comfortable** and **Compact** in the menu change the
+**Ctrl+=** and **Ctrl+-** (90 to 150 %), or **Ctrl** and the mouse wheel; **Ctrl+0** for 100 %. In a browser use the zoom of the browser. **Comfortable** and **Compact** in the menu change the
 spacing of the rows.
 
 **Themes.** Dark (the default), **Soft light** (light, but not too bright), light, high contrast, or **Match Windows**, which follows the Windows setting. Choose

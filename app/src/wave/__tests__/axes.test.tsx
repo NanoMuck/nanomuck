@@ -76,7 +76,7 @@ describe("W5a-A3 axes", () => {
     expect(labels(await m.repaint())).toContain("|A|");
     expect(m.host.querySelector('[data-chip="plot-abs"]')).toBeNull();
     // The readout keeps the sign.
-    expect(m.host.querySelector(".wave-cursor-bar")!.textContent).toContain("i(vdd) = -11 mA");
+    expect(m.host.querySelector(".wave-readout-grid")!.textContent).toContain("-11 mA");
   });
 
   it("W5a-A3 a log x axis hides the non-positive x samples and says how many", async () => {

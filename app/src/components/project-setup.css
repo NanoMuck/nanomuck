@@ -1,0 +1,9 @@
+/* The second form of a new project (ProjectSetupWizard.tsx). Its older rules stand in styles.css. */
+/* A problem stands under the right half, where the field is. */
+.setup-problem { margin: 0 0 var(--sp-2) calc(50% + var(--sp-2)); overflow-wrap: anywhere; }
+.project-setup-wizard :is(input, select)[aria-invalid="true"] { border-color: var(--danger); }
+/* The list is short now and a problem stands in it, so it does not scroll by itself. */
+.project-setup-wizard fieldset.setup-files.setup-files { max-height: none; overflow: visible; }
+.setup-more { margin-top: var(--sp-3); }
+.setup-more > summary { width: fit-content; cursor: pointer; }
+@media (max-width: 600px) { .setup-problem { margin-left: 0; } }

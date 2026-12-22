@@ -138,7 +138,8 @@ native KLayout/OpenROAD session, or show its log.
 
 ## Promoting a candidate
 
-Choose a succeeded candidate, then **Review promotion…**. The daemon shows:
+Choose a succeeded candidate, then **Use in project…** at the top of the run.
+The daemon shows:
 
 - each experiment parameter's current value next to the proposed value;
 - descriptor sections changed since the experiment baseline (those are

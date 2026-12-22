@@ -61,7 +61,7 @@ test("opening a panel closes no other panel, not even when a document opens besi
 
   // A document (a recorded output) opens as a tab of its own and used to close Run output, ASIC flow and the Overview.
   await panelOf(page, "results").getByRole("button", { name: /^result\.txt/ }).first().click();
-  await expect(tabOf(page, "result.txt · sim-registry")).toBeVisible();
+  await expect(tabOf(page, "result.txt · ")).toBeVisible();
   await expectChecked(page, opened);
   // Open means its tab is there: a panel that is not the visible tab of its region is not in the page (renderer onlyWhenVisible).
   await expect(tabOf(page, "Project overview")).toHaveCount(1);

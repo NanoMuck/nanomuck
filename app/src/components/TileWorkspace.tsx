@@ -28,6 +28,8 @@ import "./tile-workspace.css";
 export interface TileMark { text: string; tone: "ok" | "warn" | "danger" | "info" | "idle"; label: string }
 export interface TileProps {
   id: string; title: string; children: ReactNode;
+  /** The tooltip of the tab, when it says more than the title. */
+  hint?: string;
   /** The panel's home region. It defaults to the one the command registry names (`homeOf`); nothing is placed by source order. */
   region?: Region;
   /** Opens in the second centre column (Split right) when the window can hold two columns: a comparison sits beside the document. */
@@ -51,13 +53,19 @@ export function WorkspaceTile(_props: TileProps) { return null; }
 export interface WorkspaceHandle {
   activePanelId(): string | undefined;
   isExpanded(): boolean;
+  /** The panel is on screen: the front tab of its group, in a region that is open, and not under an enlarged panel. */
+  isShown(id: string): boolean;
   /** Expand fills the workspace with one panel; the same call restores it. */
   toggleExpand(id?: string): void;
   close(id?: string): void;
-  /** Experimental: the old Float command, a box inside the window. A real window (dockview popout) waits for the desktop-shell check of docs/DOCKVIEW_SPIKE.md section 5. */
+  /** A box that floats inside the window. A real window (dockview popout) waits for the desktop-shell check of docs/DOCKVIEW_SPIKE.md section 5. */
   popOut(id?: string): void;
   /** Back to the preset's arrangement: tabs, sizes and rails. Nothing is closed, so there is nothing to confirm. */
   reset(): void;
+  /** The panels at the sides that the stage does not ask for. Documents, terminals, open tools and what holds unsaved work are not counted. */
+  others(): number;
+  /** Closes them, and says how many it closed. */
+  closeOthers(): number;
   /** A preview document becomes a kept tab. */
   pin(id: string): void;
   /** Moves a panel to another region (the panel menu); the only way to change region, dragging between regions is refused. */
@@ -153,7 +161,7 @@ function TileTab({ api }: IDockviewPanelHeaderProps) {
     tab?.addEventListener("click", keepOpen, { capture: true });
     return () => tab?.removeEventListener("click", keepOpen, { capture: true });
   }, [api]);
-  return <div ref={content} className="dv-default-tab tile-tab" data-preview={ui?.isPreview(api.id) ? "true" : undefined} title={mark ? `${title}, ${mark.label}` : title}>
+  return <div ref={content} className="dv-default-tab tile-tab" data-preview={ui?.isPreview(api.id) ? "true" : undefined} title={tile?.hint ?? (mark ? `${title}, ${mark.label}` : title)}>
     <Icon className="tile-tab-icon" size={14} aria-hidden="true" />
     <span className="dv-default-tab-content">{title}</span>
     {mark && <span className={`tile-mark tone-${mark.tone}`} role="img" aria-label={mark.label}>{mark.text}</span>}
@@ -232,7 +240,7 @@ function GroupActions({ group, activePanel }: IDockviewHeaderActionsProps) {
   const docked = ["grid", "edge"].includes(group.api?.location?.type ?? "grid"); // a floating or popped-out window cannot be expanded
   const side = info && info.region !== "centre" && !group.api.isCollapsed() ? info.region : null; // a rail opens on a click of its tab
   const entries: MenuEntry[] = [
-    { id: "expand", label: expanded ? "Restore" : "Expand", shortcut: "Ctrl+M", disabled: !docked, onSelect: () => ui.handle.toggleExpand(id) },
+    { id: "expand", label: expanded ? "Restore" : "Expand", shortcut: "Alt+M", disabled: !docked, onSelect: () => ui.handle.toggleExpand(id) },
   ];
   if (info?.preview) entries.push({ id: "keep", label: "Keep open", onSelect: () => ui.handle.pin(id) });
   if (info?.region === "centre") entries.push({
@@ -243,7 +251,7 @@ function GroupActions({ group, activePanel }: IDockviewHeaderActionsProps) {
   for (const region of ["left", "right", "bottom", "centre"] as const) if (info && region !== info.region) entries.push({ id: `move-${region}`, label: `Move to ${region}`, onSelect: () => ui.handle.moveTo(id, region) });
   entries.push(
     { kind: "separator", id: "separator" },
-    { id: "popout", label: "Pop out (experimental)", disabled: !docked, onSelect: () => ui.handle.popOut(id) },
+    { id: "popout", label: "Float inside the window", disabled: !docked, onSelect: () => ui.handle.popOut(id) },
     { id: "close", label: "Close", disabled: !tile?.onClose, onSelect: () => ui.handle.close(id) },
   );
   // The tools the content adds (a viewer's commands) come first, under their own heading: the header has one menu.
@@ -273,6 +281,8 @@ export function tileDefinitions(children: ReactNode): Record<string, TileProps> 
 /* ---- dockview geometry helpers: the region of a group, the centre columns, the edge groups ---- */
 
 const regionOf = (api: DockviewApi, group: { id: string }): Region => SIDE_REGIONS.find(position => api.getEdgeGroup(position)?.id === group.id) ?? "centre";
+/** The smallest width and height of the middle in dockview (CenterView and MiddleColumnView, a fixed number there). */
+const MIDDLE = 100;
 const columnsOf = (api: DockviewApi): DockviewGroupPanel[] => api.groups.filter(group => group.api.location.type === "grid").sort((a, b) => a.element.getBoundingClientRect().left - b.element.getBoundingClientRect().left);
 const edgeOf = (api: DockviewApi, region: SideRegion): DockviewGroupPanel | undefined => {
   const id = api.getEdgeGroup(region)?.id;
@@ -304,7 +314,9 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
   preset?: PresetId;
   /** The project has a recorded run (the Build preset then shows the pipeline instead of the settings). */
   runExists?: boolean;
-  active?: string; maximizedPanel?: string; focusRequest?: { id: string; sequence: number; quiet?: boolean; passive?: boolean };
+  active?: string; maximizedPanel?: string;
+  /** `before`: the panels asked for in the same step. They come to the front of their groups; the focus goes to `id`. */
+  focusRequest?: { id: string; sequence: number; quiet?: boolean; passive?: boolean; before?: string[] };
   onNotice?: (message: string) => void;
   ref?: Ref<WorkspaceHandle>;
 }) {
@@ -320,11 +332,13 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
   const applying = useRef(false);
   /** What the budget last asked of each region. Dockview reports a collapse after the call returns, so a report that matches this is ours, not the user's. */
   const planned = useRef<Partial<Record<SideRegion, RegionMode>>>({});
-  const expand = useRef<{ id: string; group: string; centre: boolean; undo: Array<() => void> } | null>(null);
+  const expand = useRef<{ id: string; group: string; centre: boolean; /** Puts the enlarged side panel to the size of the workspace again. */ fit?: () => void; undo: Array<() => void> } | null>(null);
   /** Panels that a run wanted to show while one panel filled the workspace: they come to the front when it is restored. */
   const waiting = useRef(new Set<string>());
   const subscriptions = useRef<Array<{ dispose(): void }>>([]);
   const used = useRef(new Map<string, number>());
+  /** The documents that a run opened by itself, as of the last look. */
+  const grounds = useRef(new Set<string>());
   const timers = useRef({ plan: 0, save: 0 });
   const sash = useRef(false);
   const lastColumn = useRef<string | null>(null);
@@ -343,9 +357,11 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
   const [, bump] = useState(0);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [requestFocus] = useState(() => createFocusRequester());
-  /** `quiet`: the app moved the focus there itself (a project loaded), so the panel is not outlined as if it were selected. */
-  const focusPanel = (id: string, quiet = false) => requestFocus(() => {
+  /** `quiet`: the app moved the focus there itself (a project loaded), so the panel is not outlined as if it were selected.
+   * `held`: what had the focus before. Moving a panel takes it away, and somebody who types goes on where they were. */
+  const focusPanel = (id: string, quiet = false, held: Element | null = null) => requestFocus(() => {
     const found = [...(workspaceRef.current?.querySelectorAll<HTMLElement>("[data-workspace-panel]") ?? [])].find(element => element.dataset.workspacePanel === id);
+    if ((held instanceof HTMLElement || held instanceof SVGElement) && found?.contains(held)) return held; // the parts of a drawing are SVG
     if (found && quiet) found.dataset.quietFocus = "true";
     return found;
   });
@@ -366,6 +382,7 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
   const applyPlan = () => {
     const api = apiRef.current;
     // Not while a sash is held: the sizes the plan would set are the ones the drag is leaving. The release plans again.
+    if (expand.current?.fit) { expand.current.fit(); return; }
     if (!api || expand.current || sash.current) return;
     const { width, height } = measure();
     if (width < 1 || height < 1) return; // hidden: nothing to lay out, and a 0x0 box must not collapse every region
@@ -546,13 +563,13 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
     const region = regionOf(api, panel.group);
     panel.api.setActive();
     const undo: Array<() => void> = [];
+    let fit: (() => void) | undefined;
     for (const position of SIDE_REGIONS) if (position !== region && api.isEdgeGroupVisible(position)) { api.setEdgeGroupVisible(position, false); undo.push(() => api.setEdgeGroupVisible(position, true)); }
     if (region === "centre") {
       api.maximizeGroup(panel);
       undo.push(() => { if (api.hasMaximizedGroup()) api.exitMaximizedGroup(); });
     } else {
       const edge = api.getEdgeGroup(region);
-      const { width, height } = measure();
       for (const column of columnsOf(api)) { column.api.setConstraints({ minimumWidth: 0, minimumHeight: 0 }); undo.push(() => column.api.setConstraints({ minimumWidth: MINIMUM.column, minimumHeight: MINIMUM.centreHeight })); }
       // The groups of the other regions share an axis with the documents and keep dockview's 100 px minimum there: lift it too, so the documents can give way entirely.
       for (const position of SIDE_REGIONS) {
@@ -564,12 +581,24 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
       if (edge) {
         if (edge.isCollapsed()) edge.expand();
         if (edge.getHeaderPosition() !== "top") edge.setHeaderPosition("top");
-        edge.setSize(region === "bottom" ? { height } : { width });
+        // Dockview never makes the middle smaller than MIDDLE, whatever stands in it. So the dock is made larger by that much, and the workspace cuts the middle off.
+        const frame = workspaceRef.current, wide = region === "bottom" ? 0 : MIDDLE, high = region === "bottom" ? MIDDLE : 0;
+        let last = "";
+        fit = () => {
+          const { width, height } = measure();
+          if (width < 1 || height < 1 || last === `${width}x${height}`) return;
+          last = `${width}x${height}`;
+          api.layout(width + wide, height + high, true);
+          edge.setSize(region === "bottom" ? { height } : { width });
+        };
+        if (frame) frame.dataset.enlarged = region;
+        undo.push(() => { if (frame) delete frame.dataset.enlarged; const { width, height } = measure(); if (width > 0 && height > 0) api.layout(width, height, true); });
+        fit();
       }
     }
     panel.group.element.classList.add("tile-expanded-group");
     undo.push(() => panel.group.element.classList.remove("tile-expanded-group"));
-    expand.current = { id: panel.id, group: panel.group.id, centre: region === "centre", undo };
+    expand.current = { id: panel.id, group: panel.group.id, centre: region === "centre", ...(fit ? { fit } : {}), undo };
     setExpandedGroup(panel.group.id);
   };
 
@@ -583,16 +612,32 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
       preview: region === "centre" && previewCapable(id) && !layout.current.pinned.has(id), pinned: layout.current.pinned.has(id), canSplit: canSplit(measure().width, Number(presentNow(api).left) + Number(presentNow(api).right)),
     };
   };
+  /** See `others`. The panel the user works in stays, too. */
+  const otherPanels = (): IDockviewPanel[] => {
+    const api = apiRef.current; if (!api) return [];
+    const asked = new Set(Object.values(PRESETS[live.current.preset].active).flat().map(id => id.replace(/^run:/, "")));
+    return api.panels.filter(panel => {
+      const tile = latest.current[panel.id];
+      return regionOf(api, panel.group) !== "centre" && panel.group.api.location.type === "edge" && panel.id !== api.activePanel?.id && !["explorer", "terminal"].includes(panel.id) && !asked.has(panel.id)
+        && tile?.onClose !== undefined && !tile.viewer && !tile.mayClose && unsavedWork(panel.id).length === 0;
+    });
+  };
   const handle: WorkspaceHandle = {
     activePanelId: () => apiRef.current?.activePanel?.id,
     isExpanded: () => expand.current !== null,
+    isShown: id => {
+      const api = apiRef.current, panel = api?.getPanel(id);
+      if (!api || !panel || panel.group.activePanel?.id !== id || (expand.current && expand.current.group !== panel.group.id)) return false;
+      const region = regionOf(api, panel.group);
+      return region === "centre" || (api.isEdgeGroupVisible(region) && !api.getEdgeGroup(region)?.isCollapsed());
+    },
     toggleExpand: id => {
       const api = apiRef.current;
       const panel = id ? api?.getPanel(id) : api?.activePanel;
       if (!api || !panel || !["grid", "edge"].includes(panel.group.api.location.type)) return;
       // Without a name it is the key or the palette's Restore: whatever is enlarged goes back, also when another panel came to the front behind it.
       const large = expand.current?.id;
-      const again = large !== undefined && (id === undefined || large === panel.id);
+      const again = large !== undefined && (id === undefined || large === panel.id), held = document.activeElement;
       restoreExpand();
       if (!again) expandPanel(api, panel);
       // The panel the user clicked in may be hidden now and the focus on the page, where no key reaches the workspace.
@@ -600,7 +645,7 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
       const back = again ? api.getPanel(large) : undefined;
       const on = back && back.group.activePanel?.id === back.id ? back : panel;
       if (again) on.api.setActive();
-      focusPanel(on.id);
+      focusPanel(on.id, false, held);
     },
     close: id => {
       const panel = id ? apiRef.current?.getPanel(id) : apiRef.current?.activePanel;
@@ -634,6 +679,13 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
       } finally { suppress.current = false; }
       if (keep && api.getPanel(keep)) api.getPanel(keep)?.api.setActive();
       applyPlan(); saveSoon();
+    },
+    others: () => otherPanels().length,
+    closeOthers: () => {
+      const found = otherPanels();
+      restoreExpand();
+      for (const panel of found) apiRef.current?.getPanel(panel.id)?.api.close();
+      return found.length;
     },
     pin: id => { layout.current.pinned.add(id); bump(value => value + 1); saveSoon(); },
     moveTo: (id, region) => {
@@ -822,8 +874,14 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
           // A panel that arrives after the first layout was opened by a command, and opening a panel opens its region (a stage may have hidden
           // it, or it may be a rail): two panels opened in one command each get their region, not only the last one asked for.
           else if (loaded.current && tileRegion(tile) !== "centre") showRegion(tileRegion(tile));
-        } else if (panel.api.title !== tile.title) panel.api.setTitle(tile.title);
+        } else {
+          if (panel.api.title !== tile.title) panel.api.setTitle(tile.title);
+          // Asked for now: from here on it is a preview the user chose, so the one the user chose before gives way, as if this had just been opened.
+          if (grounds.current.has(tile.id) && !tile.background && previewCapable(tile.id) && !layout.current.pinned.has(tile.id))
+            for (const entry of documentsOpen(api)) if (entry.id !== tile.id && !entry.pinned && !grounds.current.has(entry.id)) closeDocument(api, entry.id);
+        }
       }
+      grounds.current = new Set(Object.values(tiles).filter(tile => tile.background).map(tile => tile.id));
       endLostExpand(api);
     } finally { suppress.current = false; }
     planSoon(); saveSoon();
@@ -831,6 +889,7 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
   useEffect(() => { if (ready && active && apiRef.current) reveal(apiRef.current, active); }, [active, ready]);
   useEffect(() => {
     if (!ready || !focusRequest || !apiRef.current) return;
+    for (const id of focusRequest.before ?? []) reveal(apiRef.current, id, true, true);
     if (apiRef.current.getPanel(focusRequest.id)) reveal(apiRef.current, focusRequest.id, focusRequest.quiet, focusRequest.passive); else pendingFocus.current = focusRequest;
   }, [focusRequest, ready]);
   useEffect(() => {
@@ -840,10 +899,12 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
   }, [maximizedPanel, ready]);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "m") { event.preventDefault(); handle.toggleExpand(); return; }
+    // Alt+M works in the text too. Ctrl+M, the older key, does not: there it is the text's own switch (editor/editorKeys.ts). AltGr comes as both.
+    if ((event.ctrlKey || event.metaKey) !== event.altKey && !event.shiftKey && event.key.toLowerCase() === "m") { event.preventDefault(); handle.toggleExpand(); return; }
     const target = event.target as Element;
-    if (event.key === "Escape" && expand.current !== null && !event.defaultPrevented
-      && !target.closest?.("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=true], .monaco-editor, [role=menu], [role=dialog]")) {
+    // The text editor keeps an Escape that it uses itself (a list, the search field), and the key does not come here then.
+    if (event.key === "Escape" && expand.current !== null && !event.defaultPrevented && !event.nativeEvent.isComposing
+      && (target.closest?.(".monaco-editor") || !target.closest?.("input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=true], [role=menu], [role=dialog]"))) {
       event.preventDefault();
       restoreExpand();
     }
@@ -864,7 +925,7 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
       <DockviewReact
         className="dockview-theme-dark" components={components} tabComponents={tabComponents} defaultTabComponent={TileTab}
         rightHeaderActionsComponent={GroupActions} watermarkComponent={EmptyCentre} noPanelsOverlay="emptyGroup" onReady={onReady}
-        dndEdges={false} disableFloatingGroups
+        dndEdges={false} disableFloatingGroups floatingGroupBounds="boundedWithinViewport"
       />
     </div>
   </WorkspaceContext.Provider></TileContext.Provider>;

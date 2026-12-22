@@ -39,14 +39,14 @@ describe("a service that is late or gone", () => {
   let root: Root;
   let said: string[];
   let retry: () => void;
-  let ended: number;
+  let ended: number, endedRuns: Readonly<Record<string, string>>;
   let revision: (root: string) => string;
   let seen: unknown[];
   let healthKnown: boolean;
   const known = () => healthKnown;
   function Window() {
     const daemon = useDaemon();
-    ended = daemon.runsEnded;
+    ended = daemon.runsEnded; endedRuns = daemon.endedRuns;
     revision = daemon.runsRevision;
     healthKnown = daemon.health !== null;
     seen.push(daemon.lastEvent?.type);
@@ -192,6 +192,7 @@ describe("a service that is late or gone", () => {
     });
     expect(new Set(seen)).toEqual(new Set(["job.log"]));
     expect(ended).toBeGreaterThan(before);
+    expect(endedRuns).toEqual({ "sim-1": "failed" });
     const then = ended;
     await refuse();
     await wait(500);

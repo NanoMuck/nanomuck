@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { useUnsaved } from "../ide/unsaved";
 import type { LibreLaneVariable } from "../types";
@@ -32,8 +32,10 @@ function display(value: unknown): string { return value === null || value === un
 
 /** Grouped key parameters: current value (yours or the default), units and description;
  * edits become project overrides, type-checked against the installed LibreLane. */
-export function KeyParameters({ descriptorPath, overrides, disabled, onSave, onOpenAll }: {
+export function KeyParameters({ descriptorPath, overrides, disabled, focus, onFocused, onSave, onOpenAll }: {
   descriptorPath: string; overrides: Overrides; disabled: boolean;
+  /** The setting that a finding is about: its group opens and its field gets the cursor. */
+  focus?: string | null; onFocused?: () => void;
   onSave: (next: Overrides) => Promise<void>; onOpenAll: () => void;
 }) {
   const [variables, setVariables] = useState<Map<string, LibreLaneVariable> | null>(null);
@@ -53,7 +55,17 @@ export function KeyParameters({ descriptorPath, overrides, disabled, onSave, onO
   const groups = useMemo(() => PARAMETER_GROUPS.map((group) => ({ ...group, variables: group.names.map((name) => variables?.get(name)).filter((item): item is LibreLaneVariable => Boolean(item && item.editable && !item.ownedBy)) })).filter((group) => group.variables.length), [variables]);
   const dirty = inOrder(draft) !== inOrder(overrides);
   useUnsaved("ASIC flow settings", dirty || numbers.reason !== null, "flow"); // this form stands in the ASIC flow panel
-  const changed = Object.keys(draft).filter((name) => groups.some((group) => group.variables.some((variable) => variable.name === name)));
+  const changed = Object.keys(draft).length;
+  const elsewhere = variables ? Object.keys(draft).filter((name) => !groups.some((group) => group.variables.some((variable) => variable.name === name))).length : 0;
+  const box = useRef<HTMLElement>(null);
+  const [named, setNamed] = useState<{ name: string; here: boolean } | null>(null);
+  useEffect(() => {
+    if (!focus || !variables) return;
+    const field = box.current?.querySelector<HTMLElement>(`[aria-label="${focus}"]`), group = field?.closest("details");
+    if (group) group.open = true;
+    field?.scrollIntoView?.({ block: "center" }); field?.focus({ preventScroll: true });
+    setNamed({ name: focus, here: Boolean(field) }); onFocused?.();
+  }, [focus, variables]);
 
   const set = (name: string, value: unknown) => setDraft((current) => ({ ...current, [name]: value }));
   const reset = (name: string) => {
@@ -61,8 +73,9 @@ export function KeyParameters({ descriptorPath, overrides, disabled, onSave, onO
     setResets((current) => ({ ...current, [name]: (current[name] ?? 0) + 1 }));
   };
 
-  return <section className="key-parameters" aria-label="Key parameters">
-    <div className="flow-section-title"><strong>Key parameters</strong><small>{changed.length ? `${changed.length} set by you` : "all at defaults"}</small></div>
+  return <section className="key-parameters" aria-label="Key parameters" ref={box}>
+    <div className="flow-section-title"><strong>Key parameters</strong><small>{changed ? `${changed} set by you${elsewhere ? `, ${elsewhere} only in All LibreLane variables` : ""}` : "all at defaults"}</small></div>
+    {named && !named.here && <p role="status">The installed LibreLane has no {named.name} to set here. Look in All LibreLane variables.</p>}
     {error && <p className="runtime-error">{error}</p>}
     {!variables && !error && <p className="muted">Reading the installed LibreLane's variables…</p>}
     {groups.map((group) => <details key={group.title} open={group.variables.some((variable) => variable.name in draft)}>
@@ -72,7 +85,7 @@ export function KeyParameters({ descriptorPath, overrides, disabled, onSave, onO
         const own = Object.prototype.hasOwnProperty.call(draft, variable.name);
         const value = own ? draft[variable.name] : variable.default;
         const kind = editorKind(variable.type);
-        return <div key={variable.name} className={`key-param ${own ? "own" : ""}`} title={variable.description}>
+        return <div key={variable.name} className={`key-param ${own ? "own" : ""} ${named?.name === variable.name ? "named" : ""}`} title={variable.description}>
           <label><code>{variable.name}</code><small>{variable.description.split(". ")[0]}{variable.units ? ` (${variable.units})` : ""}</small></label>
           <div className="key-param-value">
             {kind === "bool" ? <input type="checkbox" aria-label={variable.name} checked={Boolean(value)} disabled={disabled} onChange={(event) => set(variable.name, event.target.checked)} />

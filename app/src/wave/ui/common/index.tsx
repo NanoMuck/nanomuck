@@ -54,7 +54,8 @@ export function FileTools(props: { integration: Tools; host: CommandHost; run(co
       {props.canProbe && !tight ? (
         <button type="button" className="wave-tool" data-tool="follow" aria-pressed={integration.follow} onClick={integration.toggleFollow}>{S.follow.toggle}</button>
       ) : null}
-      {host.files?.canSave && !tight ? (
+      {/* Without room the menu of the panel has Save view. While something is not saved the button stays: it is the only mark of that. */}
+      {host.files?.canSave && (!tight || integration.dirty) ? (
         <button
           type="button" className="wave-tool" data-command="view.save" aria-disabled={saveState.ok ? undefined : true}
           title={integration.dirty ? S.view.unsaved : save.title} onClick={() => props.run(save)}

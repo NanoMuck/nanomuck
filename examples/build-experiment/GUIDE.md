@@ -37,7 +37,7 @@ Commands in **bold** are in the search box: press Ctrl+Shift+P and type the name
 6. **Read the table.** Open **Runs & comparison**. Compare the core area, the packing, the setup slack
    and the design-rule errors.
 7. **Decide.** Choose the variant you would take and say why, in one sentence with two numbers.
-   **Review promotion…** shows what would change in the project. Confirm it, or leave the project as
+   **Use in project…** shows what would change in the project. Confirm it, or leave the project as
    it is. After a change run **Build ASIC** again: the project then has a result of its own.
 
 ## Expected observations
@@ -50,7 +50,7 @@ Commands in **bold** are in the search box: press Ctrl+Shift+P and type the name
 | 6 | setup slack that hardly moves | packing is not the way to a faster circuit |
 
 **What this teaches about NanoMuck:** an experiment never touches your project. Every variant runs
-on a copy with its own settings, log and result, and only **Review promotion…** writes something back.
+on a copy with its own settings, log and result, and only **Use in project…** writes something back.
 
 ## Parameters and safe experiments
 

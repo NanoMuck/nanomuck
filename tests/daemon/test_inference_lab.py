@@ -154,6 +154,36 @@ def mutated(mutate):
     return data
 
 
+def test_the_small_lab_in_the_guide_is_complete(tmp_path):
+    """docs/INFERENCE_LAB.md, "A lab in a project of your own": what a person copies must work."""
+    text = (REPO / "docs/INFERENCE_LAB.md").read_text(encoding="utf-8")
+    part = text.split("## A lab in a project of your own\n")[1].split("\n## ")[0]
+    lab = json.loads(part.split("```json\n")[1].split("```")[0])
+    root = tmp_path / "neuron"
+    put(root / "src/neuron.sv", "module neuron; endmodule\n")
+    put(root / "tb/neuron_tb.sv", "module neuron_tb; endmodule\n")
+    put(root / "ref/neuron.py", "print('reference')\n")
+    put(root / LAB_PATH, json.dumps(lab))
+    put(root / "neuron.nanomuck", json.dumps({
+        "schemaVersion": 1, "name": "Neuron",
+        "design": {"top": "neuron", "sources": ["src/neuron.sv"],
+                   "testbenches": ["tb/neuron_tb.sv"], "includeDirs": ["generated"]},
+        "simulation": {"engine": "verilator", "top": "neuron_tb", "trace": True}}))
+    (root / "generated").mkdir()
+    projects = ProjectService()
+    info = projects.open(str(root / "neuron.nanomuck"))
+    load = load_lab(projects, info)
+    assert (load.errors, load.warnings) == ([], [])
+    assert apply(projects, info, "neuron", {}).descriptor["design"]["defines"] == {"SB_BITS": "8"}
+    report = json.loads(part.split("at least `")[1].split("`")[0])
+    line = part.split("at the end: `")[1].split("`")[0]
+    capture = SbResultCapture(None)
+    capture.line = line
+    result = capture.parsed()
+    assert (result["bench"], result["vectors"], result["mismatches"]) == ("neuron_tb", 32, 0)
+    assert params_match(report, {"SB_BITS": 8}) is True and report["vectors"] == 32
+
+
 # ------------------------------------------------------------------ SB_RESULT capture
 
 

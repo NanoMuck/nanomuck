@@ -8,6 +8,7 @@
  * A lesson never starts a run and never grades a design. It says what to press and shows what the window then knows.
  */
 import { PROJECT_EXAMPLES } from "../templates";
+import type { CheckCardId } from "../ide/checkWish";
 import type { DocPage } from "../ide/docs";
 import type { Checkable, ProjectNeed } from "./tourFacts";
 
@@ -19,6 +20,8 @@ export interface TourStep extends Checkable {
   more: string;
   /** The command behind "Show me". Only commands that open something (SAFE_GO). */
   go?: string;
+  /** With `go` to Characterization & signoff: the card whose button the step names. */
+  card?: CheckCardId;
   stuck: string;
   /** The help page with the rest. */
   page?: DocPage;
@@ -155,12 +158,12 @@ export const LESSONS: readonly TourLesson[] = [
     { id: "panels.open", say: "Open **Results** from the main menu, under Panels.", go: "panel.go.results", done: "results", page: "workspace",
       more: "All panels are listed there, with a tick at the open ones. Opening a panel that is open already brings it to the front.",
       stuck: "A panel that cannot open here says why, for example that the project has no chip section." },
-    { id: "panels.expand", say: "Press Ctrl+M to enlarge a panel, then Escape.", page: "workspace",
+    { id: "panels.expand", say: "Press Alt+M to enlarge a panel, then Escape.", page: "workspace",
       more: "It is useful for waveforms and layouts. The command is called **Expand panel, or restore it**. The menu of every panel has it too.",
-      stuck: "Click into the panel first. In the text editor Ctrl+M means something else: take another panel, or double-click its tab." },
-    { id: "panels.problems", say: "Press Ctrl+Shift+M to open Problems, then choose **History**.", go: "view.runs", done: "history", page: "workspace",
+      stuck: "Click into the panel first, or double-click its tab. In a terminal the key belongs to the terminal: take the tab there." },
+    { id: "panels.problems", say: "Is Problems not in front? Press Ctrl+Shift+M. Then choose **History**.", go: "view.runs", done: "history", page: "workspace",
       more: "**Current** lists open findings, **History** lists every run of this project. A run stays there with its files until you delete it.",
-      stuck: "The same keys close it again. **No runs yet.** is a normal answer in a new project." },
+      stuck: "In front already? Then the same keys close it: press them once more. **No runs yet.** is a normal answer in a new project." },
     { id: "panels.reset", say: "Search for **Reset this layout** and run it.", page: "workspace",
       more: "It brings the panels of this stage back to their first places. Use it when you lost something on the way.",
       stuck: "It changes places and sizes only. No file and no run is touched." },
@@ -254,8 +257,8 @@ export const LESSONS: readonly TourLesson[] = [
     { id: "waves.clock", say: "Select the clock, press Shift+Right, C and K. Read its period.", page: "waveforms",
       more: "Shift+Right goes to the next rising edge. C sets a second cursor one period later. K shows what lies between them: period, frequency and how long the signal is high.",
       stuck: "Only a pulse width? Then there is one cursor: press C. Between the two cursors the signal must rise at least twice: press F, then move them apart." },
-    { id: "waves.probe", say: "Turn on **Cross-probe**, then double-click a signal name.", done: "signal", page: "waveforms",
-      more: "The window then shows the same signal in the source and in the hierarchy, where it finds it. **Design hierarchy** offers the same way back.",
+    { id: "waves.probe", say: "Close **Measure**, turn on **Cross-probe**, then double-click a signal name.", done: "signal", page: "waveforms",
+      more: "The window then shows the same signal in the source and in the hierarchy, where it finds it. Measure and Cross-probe together leave little room for the waves: K closes and opens Measure.",
       stuck: "With the keyboard: select the row and press Enter. It finds exact names in saved sources, not signals that a tool renamed." },
     { id: "waves.keys", say: "Press ? in the viewer to see every key.", page: "waveforms",
       more: "Two cursors, markers, groups, search for a value: everything is there. The help page Waveforms lists the same keys.",
@@ -275,13 +278,13 @@ export const LESSONS: readonly TourLesson[] = [
     { id: "check.panel", say: "Open **Characterization & signoff** and read **Digital checks**.", go: "tools.characterization", done: "characterization", page: "characterization",
       more: "Each card says what it checks, what it needs and what it does not say. Nothing starts until you press a button.",
       stuck: "A card with **Set up in Project build settings** needs a section in the project first. The button leads there." },
-    { id: "check.lint", say: "Press **Run lint** and read its answer.", go: "tools.characterization", done: "linted", run: "rtl_lint", tools: "simulator", page: "characterization",
+    { id: "check.lint", say: "Press **Run lint** and read its answer.", go: "tools.characterization", card: "lint", done: "linted", run: "rtl_lint", tools: "simulator", page: "characterization",
       more: "Lint finds unequal widths, unused signals and missing cases without running the design. It also counts when it finds something: you read its answer.",
       stuck: "A warning is a question, not an error. Its line opens from the list of problems." },
-    { id: "check.formal", say: "Press **Run formal checks** if the project has properties.", go: "tools.characterization", done: "formal", run: "digital_verification", prefix: "formal-", project: "formal", tools: "runtime", page: "characterization",
+    { id: "check.formal", say: "In **Digital checks**, press **Run formal checks** if the project has properties.", go: "tools.characterization", card: "formal", done: "formal", run: "digital_verification", prefix: "formal-", project: "formal", tools: "runtime", page: "characterization",
       more: "The tool tries all inputs up to the depth that the project sets. A broken property comes with a waveform of the shortest way to it.",
       stuck: "This needs a project with a formal section. The FIFO Lab has one. Else skip the step." },
-    { id: "check.reset", say: "Press **Run review** under **Clock / reset review**.", go: "tools.characterization", done: "resets", run: "digital_verification", prefix: "cdc-", tools: "runtime", page: "characterization",
+    { id: "check.reset", say: "In **Digital checks**, press **Run review** under **Clock / reset review**.", go: "tools.characterization", card: "cdc", done: "resets", run: "digital_verification", prefix: "cdc-", tools: "runtime", page: "characterization",
       more: "It lists where signals pass from one clock to another and which registers have a reset. It looks at the structure only.",
       stuck: "It is a list for a person to read, so it ends as a review. That is not an error." },
     { id: "check.import", say: "Open **Import RTL / FPGA → ASIC**: here your own code comes in.", go: "file.import", done: "handoff", project: "none", page: "fpgaToAsic",
@@ -413,7 +416,7 @@ export const LESSONS: readonly TourLesson[] = [
     { id: "analog.repair", say: "Undo the change, save, and press F5: it must pass again.", go: "stage.simulate", done: "spice", run: "analog_simulation", tools: "simulator", page: "analogWorkbench",
       more: "A circuit without limits never fails, so it also never tells you that something broke. The limits of a sample stand in its project file under checks.",
       stuck: "Still failing? Compare the line of the part with GUIDE.md: in the RC low-pass it reads value=1k." },
-    { id: "analog.spread", say: "Press **Run Monte Carlo** in **Characterization & signoff**.", go: "tools.characterization", done: "spread", run: "monte_carlo", project: "spread", tools: "simulator", page: "characterization",
+    { id: "analog.spread", say: "Press **Run Monte Carlo** in **Characterization & signoff**.", go: "tools.characterization", card: "mc", done: "spread", run: "monte_carlo", project: "spread", tools: "simulator", page: "characterization",
       more: "It repeats the circuit with small random changes of its parts and counts how many stay inside the limits. This can take several minutes.",
       stuck: "It needs a project with such a section; the RC low-pass has one. The spread of a sample is not a promise for real parts." },
     { id: "analog.ac", say: "Choose **AC frequency response**, then press **Save analysis settings**.", go: "panel.go.design", done: "acChosen", page: "analogWorkbench",
@@ -422,9 +425,9 @@ export const LESSONS: readonly TourLesson[] = [
     { id: "analog.ac-run", say: "Press F5 to run the new analysis.", go: "stage.simulate", done: "spiceAgain", run: "analog_simulation", tools: "simulator", page: "analogWorkbench",
       more: "The chosen source gets the size 1, so the curve shows the gain directly. The limits belong to the first kind of run: the output says **Not checked** for each.",
       stuck: "Does it say that the source is missing? Write the name of the source as it stands in the drawing." },
-    { id: "analog.corner", say: "Press K in the curve and read the **-3 dB bandwidth**.", page: "waveforms",
+    { id: "analog.corner", say: "Press **Measure** above the curve and choose **-3 dB bandwidth**.", page: "waveforms",
       more: "There the output has fallen to about 71 percent. Compare with 1 / (2πRC). Then choose **Transient** again and save, so that the limits count again.",
-      stuck: "It needs the curves of the AC run. **Not reached in this sweep** means: choose a higher end frequency and run again." },
+      stuck: "It needs the curves of the AC run. In a narrow view the entry stands in the ... menu. **Not reached in this sweep** means: choose a higher end frequency and run again." },
   ]),
 
   lesson({
@@ -474,7 +477,7 @@ export const LESSONS: readonly TourLesson[] = [
       more: "Compare the digital input with the output of the circuit. A slow filter turns the share of time at 1 into a voltage.",
       stuck: "The circuit run must be at least as long as the recorded signal: look at the end time in **Analysis settings**." },
     { id: "mixed.signal", say: "Open **Design suite** and find **Recorded digital → analog handoff**.", go: "tools.suite", done: "suite", page: "designSuite",
-      more: "It does the same for any signal of any simulation: you name the run, the signal and the node of the circuit.",
+      more: "It does the same for any signal: you choose the signal and name the node of the circuit. A right click on a signal in its waveform leads to the same dialog.",
       stuck: "It stands in the part **Tools & workflow**, under the other engineering actions." },
     { id: "mixed.limits", say: "Open GUIDE.md and read what this project does not prove.", go: "panel.go.explorer", done: "guideFile", page: "examples",
       more: "The guide of a sample ends with its limits. Read them before you use a number from it.",
@@ -614,9 +617,9 @@ export const LESSONS: readonly TourLesson[] = [
     { id: "chip.build", say: "Press the build button in the top bar and let it run.", go: "stage.build", done: "built", run: "asic_flow", tools: "builder", page: "tinyTapeout",
       more: "A tile takes some minutes, a whole chip can take hours. You may close this lesson; the build goes on.",
       stuck: "The first error in Problems is the one to read. A design that is too large for its tile fails in placement." },
-    { id: "chip.findings", say: "Repair every finding, or press **Waive…** and write the reason.", go: "view.problems", done: "buildClean", page: "workspace",
-      more: "A waiver is a written decision of a person. It stays in the report with its reason and does not repair anything.",
-      stuck: "A broken design rule or a wrong connection cannot be waived. Repair it and build again." },
+    { id: "chip.findings", say: "Repair every finding, or press **Accept with reason…** and write why.", go: "view.problems", done: "buildClean", page: "workspace",
+      more: "This is a written decision of a person. It stays in the report with its reason and does not repair anything.",
+      stuck: "A broken design rule or a wrong connection cannot be accepted. Repair it and build again." },
     { id: "chip.export", say: "In your target, press **Export repository**.", go: "tools.guide", page: "tinyTapeout",
       more: "It writes the files in the form the shuttle expects into a folder on this PC. It sends nothing.",
       stuck: "It is allowed only for the newest accepted build of the saved files. Did a file change since? Build again." },

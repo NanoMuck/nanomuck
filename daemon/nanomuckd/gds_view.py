@@ -45,7 +45,23 @@ CHECK_EVERY = 8192  # shapes between looks at the clock and at the "client has g
 # A whole chip seen at once holds more shapes than one answer may carry, and the layer that comes
 # first would use up the cap alone: half of the pads were missing in the picture. The scan then
 # starts again and leaves out the smaller shapes, up to this many times the size that was asked for.
-COARSEST = 16
+COARSEST = 64
+# A finished chip has tens of millions of shapes, and one view of it shows the 120,000 largest at
+# most. Above FAR_FROM shapes the larger ones are looked for once and kept by size (``_Far``), so
+# that a turn of the mouse wheel does not walk through the whole chip again. FAR_VISITED shapes at
+# most are looked at for that, and FAR_SHAPES at most are kept (some 100 MB). The smallest that is
+# kept is one part in FAR_PART of the longer side of the chip: about a pixel of the whole picture.
+# A view of the whole chip is content with the first part, which is found in half of the time.
+FAR_FROM = 400_000
+FAR_VISITED = 6_000_000
+FAR_SHAPES = 1_000_000
+FAR_PART = (250, 1000)
+FAR_BANDS = 11
+# What a view may spend on the shapes that are smaller than those before it shows it without them.
+FINE_VISITED = 2_000_000
+FINE_SECONDS = 3.0
+SMALL_COUNTED = 2_000_000  # the count of what is too small is a note: it ends there, in a second
+SMALL_EACH = 20_000  # but every layer is counted this far, so that none only says "at least 1"
 WATCH_SECONDS = 0.25  # how often a running window asks whether its client is still there
 MAX_INSTANCES = 4_000
 COUNT_LIMIT_BYTES = 150 * 1024 * 1024  # above this, per-layer shape counts are skipped
@@ -63,7 +79,8 @@ class GdsAbandoned(GdsError):
     """The client that asked for a window went away before it was computed."""
 
 
-_cache: dict[str, tuple[tuple[int, int], db.Layout]] = {}
+# The stamp of a file, its layout, and what was found out about it (``_known``).
+_cache: dict[str, tuple[tuple[int, int], db.Layout, dict[Any, Any]]] = {}
 _order: list[str] = []
 _lock = Lock()
 
@@ -90,13 +107,19 @@ def _load(path: Path) -> db.Layout:
             layout.read(str(path))
         except RuntimeError as error:  # klayout raises RuntimeError for malformed streams
             raise GdsError(f"{path.name} is not a readable GDSII file: {error}") from error
-        _cache[key] = (stamp, layout)
+        _cache[key] = (stamp, layout, {})
         if key in _order:
             _order.remove(key)
         _order.append(key)
         while len(_order) > CACHE_SIZE:
             _cache.pop(_order.pop(0), None)
         return layout
+
+
+def _known(layout: db.Layout) -> dict[Any, Any]:
+    """Room for what was found out about a layout. It goes when the file changes."""
+    with _lock:
+        return next((known for _, held, known in _cache.values() if held is layout), {})
 
 
 def _top(layout: db.Layout, name: str | None) -> db.Cell:
@@ -191,7 +214,8 @@ def window(path: Path, bbox_um: tuple[float, float, float, float], *,
     scan stops, ``truncated`` is true and ``limit`` says which one ("shapes", "vertices" or "work").
     Before that it tries to leave out small shapes instead of whole layers: when ``min_size_um``
     is given and a bound is reached, the view is scanned again for larger shapes only, and
-    ``drawnSizeUm`` says from which size on (None when nothing more was left out).
+    ``drawnSizeUm`` says from which size on (None when nothing more was left out). A big chip has
+    its larger shapes ready (``_Far``) and is not scanned for them.
     ``stop`` is set by the caller when nobody waits for the answer any more; the scan then ends
     with ``GdsAbandoned``."""
     for value in (*bbox_um, min_size_um):
@@ -228,7 +252,11 @@ def window(path: Path, bbox_um: tuple[float, float, float, float], *,
                 "datatype": info_.datatype, "boxes": [], "polygons": [],
                 "skippedSmall": skipped_small}
 
-    for index in layout.layer_indexes():
+    wanted = [index for index, one in ((i, layout.get_info(i)) for i in layout.layer_indexes())
+              if layers is None or f"{one.layer}/{one.datatype}" in layers]
+    chosen = (_far_view(layout, cell, box, layers, wanted, min_dbu, max_shapes, stop)
+              if min_dbu else None)
+    for index in layout.layer_indexes() if chosen is None else ():
         info_ = layout.get_info(index)
         key = f"{info_.layer}/{info_.datatype}"
         if layers is not None and key not in layers:
@@ -274,22 +302,28 @@ def window(path: Path, bbox_um: tuple[float, float, float, float], *,
         if truncated:
             break
     if truncated and min_dbu:
-        coarse = _coarse(layout, cell, box, layers, min_dbu, max_shapes, stop, seconds,
+        chosen = _coarse(layout, cell, box, layers, min_dbu, max_shapes, stop, seconds,
                          max_visited)
-        if coarse is not None:
-            found, drawn_dbu = coarse
-            truncated, limit, result_layers = False, None, []
-            for index, shapes, skipped_small in found:
-                one = entry(layout.get_info(index), skipped_small)
-                for _, shape in shapes:
-                    if isinstance(shape, db.Box):
-                        one["boxes"].append([um(shape.left), um(shape.bottom), um(shape.right),
-                                             um(shape.top)])
-                    else:
-                        one["polygons"].append([[c for point in shape.each_point_hull()
-                                                 for c in (um(point.x), um(point.y))]])
-                result_layers.append(one)
-            budget = max_shapes - sum(len(shapes) for _, shapes, _ in found)
+    if chosen is not None:
+        found, size_dbu, more_small = chosen
+        # An answer holds up to four million numbers. In a grid of whole parts of a micrometre a
+        # division gives the same as ``um`` in a third of the time.
+        parts = round(scale)
+        plain = parts <= 10_000 and math.isclose(parts * dbu, 1, rel_tol=1e-9)
+        drawn_dbu = None if size_dbu == min_dbu else size_dbu
+        truncated, limit, result_layers = False, None, []
+        for index, shapes, skipped_small in found:
+            one = entry(layout.get_info(index), skipped_small)
+            if index in more_small:
+                one["skippedMore"] = True  # there are at least that many
+            for _, shape in shapes:
+                box_ = isinstance(shape, db.Box)
+                ring = ((shape.left, shape.bottom, shape.right, shape.top) if box_ else
+                        [c for point in shape.each_point_hull() for c in (point.x, point.y)])
+                ring = [c / parts for c in ring] if plain else [um(c) for c in ring]
+                one["boxes" if box_ else "polygons"].append(ring if box_ else [ring])
+            result_layers.append(one)
+        budget = max_shapes - sum(len(shapes) for _, shapes, _ in found)
     instances: list[dict[str, Any]] = []
     instances_truncated = False
     if cells:
@@ -312,24 +346,47 @@ def window(path: Path, bbox_um: tuple[float, float, float, float], *,
             "limit": limit, "instances": instances, "instancesTruncated": instances_truncated}
 
 
+# (layer, [(size, shape)], how many smaller ones) for each layer, the size from which on, and the
+# layers that have more smaller ones than were counted.
+_Chosen = tuple[list[tuple[int, list[tuple[int, Any]], int]], int, set[int]]
+
+
+def prepare(path: Path, *, top: str | None = None, layers: set[str] | None = None) -> bool:
+    """Sorts one layer more of a big layout that is being looked at, for the nearer views to come.
+    False: nothing is left to do."""
+    layout = _load(path)
+    cell, known = _top(layout, top), _known(layout)
+    key = ("far", cell.cell_index(), FAR_PART[-1])
+    if ("far", cell.cell_index(), FAR_PART[0]) not in known:
+        return False
+    far = known[key] = known.get(key) or _Far(layout, cell, FAR_PART[-1])
+    for index in layout.layer_indexes():
+        one = layout.get_info(index)
+        if index not in far.layers and (layers is None or f"{one.layer}/{one.datatype}" in layers):
+            return far.add(index)
+    return False
+
+
 def _coarse(layout: db.Layout, cell: db.Cell, box: db.Box, layers: set[str] | None, min_dbu: int,
             max_shapes: int, stop: Event | None, seconds: float, max_visited: int,
-            ) -> tuple[list[tuple[int, list[tuple[int, Any]], int]], int] | None:
+            first: int | None = None, last: int | None = None) -> _Chosen | None:
     """The shapes of a window that holds too many: the largest ones of every layer.
 
     Whenever the shapes found so far pass a bound, the size from which a shape counts doubles and
     the smaller ones are dropped again, in all layers alike. A cell with nothing that large on a
     layer is not entered, which is what makes a chip with twenty million shapes bearable. Returns
     (layer, [(size, shape)], skipped) per layer and that size, or None when a bound holds even at
-    COARSEST times the size that was asked for."""
-    size, started, visited = min_dbu * 2, time.monotonic(), 0
+    COARSEST times the size that was asked for. ``first`` and ``last`` are other sizes to begin and
+    to end with."""
+    size, started, visited = first or min_dbu * 2, time.monotonic(), 0
+    last = last or min_dbu * COARSEST
     found: list[tuple[int, list[tuple[int, Any]], int]] = []
     count = corners = 0
     for index in layout.layer_indexes():
         info_ = layout.get_info(index)
         if layers is not None and f"{info_.layer}/{info_.datatype}" not in layers:
             continue
-        largest = _largest_shapes(layout, index, min_dbu * COARSEST)
+        largest = _largest_shapes(layout, index)
         shapes: list[tuple[int, Any]] = []
         skipped_small = 0
         scan = cell.begin_shapes_rec_touching(index, box)
@@ -353,7 +410,7 @@ def _coarse(layout: db.Layout, cell: db.Cell, box: db.Box, layers: set[str] | No
             corners += 0 if is_box else polygon.num_points_hull()
             while count > max_shapes or corners > MAX_VERTICES:
                 size *= 2
-                if size > min_dbu * COARSEST:
+                if size > last:
                     return None
                 found = [(i, [one for one in kept if one[0] >= size],
                           skipped + sum(one[0] < size for one in kept))
@@ -366,24 +423,209 @@ def _coarse(layout: db.Layout, cell: db.Cell, box: db.Box, layers: set[str] | No
                               for _, one in everything)
         if shapes or skipped_small or largest[cell.cell_index()] > 0:
             found.append((index, shapes, max(1, skipped_small) if not shapes else skipped_small))
-    return found, size
+    return found, size, set()
 
 
-def _largest_shapes(layout: db.Layout, index: int, enough: int) -> dict[int, int]:
+def _largest_shapes(layout: db.Layout, index: int) -> dict[int, int]:
     """For every cell the size of the largest shape on this layer in it and in the cells below.
-    The search in a cell ends at ``enough``."""
+    It is looked for once in a file: it took a second of every view of a whole chip."""
+    known = _known(layout)
+    if ("largest", index) in known:
+        return known["largest", index]
     largest: dict[int, int] = {}
     for cell_index in layout.each_cell_bottom_up():
         cell = layout.cell(cell_index)
         most = max((largest[child] for child in cell.each_child_cell()), default=0)
-        if not cell.bbox(index).empty():
+        around = cell.bbox(index)
+        if not around.empty() and max(around.width(), around.height()) > most:
             for shape in cell.shapes(index).each():
-                if most >= enough:
-                    break
                 shape_box = shape.bbox()
                 most = max(most, shape_box.width(), shape_box.height())
         largest[cell_index] = most
+    known["largest", index] = largest
     return largest
+
+
+def _placed(layout: db.Layout, cell: db.Cell) -> dict[int, int]:
+    """How often each cell stands in this one, counted through all the cells between."""
+    known, key = _known(layout), ("placed", cell.cell_index())
+    if key not in known:
+        placed = {cell.cell_index(): 1}
+        for index in layout.each_cell_top_down():
+            times = placed.get(index, 0)
+            for one in layout.cell(index).each_inst() if times else ():
+                placed[one.cell_index] = (placed.get(one.cell_index, 0)
+                                          + times * max(1, one.na) * max(1, one.nb))
+        known[key] = placed
+    return known[key]
+
+
+class _Far:
+    """The larger shapes of a big layout, without its cells and sorted by size.
+
+    Band n holds the shapes from ``unit * 2**n`` on, up to the next band. ``low`` is the lowest band
+    that is whole. A layer is added when a view first asks for it. How many shapes that looks at is
+    counted beforehand, from the cells and how often each is placed: a small file can say 2**40."""
+
+    def __init__(self, layout: db.Layout, cell: db.Cell, part: int) -> None:
+        self.layout, self.cell = layout, cell
+        around = cell.bbox()
+        self.unit = max(1, max(around.width(), around.height()) // part)
+        self.low, self.visited, self.kept = 0, 0, [0] * FAR_BANDS
+        self.flat = db.Layout()
+        self.bands = [self.flat.create_cell(f"BAND{n}") for n in range(FAR_BANDS)]
+        self.layers: dict[int, int] = {}
+        self.placed = _placed(layout, cell)
+
+    @property
+    def size(self) -> int:
+        """Every shape that is at least this large is in the bands."""
+        return self.unit << self.low
+
+    def _raise(self) -> None:
+        self.bands[self.low].clear_shapes()
+        self.kept[self.low] = 0
+        self.low += 1
+
+    def add(self, index: int, stop: Event | None = None) -> bool:
+        """The shapes of one layer. False: there are too many to look at them all."""
+        if self.low >= FAR_BANDS:
+            return False
+        largest = _largest_shapes(self.layout, index)
+        while True:
+            if self.low >= FAR_BANDS:
+                return False
+            visits = sum(times * self.layout.cell(one).shapes(index).size()
+                         for one, times in self.placed.items() if largest[one] >= self.size)
+            if self.visited + visits <= FAR_VISITED:
+                break
+            self._raise()
+        layer = self.flat.insert_layer(self.layout.get_info(index))
+        into = [band.shapes(layer) for band in self.bands]
+        scan = self.cell.begin_shapes_rec(index)
+        scan.unselect_cells([one for one, most in largest.items()
+                             if most < self.size and one != self.cell.cell_index()])
+        low, unit, top = self.low, self.unit, FAR_BANDS - 1
+        for n, polygon in enumerate(db.Region(scan).each() if visits else ()):
+            if n % CHECK_EVERY == 0 and stop is not None and stop.is_set():
+                self.flat.delete_layer(layer)
+                raise GdsAbandoned("Nobody is waiting for this window any more")
+            around = polygon.bbox()
+            band = min((max(around.width(), around.height()) // unit).bit_length() - 1, top)
+            if band >= low:
+                into[band].insert(around if polygon.is_box() else polygon)
+        self.visited += visits
+        self.layers[index] = layer
+        self.kept = [kept + shapes.size() for kept, shapes in zip(self.kept, into, strict=True)]
+        while self.low < FAR_BANDS and sum(self.kept) > FAR_SHAPES:
+            self._raise()
+        return self.low < FAR_BANDS
+
+    def view(self, wanted: list[int], box: db.Box, min_dbu: int, max_shapes: int,
+             stop: Event | None) -> tuple[list[tuple[int, int, Any]], int, int] | None:
+        """From the largest band down as many shapes as one answer may carry: (layer, size, shape),
+        the size from which on they are all there, and the smallest size this can answer. The sizes
+        are ``min_dbu`` and its doubles, as in ``_coarse``."""
+        floor = min_dbu
+        while floor < self.size:
+            floor *= 2
+        drawn: list[tuple[int, int, Any]] = []
+        smaller: list[tuple[int, int, Any]] = []
+        reached, corners = None, 0
+        for n in range(FAR_BANDS - 1, self.low - 1, -1):
+            size = floor
+            while size < self.unit << n:
+                size *= 2
+            if n + 1 < FAR_BANDS and size >= self.unit << n + 1:
+                break  # the band holds only what is smaller than the smallest size
+            if stop is not None and stop.is_set():
+                raise GdsAbandoned("Nobody is waiting for this window any more")
+            more, smaller = smaller, []
+            for index in wanted:
+                for shape in self.bands[n].shapes(self.layers[index]).each_touching(box):
+                    around = shape.bbox()
+                    across = max(around.width(), around.height())
+                    # What the next size would show; when that is too much already, it is not kept.
+                    into = more if across >= size else smaller
+                    if into is smaller and len(drawn) + len(more) + len(smaller) > max_shapes:
+                        continue
+                    if not shape.is_box():
+                        around = shape.polygon
+                        corners += around.num_points_hull()
+                    into.append((index, across, around))
+                if len(drawn) + len(more) > max_shapes or corners > MAX_VERTICES:
+                    return (drawn, reached, floor) if reached else None
+            drawn += more
+            reached = size
+        return (drawn, reached, floor) if reached else None
+
+
+def _far_view(layout: db.Layout, cell: db.Cell, box: db.Box, layers: set[str] | None,
+              wanted: list[int], min_dbu: int, max_shapes: int, stop: Event | None,
+              ) -> _Chosen | None:
+    """The view of a big layout from the shapes that were sorted by size, as ``_coarse`` gives it;
+    the size is ``min_dbu`` when nothing is missing. None: this layout or this view needs the scan
+    of its cells."""
+    known, top = _known(layout), cell.cell_index()
+    if ("many", top) not in known:
+        known["many", top] = sum(db.Region(cell.begin_shapes_rec(index)).count()
+                                 for index in layout.layer_indexes())
+    if known["many", top] <= FAR_FROM:
+        return None
+    seen = None
+    for part in FAR_PART:
+        far = known.get(("far", top, part)) or _Far(layout, cell, part)
+        known["far", top, part] = far
+        for index in wanted:
+            if index not in far.layers and not far.add(index, stop):
+                return None
+        seen = far.view(wanted, box, min_dbu, max_shapes, stop) if any(far.kept) else None
+        if seen is None or seen[1] > seen[2] or seen[2] == min_dbu:
+            break  # full, or nothing smaller was asked for: the smaller shapes change nothing
+    if seen is None or seen[1] > min_dbu * COARSEST:
+        return None
+    drawn, size, floor = seen
+    if size == floor > min_dbu:  # there is room for smaller ones: they are looked for in the cells
+        fine = _coarse(layout, cell, box, layers, min_dbu, max_shapes, stop, FINE_SECONDS,
+                       FINE_VISITED, first=min_dbu, last=floor // 2)
+        if fine is not None and fine[1] > min_dbu:
+            return fine
+        if fine is not None:
+            drawn = [(index, *one) for index, shapes, _ in fine[0] for one in shapes]
+            size = min_dbu
+    kept: dict[int, list[tuple[int, Any]]] = {index: [] for index in wanted}
+    for index, across, shape in drawn:
+        kept[index].append((across, shape))
+    found, cut, left = [], set(), SMALL_COUNTED
+    whole = cell.bbox().inside(box)
+    for index, shapes in kept.items():
+        if size > min_dbu:
+            small = int(not shapes and _largest_shapes(layout, index)[cell.cell_index()] > 0)
+        else:  # nothing else is missing: how many are too small to be seen is counted
+            scan = (cell.begin_shapes_rec(index) if whole else
+                    cell.begin_shapes_rec_touching(index, box))
+            scan.shape_flags = db.Shapes.SRegions  # no texts
+            if whole:  # KLayout adds up the cells for this
+                small = db.Region(scan).count() - len(shapes)
+            else:
+                most = len(shapes) + max(SMALL_EACH, left)
+                small = _count(scan, most, stop) - len(shapes)
+                left -= small
+                if small + len(shapes) == most:
+                    cut.add(index)
+        if shapes or small:
+            found.append((index, shapes, small))
+    return found, size, cut
+
+
+def _count(scan: db.RecursiveShapeIterator, most: int, stop: Event | None) -> int:
+    count = 0
+    for count, _ in enumerate(scan.each(), 1):
+        if count % CHECK_EVERY == 0 and stop is not None and stop.is_set():
+            raise GdsAbandoned("Nobody is waiting for this window any more")
+        if count == most:
+            break
+    return count
 
 
 # One window is computed at a time (see window_async). The lock belongs to the event loop that
@@ -411,6 +653,23 @@ async def _watch(disconnected: Callable[[], Awaitable[bool]], stop: Event) -> No
             stop.set()
 
 
+_preparing: dict[Path, asyncio.Task[None]] = {}
+
+
+async def _prepare(path: Path, options: dict[str, Any]) -> None:
+    """The person looks at the first picture for some seconds: that time is used. The gate is free
+    after each layer, so a view that is asked for meanwhile waits for one layer at most."""
+    try:
+        more = True
+        while more:
+            async with _gate():
+                more = await asyncio.to_thread(prepare, path, **options)
+    except GdsError:
+        pass  # the next view says what is wrong with the file
+    finally:
+        _preparing.pop(path, None)
+
+
 async def window_async(path: Path, bbox_um: tuple[float, float, float, float], *,
                        disconnected: Callable[[], Awaitable[bool]] | None = None,
                        **options: Any) -> dict[str, Any]:
@@ -428,7 +687,11 @@ async def window_async(path: Path, bbox_um: tuple[float, float, float, float], *
         stop = Event()
         watcher = asyncio.create_task(_watch(disconnected, stop)) if disconnected else None
         try:
-            return await asyncio.to_thread(window, path, bbox_um, stop=stop, **options)
+            answer = await asyncio.to_thread(window, path, bbox_um, stop=stop, **options)
+            if answer["layers"] and path not in _preparing:
+                _preparing[path] = asyncio.create_task(_prepare(
+                    path, {name: options[name] for name in ("top", "layers") if name in options}))
+            return answer
         finally:
             stop.set()
             if watcher is not None:

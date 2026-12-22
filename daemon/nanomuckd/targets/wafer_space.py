@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 from collections.abc import Callable
@@ -29,6 +30,7 @@ from typing import Any
 from nanomuckd.chip import magic_review
 from nanomuckd.hdl import posix_path
 from nanomuckd.models import BuildCheck
+from nanomuckd.targets.tinytapeout import round_closed
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,7 @@ class Domain:
     # Delay cells: OpenROAD's design repair takes them for ordinary buffers (Z = I).
     delay_cells: str
     supply: str
+    volts: float  # of the cells
 
 
 RUNS: dict[str, Run] = {
@@ -76,11 +79,12 @@ TOP_INSTANCE = "i_chip_core"  # chip_top's instance of the project's chip_core
 DOMAINS = {
     "5v": Domain(scl="gf180mcu_fd_sc_mcu7t5v0", pad="gf180mcu_fd_io", sram="gf180mcu_fd_ip_sram",
                  macros="macros_5v.json", delay_cells="gf180mcu_fd_sc_mcu7t5v0__dly*",
-                 supply="5 V core and I/O"),
+                 supply="5 V core and I/O", volts=5.0),
     "3v3": Domain(scl="gf180mcu_as_sc_mcu7t3v3", pad="gf180mcu_ocd_io",
                   sram="gf180mcu_ocd_ip_sram", macros="macros_3v3.json",
                   delay_cells="gf180mcu_as_sc_mcu7t3v3__dlybuff_*",
-                  supply="3.3 V core and I/O (community libraries; experimental upstream)"),
+                  supply="3.3 V core and I/O (community libraries; experimental upstream)",
+                  volts=3.3),
 }
 KLAYOUT_WORKERS = 2
 STA_WORKERS = 3
@@ -294,10 +298,22 @@ def block_files(descriptor: dict) -> set[str]:
 
 
 def lef_macro(text: str, cell: str) -> str | None:
-    """The MACRO section of ``cell`` in a LEF file."""
-    match = re.search(rf"^\s*MACRO\s+{re.escape(cell)}\s*$(.*?)^\s*END\s+{re.escape(cell)}\s*$",
-                      text, re.M | re.S)
-    return match.group(1) if match else None
+    """The MACRO section of ``cell`` in a LEF file. A pin can have the name of the cell: the END of
+    a pin is not the end of the block."""
+    start = re.search(rf"^\s*MACRO\s+{re.escape(cell)}\s*$", text, re.M)
+    if start is None:
+        return None
+    pin, place = None, start.end()
+    for line in text[start.end():].splitlines(keepends=True):
+        words = line.split()
+        if pin is None and words == ["END", cell]:
+            return text[start.end():place]
+        if pin is None and len(words) == 2 and words[0] == "PIN":
+            pin = words[1]
+        elif pin is not None and words == ["END", pin]:
+            pin = None
+        place += len(line)
+    return None
 
 
 def lef_pin_layers(macro: str, pin: str) -> set[str] | None:
@@ -336,6 +352,18 @@ def block_sizes(descriptor: dict, folder: Path) -> dict[str, list[float] | None]
     return sizes
 
 
+def elsewhere(folder: Path, path: str) -> str | None:
+    """Where the project has a file with the name of a missing one. Hidden folders hold the
+    files of builds, not of the project."""
+    name = path.rsplit("/", 1)[-1].lower()
+    for here, folders, files in os.walk(folder):
+        folders[:] = sorted(item for item in folders
+                            if not item.startswith(".") and item != "node_modules")
+        if found := next((item for item in sorted(files) if item.lower() == name), None):
+            return (Path(here) / found).relative_to(folder).as_posix()
+    return None
+
+
 def block_placement_errors(descriptor: dict, folder: Path) -> list[str]:
     """Own blocks whose LEF (in ``folder``, the build's copy of the project files) gives no
     outline or power pins, or that lie outside the core area or over an SRAM or another
@@ -353,7 +381,10 @@ def block_placement_errors(descriptor: dict, folder: Path) -> list[str]:
         try:
             text = (folder / block["lef"]).read_text(encoding="utf-8", errors="replace")
         except OSError:
-            errors.append(f"{name}: {block['lef']} cannot be read")
+            there = (None if (folder / block["lef"]).exists()
+                     else elsewhere(folder, block["lef"]))
+            errors.append(f"{name}: {block['lef']} is not there. A file with this name is at "
+                          f"{there}" if there else f"{name}: {block['lef']} cannot be read")
             continue
         macro = lef_macro(text, block["cell"])
         size = re.search(r"^\s*SIZE\s+([0-9.]+)\s+BY\s+([0-9.]+)\s*;", macro or "", re.M)
@@ -445,6 +476,7 @@ def status(descriptor: dict) -> dict[str, Any]:
     slots = _json(run, "slots.json")
     result: dict[str, Any] = {
         "profile": run.profile, "title": run.title, "deadline": run.deadline, "fab": run.fab,
+        "closed": round_closed(run.deadline),
         "librelaneVersion": run.librelane_version, "buildPdk": run.build_pdk,
         "precheckPdk": run.precheck_pdk, "target": target,
         "slots": [{"name": name, "dieArea": slots[name]["DIE_AREA"],

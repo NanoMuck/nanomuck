@@ -1,6 +1,7 @@
 import type { ProjectInfo } from "../types";
 import { hdlNameProblem, withEnding } from "./fileNames";
 import { FILE_TYPES, type StarterKind } from "./projectStarter";
+import { isDrawing } from "./simulatedCircuit";
 
 type Descriptor = ProjectInfo["descriptor"];
 
@@ -47,10 +48,10 @@ export function folderFor(kind: StarterKind | undefined, descriptor: Descriptor)
 
 /** The kind of a file that was made elsewhere, told from its name (and, for a testbench, from the word tb in it). */
 export function kindOfFile(name: string): StarterKind | undefined {
-  const ending = /\.([a-z]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
+  const ending = /\.([a-z][a-z0-9]*)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
   if (["sv", "v"].includes(ending) && /(^|_)(tb|testbench|test)(_|\.)/i.test(name)) return "testbench";
   const kinds: Record<string, StarterKind> = { sv: "rtl", v: "verilog", svh: "header", vh: "header", vhd: "vhdl", vhdl: "vhdl", sdc: "sdc", xdc: "xdc", cir: "spice", sp: "spice", spi: "spice", spice: "spice",
-    sch: "schematic", sym: "schematic", mag: "layout", c: "c", cpp: "cpp", h: "cHeader", s: "assembly", ld: "linker", py: "python", tcl: "tcl", md: "notes", txt: "notes" };
+    sch: "schematic", sym: "schematic", mag: "layout", gds: "layout", gds2: "layout", oas: "layout", lef: "layout", lib: "layout", def: "layout", c: "c", cpp: "cpp", h: "cHeader", s: "assembly", ld: "linker", py: "python", tcl: "tcl", md: "notes", txt: "notes" };
   return kinds[ending];
 }
 
@@ -94,13 +95,17 @@ export function newFileText(kind: StarterKind | undefined, path: string, descrip
   return "";
 }
 
-export interface AddedFile { path: string; kind?: StarterKind; text: string }
-/** Kinds that the project settings have a place for. */
-export const isListed = (kind: StarterKind | undefined) => kind === "rtl" || kind === "verilog" || kind === "testbench" || kind === "header" || kind === "sdc";
+/** `replace`: the project has a file at this place, and the person wants this one there. */
+export interface AddedFile { path: string; kind?: StarterKind; text: string; /** The file as it is, in place of a text. */ data?: Blob; replace?: boolean }
+/** Kinds that the project settings have a place for. The first circuit of a project is what its simulation runs; another one is chosen above the file. */
+export const isListed = (kind: StarterKind | undefined, descriptor?: Descriptor) => kind === "rtl" || kind === "verilog" || kind === "testbench" || kind === "header" || kind === "sdc"
+  || Boolean(descriptor && !descriptor.analog && (kind === "schematic" || kind === "spice"));
+/** What the first circuit of a project is simulated with: 30 ms, and the two names that most first circuits have. */
+const FIRST_ANALYSIS = { type: "transient" as const, step: "50u", stop: "30m", signals: ["v(in)", "v(out)"] };
 
 /**
  * The project settings with the new files in them, or null when nothing changes. A first design file also says what the top module
- * is, and a first testbench says how the simulation starts. Settings that are there already stay as they are.
+ * is, a first testbench says how the simulation starts, and a first circuit gets an analysis. Settings that are there already stay as they are.
  */
 export function withFiles(descriptor: Descriptor, files: AddedFile[]): Descriptor | null {
   const next = structuredClone(descriptor), before = JSON.stringify(descriptor);
@@ -119,18 +124,57 @@ export function withFiles(descriptor: Descriptor, files: AddedFile[]): Descripto
       const folder = folderOf(path) || ".";
       if (folder !== "." && !next.design.includeDirs?.includes(folder)) next.design.includeDirs = [...next.design.includeDirs ?? [], folder];
     } else if (kind === "sdc" && next.asic && !next.asic.sdc) next.asic.sdc = path;
+    else if (!next.analog && (kind === "schematic" ? isDrawing(path) : kind === "spice")) next.analog = { engine: "ngspice", ...(kind === "schematic" ? { schematic: path } : { netlist: path }), analysis: structuredClone(FIRST_ANALYSIS) };
   }
   return JSON.stringify(next) === before ? null : next;
 }
 
-/** Files larger than this are not for a text editor; they belong into the folder by way of Windows Explorer. */
+/**
+ * The project settings with a file that lies in the project already, or null when they name it. `useFor` is the word of the service: a
+ * file that only a test needs never becomes part of the chip, wherever it lies, and one that the design needs always does (`true` says
+ * that too). Without the word the folder decides: a file beside the tests, and not beside the design, is for the tests.
+ */
+export function withUsedFile(descriptor: Descriptor, path: string, useFor?: "design" | "test" | boolean): Descriptor | null {
+  const beside = (paths: string[] = []) => paths.some(other => folderOf(other) === folderOf(path));
+  const { sources, testbenches } = descriptor.design ?? {};
+  const test = useFor === "test" || !useFor && beside(testbenches) && !beside(sources);
+  return descriptor.design ? withFiles(descriptor, [{ path, kind: test ? "testbench" : "rtl", text: "" }]) : null;
+}
+
+/** Files larger than this are not for a text editor: they go in as they are, or by way of Windows Explorer. */
 export const MOST_BYTES = 5 * 1024 * 1024;
-/** The text of a chosen file, or why it cannot be added here. */
-export async function readText(file: { name: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> }): Promise<{ text: string } | { problem: string }> {
+/** What may go in as it is, with the limit of the service (file_upload.py has the same list). The first ones are never a text, whatever their bytes say. */
+const NEVER_TEXT = /\.(gds|gds2|oas|png|jpe?g|gif|webp|bmp|pdf|bin)$/i, OR_TEXT = /\.(lef|lib|def|csv|vcd|hex|mem)$/i, MOST_DATA = 256 * 1024 * 1024;
+/**
+ * The text of a chosen file, or why it cannot be added here. `encoding`: it was written in another one than UTF-8, so its text is a guess that the
+ * person must agree to. `data`: no text for the editor; it goes in as it is. Only with `asItIs`: the caller can add such a file.
+ */
+export async function readText(file: { name: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> }, asItIs = false): Promise<{ text: string; encoding?: string } | { data: true } | { problem: string }> {
   const other = "Copy it into the project folder with Windows Explorer; it then appears here by itself.";
-  if (file.size > MOST_BYTES) return { problem: `${file.name} is larger than 5 MB. ${other}` };
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(await file.arrayBuffer());
-    return text.includes("\0") ? { problem: `${file.name} is not a text file. ${other}` } : { text };
-  } catch { return { problem: `${file.name} is not a text file. ${other}` }; }
+  const data = asItIs && (NEVER_TEXT.test(file.name) || OR_TEXT.test(file.name));
+  if (file.size > (data ? MOST_DATA : MOST_BYTES)) return { problem: `${file.name} is larger than ${data ? 256 : 5} MB. ${other}` };
+  if (data && (NEVER_TEXT.test(file.name) || file.size > MOST_BYTES)) return { data: true };
+  const bytes = new Uint8Array(await file.arrayBuffer()), no = data ? { data: true } as const : { problem: `${file.name} is not a text file. ${other}` };
+  const marked = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : null;
+  if (!marked && bytes.includes(0)) return no;
+  for (const encoding of marked ? [marked] : ["utf-8", "windows-1252"]) {
+    try { const text = new TextDecoder(encoding, { fatal: true }).decode(bytes); return encoding === "utf-8" ? { text } : { text, encoding }; } catch { /* the next one */ }
+  }
+  return no;
+}
+
+/** A chosen file in the list of the dialog. `why`: it cannot be added. `encoding`: not UTF-8, added only when `agreed`. */
+export interface PickedRow { name: string; path: string; kind?: StarterKind; text: string; data?: Blob; why?: string; encoding?: string; agreed?: boolean; replace?: boolean }
+export type RowState = "ready" | "exists" | "encoding" | "refused" | "wrong";
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(); // Windows makes no difference between them
+const endingOf = (path: string) => /\.[^./]*$/.exec(path)?.[0] ?? "";
+
+/** What stands in the way of a row. `pathProblem` looks at the form of a path; `taken` are the paths that the project has. */
+export function rowState(row: PickedRow, rows: PickedRow[], taken: string[], pathProblem: (path: string) => string | null): { state: RowState; words: string; goes: boolean } {
+  if (row.why) return { state: "refused", words: row.why, goes: false };
+  const wrong = pathProblem(row.path) ?? (row.data && !same(endingOf(row.path), endingOf(row.name)) ? `Keep the ending ${endingOf(row.name)}: it says what the file is.` : null) ?? (rows.find(other => !other.why && same(other.path, row.path)) !== row ? "Another file of this list goes to the same place." : null);
+  if (wrong) return { state: "wrong", words: wrong, goes: false };
+  const free = !row.encoding || Boolean(row.agreed);
+  if (taken.some(path => same(path, row.path))) return { state: "exists", words: "The project has a file with this name.", goes: Boolean(row.replace) && free };
+  return row.encoding ? { state: "encoding", words: "This file is not UTF-8. Look at its special letters afterwards.", goes: free } : { state: "ready", words: "", goes: true };
 }

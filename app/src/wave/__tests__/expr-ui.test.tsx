@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** W5b-A4: the expression field (MTH-01, MTH-02): computed traces with the f mark, the error position, and no probe. */
 import { afterEach, describe, expect, it } from "vitest";
-import { withComputed } from "../ui/analog/expr/computed";
+import { needsPhase, withComputed, withSizes } from "../ui/analog/expr/computed";
 import { click, csv, mountAnalog, press, type, until, type Mounted } from "./analog-doc-support";
 
 let mounted: Mounted | null = null;
@@ -105,5 +105,66 @@ describe("W5b-A4 computed traces", () => {
     await add(m, "v(out)");
     await until(() => m.store.getState().analog.traces.length === 6);
     expect(legendRow(m, "v(out) (2)")!.querySelector(".wave-computed-mark")).not.toBeNull();
+  });
+
+  it("an AC result names its curves: a click writes one, and v(out) leads to the size of v(out)", async () => {
+    const m = (mounted = await mountAnalog({ source: csv("frequency_hz,mag(v(in)),mag(v(out))", Array.from({ length: 21 }, (_, i) => [Math.pow(10, i / 5), 1, 1 / (1 + i)])) }));
+    await press(m.plot(), "x");
+    const input = m.host.querySelector<HTMLInputElement>(".wave-expr-input")!;
+    const names = () => [...m.host.querySelectorAll<HTMLButtonElement>(".wave-expr-names button")];
+    expect(names().map((b) => b.textContent)).toEqual(["mag(v(in))", "mag(v(out))"]);
+    await type(input, "db()");
+    input.setSelectionRange(3, 3);
+    await click(names()[1]!);
+    expect(input.value).toBe("db(mag(v(out)))");
+    expect(document.activeElement).toBe(input);
+    await add(m, "db(v(out)/v(in))");
+    const alert = () => m.host.querySelector('.wave-expr [role="alert"]')!;
+    expect(alert().textContent).toContain("Position 4: no trace of this name");
+    expect(alert().textContent).toContain("Here a signal is two curves: its size and its phase. Did you mean db(mag(v(out))/mag(v(in)))?");
+    expect(m.store.getState().measure.exprs).toEqual([]);
+    await click(alert().querySelector("button")!);
+    await m.frame();
+    expect(m.store.getState().measure.exprs).toEqual([{ name: "db(mag(v(out))/mag(v(in)))", expr: "db(mag(v(out))/mag(v(in)))" }]);
+    // A name that stands for nothing here has no such answer.
+    await add(m, "v(nowhere)");
+    expect(alert().textContent).not.toContain("Did you mean");
+  });
+
+  it("an AC result offers no formula for the difference of two outputs: the size of it needs the phase", async () => {
+    // Two outputs of the same size and opposite phase: the true difference is twice one output, that of the sizes is 0.
+    const F = Array.from({ length: 21 }, (_, i) => Math.pow(10, i / 5));
+    const m = (mounted = await mountAnalog({ source: csv("frequency_hz,mag(v(outp)),mag(v(outn))", F.map((f) => [f, 0.5 / Math.hypot(1, f / 1000), 0.5 / Math.hypot(1, f / 1000)])) }));
+    await press(m.plot(), "x");
+    const alert = () => m.host.querySelector('.wave-expr [role="alert"]')!;
+    await add(m, "v(outp) - v(outn)");
+    expect(alert().textContent).toContain("Here a signal is two curves: its size and its phase. The size of a sum or a difference needs the phase too");
+    expect(alert().textContent).toContain("Ediff diff 0 outp outn 1");
+    expect(alert().textContent).not.toContain("Did you mean");
+    expect(alert().querySelector("button")).toBeNull();
+    expect(m.store.getState().measure.exprs).toEqual([]);
+    // The grey example is one that works here.
+    const input = m.host.querySelector<HTMLInputElement>(".wave-expr-input")!;
+    expect(input.placeholder).toBe("db(mag(v(outn))/mag(v(outp)))");
+    await add(m, input.placeholder);
+    expect(m.store.getState().measure.exprs).toHaveLength(1);
+  });
+
+  it("puts sizes only where the size of the result is made from them", () => {
+    const names = ["mag(v(outp))", "phase_deg(v(outp))", "mag(v(outn))", "mag(v(in))", "mag(v(a+))"];
+    for (const text of ["v(outp) - v(outn)", "db(v(outp)-v(outn))", "(v(outp)-v(outn))/v(in)", "1 + v(outp)/v(in)", "-v(outp) + v(outn)", "mag(v(outp)) - v(in)"]) {
+      expect([withSizes(text, names), needsPhase(text, names)], text).toEqual([null, true]);
+    }
+    for (const [text, sizes] of [
+      ["v(outp)/v(in)", "mag(v(outp))/mag(v(in))"], ["db(v(outp)/v(in)) - 3", "db(mag(v(outp))/mag(v(in))) - 3"], ["db(v(outp)) - db(v(in))", "db(mag(v(outp))) - db(mag(v(in)))"],
+      ["v(outp)*1e-3", "mag(v(outp))*1e-3"], ["v(a+)*2", "mag(v(a+))*2"], ["v(outp)/(1+2)", "mag(v(outp))/(1+2)"],
+    ]) expect([withSizes(text!, names), needsPhase(text!, names)], text).toEqual([sizes, false]);
+    expect([withSizes("v(outp) -", names), needsPhase("v(outp) -", names)]).toEqual([null, false]);
+  });
+
+  it("a curve over time keeps the difference of two outputs as its example", async () => {
+    const m = (mounted = await mountAnalog({ source: SOURCE, sourceName: "diff.csv" }));
+    await press(m.plot(), "x");
+    expect(m.host.querySelector<HTMLInputElement>(".wave-expr-input")!.placeholder).toBe("v(outp) - v(outn)");
   });
 });

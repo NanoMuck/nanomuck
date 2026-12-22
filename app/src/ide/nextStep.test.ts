@@ -47,7 +47,9 @@ const TABLE: Row[] = [
   { name: "slow edges do not offer the clock", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": { ...timing, check: "max_slew" } } }), state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
   { name: "an old note without a check opens the evidence", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic_flow-1": { relevant: true, constraint: null } } }), state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
   { name: "the note of another run does not count", project: project({ results: [sim("passed"), build("failed")], evidence: { "asic-older": timing } }), state: "build-failed", label: "Open evidence", command: "run.evidence", starts: false, row: "asic_flow" },
-  { name: "inputs changed since a passed build", project: project({ results: [sim("stale"), build("stale", { underlying: "passed" })] }), state: "inputs-changed", label: "Re-run build", command: "run.asic", starts: true, row: "asic_flow" },
+  { name: "everything is out of date: the simulation of ten seconds before the build of an hour", project: project({ results: [sim("stale"), build("stale", { underlying: "passed" })] }), state: "not-simulated", label: "Run simulation", command: "run.primary", starts: true, row: "simulation" },
+  { name: "in a mixed project the RTL is simulated before the build is repeated", project: project({ domain: "analog", results: [sim("stale"), result("analog_simulation", "passed"), build("stale")] }), state: "not-simulated", label: "Simulate RTL", command: "run.simulate", starts: true, row: "simulation" },
+  { name: "inputs changed since a passed build", project: project({ results: [sim("passed"), build("stale", { underlying: "passed" })] }), state: "inputs-changed", label: "Re-run build", command: "run.asic", starts: true, row: "asic_flow" },
   { name: "inputs changed since a failed build", project: project({ results: [sim("passed"), build("stale", { underlying: "failed" })], evidence: { "asic_flow-1": timing } }), state: "inputs-changed", label: "Re-run build", command: "run.asic", starts: true, row: "asic_flow" },
   { name: "passed with one finding", project: project({ results: [sim("passed"), build("review")], problems: [problem({ check: "max_slew" })] }),
     state: "review-findings", label: "Review 1 finding", command: "view.problems", args: { open: true, job: "asic_flow-1" }, starts: false, row: "asic_flow" },
@@ -66,7 +68,10 @@ const TABLE: Row[] = [
   { name: "a proof that passed before the last change stops nobody", project: project({ results: [sim("passed"), build("passed"), result("digital_verification", "stale", { underlying: "passed" })] }),
     state: "choose-target", label: "Choose a fabrication target", command: "tools.tinytapeout", starts: false, row: "target" },
   { name: "passed, target chosen", project: project({ target: "waferspace" }), state: "prepare-target", label: "Open wafer.space", command: "tools.waferspace", starts: false, row: "target" },
-  { name: "no ASIC flow: simulation passed", project: project({ hasAsic: false, results: [sim("passed")] }), state: "up-to-date", label: "Run simulation", command: "run.primary", starts: true, row: "simulation" },
+  { name: "no ASIC flow: everything passed, nothing is started again", project: project({ hasAsic: false, results: [sim("passed"), result("rtl_lint", "passed")] }), state: "all-passed", label: "Share project", command: "file.share", starts: false, row: null },
+  { name: "no ASIC flow: the code was never checked", project: project({ hasAsic: false, results: [sim("passed"), result("rtl_lint", "not_run")] }), state: "check-open", label: "Check the code", command: "tools.lint", starts: false, row: "rtl_lint" },
+  { name: "a circuit whose drawing was never checked", project: project({ domain: "analog", hasAsic: false, results: [result("analog_simulation", "passed"), result("layout_verification", "not_run"), result("rc_transient", "not_run")] }), state: "check-open", label: "Check the layout", command: "tools.layout", args: { layoutRun: "verification" }, starts: false, row: "layout_verification" },
+  { name: "another check waits: nobody says that every check passed", project: project({ hasAsic: false, results: [sim("passed"), result("digital_verification", "not_run")] }), state: "up-to-date", label: "Run simulation", command: "run.primary", starts: true, row: null },
   { name: "analog project", project: project({ domain: "analog", hasAsic: false, results: [result("analog_simulation", "not_run")] }), state: "not-simulated", label: "Run SPICE", command: "run.primary", starts: true, row: "analog_simulation" },
   { name: "mixed project, circuit passed, RTL never simulated", project: project({ domain: "analog", results: [sim("not_run"), result("analog_simulation", "passed"), build("not_run")] }), state: "not-simulated", label: "Simulate RTL", command: "run.simulate", starts: true, row: "simulation" },
   { name: "mixed project, circuit passed, RTL out of date", project: project({ domain: "analog", results: [sim("stale"), result("analog_simulation", "passed"), build("not_run")] }), state: "not-simulated", label: "Simulate RTL", command: "run.simulate", starts: true, row: "simulation" },
@@ -108,8 +113,18 @@ describe("nextStep", () => {
   it("says that the last build was cancelled, and does not call a run without limits passed", () => {
     expect(nextStep(project({ results: [sim("passed"), build("not_run", { status: "cancelled" })] }), [], READY)).toMatchObject({ label: "Build chip", detail: "The last build was cancelled." });
     const free = nextStep(project({ domain: "analog", hasAsic: false, results: [result("analog_simulation", "passed", { checked: false })] }), [], READY);
-    expect(free).toMatchObject({ label: "Run SPICE", detail: "The last run finished. The project has no limits, so nothing was checked." });
+    expect(free).toMatchObject({ label: "Run SPICE", detail: "The last run finished. Nothing was checked." }); // the row says why: no limits, or limits of another analysis
     expect(nextStep(project({ hasAsic: false, results: [sim("review", { detail: "Two crossings to look at." })] }), [], READY)).toMatchObject({ label: "Review findings", detail: "Two crossings to look at." });
+  });
+  it("calls a layout check a layout check: while it goes on, when it has failed and before a build", () => {
+    const layout = (state: ResultState) => project({ domain: "layout", results: [result("layout_verification", state), sim("passed"), build("not_run")] });
+    const going = (kind: string) => nextStep(layout("not_run"), [{ id: "r", kind, status: "running" }], READY);
+    expect(going("layout_verification")).toMatchObject({ label: "Watch layout check", detail: "A layout check is running.", command: "panel.go.simulation" });
+    for (const kind of ["post_layout_simulation", "rc_transient", "analog_simulation"]) expect(going(kind)).toMatchObject({ label: "Watch simulation", detail: "A simulation is running." });
+    expect(nextStep(layout("running"), [], READY)).toMatchObject({ label: "Watch layout check", detail: "The last layout check has not reported its result yet." });
+    expect(nextStep(layout("failed"), [], READY).detail).toBe("The last layout check failed.");
+    expect(nextStep(layout("passed"), [], READY)).toMatchObject({ label: "Build chip", detail: "The layout check passed. No build is recorded." });
+    expect(nextStep(project({ results: [sim("running"), build("not_run")] }), [], READY).detail).toBe("The last simulation has not reported its result yet.");
   });
   it("leads another version to the project's tools, not to the installation", () => {
     const ask = (state: string, detail: string) => nextStep(project({ results: [sim("not_run")] }), [], { ...READY, simulator: false, simulatorIssue: { state, detail } });
@@ -170,7 +185,8 @@ describe("a project with nothing to run (ux-2)", () => {
   it("needs no tool for that answer, and keeps the other last answers", () => {
     expect(nextStep(empty(), [], { connected: true, simulator: false, builder: false }).state).toBe("nothing-to-run");
     expect(nextStep(empty({ target: "microfabrication" }), [], READY).command).toBe("tools.microfabrication");
-    expect(nextStep(project({ hasAsic: false, results: [sim("passed")] }), [], READY).detail).toBe("The last run passed on the current inputs.");
+    expect(nextStep(project({ hasAsic: false, results: [sim("passed")] }), [], READY).detail).toBe("Every check passed.");
+    expect(nextStep(project({ hasAsic: false, results: [sim("passed", { checked: false })] }), [], READY).detail).toBe("The last run finished. Nothing was checked.");
   });
 });
 
@@ -179,5 +195,10 @@ describe("a failed build names what stopped it", () => {
     const next = nextStep(project({ results: [sim("passed"), build("failed", { failedCheck: "Setup timing" })] }), [], READY);
     expect(next).toMatchObject({ state: "build-failed", detail: "Setup timing failed in the last build." });
     expect(nextStep(project({ results: [sim("passed"), build("failed")] }), [], READY).detail).toBe("The last build failed.");
+  });
+  it("and leads to the settings when they hold the cause", () => {
+    const failed = build("failed", { failedCheck: "Step openroad generatepdn" });
+    const problems = [{ id: "p", source: "build", severity: "error", job: failed.job, action: "settings.asic", message: "Step openroad generatepdn failed: The chip area is too small for the power lines. (LibreLane exited with code 2)" }] as never;
+    expect(nextStep(project({ results: [sim("passed"), failed], problems }), [], READY)).toMatchObject({ label: "Open these settings", detail: "The chip area is too small for the power lines.", command: "run.failure", args: { job: failed.job } });
   });
 });

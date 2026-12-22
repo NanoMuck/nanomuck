@@ -60,7 +60,7 @@ Close NanoMuck and open it again if you like: both runs are saved and nothing be
   reliably.*** The tool's output named no line that matches what it recorded; that is the honest
   answer, not an error. The header says why.
 * **The layout viewer is small.** In a narrow place its layer list folds into a **Layers** button in the tab strip,
-  and a viewer that cannot get its minimum size opens expanded (Esc restores). `Ctrl+M` expands it.
+  and a viewer that cannot get its minimum size opens expanded (Esc restores). `Alt+M` expands it.
 * **The pipeline panel shows the newest run.** To open an earlier run, such as the one that succeeded before the failure, choose it in the
   *Run* list of the panel; the list appears once the runs have loaded.
 * **There is no Open evidence on a row.** Only build findings of a run have it. A passing build with

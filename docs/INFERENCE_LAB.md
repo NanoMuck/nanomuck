@@ -8,6 +8,33 @@ The record of the full run with real tools on 2026-11-23 is
 passed, and the one that failed was about the wording of the FPGA handoff. Nothing here is
 tapeout readiness, and nothing here claims an accuracy figure beyond the stated dataset.
 
+## A lab in a project of your own
+
+The quickest way is the sample **Portable inference MAC** (**Examples** in the File menu): it has a lab that works, and you can change its files. For a project of your own,
+put these files beside the circuit and its test bench (Add files, or New file in the Explorer). The names `neuron`, `ref/neuron.py` and `SB_BITS` are examples.
+
+1. `ai/inference-lab.json` says what the lab consists of. This is a complete small one:
+
+   ```json
+   {
+     "schemaVersion": 1,
+     "title": "One neuron",
+     "parameters": [{ "id": "SB_BITS", "label": "Bits of a number", "type": "int", "min": 4, "max": 12, "default": 8 }],
+     "stages": [{ "id": "neuron", "label": "Neuron", "top": "neuron", "testbench": "neuron_tb", "files": ["src/neuron.sv", "tb/neuron_tb.sv"] }],
+     "scripts": [{ "id": "reference", "label": "Compute the right numbers", "path": "ref/neuron.py", "outputs": ["generated/vectors.svh", "generated/report.json"] }],
+     "reference": { "report": "generated/report.json" }
+   }
+   ```
+
+2. `ref/neuron.py` computes the right numbers. It reads `SB_BITS` from `design.defines` in the project file, writes the inputs with the right answers to `generated/vectors.svh`, and
+   writes `generated/report.json` with at least `{"params": {"SB_BITS": 8}, "vectors": 32}`.
+3. `tb/neuron_tb.sv` includes `vectors.svh`, compares every output, and prints one line at the end: `SB_RESULT {"bench":"neuron_tb","vectors":32,"mismatches":0}`. Without this line the lab
+   cannot say "Verified bit-exact".
+4. In the project settings `src/neuron.sv` is a source, `tb/neuron_tb.sv` a test bench and `generated` an include folder, and the simulator is Verilator.
+
+Open **Quantised inference lab**, press **Apply to project**, then **Run steps 1 to 3**. A key that the lab does not know is named there. All keys stand under
+[Lab descriptor](#lab-descriptor-aiinference-labjson-daemon-contract), the result line under [Testbench result line](#testbench-result-line).
+
 ## What the learner does
 
 1. **Stage 1: the MAC** (`inference_mac`, unchanged, the existing guided lab): signed 8x8 products into

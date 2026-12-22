@@ -26,9 +26,9 @@ You get your own copy of the example. The example itself stays as it is, so you 
 
 A project that you made from a sample of an older version still opens, also when that sample is no longer in the list.
 
-**Your own files:** choose **Create new project** and press **Create project**. A form opens. Choose a workflow (**Digital RTL**, **Analog SPICE / schematic**, …), the
-name of the top module, the clock period and the **Chip process**, and tick the files you want. The last line shows what will be written. Nothing is run. The
-project starts with these files, and you fill them. A process that is not installed can be added under **Process nodes** ([how](../PDKS.md)).
+**Your own files:** choose **Create new project** and press **Create project**. A form opens. Choose a workflow (**Digital RTL**, **Analog SPICE / schematic**, **Physical layout
+drawing**, **Thin film / MEMS**, …). The form then asks only what this kind needs: the **Chip process**, the name of the module, circuit or cell, the clock period. It
+ticks the usual files; the others are under **More files**. The last line shows what will be written. Nothing is run. You fill the files. A process that is not installed can be added under **Process nodes** ([how](../PDKS.md)).
 
 Verilog that you already have comes in with **Import RTL / FPGA → ASIC…** in the **File** menu ([FPGA to ASIC](../FPGA_TO_ASIC.md)). The settings of the
 project (sources, top module, testbench, clock) are in **Project settings** ([every setting](../BUILD_SETTINGS.md)).
@@ -65,7 +65,7 @@ If the tree is empty or red, choose the top module and the sources in **Project 
 
 ## Drawings and native tools
 
-An analog project can hold a drawing (`.sch`) and a layout project a layout (`.mag`). NanoMuck shows both. To edit a drawing with every function of its own program,
+An analog project can hold a drawing (`.sch`) and a layout project a layout (`.mag`). NanoMuck shows both. A drawing of resistors, capacitors, sources, ground and net names can be made and changed here, also in a project with a chip process. A drawing with transistors is shown with a box for each of them, and only Xschem changes it; **Xschem preview** makes the real picture of the saved file and asks first, because Xschem can run code of the project. A layout shows its shapes, and the outline and the name of every part that Magic keeps in a file of its own. In its own small editors **Undo** and **Redo** (`Ctrl+Z`, `Ctrl+Y`) go up to 50 steps back until another file, or a newer text of this one, is shown; a click chooses a part, a wire or a shape, and `Delete` removes it. In the drawing editor `Ctrl` with the mouse wheel makes the sheet larger, and the arrow keys move the chosen part; `Enter` goes from the part to its fields and `Esc` back. The wires at a part come along when it moves, and the sheet says when it touches another wire, because that connects them. To edit a drawing with every function of its own program,
 press **Open in native Xschem** above it; for a layout it is **Open in native Magic**. The program opens as a tab. Save there before you simulate, then press
 **Stop session**.
 

@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import re
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from nanomuckd import pdks
 from nanomuckd.projects import ProjectService
+from nanomuckd.targets import tinytapeout, wafer_space
 
 TIME_UNITS = {
     "fs": Decimal("1e-15"),
@@ -21,10 +25,40 @@ TIME_UNITS = {
     "ms": Decimal("1e-3"),
     "s": Decimal(1),
 }
+WIRES = {"wire", "reg", "logic", "bit"}  # the kinds of a signal that has wires
+MAX_WIRES = 32  # of one handoff, and of one AUTO SIGNALS line
+NO_VOLTAGE = "The voltage of a 1 is not known. Enter it."
 
 
 class BridgeError(ValueError):
     pass
+
+
+def core_voltage(descriptor: dict) -> float | None:
+    """The voltage of a 1 in the digital part: from the target, else from the cell library, else
+    from the process of the circuit. None when the project does not say it; nobody guesses then."""
+    if target := wafer_space.target_of(descriptor):
+        domain = wafer_space.DOMAINS.get(target.get("domain", "5v"))
+        return domain.volts if domain else None
+    if tinytapeout.target_of(descriptor):
+        shuttle = tinytapeout.shuttle_of(descriptor)
+        # The shuttle can run the cells of a kit at a lower voltage than the kit does.
+        own = shuttle.extra_config.get("VDD_PIN_VOLTAGE")
+        return own or pdks.library_volts(shuttle.pdk, shuttle.scl)
+    asic = descriptor.get("asic") or {}
+    if pdk := asic.get("pdk"):
+        scl = asic.get("scl")
+        other = next((one.volts for one in wafer_space.DOMAINS.values() if one.scl == scl), None)
+        return pdks.library_volts(pdk, scl) or other
+    node = pdks.node((descriptor.get("analog") or {}).get("pdk") or "")
+    return node.core_volts if node else None
+
+
+def pwm_voltage(descriptor: dict) -> float | None:
+    """``core_voltage`` for the AUTO PWM block, which has no place for a voltage of its own. A
+    project without any process keeps the 1.8 V that this block always had."""
+    named = any((descriptor.get(part) or {}).get("pdk") for part in ("asic", "analog"))
+    return core_voltage(descriptor) or (None if named or descriptor.get("target") else 1.8)
 
 
 class SignalMapping(BaseModel):
@@ -32,7 +66,8 @@ class SignalMapping(BaseModel):
     signal: str = Field(min_length=1, max_length=256)
     node: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
     low: float = Field(default=0, ge=-100, le=100, allow_inf_nan=False)
-    high: float = Field(default=1.8, ge=-100, le=100, allow_inf_nan=False)
+    # None: the voltage of the project's digital part.
+    high: float | None = Field(default=None, ge=-100, le=100, allow_inf_nan=False)
     transitionSeconds: float = Field(default=1e-12, gt=0, le=1, allow_inf_nan=False)
 
 
@@ -44,18 +79,30 @@ class SignalHandoffRequest(BaseModel):
     mappings: list[SignalMapping] = Field(min_length=1, max_length=32)
 
 
-def signal_trace(vcd: str, selected: str) -> tuple[list[tuple[Decimal, int]], Decimal]:
-    """Select an exact hierarchical scalar name, rejecting ambiguous short names."""
+@dataclass(frozen=True)
+class Variable:
+    """One $var line. ``wires`` are the numbers of a bundle in the order of its written value,
+    the wire on the left first; None for a signal of one wire, and for a bundle of bundles."""
+
+    full: str
+    names: tuple[str, ...]  # all that it can be called by
+    kind: str
+    width: int
+    symbol: str
+    wires: tuple[int, ...] | None
+
+
+def header_of(vcd: str) -> tuple[list[Variable], Decimal | None, int]:
+    """The signals of a waveform, its time unit in seconds and where the values begin."""
     definitions_end = re.search(r"\$enddefinitions\s+\$end", vcd)
     if definitions_end is None:
         raise BridgeError("VCD enddefinitions is missing")
     header = re.sub(
         r"\$(comment|date|version)\b.*?\$end", "", vcd[: definitions_end.start()], flags=re.S
     )
-    scopes, matches = [], set()
+    scopes, found = [], []
     scales = re.findall(r"\$timescale\s+(\d{1,9})\s*(fs|ps|ns|us|ms|s)\s+\$end", header)
-    for directive in re.findall(r"\$(scope|upscope|var)\s*(.*?)\$end", header, re.S):
-        kind, body = directive
+    for kind, body in re.findall(r"\$(scope|upscope|var)\s*(.*?)\$end", header, re.S):
         words = body.split()
         if kind == "scope" and len(words) == 2:
             scopes.append(words[1])
@@ -63,63 +110,165 @@ def signal_trace(vcd: str, selected: str) -> tuple[list[tuple[Decimal, int]], De
             if not scopes:
                 raise BridgeError("Malformed VCD scope hierarchy")
             scopes.pop()
-        elif kind == "var" and len(words) >= 4:
-            datatype, width, symbol, name = words[:4]
-            full = ".".join([*scopes, name])
-            if selected in {full, name}:
-                if (
-                    width != "1"
-                    or datatype not in {"wire", "reg", "logic", "bit"}
-                    or len(words) != 4
-                ):
-                    raise BridgeError(
-                        "Select a scalar signal; bus-to-voltage encoding is not supported"
-                    )
-                matches.add(symbol)
-    if len(scales) != 1 or not matches:
-        raise BridgeError("Selected scalar signal or VCD timescale is missing")
+        elif kind == "var" and len(words) >= 4 and words[1].isdigit():
+            datatype, width, symbol, name = words[0], int(words[1]), words[2], words[3]
+            written = "".join(words[4:])
+            glued = re.fullmatch(r"(.+?)(\[-?\d+(?::-?\d+)?\])", name)
+            if glued and not written:
+                name, written = glued.groups()
+            ends = [int(number) for number in re.findall(r"-?\d+", written)]
+            wires = None
+            if width > 1 and len(ends) in (0, 2):
+                first, last = ends or (width - 1, 0)
+                step = 1 if last > first else -1
+                numbers = tuple(range(first, last + step, step))
+                wires = numbers if len(numbers) == width else None
+            path = ".".join([*scopes, name])
+            own = f"[{ends[0]}]" if width == 1 and ends else ""  # one wire written for itself
+            names = (path + own, name + own, *((path, name) if own else ()))
+            found.append(Variable(path + own, names, datatype, width, symbol, wires))
+    scale = None
+    if len(scales) == 1:
+        scale = Decimal(scales[0][0]) * TIME_UNITS[scales[0][1]]
+        if scale <= 0:
+            raise BridgeError("The waveform timescale must be positive")
+    return found, scale, definitions_end.end()
+
+
+def selected_wires(found: list[Variable], selected: str) -> tuple[Variable, tuple[int, ...]]:
+    """The signal of this name and the wires that are meant: one of a bundle, or all of them."""
+    one = re.fullmatch(r"(.+)\[(-?\d+)\]", selected)
+    matches: dict[tuple, tuple[Variable, tuple[int, ...]]] = {}
+    for item in found:
+        whole = selected in item.names
+        if not whole and not (one and item.width > 1 and one[1] in item.names):
+            continue
+        if item.kind not in WIRES:
+            raise BridgeError(f"{selected} is a {item.kind}. Choose a signal with wires")
+        if item.width > 1 and item.wires is None:
+            raise BridgeError(f"{selected}: the wires of this signal have no plain numbers. "
+                              "Choose another signal")
+        wires = item.wires or ()
+        if not whole:
+            if int(one[2]) not in item.wires:
+                low, high = min(item.wires), max(item.wires)
+                raise BridgeError(f"{one[1]} has the wires {one[1]}[{low}] to {one[1]}[{high}]")
+            wires = (int(one[2]),)
+        # The same wires seen from two modules are one signal.
+        matches.setdefault((item.symbol, item.wires, wires), (item, wires))
+    if not matches:
+        names = list(dict.fromkeys(name for item in found for name in item.names[:2]))
+        wanted = one[1] if one else selected
+        near = [name + (f"[{one[2]}]" if one and any(
+                    name in item.names and int(one[2]) in (item.wires or ()) for item in found)
+                    else "")
+                for name in difflib.get_close_matches(wanted, names, 3, 0.7)]
+        raise BridgeError(f"The run has no signal named {selected}."
+                          + (f" Near: {', '.join(near)}." if near else ""))
     if len(matches) != 1:
-        raise BridgeError("Ambiguous signal; use its complete hierarchical name")
-    symbol = next(iter(matches))
-    multiplier, unit = scales[0]
-    scale = Decimal(multiplier) * TIME_UNITS[unit]
-    if scale <= 0:
-        raise BridgeError("The waveform timescale must be positive")
-    body = re.sub(r"\$comment\b.*?\$end", "", vcd[definitions_end.end() :], flags=re.S)
+        raise BridgeError("Ambiguous signal; use its complete hierarchical name: "
+                          + " or ".join(sorted(item.full for item, _ in matches.values())[:3]))
+    return next(iter(matches.values()))
+
+
+def value_changes(body: str, item: Variable) -> tuple[list[tuple[int, str]], int]:
+    """Each value of one signal with its tick, and the last tick of the recording."""
+    body = re.sub(r"\$comment\b.*?\$end", "", body, flags=re.S)
     if "$dumpoff" in body:
         raise BridgeError("Dump-off intervals are not supported; export a continuous trace")
-    tokens = iter(body.split())
-    tick, edges = 0, []
+    tokens, tick = iter(body.split()), 0
+    changes: list[tuple[int, str]] = []
     for token in tokens:
         if token.startswith("#"):
             if not re.fullmatch(r"#[0-9]{1,24}", token) or int(token[1:]) < tick:
                 raise BridgeError("The waveform timestamps must be nonnegative and nondecreasing")
             tick = int(token[1:])
-        elif token in {"$dumpvars", "$dumpall", "$dumpon", "$end"}:
             continue
-        elif token.startswith("$"):
+        if token in {"$dumpvars", "$dumpall", "$dumpon", "$end"}:
+            continue
+        if token.startswith("$"):
             raise BridgeError("Unsupported VCD directive in trace")
-        elif token[0].lower() in {"b", "r", "s"}:
+        if token[0].lower() in {"b", "r", "s"}:
             identifier = next(tokens, None)
-            if identifier is None or identifier == symbol:
+            if identifier is None or (identifier == item.symbol
+                                      and (item.wires is None or token[0].lower() != "b")):
                 raise BridgeError("Selected signal uses unsupported vector/real/string values")
-        elif token[1:] == symbol:
-            if token[0] not in "01":
-                raise BridgeError("Selected signal contains unknown or unsupported values")
-            edge = (scale * tick, int(token[0]))
-            if edges and edges[-1][0] == edge[0]:
-                edges[-1] = edge
-            elif not edges or edges[-1][1] != edge[1]:
-                edges.append(edge)
-            if len(edges) > 100000:
-                raise BridgeError("Signal exceeds 100,000 edges; export a shorter trace")
+            value = token[1:]
+        else:
+            identifier, value = token[1:], token[0]
+        if identifier != item.symbol:
+            continue
+        if not 1 <= len(value) <= item.width:
+            raise BridgeError("The wave file has a value that does not fit its signal")
+        # A shorter value is filled up on the left: with 0, or with its x or z.
+        value = value.rjust(item.width, "0" if value[0] in "01" else value[0]).lower()
+        if changes and changes[-1][0] == tick:
+            changes[-1] = (tick, value)
+        else:
+            changes.append((tick, value))
+    return changes, tick
+
+
+def time_text(seconds: Decimal) -> str:
+    unit = next((unit for unit in ("s", "ms", "us", "ns", "ps") if seconds >= TIME_UNITS[unit]),
+                "fs")
+    return f"{(seconds / TIME_UNITS[unit]).normalize():f} {unit}"
+
+
+def wire_edges(changes: list[tuple[int, str]], place: int, scale: Decimal
+               ) -> list[tuple[Decimal, int]]:
+    """When one wire changes; ``place`` counts from the left of the written value."""
+    edges: list[tuple[Decimal, int]] = []
+    for tick, value in changes:
+        if value[place] not in "01":
+            raise BridgeError(f"the value is unknown ({value[place]}) at {time_text(scale * tick)}")
+        if not edges or edges[-1][1] != int(value[place]):
+            edges.append((scale * tick, int(value[place])))
+        if len(edges) > 100000:
+            raise BridgeError("Signal exceeds 100,000 edges; export a shorter trace")
     if not edges or edges[0][0] != 0:
         raise BridgeError("Selected signal must have a known value at time zero")
-    return edges, scale * tick
+    return edges
+
+
+def signal_traces(vcd: str, selected: str) -> tuple[list[tuple[str, list]], Decimal]:
+    """The edges of a signal and the length of the recording. A bundle gives one entry for each
+    wire, with the ending of its node (_0, _1, ...), the lowest number first."""
+    found, scale, start = header_of(vcd)
+    item, wires = selected_wires(found, selected)
+    if scale is None:
+        raise BridgeError("The wave file has no time unit")
+    if len(wires) > MAX_WIRES:
+        raise BridgeError(f"{selected} has {len(wires)} wires; at most {MAX_WIRES} can be used "
+                          "at once. Choose single wires")
+    changes, last = value_changes(vcd[start:], item)
+    if item.wires is None:
+        return [("", wire_edges(changes, 0, scale))], scale * last
+    traces = []
+    for number in sorted(wires):
+        try:
+            edges = wire_edges(changes, item.wires.index(number), scale)
+        except BridgeError as error:
+            raise BridgeError(f"{selected}[{number}]: {error}" if len(wires) > 1 else str(error)
+                              ) from error
+        ending = f"_{number}".replace("-", "m")
+        traces.append((ending if len(wires) > 1 else "", edges))
+    return traces, scale * last
+
+
+def signal_trace(vcd: str, selected: str) -> tuple[list[tuple[Decimal, int]], Decimal]:
+    """The edges of one wire: a signal by its exact name, or one wire of a bundle (code[3])."""
+    traces, duration = signal_traces(vcd, selected)
+    if len(traces) != 1:
+        raise BridgeError(f"{selected} has {len(traces)} wires. Choose one, for example "
+                          f"{selected}[{traces[0][0][1:].replace('m', '-')}]")
+    return traces[0][1], duration
 
 
 def signal_source(mapping: SignalMapping, edges: list[tuple[Decimal, int]]) -> list[str]:
     """The SPICE source of one signal, named after its node so that two blocks never collide."""
+    if mapping.high is None:
+        raise BridgeError(NO_VOLTAGE)
     if mapping.high <= mapping.low:
         raise BridgeError("High voltage must exceed low voltage")
     low, high, rise = (
@@ -138,6 +287,30 @@ def signal_source(mapping: SignalMapping, edges: list[tuple[Decimal, int]]) -> l
     ]
 
 
+def signal_sources(mappings: list[SignalMapping], vcd: str
+                   ) -> tuple[list[str], list[int], list[str], Decimal]:
+    """The SPICE sources of these signals, the edges of each source, their nodes, and the length
+    of the recording. A bundle drives one node for each wire: TRIM_0, TRIM_1, ..."""
+    lines, counts, nodes, duration = [], [], {}, Decimal(0)
+    for mapping in mappings:
+        try:
+            traces, duration = signal_traces(vcd, mapping.signal)
+            for ending, edges in traces:
+                node = mapping.node + ending
+                if node.lower() in nodes:
+                    raise BridgeError(f"The node {nodes[node.lower()]} would be driven twice")
+                nodes[node.lower()] = node
+                if len(nodes) > MAX_WIRES:
+                    raise BridgeError(f"At most {MAX_WIRES} wires can be used at once")
+                lines.extend(signal_source(mapping.model_copy(update={"node": node}), edges))
+                counts.append(len(edges))
+        except BridgeError as error:
+            text = str(error)
+            raise BridgeError(text if text.startswith(mapping.signal) or text == NO_VOLTAGE
+                              else f"{mapping.signal}: {text}") from error
+    return lines, counts, list(nodes.values()), duration
+
+
 def signal_edges(vcd: str, selected: str) -> list[tuple[Decimal, int]]:
     return signal_trace(vcd, selected)[0]
 
@@ -149,17 +322,11 @@ def export_signal_handoff(projects, project, request, vcd: Path) -> dict:
     if len(raw) > 16 * 1024 * 1024:
         raise BridgeError("Waveform handoff is limited to 16 MiB; export a smaller trace")
     text = raw.decode("utf-8")
-    nodes = [mapping.node.lower() for mapping in request.mappings]
-    if len(nodes) != len(set(nodes)):
-        raise BridgeError("Each mapping needs a unique SPICE node")
-    lines, counts = (
-        ["* NanoMuck recorded digital-to-analog handoff; not live co-simulation"],
-        [],
-    )
-    for mapping in request.mappings:
-        edges, duration = signal_trace(text, mapping.signal)
-        lines.extend(signal_source(mapping, edges))
-        counts.append(len(edges))
+    volts = core_voltage(project.descriptor)
+    mappings = [mapping if mapping.high is not None else mapping.model_copy(update={"high": volts})
+                for mapping in request.mappings]
+    sources, counts, nodes, duration = signal_sources(mappings, text)
+    lines = ["* NanoMuck recorded digital-to-analog handoff; not live co-simulation", *sources]
     relative = f".wafersmith/handoffs/{uuid4().hex}"
     folder = projects._inside_root(project.root, relative)  # noqa: SLF001
     folder.mkdir(parents=True)
@@ -173,7 +340,8 @@ def export_signal_handoff(projects, project, request, vcd: Path) -> dict:
         "provenanceScope": (
             "Hash of waveform bytes at export; not a stored simulation-time artifact hash"
         ),
-        "mappings": [mapping.model_dump() for mapping in request.mappings],
+        "mappings": [mapping.model_dump() for mapping in mappings],
+        "nodes": nodes,
         "edges": counts,
         "digitalDurationSeconds": str(duration),
         "warning": (
@@ -190,6 +358,39 @@ def export_signal_handoff(projects, project, request, vcd: Path) -> dict:
         "manifestPath": relative + "/handoff.json",
         **manifest,
     }
+
+
+def signal_names(vcd: str) -> list[dict]:
+    """The signals that can be used, each once: the same wires seen from two modules are one."""
+    names: dict[str, dict] = {}
+    for item in header_of(vcd)[0]:
+        if item.kind in WIRES:
+            names.setdefault(item.symbol, {"name": item.full, "width": item.width})
+    return list(names.values())
+
+
+def signal_defaults(projects, project, jobs: list, job: str | None = None,
+                    artifact: str | None = None, limit: int = 2000) -> dict:
+    """What the window needs for a handoff: the voltage of a 1, a recorded run (the one that is
+    asked for, else the newest that passed) and the names of its signals. ``jobs``: newest first."""
+    answer: dict = {"highVolts": core_voltage(project.descriptor), "run": None, "signals": [],
+                    "more": 0}
+    for one in jobs:
+        if one.projectRoot != project.root or one.kind != "simulation" or one.status != "succeeded":
+            continue
+        wave = next((file for file in one.artifacts if file.path.lower().endswith(".vcd")
+                     and artifact in (None, file.path)), None)
+        if wave is None or job not in (None, one.id):
+            continue
+        answer["run"] = {"job": one.id, "artifactPath": wave.path, "name": wave.name}
+        try:
+            with projects._inside_root(project.root, wave.path).open("rb") as stream:  # noqa: SLF001
+                names = signal_names(stream.read(4 * 1024 * 1024).decode("utf-8", "replace"))
+        except (OSError, BridgeError):
+            break  # the export says what is wrong with the file
+        answer |= {"signals": names[:limit], "more": max(0, len(names) - limit)}
+        break
+    return answer
 
 
 def pwm_edges(vcd: str) -> list[tuple[Decimal, int]]:
@@ -228,16 +429,16 @@ def pwm_edges(vcd: str) -> list[tuple[Decimal, int]]:
     return edges
 
 
-def pwm_source(edges: list[tuple[Decimal, int]]) -> str:
-    points = [(Decimal(0), Decimal("1.8") * edges[0][1])]
+def pwm_source(edges: list[tuple[Decimal, int]], volts: Decimal = Decimal("1.8")) -> str:
+    points = [(Decimal(0), volts * edges[0][1])]
     previous = edges[0][1]
     for time, value in edges[1:]:
         if value == previous:
             continue
         just_before = time - Decimal("1e-12")
         if just_before > points[-1][0]:
-            points.append((just_before, Decimal("1.8") * previous))
-        points.append((time, Decimal("1.8") * value))
+            points.append((just_before, volts * previous))
+        points.append((time, volts * value))
         previous = value
     lines = ["VPWM PWM 0 PWL("]
     lines.extend(f"+ {time} {voltage}" for time, voltage in points)
@@ -249,6 +450,7 @@ def signal_mappings(words: str) -> list[SignalMapping]:
     """The pairs of a SIGNALS marker line: ``b1_n=B1N b0_n=B0N low=0 high=1.8 edge=1n``.
 
     Left is the signal in the digital waveform (its full name works too), right the SPICE node.
+    A bundle drives one node for each wire: ``code=TRIM`` gives TRIM_0, TRIM_1, ...
     """
     pairs = [word.partition("=")[::2] for word in words.split()]
     level = dict(pairs)
@@ -280,8 +482,9 @@ def signal_mappings(words: str) -> list[SignalMapping]:
         ) from error
 
 
-def bridged(deck: str, vcd: str) -> tuple[str, int]:
-    """The deck with its one marked block written new, and the number of edges in it."""
+def bridged(deck: str, vcd: str, volts: float | None = 1.8) -> tuple[str, int]:
+    """The deck with its one marked block written new, and the number of edges in it. ``volts`` is
+    for the PWM block; the SIGNALS line says its own."""
     marker = re.compile(
         r"(?<=\n)(\* BEGIN AUTO (PWM|SIGNALS)\b([^\n]*)\n).*?(?<=\n)(\* END AUTO \2)\b", re.S
     )
@@ -290,22 +493,20 @@ def bridged(deck: str, vcd: str) -> tuple[str, int]:
     ):
         raise BridgeError("The analog netlist needs one marked AUTO PWM or AUTO SIGNALS block")
     if block[2] == "PWM":
+        if volts is None:
+            raise BridgeError(
+                "The voltage of a 1 is not known: this process has more than one. Name it in an "
+                "AUTO SIGNALS block instead, such as pwm_out=PWM low=0 high=3.3 edge=1n")
         edges = pwm_edges(vcd)
-        source, count = pwm_source(edges), len(edges)
+        source, count = pwm_source(edges, Decimal(str(volts))), len(edges)
     else:
-        lines, count = [], 0
-        for mapping in signal_mappings(block[3]):
-            try:
-                edges = signal_trace(vcd, mapping.signal)[0]
-                lines.extend(signal_source(mapping, edges))
-            except BridgeError as error:
-                raise BridgeError(f"{mapping.signal}: {error}") from error
-            count += len(edges)
-        source = "\n".join(lines)
+        lines, counts, _, _ = signal_sources(signal_mappings(block[3]), vcd)
+        source, count = "\n".join(lines), sum(counts)
     return deck[: block.end(1)] + source + "\n" + deck[block.start(4) :], count
 
 
-def bridge_pwm(projects: ProjectService, root: str, netlists: str | list[str], vcd: Path) -> int:
+def bridge_pwm(projects: ProjectService, root: str, netlists: str | list[str], vcd: Path,
+               volts: float | None = 1.8) -> int:
     """Write the recorded waveform into each deck. If one deck is refused, none is changed."""
     trace, updated, count = vcd.read_text(encoding="utf-8"), {}, 0
     for netlist in [netlists] if isinstance(netlists, str) else netlists:
@@ -313,7 +514,7 @@ def bridge_pwm(projects: ProjectService, root: str, netlists: str | list[str], v
         if not target.is_file():
             raise BridgeError(f"{netlist} is missing")
         try:
-            updated[target], count = bridged(target.read_text(encoding="utf-8"), trace)
+            updated[target], count = bridged(target.read_text(encoding="utf-8"), trace, volts)
         except BridgeError as error:
             raise BridgeError(f"{netlist}: {error}") from error
     for target, text in updated.items():

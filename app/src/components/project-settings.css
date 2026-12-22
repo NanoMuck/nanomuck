@@ -3,3 +3,10 @@
 .project-settings .settings-warning { color: var(--warn); }
 .project-settings .settings-answer { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--ok-line); border-radius: var(--r-box); background: var(--ok-bg); color: var(--ok); overflow-wrap: anywhere; }
 .project-settings .settings-answer.runtime-error { border-color: var(--danger-line); background: var(--danger-bg); color: var(--danger); }
+.project-settings .settings-answer.settings-warning { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn); }
+.project-settings .path-notes p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin: var(--sp-1) 0; font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.project-settings .round-note { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-box); background: var(--warn-bg); color: var(--text); }
+.project-settings .round-note p { margin: 0 0 var(--sp-1); }
+.project-settings .round-note button { margin-right: var(--sp-2); }
+.project-settings .round-note ul { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.project-settings .path-notes button { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-caption); }

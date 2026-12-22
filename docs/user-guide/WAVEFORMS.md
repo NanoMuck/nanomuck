@@ -17,7 +17,7 @@ from the old viewer is listed at the end.
   that does not fit is named as not loaded: close other waveforms, then choose the run (or open the result) again.
 - **FST files** are not read here: the viewer says so and offers **Open in GTKWave**.
 - **Cross-probe**: turn on Cross-probe in the strip, then press `Enter` or double-click a signal name to find it in the design.
-  A single click only selects the row.
+  A single click only selects the row. The places stand beside the waves, or below them when the document is narrower than 720 px.
 
 ## What you see
 
@@ -172,8 +172,8 @@ has not been checked yet (`docs/evidence/wave-sr-checklist-2026-11-30.md`).
 
 ## Messages
 
-A file that cannot be shown says why and what to do: `No signals in this file`, `Not a VCD file`, `Could not read {name}`,
-`{name} is large (…)` and the others listed in the specification, each with `Show raw output` where the raw text helps. Warnings
+A file that cannot be shown says why and what to do: `This file is empty`, `No signals in this file`, `Not a VCD file`, `Could not read {name}`,
+`{name} is large (…)` and the others listed in the specification. Warnings
 (`Incomplete file`, `{n} lines skipped`, `Time order fixed`) are buttons in the status line that open an explanation; the data that was
 valid is shown. A panel narrower than 300 pixels asks to be made larger (a very short panel is not detected yet). If the viewer
 itself fails to draw, its document says `The waveform viewer stopped` and offers `Reload viewer`; the rest of the app, unsaved
@@ -187,12 +187,12 @@ Transient, DC sweep and AC results open as a plot with one lane per unit (V, A, 
 - **Lanes.** The menu of a trace has `Move to new lane`, `Move to lane N`, `One lane per trace`, `Remove lane`, `Show as logic`, `Plot |y|` and `Axis range`.
 - **Axes.** An AC result opens with a logarithmic frequency axis, in dB and degrees; a curve over time opens linear. `L` changes x between logarithmic and linear, `Shift+L` the y axis of the focused lane, `D` shows `mag()` traces in dB, and `Bode view` sets up an AC result. Points a log axis cannot show are counted. `A` autoscales. Click an axis to type a range and lock it.
 - **Zoom and pan.** Ctrl+wheel or pinch zooms x at the pointer. A plain wheel zooms x while the lanes fit and scrolls them otherwise. The wheel over an axis zooms that lane. Shift+wheel pans. `Shift+Z` switches between Pan and Zoom mode; Ctrl+drag always draws a zoom box. Double-click autoscales and fits. `F` fits, `Backspace` goes back through 50 views.
-- **Cursors.** Click places A, Shift+click or `C` places B. Drag them, or step one sample with the arrow keys. The readout gives A, B and the differences, 1/Δx and the slope; on a log axis the ratio, decades, octaves and the slope per decade. A value between samples says `interpolated`.
+- **Cursors.** Click places A, Shift+click or `C` places B. Drag them, or step one sample with the arrow keys. The readout gives A, B and the differences, 1/Δx and the slope; on a log axis the ratio, decades, octaves and the slope per decade. A value between samples says `interpolated`. Where the viewer is low, the values stand in one line below the curves and `All values` opens the table.
 - **Keyboard.** Up and Down choose a trace and Space shows or hides it. `T` opens the values table, `?` the shortcut sheet.
 
 ### Measuring
 
-The `...` menu (in the app, the panel menu) has one entry per measurement; `K` opens and closes the Measure panel. The panel shows the
+`Measure` above the plot lists the measurements that suit the x axis: rise time, overshoot, settling time, delay and period over time, gain, bandwidth and margins over frequency. A narrow plot has them in its `...` menu. The answer comes into view and is marked. `K` opens and closes the Measure panel. The panel shows the
 numbers first, each with the levels it used; the span and the definitions stand under them. The span is cursor A to cursor B, or the visible window when there is one cursor. Every number prints the levels and thresholds it used, and the levels are drawn on the plot.
 
 - **Window statistics:** minimum, maximum, peak to peak, mean, RMS and integral, for every shown trace.
@@ -203,13 +203,14 @@ numbers first, each with the levels it used; the span and the definitions stand 
 
 ### Computed traces and FFT
 
-`X` opens the expression field, for example `v(outp)-v(outn)`, `v(out)/v(in)` or `db(v(out)/v(in))`. It knows `+ - * / ^`, parentheses, numbers with SI suffixes and `abs`, `sqrt`, `log10`, `db`, `deriv` and `integ`. A computed trace is marked `ƒ`; an error names its character position. In an AC result an expression reads the phase unwrapped, as the plot draws it, so `phase_deg(v(out)) - phase_deg(v(in))` has no 360 degree steps. `FFT of the selected trace` (menu, transient results) shows the spectrum of the span with a Hann or rectangular window. The DC level (the mean of the span) is taken out before the window and shown at 0 Hz, so a bias does not pass for the fundamental. In a span of fewer than about eight periods the fundamental is the sine that fits the samples best, and the harmonics are read with that sine taken out, so the window's leakage does not count as distortion. With the Hann window, a span of less than about two periods gives no THD: its harmonics cannot be told from the fundamental. A short span that no sine fits, such as a single step, gives none either. With the rectangular window, a longer span that is not a whole number of periods leaks into the harmonics: use Hann there.
+`X` opens the expression field, for example `v(outp)-v(outn)`, `v(out)/v(in)` or `db(v(out)/v(in))`. It knows `+ - * / ^`, parentheses, numbers with SI suffixes and `abs`, `sqrt`, `log10`, `db`, `deriv` and `integ`. A click on a name below the field writes it into the expression. A computed trace is marked `ƒ`; an error names its character position. An AC result has the size and the phase of a signal as two traces, so the gain of a filter in dB is `db(mag(v(out))/mag(v(in)))` there. The size of a sum or a difference, such as `v(outp)-v(outn)`, needs the phase too and cannot be made from them: add a source to the circuit that makes it, for example `Ediff diff 0 outp outn 1`, and record `v(diff)`. In an AC result an expression reads the phase unwrapped, as the plot draws it, so `phase_deg(v(out)) - phase_deg(v(in))` has no 360 degree steps. `FFT of the selected trace` (menu, transient results) shows the spectrum of the span with a Hann or rectangular window. The DC level (the mean of the span) is taken out before the window and shown at 0 Hz, so a bias does not pass for the fundamental. In a span of fewer than about eight periods the fundamental is the sine that fits the samples best, and the harmonics are read with that sine taken out, so the window's leakage does not count as distortion. With the Hann window, a span of less than about two periods gives no THD: its harmonics cannot be told from the fundamental. A short span that no sine fits, such as a single step, gives none either. With the rectangular window, a longer span that is not a whole number of periods leaks into the harmonics: use Hann there.
 
 ### Comparing runs
 
+- `Compare circuit and drawing` stands above the curve of a circuit simulation over time when the project also has a finished **C transient** or **RC transient**, and above the curve of these two when it has a circuit simulation. One press draws the newest run of the other side over this one; a run of the same corner goes before a newer one of another corner. A table of both opens too, with the frequency when the chosen trace swings: it shows what the wires of the drawing cost. The next press takes the other run away. Curves belong together when their signals have the same name (capital letters do not count); signals that the other run has and this one does not have are listed. The project does not record which circuit a drawing belongs to: with several circuits, read the name of the run, and choose another one with `Overlay run...`.
 - `Overlay run...` adds up to 64 other runs of the same analysis. With one or two traces shown the colour keeps the run, with three or more it keeps the trace (`Colour by` changes it); the line style always keeps the run. From seven runs on screen a min-max band and the worst-case run appear. A table gives each run's values at cursor A and the spread. A run with a different x axis, or without a shown trace, is listed.
-- `Measure across runs` lists the chosen measurements for every run, with `Copy` and `CSV`. It reads the same values as the plot: AC phase unwrapped, and a value between samples on the plot's axes. `Export overlay CSV` writes `run,x,trace,value` lines with the files' own values.
-- In the app the runs offered are the same run's other CSV results of that analysis; other runs are not offered yet.
+- `Measure across runs` lists the chosen measurements for every run, with `Copy` and `CSV`; `Frequency` reads a curve over time. It reads the same values as the plot: AC phase unwrapped, and a value between samples on the plot's axes. `Export overlay CSV` writes `run,x,trace,value` lines with the files' own values.
+- The list holds the other CSV results of this run, then those of the project's other finished runs of that analysis, the newest first. For a curve over time these are also the simulations of the drawing. Each of these has a name of its own, such as `AC, circuit.cir, 22 Dec 14:05` or `Drawing with wire capacitance, ring, tt, 22 Dec 14:10`. To compare two circuits or two corners, simulate one, change the project and simulate again, then lay the first run over the second.
 
 ## Saved views, export and failed runs
 

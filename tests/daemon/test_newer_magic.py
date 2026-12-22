@@ -19,20 +19,19 @@ from pathlib import Path
 import pytest
 from nanomuckd import pdks
 from nanomuckd.adapters import LayoutVerificationAdapter, RcTransientAdapter
-from nanomuckd.design_suite import MANIFEST, binding_path
+from nanomuckd.design_suite import MANIFEST, DesignSuite, binding_path
 from nanomuckd.models import RuntimeStatus, ToolLaunchRequest
-from nanomuckd.projects import ProjectService
+from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime, detect_runtime
 from nanomuckd.runtime.suite import SuiteRuntime, suite_scope
 from nanomuckd.targets import wafer_space
 from nanomuckd.tools import EmbeddedToolManager, InteractiveToolManager
-from test_embedded_tools import EmbeddedRuntime, opened, write_project
+from test_embedded_tools import SESSION, EmbeddedRuntime, git_bash, opened, write_project
 from test_layout import GF180, SG13CMOS5L, SG13G2, SKY130, FakeLayoutRuntime, node_project, run
 
 NEWER = pdks.NODES[GF180].newer_magic
 RUN3 = wafer_space.RUNS["wafer-space-gf180-run3"]
 KIT_FILE = f"{NEWER.kit}/gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
-SESSION = Path(__file__).resolve().parents[2] / "runtime" / "linux" / "embedded-tool-session.sh"
 
 native = pytest.mark.skipif(os.environ.get("NANOMUCK_SKY130_TESTS") != "1",
                             reason="Set NANOMUCK_SKY130_TESTS=1 (real tools)")
@@ -100,7 +99,7 @@ async def test_without_it_the_old_one_opens_and_says_what_it_spoils(
         ToolLaunchRequest(tool="magic", projectRoot=str(tmp_path), pdk=GF180))
     await asyncio.wait_for(runtime.started.wait(), timeout=1)
     command = runtime.commands[0]
-    assert len(command) == 16 and command[14].startswith(runtime.default_pdk_root())
+    assert command[16] == "" and command[14].startswith(runtime.default_pdk_root())
     assert manager.get(launch.id).error == NEWER.warning
     # Wrong layers are worse, so that message takes the place of this one, and gives it back.
     report = tmp_path / ".wafersmith" / "embedded" / f"{launch.id}.technology"
@@ -142,19 +141,46 @@ def test_the_session_script_starts_the_program_it_was_given(given: str | None) -
               'function magic { echo "magic $*"; }\n'
               f'function {NEWER.program} {{ echo "{NEWER.program} $*"; }}\n{starts}')
     arguments = ["magic", "a b.mag", *[""] * 12, *([given] if given else [])]
-    done = subprocess.run([_bash(), "-c", script, "session", *arguments], capture_output=True,
+    done = subprocess.run([git_bash(), "-c", script, "session", *arguments], capture_output=True,
                           text=True, timeout=60, check=False)
     assert done.stdout.strip() == f"{given or 'magic'} -rcfile kit a b.mag p.tcl", done.stderr
 
 
-def _bash() -> str:
-    """Git's bash on Windows: the one in System32 would start the Linux distribution."""
-    for folder in (r"C:\Program Files\Git\bin", r"C:\Program Files\Git\usr\bin"):
-        if (Path(folder) / "bash.exe").is_file():
-            return str(Path(folder) / "bash.exe")
-    if os.name == "nt":
-        pytest.skip("Git for Windows is not installed")
-    return "bash"
+def test_the_session_script_runs_magic_beside_the_drawing(tmp_path: Path) -> None:
+    """Magic saves every new part where it runs, so these lines of the script go there first."""
+    starts = SESSION.read_text(encoding="utf-8").partition("\n  magic)\n")[2].partition(
+        "    ;;")[0].replace(" &\n", "\n").replace("} & fi", "}; fi")
+    (tmp_path / "layout").mkdir()
+    (tmp_path / "s.magicrc").write_text("", encoding="utf-8")
+    script = ('tool_program=magic; input="$1"; kit_file=kit; probe_script=/p.tcl\n'
+              'start_folder=layout; start_file=s.magicrc\n'
+              f'function magic {{ echo "$(basename "$PWD") $(basename "$2") $3 $4"; }}\n{starts}')
+    for drawing, name in (("layout/a b.mag", "a b.mag"), ("layout/-b.mag", "./-b.mag")):
+        done = subprocess.run([git_bash(), "-c", script, "session", drawing], cwd=tmp_path,
+                              capture_output=True, text=True, timeout=60, check=False)
+        assert done.stdout.strip() == f"layout s.magicrc {name} /p.tcl", done.stderr
+
+
+@pytest.mark.parametrize("tool", ["gtkwave", "klayout", "magic", "xschem", "openroad", "yosys"])
+@pytest.mark.parametrize("own", ["/opt/mine/v-1.2", None])
+def test_the_session_script_starts_every_tool_of_the_project(tool: str, own: str | None) -> None:
+    """Runs the part of the script that starts the tools, with a stand-in for each program."""
+    text = SESSION.read_text(encoding="utf-8")
+    chosen = "\n".join(line for line in text.splitlines()
+                       if line.startswith(("tool_program=", "window_class=")))
+    starts = 'case "$tool" in\n' + text.partition('case "$tool" in\n')[2].partition("\nesac")[0]
+    known = "".join(f'function {name} {{ echo "started {name}"; }}\n'
+                    for name in ("gtkwave", "klayout", "magic", "xschem", "openroad", "yosys",
+                                 "xdot", "/opt/mine/v-1.2"))
+    script = ('tool="$1"; input=file; kit_file=kit; kit_layers=; probe_script=; scl=cells\n'
+              f"top=top; focus=; session_id=s\n{chosen}\n{known}{starts}\nesac\nwait\n"
+              'echo "$window_class"\n')
+    arguments = [tool, *[""] * 13, *([own] if own else [])]
+    done = subprocess.run([git_bash(), "-c", script, "session", *arguments], capture_output=True,
+                          text=True, timeout=60, check=False)
+    assert done.stdout.splitlines() == [
+        f"started {own or tool}", *(["started xdot"] if tool == "yosys" else []),
+        f"{tool}|{'v.1.2' if own else tool}"], done.stderr
 
 
 async def test_the_layout_check_and_the_wire_extraction_use_and_record_it(tmp_path: Path) -> None:
@@ -231,9 +257,113 @@ async def test_what_a_project_asks_for_in_design_suite_counts(tmp_path: Path) ->
     try:
         with suite_scope(project):
             magic = await pdks.magic_for(GF180, runtime)
-        assert not magic.newer and magic.warning == NEWER.warning  # the checks start the old one
+            assert (magic.program, magic.version) == ("/opt/mine/magic", "8.3.623")
+            assert magic.warning == NEWER.warning  # it is as old as the one of the runtime
+            layouts, job = await run(LayoutVerificationAdapter, runtime, projects, project)
+            assert job.commands[0][4] == "/opt/mine/magic", job.error
+            assert job.toolVersions["layout-verification"].startswith("8.3.623, ")
+            _, wires = await run(RcTransientAdapter, runtime, projects, project, layouts)
+            assert wires.commands[0][4] == "/opt/mine/magic", wires.error
     finally:
         path.unlink()
+
+
+class OwnTools(SuiteRuntime):
+    """The runtime as the service uses it, for a project with choices in Design suite.
+    ``said``: what a tool answers to the version question; the others say 1.0."""
+
+    def __init__(self, **said: str) -> None:
+        super().__init__(WindowRuntime())
+        self.asked: list[str] = []
+        self.started, self.commands = self.delegate.started, self.delegate.commands
+
+        async def spawn(command: list[str], cwd: Path) -> asyncio.subprocess.Process:
+            self.asked.append(command[0])
+            answer = said.get(command[0].rpartition("/")[2], "1.0")
+            return await asyncio.create_subprocess_exec(
+                sys.executable, "-c", "import sys; print(sys.argv[1]); sys.exit(not sys.argv[1])",
+                answer, stdout=asyncio.subprocess.PIPE)
+
+        self.delegate.spawn = spawn
+
+        async def tool_is_there(_executable: str) -> bool:
+            return True
+
+        self.delegate.tool_is_there = tool_is_there
+
+
+def choose(root: Path, tools: dict | None = None, own: dict | None = None) -> None:
+    (root / MANIFEST).write_text(json.dumps({"tools": tools or {}}), encoding="utf-8")
+    path = binding_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(own or {}), encoding="utf-8")
+
+
+async def outside(root: Path, runtime: OwnTools, **request: str) -> list[str]:
+    """The command of the window outside the program."""
+    manager = InteractiveToolManager(runtime, ProjectService())
+    launch = await manager.launch(ToolLaunchRequest(projectRoot=str(root), **request))
+    await manager.cancel(launch.id)
+    return launch.command
+
+
+@pytest.mark.parametrize(("tool", "name"), [
+    ("magic", "cell.mag"), ("xschem", "cell.sch"), ("klayout", "cell.gds"),
+    ("openroad", "chip.odb"), ("gtkwave", "run.vcd")])
+async def test_a_window_starts_the_projects_own_program(
+        tmp_path: Path, tool: str, name: str) -> None:
+    (tmp_path / name).write_text("magic\ntech gf180mcuD\n", encoding="utf-8")
+    choose(tmp_path, {tool: {"version": "auto"}}, {tool: f"/opt/mine/{tool}"})
+    runtime = OwnTools(magic="8.3.700")
+    launch, arguments = await opened(
+        tmp_path, runtime, tool=tool, path=name, pdk=GF180)
+    assert arguments[0:2] == [tool, name] and arguments[14] == f"/opt/mine/{tool}"
+    assert launch.error is None
+    assert f"/opt/mine/{tool}" in await outside(
+        tmp_path, runtime, tool=tool, path=name, pdk=GF180)
+    # The kit is the one of the runtime, not the one that comes with the newer Magic.
+    assert runtime.asked == [f"/opt/mine/{tool}"] * len(runtime.asked)
+    assert arguments[11] == runtime.default_pdk_root()
+
+
+@pytest.mark.parametrize(("tools", "said", "words"), [
+    ({"magic": {"enabled": False}}, {}, "Magic is switched off in this project's tools"),
+    ({"magic": {"version": "9.999"}}, {"magic": "8.3.623"},
+     "Magic 8.3.623 is installed. This project asks for 9.999"),
+    ({"magic": {"version": "8.3.623"}}, {"magic": ""}, "Magic gave no answer")])
+async def test_a_window_that_cannot_open_says_why(
+        tmp_path: Path, tools: dict, said: dict, words: str) -> None:
+    choose(tmp_path, tools)
+    for manager in (EmbeddedToolManager, InteractiveToolManager):
+        with pytest.raises(ProjectError, match=words):
+            await manager(OwnTools(**said), ProjectService()).launch(
+                ToolLaunchRequest(tool="magic", projectRoot=str(tmp_path), pdk=GF180))
+
+
+async def test_the_version_of_the_newer_magic_opens_the_window_too(tmp_path: Path) -> None:
+    choose(tmp_path, {"magic": {"version": NEWER.version}})
+    runtime = OwnTools(magic="8.3.623")
+    launch, arguments = await opened(tmp_path, runtime, tool="magic", pdk=GF180)
+    assert arguments[14] == NEWER.program and launch.error is None
+    assert NEWER.program in await outside(tmp_path, runtime, tool="magic", pdk=GF180)
+
+
+async def test_a_damaged_list_of_tools_is_said_in_words(tmp_path: Path) -> None:
+    (tmp_path / MANIFEST).write_text('{"tools": ', encoding="utf-8")
+    for manager in (EmbeddedToolManager, InteractiveToolManager):
+        with pytest.raises(ProjectError, match=f"{MANIFEST}.* Design suite"):
+            await manager(OwnTools(), ProjectService()).launch(
+                ToolLaunchRequest(tool="klayout", projectRoot=str(tmp_path)))
+
+
+async def test_the_check_of_the_tools_means_the_magic_that_runs(tmp_path: Path) -> None:
+    projects, project = node_project(tmp_path / "lab", GF180)
+    for wish, version, matches in (("auto", "8.3.660", True), ("8.3.660", "8.3.660", True),
+                                   ("8.3.623", "8.3.623", True), ("9.999", "8.3.623", False)):
+        choose(Path(project.root), {"magic": {"version": wish}})
+        rows = (await DesignSuite(projects, OwnTools(magic="8.3.623").delegate).inspect(project))
+        assert [(row["version"], row["matches"]) for row in rows["checks"]] == [
+            (version, matches)], wish
 
 
 @pytest.mark.parametrize("state", ["unknown", "not_configured"])

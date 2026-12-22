@@ -38,6 +38,7 @@ export function MonteCarloViewer({ source }: { source: string }) {
   const limits = ([["at least", stat.limits?.minimum], ["at most", stat.limits?.maximum]] as const)
     .flatMap(([word, value]) => value == null ? [] : [{ word: `${word} ${value}${stat.unit ? ` ${stat.unit}` : ""}`, value }]);
   const limited = !!stat.limits;
+  const above = 16 * limits.length, row = (index: number) => 12 + 16 * index - above; // each limit has a line of its own above the bars
   const whole = (record: Report["records"][number]) => {
     if (record.passed) return "passed";
     const missed = Object.entries(report.summary).filter(([key, one]) => one.limits && !within(record.measurements[key], one.limits)).map(([key]) => key);
@@ -46,16 +47,16 @@ export function MonteCarloViewer({ source }: { source: string }) {
   return <div className="mc-viewer">
     <div className="output-toolbar"><strong>Monte Carlo</strong><span>{report.samples} native ngspice samples</span><span>{report.variation} · seed {report.seed}</span><select value={name} onChange={event => setSelected(event.target.value)}>{Object.keys(report.summary).map(key => <option key={key}>{key}</option>)}</select></div>
     <div className="mc-summary"><span>Pass fraction: {report.passed}/{report.samples}</span><span>Mean: {format(stat.mean)}</span><span>σ: {format(stat.stddev)}</span><span>Range: {format(stat.minimum)} – {format(stat.maximum)}</span></div>
-    <svg viewBox="0 0 800 300" role="img" aria-label={`${name} distribution`} className="mc-histogram">
+    <svg viewBox={`0 ${-above} 800 ${300 + above}`} role="img" aria-label={`${name} distribution`} className="mc-histogram">
       <line x1="35" y1="260" x2="780" y2="260" stroke="#8290a3" />
       {bins.map((count, index) => <g key={index}><rect x={40 + index * 60} y={260 - count / tallest * 220} width="52" height={count / tallest * 220} fill="#64c9ae" /><text x={66 + index * 60} y={250 - count / tallest * 220} textAnchor="middle" fill="#c7d0dc" fontSize="12">{count}</text></g>)}
       {limits.map(({ word, value }, index) => {
         if (near.includes(value)) {
           const x = 40 + place(value) * 720, right = x > 400;
-          return <g key={word}><line className="mc-limit" x1={x} x2={x} y1={20 + index * 16} y2="260" stroke="var(--warn)" strokeWidth="2" strokeDasharray="6 4" /><text x={right ? x - 6 : x + 6} y={26 + index * 16} textAnchor={right ? "end" : "start"} fill="var(--warn)" fontSize="12">{word}</text></g>;
+          return <g key={word}><line className="mc-limit" x1={x} x2={x} y1={row(index) - 6} y2="260" stroke="var(--warn)" strokeWidth="2" strokeDasharray="6 4" /><text x={right ? x - 6 : x + 6} y={row(index)} textAnchor={right ? "end" : "start"} fill="var(--warn)" fontSize="12">{word}</text></g>;
         }
         const left = value < lo;
-        return <text key={word} x={left ? 40 : 760} y={26 + index * 16} textAnchor={left ? "start" : "end"} fill="var(--warn)" fontSize="12">{left ? `← ${word}` : `${word} →`}</text>;
+        return <text key={word} x={left ? 40 : 760} y={row(index)} textAnchor={left ? "start" : "end"} fill="var(--warn)" fontSize="12">{left ? `← ${word}` : `${word} →`}</text>;
       })}
       <text x="40" y="288" fill="#c7d0dc" fontSize="12">{format(lo)}</text><text x="755" y="288" textAnchor="end" fill="#c7d0dc" fontSize="12">{format(hi)}</text>
     </svg>

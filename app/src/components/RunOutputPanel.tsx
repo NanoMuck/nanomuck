@@ -6,9 +6,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, AlertTriangle, CheckCircle2, Play, Square } from "lucide-react";
 import { PanelTools } from "./PanelTools";
 import { api } from "../api/client";
-import type { Job, JobArtifact, ProjectResult, ToolStatus } from "../types";
+import type { Job, JobArtifact, Problem, ProjectResult, ToolStatus } from "../types";
+import { useFileFix, type FileOffer } from "../ide/problemFixes";
 import { circuitOfRun } from "../ide/simulatedCircuit";
 import { RecordedCommands } from "./CopyCommand";
+import { BlockFiles, type BlockFilesAnswer } from "./BlockFiles";
 import "./workbench.css";
 
 export type RunDomain = "digital" | "analog" | "layout";
@@ -39,9 +41,14 @@ function repair(details: Job["errorDetails"], onPlace?: (file: string, line: num
   return { label: details.line ? `Open ${file}, line ${details.line}` : `Open ${file}`, go: () => onPlace(file, details.line ?? 1) };
 }
 
+const isWave = (artifact: JobArtifact) => /\.(vcd|fst|csv)$/i.test(artifact.name);
+
+/** Verilator records signals only when it is built with --trace; the run keeps its own command, whatever the settings say now. */
+const untraced = (job: Job) => job.commands.some(command => command.includes("--binary") && !command.includes("--trace"));
+
 /** Waveforms first: the output a user most often opens after a simulation. */
 export function orderOutputs(artifacts: JobArtifact[]): JobArtifact[] {
-  const rank = (artifact: JobArtifact) => /\.(vcd|fst)$/i.test(artifact.name) || /\.csv$/i.test(artifact.name) ? 0 : /\.(gds|png|svg)$/i.test(artifact.name) ? 1 : 2;
+  const rank = (artifact: JobArtifact) => isWave(artifact) ? 0 : /\.(gds|png|svg)$/i.test(artifact.name) ? 1 : 2;
   return [...artifacts].sort((a, b) => rank(a) - rank(b));
 }
 
@@ -52,13 +59,15 @@ function duration(job: Job): string | null {
 }
 
 function titles(domain: RunDomain, layoutRun: LayoutRun, job: Job): [string, string] {
-  const layout = domain === "layout";
+  const layout = domain === "layout", wave = job.artifacts.some(isWave);
   if (job.status === "succeeded") {
     if (layout && layoutRun === "rc") return ["RC transient finished", "Magic extracted distributed resistors and capacitors; ngspice produced a waveform."];
     if (layout && layoutRun === "transient") return ["C transient finished", "The capacitance-aware circuit produced a waveform."];
     if (layout) return ["Physical verification passed", "Magic DRC is clean and Netgen LVS matches the reference."];
     return ["Simulation finished", domain === "analog"
-      ? "ngspice completed the saved analysis. Open the waveform and compare it with what the circuit should do; a finished run is not a pass."
+      ? wave ? "ngspice completed the saved analysis. Open the waveform and compare it with what the circuit should do; a finished run is not a pass."
+        : "ngspice completed the saved analysis. It wrote no waveform. A finished run is not a pass."
+      : !wave ? `The run completed. ${untraced(job) ? "It recorded no waveform: trace was off in the simulation settings." : "The testbench wrote no waveform file: $dumpfile and $dumpvars write one."} A finished run is not a passing testbench unless the testbench checks it.`
       : "The run completed. Open the waveform to check the behaviour; a finished run is not a passing testbench unless the testbench checks it."];
   }
   if (job.status === "failed") return ["Run needs attention", job.errorDetails?.message || job.error || "The tool reported an error; see the lines below and the log."];
@@ -72,8 +81,8 @@ function titles(domain: RunDomain, layoutRun: LayoutRun, job: Job): [string, str
 /** The run output of the digital, analog or layout workbench: whether its tool is ready, the
  * run of this session or else the last recorded one (marked when it is out of date), its outputs
  * and errors, and the run action with the reason it is unavailable. */
-export function RunOutputPanel({ domain, layoutRun = "verification", toolName, tool, job, recorded, runLabel, runHint, busy,
-  layoutTabs, onRun, onStop, onOpen, onRuntimeSetup, onProjectTools, onResults, onPlace, onSettings }: {
+export function RunOutputPanel({ domain, layoutRun = "verification", toolName, tool, job, recorded, runLabel, runHint, busy, waitsFor,
+  layoutTabs, onRun, onStop, onOpen, onRuntimeSetup, onProjectTools, onResults, onPlace, onSettings, findings, onUseFile, onBlockFiles }: {
   domain: RunDomain; layoutRun?: LayoutRun; toolName: string;
   /** null while the tool check is still running. */
   tool: ToolStatus | null;
@@ -82,6 +91,8 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
   /** The project's latest recorded result of this kind (from the overview), used when no run is live. */
   recorded?: ProjectResult | null;
   runLabel: string; runHint?: string; busy: boolean;
+  /** What the window waits for while it is busy: a run that is being started, a project that is read. */
+  waitsFor?: string;
   layoutTabs?: ReactNode;
   onRun: () => void; onStop: () => void;
   onOpen: (job: Job, artifact: JobArtifact) => void;
@@ -93,6 +104,10 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
   onPlace?: (file: string, line: number) => void;
   /** Opens a section of the project settings. */
   onSettings?: (section: string) => void;
+  /** Makes the files that a chip needs to place this layout as a block. */
+  onBlockFiles?: (job: Job, overwrite: boolean) => Promise<BlockFilesAnswer>;
+  /** What Problems says about the runs now: `useFile` is a file of the project that holds a module which the run did not find. */
+  findings?: (Pick<Problem, "job" | "hint"> & FileOffer)[]; /** `useFor`: what needs the file, the design or only a test. */ onUseFile?: (file: string, useFor?: FileOffer["useFor"]) => void;
 }) {
   const [recordedJob, setRecordedJob] = useState<Job | null>(null);
   const [recordedError, setRecordedError] = useState<string | null>(null);
@@ -118,7 +133,7 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
   const running = shown?.status === "running" || shown?.status === "queued";
   // Only a definite "not available" blocks the run: a check that is still open, failed or came without the field says nothing.
   const missing = tool?.available === false;
-  const unavailable = busy || running ? "A run is in progress." : missing ? `${toolName} is not available: ${tool.detail}` : "";
+  const unavailable = running ? "A run is in progress." : busy ? waitsFor ?? "One moment…" : missing ? `${toolName} is not available: ${tool.detail}` : "";
   const errors = shown?.status === "failed" ? errorLines(shown.logs) : [];
   // What the report says, when the overview has read this very run; an exit code alone is no verdict.
   const verdict = shown && recorded?.job === shown.id && !running ? verdictOfResult(recorded) : null;
@@ -129,7 +144,10 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
   const [title, detail] = shown ? titles(domain, layoutRun, shown) : ["", ""];
   const details = shown?.status === "failed" ? shown.errorDetails : null;
   const known = Boolean(details?.file || details?.hint || details?.action) || says(detail, errors[0]);
-  const place = repair(details, onPlace, onSettings);
+  const place = repair(details, onPlace, onSettings)
+    ?? (domain === "digital" && shown?.status === "succeeded" && onSettings && !shown.artifacts.some(isWave) && untraced(shown) ? { label: "Open the simulation settings", go: () => onSettings("simulation") } : null);
+  const unused = details && onUseFile ? findings?.find(item => item.job === shown?.id && item.useFile) : undefined;
+  const hint = unused?.hint ?? details?.hint;
   const outputs = shown ? orderOutputs(shown.artifacts) : [];
   const circuit = shown && circuitOfRun(shown);
 
@@ -162,15 +180,18 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
           {look === "succeeded" ? <CheckCircle2 size={22} /> : look === "failed" ? <AlertTriangle size={22} /> : <Activity size={22} />}
           {/* What went wrong comes before the exit code: the list below the card can be out of sight. */}
           <div><strong>{title}</strong>{errors.length > 0 && !known && <p className="ro-first-error">{errors[0]}</p>}{said && <p className="ro-reason">{said}</p>}<p className={known ? "ro-reason" : undefined}>{detail}</p>
-            {details?.hint && <p>{details.hint}</p>}
-            {place && <div className="ro-actions"><button type="button" onClick={place.go}>{place.label}</button></div>}</div>
+            {hint && <p>{hint}</p>}
+            {(unused || place) && <div className="ro-actions">{unused && <button type="button" title={useFileFix(unused.useFile!).title} onClick={() => onUseFile!(unused.useFile!, unused.useFor)}>{useFileFix(unused.useFile!).label}</button>}
+              {place && <button type="button" onClick={place.go}>{place.label}</button>}</div>}</div>
         </div>
         {running && <p className="ro-muted">Stage: {shown.stage}</p>}
         {errors.length > (known ? 1 : 0) && <pre className="ro-errors" aria-label="First errors">{errors.join("\n")}</pre>}
         {outputs.length > 0 && <div className="ro-outputs" aria-label="Outputs"><span className="ro-muted">Outputs:</span>
           {outputs.map((artifact, index) => <button key={artifact.path} className={index === 0 ? "ro-primary" : ""} onClick={() => onOpen(shown, artifact)}>
-            {index === 0 && /\.(vcd|fst|csv)$/i.test(artifact.name) ? `Open waveform (${artifact.name})` : artifact.name}</button>)}
+            {index === 0 && isWave(artifact) ? `Open waveform (${artifact.name})` : artifact.name}</button>)}
           {onResults && !running && <button onClick={() => onResults(shown.id)}>Show in Results</button>}</div>}
+        {onBlockFiles && domain === "layout" && layoutRun === "verification" && shown.status === "succeeded" && !(historical && recorded?.state === "stale")
+          && <BlockFiles key={shown.id} make={overwrite => onBlockFiles(shown, overwrite)} />}
         <details className="simulation-technical">
           <summary>Technical command and log</summary>
           {/* UX-7: every recorded command exactly as run, quoted for PowerShell or bash, with a copy button */}

@@ -94,8 +94,8 @@ def test_the_marker_line_decides_which_signal_drives_which_node():
         ("b1_n low=0 high=1.8 edge=1n", "not allowed"),
         ("b1_n=B1N low=1.8 high=0 edge=1n", "High voltage must exceed"),
         ("b0_n=B0N low=0 high=1.8 edge=10n", "shorter than each"),
-        ("code=B0N low=0 high=1.8 edge=1n", "scalar"),
-        ("b9_n=B9N low=0 high=1.8 edge=1n", "b9_n: Selected scalar signal"),
+        ("b9_n=B9N low=0 high=1.8 edge=1n", "b9_n: The run has no signal named b9_n. Near: b1_n"),
+        ("code=B b1_n=B_2 low=0 high=1.8 edge=1n", "b1_n: The node B_2 would be driven twice"),
     ],
 )
 def test_a_line_that_cannot_be_right_is_refused(line, message):
@@ -112,6 +112,12 @@ def test_unknown_values_and_two_signals_with_one_name_are_refused():
     other = VCD.replace(inner + "!", inner + "%")
     with pytest.raises(BridgeError, match="b1_n: Ambiguous"):
         bridged(DECK, other)
+
+
+def test_a_bundle_drives_one_node_for_each_wire():
+    deck, count = bridged(DECK.replace("b1_n=B1N", "code=TRIM"), VCD)
+    assert set(sources(deck)) == {"TRIM_0", "TRIM_1", "TRIM_2", "TRIM_3", "B0N"}
+    assert count == 4 + 4  # four wires that stay at 0, and b0_n
 
 
 @pytest.mark.parametrize("deck", [
@@ -176,6 +182,19 @@ def test_the_button_writes_both_decks_and_can_be_pressed_again(lab):
     assert staleness(spice, project.descriptor, files) == "design files changed since"
 
 
+def test_the_pwm_block_has_the_voltage_of_the_chip(lab):
+    project, _, root, decks, job, press = lab
+    for name in decks:
+        (root / name).write_text("* filter\n" + PWM + ".end\n", encoding="utf-8")
+    (root / "trace.vcd").write_text(VCD.replace("b1_n", "pwm_out"), encoding="utf-8")
+    path = Path(project.descriptorPath)
+    descriptor = json.loads(path.read_text(encoding="utf-8"))
+    descriptor["asic"] |= {"pdk": "gf180mcuD", "scl": "gf180mcu_fd_sc_mcu7t5v0"}
+    path.write_text(json.dumps(descriptor), encoding="utf-8")
+    assert press().status_code == 200
+    assert "+ 0 5.0\n" in (root / decks[0]).read_text()
+
+
 def test_a_refused_deck_leaves_the_other_one_as_it_was(lab):
     _, _, root, decks, _, press = lab
     (root / decks[1]).write_text("* a bench without a block\n.end\n", encoding="utf-8")
@@ -212,7 +231,7 @@ def test_a_deck_that_the_digital_part_names_too_still_counts(lab):
     descriptor["design"]["dependencies"] = [decks[0]]
     record = job.model_dump() | {"settingsDigest": settings_digest(descriptor, "simulation")}
     (root / decks[0]).write_text(DECK + "* changed\n", encoding="utf-8")
-    files = projects.input_fingerprint(project)
+    files = projects.input_fingerprint(project.model_copy(update={"descriptor": descriptor}))
     assert staleness(record, descriptor, files) == "design files changed since"
 
 

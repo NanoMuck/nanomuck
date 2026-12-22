@@ -1,3 +1,4 @@
+import { PARAMETER_GROUPS } from "../components/KeyParameters";
 import { describe, expect, it } from "vitest";
 import { COMMANDS } from "./commands";
 import { CHECK_FIXES, fixesFor, recheckResult } from "./problemFixes";
@@ -19,6 +20,19 @@ describe("the fixes of a problem", () => {
     expect(labels(problem("magic_drc", { severity: "info" }), true)).toEqual([]);
     expect(labels({ severity: "error" }, true)).toEqual([]);
   });
+  it("a design problem with a file offers to use it", () => {
+    const missing = { severity: "error" as const, message: "Module debounce is in src/debounce.sv, which the project does not use yet" };
+    expect(fixesFor({ ...missing, useFile: "src/debounce.sv" }, false)).toEqual([{ kind: "use-file", file: "src/debounce.sv", label: "Use src/debounce.sv", title: expect.stringContaining("Nothing runs") }]);
+    expect(fixesFor({ ...missing, useFile: "src/debounce.sv", job: "sim-1" }, true)).toHaveLength(1);
+    expect(fixesFor(missing, false)).toEqual([]);
+  });
+  it("the offer says whether the design itself needs the file, also when a simulation asked for it", () => {
+    const missing = { severity: "error" as const, message: "The module debounce is missing", useFile: "tb/debounce.sv" };
+    expect(fixesFor({ ...missing, useFor: "design", job: "sim-1" }, false)).toMatchObject([{ kind: "use-file", file: "tb/debounce.sv", useFor: "design" }]);
+    const test = fixesFor({ ...missing, useFor: "test", job: "sim-1" }, false)[0];
+    expect(test).toMatchObject({ kind: "use-file", useFor: "test" });
+    expect(test).not.toHaveProperty("design");
+  });
   it("says in one sentence what a check came to", () => {
     const job = (...checks: [string, string][]) => ({ buildEvidence: { checks: checks.map(([id, status]) => ({ id, status, label: id })) } }) as unknown as Parameters<typeof recheckResult>[0];
     expect(recheckResult(job(["magic_drc", "passed"], ["illegal_overlap", "passed"], ["pad_rails", "passed"], ["startup", "review"]))).toMatch(/no fault\. Still open in this build: startup\./);
@@ -31,8 +45,8 @@ describe("the fixes of a problem", () => {
     expect(recheckResult({ ...job(["magic_drc", "passed"]), errorDetails: { errorCode: "librelane-exit-2" } as never })).toBe("Checked again. No check that ran is open, but LibreLane ended this build with an error, so it stays not accepted.");
   });
   it("offers the clock for a path that is too slow, never for one that is too fast", () => {
-    expect(labels(problem("setup"), false)).toEqual(["Change clock or repair"]);
-    expect(labels(problem("hold"), false)).toEqual([]);
+    expect(labels(problem("setup"), false)).toEqual(["Change the clock", "Open timing repair"]);
+    expect(labels(problem("hold"), false)).toEqual(["Open hold repair"]);
   });
   it("offers only what can be done in this project", () => {
     expect(labels(problem("constraints"), false)).toEqual(["Create timing constraints"]);
@@ -41,7 +55,13 @@ describe("the fixes of a problem", () => {
     expect(labels(problem("constraints"), true, "asic/chip.sdc")).toEqual(["Open the constraints file"]); // the chip was built with it
     expect(labels(problem("constraints"), false, undefined, "wafer-space-gf180-run3")).toEqual(["Open wafer.space settings"]);
     expect(labels(problem("illegal_overlap"), false)).toEqual([]); // no list of places without a pad ring
-    expect(labels(problem("density"), false)).toEqual(["Change density or layers"]);
+    expect(labels(problem("density"), false)).toEqual(["Change density"]);
+    expect(labels(problem("fill_drc"), true)).toEqual(["Show locations", "Open chip finishing"]);
+  });
+  it("opens the very setting that a finding is about, and only one that the panel has", () => {
+    expect(fixesFor(problem("max_slew"), false)).toMatchObject([{ kind: "parameter", name: "RUN_POST_GRT_DESIGN_REPAIR" }]);
+    const known = PARAMETER_GROUPS.flatMap(group => group.names);
+    for (const [check, fixes] of Object.entries(CHECK_FIXES)) for (const fix of fixes) if (fix.kind === "parameter") expect(known, check).toContain(fix.name);
   });
   it("leads to the names of the pins when the chip was built without the timing file", () => {
     const words = /^NOT_PINS = "(.+)"$/m.exec(constraints)![1]!;
@@ -58,7 +78,7 @@ describe("the fixes of a problem", () => {
     expect(known.length).toBeGreaterThan(20);
     expect(known.filter(check => !(check in CHECK_FIXES))).toEqual([]);
     // Those without a button have a report to open, a change of the RTL, or are for the circuit board to answer.
-    expect(known.filter(check => !labels(problem(check), true).length).sort()).toEqual(["cdc", "hold", "lvs", "start_values", "startup", "xor"]);
+    expect(known.filter(check => !labels(problem(check), true).length).sort()).toEqual(["cdc", "lvs", "start_values", "startup", "xor"]);
   });
   it("knows only checks that the service has, and commands that exist", () => {
     const hints = pipeline.split("CHECK_STAGE = {")[1]!.split("\n}")[0]!;

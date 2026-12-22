@@ -122,7 +122,7 @@ export async function openFromButton(render: (close: () => void) => ReactNode) {
 
 /**
  * What every dialog of the app keeps (docs/UI_DESIGN_V2.md, Dialog): one ui/Modal named `name`, one scrim, one of the
- * three widths, a named close button, focus inside on open, Tab wrapping both ways, Escape closing it and focus
+ * four widths, a named close button, focus inside on open, Tab wrapping both ways, Escape closing it and focus
  * going back to the opener.
  */
 export async function expectDialogContract(name: string, render: (close: () => void) => ReactNode) {
@@ -130,7 +130,7 @@ export async function expectDialogContract(name: string, render: (close: () => v
   expect(dialog, `${name} opens as a ui/Modal`).toBeTruthy();
   expect(dialog.getAttribute("aria-modal")).toBe("true");
   expect(nameOf(dialog)).toBe(name);
-  expect([480, 640, 880], `${name} has one of the three widths`).toContain(Number(dialog.dataset.size));
+  expect([480, 640, 880, 1200], `${name} has one of the four widths`).toContain(Number(dialog.dataset.size));
   expect(document.querySelectorAll(".ui-scrim"), `${name} has one scrim`).toHaveLength(1);
   expect([...dialog.querySelectorAll("button")].some(button => nameOf(button) === "Close dialog"), `${name} has a named close button`).toBe(true);
   expect(dialog.contains(document.activeElement), `${name} takes focus when it opens`).toBe(true);

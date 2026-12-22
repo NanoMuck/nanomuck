@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { formatEngineering, parseSpiceNumber, spiceProblem, spiceText } from "../ide/engineering";
+import { signalDefaults } from "../ide/signalHandoff";
 import { simulatedCircuit } from "../ide/simulatedCircuit";
 import { useUnsaved } from "../ide/unsaved";
 import type { AnalogAnalysis, AnalogCorner, ProjectInfo } from "../types";
@@ -108,10 +109,16 @@ export function AnalogWorkbench({ project, busy, onApply, onNative }: {
   };
   // Only when the saved settings are other ones: every save makes a new project object, and that must not take away what is typed.
   useEffect(reset, [project.descriptorPath, JSON.stringify([analog.analysis, analog.corner])]);
-  const changeType = (type: AnalogAnalysis["type"]) => setAnalysis(type === "transient"
-    ? { type, step: "1u", stop: "10m", signals: analysis.signals }
-    : type === "dc" ? { type, source: sourceName.current, start: "0", stop: "1.8", step: "0.01", signals: analysis.signals }
-    : { type, source: sourceName.current, start: "1", stop: "1meg", points: 40, signals: analysis.signals });
+  const changeType = (type: AnalogAnalysis["type"]) => {
+    const next: AnalogAnalysis = type === "transient"
+      ? { type, step: "1u", stop: "10m", signals: analysis.signals }
+      : type === "dc" ? { type, source: sourceName.current, start: "0", stop: "1.8", step: "0.01", signals: analysis.signals }
+      : { type, source: sourceName.current, start: "1", stop: "1meg", points: 40, signals: analysis.signals };
+    setAnalysis(next);
+    // The sweep of a voltage ends at the voltage of the project, when it is known and nobody has changed the new form since.
+    if (type === "dc" && unitOf(next, "stop") === "V") void signalDefaults(project.descriptorPath)
+      .then(({ highVolts }) => { if (highVolts) setAnalysis(now => now === next ? { ...next, stop: String(highVolts) } : now); }, () => undefined);
+  };
   const selectedSignals = signals.trim().split(/\s+/).filter(Boolean);
   const draft = inFileForm({ ...analysis, signals: selectedSignals });
   const validation = numbers.reason ?? analysisProblem(draft, selectedSignals);
@@ -157,8 +164,8 @@ export function AnalogWorkbench({ project, busy, onApply, onNative }: {
       {analog.schematic && <button disabled={busy} onClick={() => onNative("xschem", analog.schematic!)}>Open schematic in Xschem</button>}
       {project.descriptor.layout?.source && <button disabled={busy} onClick={() => onNative("magic", project.descriptor.layout!.source)}>Open layout in Magic</button>}
       <span className="aw-status" role="status">{validation ? "" : changed ? "Run SPICE uses the saved settings: save first." : `Saved. Run SPICE uses these settings${circuit ? ` for ${circuit.split("/").at(-1)}` : ""}.`}</span>
+      {validation && <p className="aw-bad" role="alert">{validation}</p>}
     </div>
-    {validation && <p className="aw-bad" role="alert">{validation}</p>}
     {!validation && points !== null && points > 1e6 && <p className="aw-warn" role="note">This run produces about {formatEngineering(points)} points; it may be slow and large. A bigger step is usually enough.</p>}
     <p className="aw-hint">{analysis.type === "ac"
       ? "AC linearizes the saved circuit at its DC bias. The selected source is set to AC magnitude 1 in the run deck; magnitude and phase are separate plots. Check the other sources and bias in Xschem before running."

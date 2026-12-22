@@ -1,0 +1,11 @@
+/* The course in a panel of the workbench: the widths are the panel's own. styles.css holds the rules for the whole window and for one column. */
+.learn-live > .learn-experiment { margin-top: var(--sp-3); }
+@container learn (min-width: 640px) and (max-width: 1100px) {
+  .learn-workbench .learn-grid.map-hidden:has(.learn-live) { grid-template-columns: minmax(0, 1fr) 240px; }
+  .learn-workbench .learn-grid.map-hidden .learn-live { position: sticky; top: 0; }
+}
+/* From here on the map has room beside the two (MAP_WIDTH in LearningWorkbench.tsx). */
+@container learn (min-width: 900px) and (max-width: 1100px) {
+  .learn-workbench .learn-grid:not(.map-hidden):has(.learn-live) { grid-template-columns: 200px minmax(0, 1fr) 240px; }
+  .learn-workbench .learn-grid:not(.map-hidden) .learn-live { grid-column: 3; position: sticky; top: 0; }
+}

@@ -72,8 +72,13 @@ plain-language descriptions and units for editors.
 
 ## Editing and validation
 
-Expand **Edit versioned profile JSON**, update the profile and its revision, and validate
-and save. The saved inspector is refreshed only after validation succeeds. Invalid
+Press **Edit process values** in tab 01. The name of the process, the laboratory and every value become
+fields; **Add layer** and **Add mask** add a row in which everything is unknown, and each row can be renamed and
+removed. A removed or renamed mask that the saved resistor or test coupon uses is named in a warning. The values that
+**MNT workbench > Materials** copied into a layer stand under this layer with their source and can be taken out. Then
+press **Save process revision**.
+
+**Edit versioned profile JSON** holds the same draft as text. The saved inspector is refreshed only after validation succeeds. Invalid
 schema versions, unknown properties, negative thicknesses/rules, duplicate IDs/mask
 assignments, unsupported GDS IDs and confirmation without provenance are rejected.
 Saves check the previous SHA-256 to prevent overwriting another editor's changes,
@@ -97,11 +102,11 @@ the profile. Do not fill gaps with SKY130 rules or guessed equipment capabilitie
 ## Implemented next slices (exploratory B/C)
 
 Choose the sample **Thin-film Resistor Lab** under **Examples**, or add a process
-profile to an empty project. The window has four tabs: **01 · Process & materials**, **02 · Device & mask
+profile to an empty project. The window has four tabs: **01 · Process profile**, **02 · Device & mask
 review**, **03 · Test coupon array** and **04 · MNT workbench**. The samples Optical Filter Lab, Pressure Sensor Lab and
 Nanowire Sensor Lab work in the fourth one ([MNT workbench](mnt/README.md)).
 **Edit process values** provides ordinary controls for values, status, sources and notes;
-change revision before saving. Unknown dimensions stay null. A value that is no longer
+saving a change raises the revision by itself. Unknown dimensions stay null. A value that is no longer
 unknown starts empty and must be filled in before you can save. Advanced JSON remains
 available to extend the material/rule arrays. Unsaved edits cannot silently switch
 sections or close the workspace.
@@ -175,12 +180,14 @@ from their stage when the project is opened).
 
 ## Measurements: import, immutable datasets and comparison with the estimate
 
-> **In this release candidate (0.5.0-rc.1) this part is the service and its routes only (the table at the end of this file,
-> `POST /api/v1/microfabrication/measurements/...`), covered by `tests/daemon/test_microfabrication_measurements.py`.
-> The Measurements screen of the microfabrication workspace, and the structured process editor that shows
-> the material property facts, are not in this build: edit the process profile JSON in the workspace
-> (**Edit versioned profile JSON**, which validates the facts against the schema) and call the routes
-> from a script or `curl` on `127.0.0.1`.**
+**Where it is.** Tab **03**, below the table of the devices: **Read measured values**. Choose a CSV file of
+the project folder or paste its text. **Check** names every problem with its line and writes nothing;
+**Read in** keeps the file as it is. The list below has everything that was read in. **Compare with the
+estimate** there shows each device with its measured and expected resistance and a remark in words. Readings of
+the sheet resistance itself (four-point probe) stand in a table of their own, the first 100 one by one. **Use this
+value in the process profile** writes the sheet resistance of all resistance readings together into a layer, as
+assumed, and compares again. If you save the coupon while a comparison is open, the window says that the comparison
+is old; press **Compare again**. The single resistance rows are in the answers of the routes at the end of this section.
 
 After an authorized fabrication the lab measures the coupon (NanoMuck controls no
 instrument). This part brings the numbers back, keeps them exactly as supplied and says how far
@@ -190,7 +197,7 @@ process and never changes `fabricationApproved`.
 **Workflow.** (1) Save the coupon; give its devices a sheet resistance and a source if you want
 an estimate to compare with. (2) Export the review package. Its `measurements.csv` is the
 *template*: hand a copy to the lab and keep the original (the package checksums cover it).
-(3) Import the filled-in copy: paste its text or name a file inside the project. (4) Compare.
+(3) Read the filled-in copy in: paste its text or choose a file of the project. (4) Compare.
 (5) Optionally adopt the fitted sheet resistance as an *assumed* value of a material.
 
 **The file.** CSV, UTF-8 (a byte-order mark is fine), comma or semicolon delimited (detected

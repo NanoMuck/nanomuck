@@ -2,12 +2,12 @@
  * The states of a wave document (STA-01 to STA-04, docs/WAVEFORM_V2.md 3.3): empty, loading, error, limit and too small.
  * One component renders every row of the table from `strings.ts`; the document decides which row applies (`deriveState`).
  * Skeleton rows appear after 300 ms, the view is `aria-busy` while loading, progress is a `role="progressbar"`. An action
- * without a handler stays visible and says it is not available, so a state always shows exactly its strings and actions.
+ * without a handler stays visible and says it is not available. `Show raw output` is only there when the host can show it.
  */
 import { useEffect, useState } from "react";
 import { Popover } from "../../ui/Popover";
 import type { Issue } from "../model/types";
-import { ACTION_LABELS, M3_SIGNALS_LINE, STATES, S, fill, type StateActionId, type StateId } from "./strings";
+import { ACTION_LABELS, M3_SIGNALS_LINE, R7_ANALOG_LINE, STATES, S, fill, type StateActionId, type StateId } from "./strings";
 
 export type StateParams = Readonly<Record<string, string | number | undefined>>;
 
@@ -25,7 +25,7 @@ export const SKELETON_DELAY_MS = 300;
 /** The words of a state: the title and the line with their values filled in, and the actions it offers. */
 export function stateText(id: StateId, params: StateParams = {}): { title: string; line: string; actions: readonly StateActionId[] } {
   const text = STATES[id];
-  const line = id === "M3" && params.reason === "signals" ? M3_SIGNALS_LINE : fill(text.line, params);
+  const line = id === "M3" && params.reason === "signals" ? M3_SIGNALS_LINE : fill(id === "R7" && params.reason === "analog" ? R7_ANALOG_LINE : text.line, params);
   return { title: fill(text.title, params), line, actions: text.actions };
 }
 
@@ -40,7 +40,8 @@ function useAfter(active: boolean, ms: number): boolean {
 }
 
 export function StateView({ id, params = {}, actions = {}, progress }: StateViewProps) {
-  const { title, line, actions: offered } = stateText(id, params);
+  const { title, line, actions: all } = stateText(id, params);
+  const offered = all.filter((action) => action !== "raw" || actions.raw);
   const loading = id.startsWith("L") && id !== "L5";
   const skeleton = useAfter(loading, SKELETON_DELAY_MS);
   return (

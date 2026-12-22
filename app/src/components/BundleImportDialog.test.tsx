@@ -94,6 +94,28 @@ it("keeps a typed folder name, refuses one that cannot be a project, and shows t
   expect(ui.open).not.toHaveBeenCalled(); expect(ui.onClose).not.toHaveBeenCalled();
 });
 
+it("says a refusal beside the button, and takes it away when a field changes", async () => {
+  const ui = await show();
+  await ui.fill("ZIP file", "C:\\in\\lab.zip");
+  vi.mocked(api.importSuite).mockRejectedValueOnce(new Error("There is already a folder lab."));
+  await ui.press("Import and open");
+  const alert = ui.dialog.querySelector('[role="alert"]')!;
+  expect(alert.nextElementSibling?.contains(ui.button("Import and open"))).toBe(true);
+  await ui.fill("Name of the new folder", "lab 2");
+  expect(ui.dialog.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("Enter in a field imports, or says what is missing", async () => {
+  const ui = await show();
+  const enter = (label: string) => act(async () => { ui.field(label).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+  await enter("ZIP file");
+  expect(api.importSuite).not.toHaveBeenCalled();
+  expect(ui.dialog.querySelector('[role="alert"]')!.textContent).toBe("Choose the ZIP file you received");
+  await ui.fill("ZIP file", "C:\\in\\lab.zip");
+  await enter("Name of the new folder");
+  expect(api.importSuite).toHaveBeenCalledTimes(1);
+});
+
 it("opens an incomplete project too, and names what the sender has to share again", async () => {
   vi.mocked(declaredFiles).mockResolvedValue({ files: ["inc/defs.vh", "constraints/lab.sdc"].map(path => ({ path, why: "x", state: "missing" as const, reason: null })), others: [] });
   const ui = await show();

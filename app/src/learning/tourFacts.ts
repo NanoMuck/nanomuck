@@ -265,7 +265,8 @@ export function stepState(step: Checkable, now: TourFacts | null, start: TourFac
   const run = step.run && runSince(now, start, step.run, step.prefix);
   if (run === "going") return { is: "going" };
   if (run === "failed") return { is: "failed" };
-  if (check?.(start, start)) return { is: "done", how: "already" };
+  // Still so: a panel that was open when the step began and was closed since is not "already" open.
+  if (check?.(start, start) && check(now, start)) return { is: "done", how: "already" };
   if (seen === "before") return { is: "done", how: "before" };
   if (step.project && (now.project === null || !PROJECT_NEEDS[step.project].met(now))) return { is: "project", need: step.project };
   if (step.tools === "desktop") return now.desktop ? { is: "open" } : { is: "browser" };

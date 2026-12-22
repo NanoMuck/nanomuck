@@ -48,6 +48,8 @@ export interface CompiledExpr {
   text: string;
   /** The model trace names the expression reads, in first-use order. */
   names: string[];
+  /** Whether one of these traces is added to or subtracted from something, itself or in a product. `db`, `abs` and `log10` make a plain number of it. */
+  adds(names: ReadonlySet<string>): boolean;
   evaluate(resolve: (name: string) => ExprSeries | undefined): EvalResult;
 }
 
@@ -398,6 +400,13 @@ export function compileExpr(text: string, names: readonly string[]): CompileResu
   const expr: CompiledExpr = {
     text,
     names: used,
+    adds(names) {
+      const holds = (node: Node): boolean => node.t === "name" ? names.has(node.name) : node.t === "neg" ? holds(node.a)
+        : node.t === "bin" ? holds(node.a) || holds(node.b) : node.t === "call" && !["db", "abs", "log10"].includes(node.fn) && holds(node.a);
+      const found = (node: Node): boolean => node.t === "neg" || node.t === "call" ? found(node.a)
+        : node.t === "bin" && (((node.op === "+" || node.op === "-") && holds(node)) || found(node.a) || found(node.b));
+      return found(tree);
+    },
     evaluate(resolve) {
       let missing: string | undefined;
       const run = (node: Node): Val | null => {

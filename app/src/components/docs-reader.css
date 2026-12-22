@@ -10,4 +10,6 @@
 .docs-reader .markdown-view th { background: var(--panel-2); }
 .docs-reader .docs-link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
 .docs-reader .docs-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* "Open" beside a command that the page names: as high as the line, so the text keeps its lines. */
+.docs-reader .docs-open { position: relative; height: 22px; min-height: 0; padding: 0 var(--sp-2); font-size: var(--fs-caption); vertical-align: baseline; }
 .docs-reader .docs-elsewhere { color: var(--muted); }

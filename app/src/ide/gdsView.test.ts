@@ -617,6 +617,14 @@ describe("shapes too small to draw", () => {
     expect(skippedNotice({ skippedSmall: 0, skippedLayers: 0 })).toBeNull();
   });
 
+  it("says so when a shown layer has more of them than were counted", () => {
+    const large: GdsWindow = { ...blank, layers: [blank.layers[0], { ...blank.layers[1], skippedSmall: 2_000_000, skippedMore: true }] };
+    expect(skippedNotice(drawWindow(recorder().ctx, normalizeWindow(large), view, PALETTE, new Set(["66/20"])))).toBe(
+      "At least 2,000,000 shapes under a pixel are skipped at this zoom; 1 shown layer has nothing larger and is blank. Zoom in to see them.");
+    expect(skippedNotice(drawWindow(recorder().ctx, large, view, PALETTE, new Set(["68/20"])))).toBe("3 shapes under a pixel are skipped at this zoom. Zoom in to see them.");
+    expect(skippedNotice({ skippedSmall: 1, skippedMore: true, skippedLayers: 0 })).toBe("At least 1 shape under a pixel is skipped at this zoom. Zoom in to see it.");
+  });
+
   it("does not call a layer blank for its size when the daemon stopped the scan early", () => {
     const stats = drawWindow(recorder().ctx, { ...blank, truncated: true, limit: "shapes" }, view, PALETTE, ALL);
     expect(stats).toMatchObject({ skippedSmall: 29543, skippedLayers: 0 });

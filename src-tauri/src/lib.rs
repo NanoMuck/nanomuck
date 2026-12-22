@@ -112,7 +112,8 @@ pub fn run() {
             instance::project_to_open,
             outside::open_web,
             outside::page_tells_saved,
-            outside::show_saved
+            outside::show_saved,
+            outside::show_in_folder
         ])
         .setup(move |app| {
             instance::ready(app.handle());

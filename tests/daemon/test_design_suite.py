@@ -15,6 +15,7 @@ from nanomuckd.design_suite import (
     DesignSuite,
     binding_path,
     safe_bundle_path,
+    validate_manifest,
 )
 from nanomuckd.models import RuntimeStatus
 from nanomuckd.projects import ProjectError, ProjectService
@@ -39,7 +40,7 @@ def test_suite_save_stale_and_local_bindings(suite):
     assert saved["bindings"]["verilator"].startswith("/opt")
     with pytest.raises(ProjectError, match="changed"):
         service.save(project, manifest, {}, state["sha256"])
-    with pytest.raises(ProjectError, match="Bindings"):
+    with pytest.raises(ProjectError, match="Verilator: write the place of the program"):
         service.save(project, manifest, {"verilator": "verilator --evil"}, saved["sha256"])
     assert MANIFEST in service.projects.input_fingerprint(project)
     assert "toolBindings" in service.projects.input_fingerprint(project)
@@ -93,6 +94,24 @@ def test_bundle_roundtrip_inert_and_private_bindings_excluded(suite, tmp_path):
 def test_unsafe_portable_names(name):
     with pytest.raises(ProjectError):
         safe_bundle_path(name)
+
+
+@pytest.mark.parametrize(("name", "said"), [
+    ("keys/my key.pem", "key or a password"), ("credentials.json", "key or a password"),
+    (".env", "Hidden files"), ("bin/tool.exe", "Programs"), ("old.zip", "ZIP inside a ZIP"),
+    ("NUL.txt", "does not work on every computer: NUL.txt"),
+])
+def test_a_refused_file_says_what_it_is(name, said):
+    with pytest.raises(ProjectError, match=said):
+        safe_bundle_path(name)
+
+
+def test_an_emptied_version_means_the_one_that_is_there():
+    tools = {"verilator": {"enabled": True, "version": ""}}
+    assert validate_manifest({"tools": tools})["tools"]["verilator"]["version"] == "auto"
+    assert tools["verilator"]["version"] == ""  # what was handed over is not changed
+    with pytest.raises(ProjectError, match="Verilator, field version has a wrong value"):
+        validate_manifest({"tools": {"verilator": {"version": "9" * 200}}})
 
 
 def test_tampered_bundle_rejected_without_destination(suite, tmp_path):

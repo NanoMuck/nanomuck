@@ -103,6 +103,11 @@ describe("what a step says", () => {
     expect(stepState({ done: "palette" }, start, start, "now")).toEqual({ is: "done", how: "now" });
     expect(stepState(simulate, plainFacts({ simulator: false, project: null }), from, "now")).toEqual({ is: "done", how: "now" });
   });
+  it("does not call a panel open that was closed since the step began", () => {
+    const open = plainFacts({ project: "p", descriptor: bench, panels: ["problems"], dock: "runs" }), closed = plainFacts({ ...open, panels: [] });
+    expect(stepState({ done: "history" }, open, open, null)).toEqual({ is: "done", how: "already" });
+    expect(stepState({ done: "history" }, closed, open, null)).toEqual({ is: "open" });
+  });
   it("shows a run that is going, one that failed, and a repaired one", () => {
     const from = plainFacts({ descriptor: bench, results: [aResult("simulation", "passed", { job: "sim-1" })], runs: [aRun("sim-1", "simulation", "succeeded")] });
     const going = plainFacts({ ...from, runs: [aRun("sim-2", "simulation", "running"), ...from.runs!], results: [aResult("simulation", "running", { job: "sim-2" })] });

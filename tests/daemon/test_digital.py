@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import os
 import shutil
@@ -13,8 +14,10 @@ from nanomuckd.digital import (
     timing_inventory,
     timing_paths,
 )
+from nanomuckd.freshness import settings_digest
 from nanomuckd.models import Job
 from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.run_verdict import report_items
 from nanomuckd.runtime import ProcessResult, detect_runtime
 from test_counterexample import RULES, WAVE
 
@@ -140,6 +143,52 @@ async def test_native_concurrent_assertion_simulation(tmp_path, broken):
         await adapter.run(job, project, asyncio.Event(), ignore, ignore)
 
 
+def test_the_review_says_its_points_in_sentences():
+    button = {**ff(1, 2, 3, 9), "attributes": {"src": "src/dice.sv:12.3-14.6|src/top.sv:5.1-5.9"}}
+    module = {
+        "ports": {"clk": {"direction": "input", "bits": [1]},
+                  "button": {"direction": "input", "bits": [2]},
+                  "rst_n": {"direction": "input", "bits": [9]},
+                  "mode": {"direction": "input", "bits": [8]}},
+        "netnames": {"seen": {"hide_name": 0, "bits": [3]},
+                     "$auto$4": {"hide_name": 1, "bits": [3]}},
+        "cells": {"$procdff$7": button, "u_mem": {"type": "custom_macro"}},
+    }
+    report = structural_review(module, {"inputDomains": {"button": "async", "gone": "clk"}})
+    items = report_items("cdc", report)
+    assert [(item["severity"], item["text"], item["file"], item["line"]) for item in items] == [
+        ("warning", "seen works with the clock clk and takes a value from the input button, which "
+         "belongs to no clock.", "src/dice.sv", 12),
+        ("warning", "The reset rst_n ends at any time, not in step with the clock.",
+         "src/dice.sv", 12),
+        ("warning", "The settings give gone a clock, and it is no input of the design.", None,
+         None),
+        ("warning", "The review cannot read u_mem, so nothing is known about the clocks in it.",
+         None, None),
+        ("info", "No clock is named for 1 input: mode. The review cannot say if it changes in "
+         "step with the clock.", None, None)]
+    assert all(item["todo"] for item in items)
+    # A design with one clock and nothing open: only the remark about its input.
+    calm = structural_review({"ports": module["ports"], "cells": {"a": ff(1, 2, 3)}})
+    assert [item["severity"] for item in report_items("cdc", calm)] == ["info"]
+
+
+def test_the_draft_says_what_it_leaves_out():
+    ports = {name: {"direction": "input", "bits": [at]} for at, name in enumerate(
+        ("clk", "a", "b", "c", "d", "e", "f"))}
+    review, _ = constraints_draft({"ports": ports}, None)
+    clock, delays = report_items("constraints", review)
+    assert (clock["text"], clock["todo"]) == (
+        "No clock is set, so the draft has none.",
+        "Set it in Project settings, Digital ASIC build.")
+    assert delays["severity"] == "info"
+    assert delays["text"] == "No delay is set for 7 pins: clk, a, b, c, d and 2 more."
+    budget = {"minNs": 0, "maxNs": 1}
+    review, _ = constraints_draft({"ports": {"clk": ports["clk"], "a": ports["a"]}},
+                                  {"port": "clk", "periodNs": 10}, {"ioDelays": {"a": budget}})
+    assert report_items("constraints", review) == []
+
+
 def test_draft_constraints_no_false_paths():
     module = {"ports": {"clk": {"direction": "input", "bits": [2]}}}
     report, text = constraints_draft(module, {"port": "clk", "periodNs": 20})
@@ -183,6 +232,7 @@ def test_timing_inventory_marks_changed_sources_stale(tmp_path):
                 "id": "asic-test",
                 "projectRoot": project.root,
                 "inputFingerprint": service.input_fingerprint(project),
+                "settingsDigest": settings_digest(project.descriptor, "asic_flow"),
             }
         )
     )
@@ -512,3 +562,213 @@ def test_a_broken_rule_and_a_tool_error_say_different_things(tmp_path):
     assert str(error) == ("formal/dice_formal.sv, line 2: The tool stopped: syntax error, "
                           f"unexpected TOK_ID. {ended}")
     assert not [artifact for artifact in job.artifacts if artifact.name.endswith(".vcd")]
+
+
+@pytest.mark.parametrize(("mode", "severity", "words"), [
+    ("cdc", "warning", "taken works with the clock clk and takes a value from the input en,"),
+    ("constraints", "info", "No delay is set for 1 pin: en.")])
+def test_the_report_of_a_run_holds_its_points(tmp_path, mode, severity, words):
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Points", "counter")
+    project.descriptor["digitalVerification"] = {"cdc": {"inputDomains": {"en": "async"}}}
+    project.descriptor["asic"] = {"clock": {"port": "clk", "periodNs": 10}}
+    module = {"ports": {"clk": {"direction": "input", "bits": [1]},
+                        "en": {"direction": "input", "bits": [2]}},
+              "netnames": {"taken": {"hide_name": 0, "bits": [3]}}, "cells": {"r": ff(1, 2, 3)}}
+    yosys = Yosys(files={"structural.json": json.dumps(
+        {"modules": {project.descriptor["design"]["top"]: module}})})
+
+    async def quiet(*_words):
+        return None
+
+    asyncio.run(DigitalAdapter(yosys, projects, mode).run(
+        Job(id=f"{mode}-1", kind="digital_verification", projectRoot=project.root,
+            projectName="Points"), project, asyncio.Event(), quiet, quiet))
+    report = json.loads((Path(project.root) / f".wafersmith/runs/{mode}-1/{mode}-report.json"
+                         ).read_text(encoding="utf-8"))
+    (item,) = report["items"]
+    assert item["severity"] == severity and item["text"].startswith(words) and item["todo"]
+
+
+def timed_build(root: Path, name: str, created: str, fingerprint=None, **more) -> Path:
+    """A build with its record; the steps of LibreLane come under design/runs/<name>."""
+    steps = root / ".wafersmith/runs" / name / "design/runs" / name
+    steps.mkdir(parents=True)
+    (steps.parents[2] / "job.json").write_text(json.dumps({
+        "kind": "asic_flow", "status": "succeeded", "id": name, "projectRoot": str(root),
+        "createdAt": created, "inputFingerprint": fingerprint, **more}))
+    return steps
+
+
+def timing_report(folder: Path, name: str, *slacks: float, padding: int = 0,
+                  ended: bool = True) -> Path:
+    """Paths as OpenSTA writes them, with the slack at the end of each. ``ended``: the step of this
+    report was finished, so LibreLane saved its state."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if ended:
+        (folder.parent / "state_out.json").write_text("{}")
+    text = "".join(
+        f"Startpoint: count[{n}] (rising edge-triggered flip-flop clocked by clk)\n"
+        f"Endpoint: q[{n}] (output port clocked by clk)\nPath Group: clk\n"
+        f"            count[{n}] (net)\n" + " " * padding + f"\n   {slack}   slack (MET)\n\n"
+        for n, slack in enumerate(slacks))
+    path = folder / name
+    path.write_text(text, newline="\n")
+    return path
+
+
+@pytest.fixture
+def timed(tmp_path):
+    repo = Path(__file__).resolve().parents[2]
+    root = tmp_path / "lab"
+    shutil.copytree(
+        repo / "examples/digital-verification", root, ignore=shutil.ignore_patterns(".wafersmith"))
+    service = ProjectService()
+    return service, service.open(str(root / "digital-verification.sbproj"))
+
+
+def test_the_timing_after_layout_of_the_newest_build_stands_alone(timed):
+    """Sixty files of all builds and of early steps stood there in the order of their names, and the
+    one that counts was number 28."""
+    service, project = timed
+    root = Path(project.root)
+    old = timed_build(root, "asic-111", "2026-12-20T10:00:00Z")
+    new = timed_build(root, "asic-999", "2026-12-21T10:00:00Z", service.input_fingerprint(project),
+                      settingsDigest=settings_digest(project.descriptor, "asic_flow"),
+                      buildEvidence={"accepted": True})
+    for steps, slack in ((old, 1.0), (new, 2.0)):
+        timing_report(steps / "12-openroad-staprepnr/nom_ss_125C_4v50", "max.rpt", slack - 5)
+        timing_report(steps / "55-openroad-stapostpnr/nom_ss_125C_4v50", "max.rpt", slack)
+    final = new / "55-openroad-stapostpnr"
+    slow = timing_report(final / "max_ss_125C_4v50", "max.rpt", 9.0, 0.655461, 3.0)
+    timing_report(final / "min_ff_n40C_5v50", "min.rpt", -0.25)
+    timing_report(final / "min_ff_n40C_5v50", "checks.rpt", -7.0)  # one of each: no list of paths
+    (new / "final/odb").mkdir(parents=True)
+    (new / "final/odb/chip.odb").write_bytes(b"")
+    answer = timing_inventory(project, service)
+    assert [(item["corner"], item["kind"]) for item in answer["reports"]] == [
+        ("max_ss_125C_4v50", "setup"), ("nom_ss_125C_4v50", "setup"), ("min_ff_n40C_5v50", "hold")]
+    assert {item["jobId"] for item in answer["reports"]} == {"asic-999"}
+    setup, hold = answer["worst"]["setup"], answer["worst"]["hold"]
+    assert setup == {
+        "report": slow.relative_to(root).as_posix(), "corner": "max_ss_125C_4v50", "line": 8,
+        "startpoint": "count[1] (rising edge-triggered flip-flop clocked by clk)",
+        "endpoint": "q[1] (output port clocked by clk)", "nets": ["count[1]"], "slackNs": 0.655461}
+    assert hold["slackNs"] == -0.25 and hold["corner"] == "min_ff_n40C_5v50"
+    assert answer["build"] == {"id": "asic-999", "createdAt": "2026-12-21T10:00:00Z",
+                               "status": "succeeded", "current": True, "changed": None,
+                               "accepted": True, "newest": True, "final": True}
+    assert answer["reports"][0]["database"].endswith("final/odb/chip.odb")
+    assert answer["truncated"] is False and answer["cut"] == []
+
+
+def test_a_long_timing_report_is_read_and_its_worst_path_found(timed):
+    """The reports of a big chip have 13 MB each: they were left out without a word."""
+    service, project = timed
+    steps = timed_build(Path(project.root), "asic-1", "2026-12-21T10:00:00Z")
+    slacks = [5.0] * 299 + [0.5]  # the worst one at the very end
+    report = timing_report(steps / "55-openroad-stapostpnr/max_ss_125C_4v50", "max.rpt", *slacks,
+                           padding=16_000)
+    assert report.stat().st_size > 4_700_000
+    answer = timing_inventory(project, service)
+    (item,) = answer["reports"]
+    assert item["sha256"] == hashlib.sha256(report.read_bytes()).hexdigest()
+    assert len(item["paths"]) == 100 and answer["cut"] == [item["path"]]
+    worst = answer["worst"]["setup"]
+    assert worst["slackNs"] == 0.5 and worst["startpoint"].startswith("count[299] ")
+    assert report.read_text().splitlines()[worst["line"] - 1].startswith("Startpoint: count[299]")
+
+
+def test_a_build_that_ended_before_its_layout_was_timed_does_not_hide_the_one_before(timed):
+    service, project = timed
+    root = Path(project.root)
+    whole = timed_build(root, "asic-1", "2026-12-20T10:00:00Z")
+    timing_report(whole / "55-openroad-stapostpnr/nom_tt_025C_5v00", "max.rpt", 1.5)
+    broken = timed_build(root, "asic-2", "2026-12-21T10:00:00Z")
+    timing_report(broken / "12-openroad-staprepnr/nom_tt_025C_5v00", "max.rpt", 8.0)
+    answer = timing_inventory(project, service)
+    assert answer["build"]["id"] == "asic-1" and answer["build"]["newest"] is False
+    assert answer["worst"]["setup"]["slackNs"] == 1.5 and answer["worst"]["hold"] is None
+    shutil.rmtree(whole)  # nothing after layout at all: the early numbers, called so
+    early = timing_inventory(project, service)
+    assert early["build"]["id"] == "asic-2" and early["build"]["final"] is False
+    assert early["worst"]["setup"]["slackNs"] == 8.0
+    assert timing_inventory(project, service)["reports"][0]["corner"] == "nom_tt_025C_5v00"
+
+
+@pytest.mark.parametrize("other", [
+    {"experiment": {"experimentId": "exp-1", "candidateId": "c1"}},
+    {"runOptions": {"block": "cpu"}},
+    {"runOptions": {"toStep": "OpenROAD.STAPostPNR"}, "stage": "partial"},
+    {"runOptions": {"toStep": "OpenROAD.STAPostPNR"}, "status": "cancelled"},
+], ids=["candidate", "block", "partial", "partial that was stopped"])
+def test_only_a_whole_build_of_the_chip_is_the_last_build(timed, other):
+    """The times of one block stood there as the slowest path of the chip."""
+    service, project = timed
+    root = Path(project.root)
+    chip = timed_build(root, "asic-1", "2026-12-20T10:00:00Z", service.input_fingerprint(project),
+                       settingsDigest=settings_digest(project.descriptor, "asic_flow"))
+    timing_report(chip / "55-openroad-stapostpnr/nom_tt_025C_5v00", "max.rpt", 6.0)
+    part = timed_build(root, "asic-2", "2026-12-21T10:00:00Z", **other)
+    timing_report(part / "55-openroad-stapostpnr/nom_tt_025C_5v00", "max.rpt", 0.1)
+    answer = timing_inventory(project, service)
+    build = answer["build"]
+    assert (build["id"], build["newest"], build["current"]) == ("asic-1", True, True)
+    assert answer["worst"]["setup"]["slackNs"] == 6.0
+    shutil.rmtree(chip.parents[2])
+    assert timing_inventory(project, service)["build"] is None
+
+
+def test_a_timing_step_that_was_stopped_in_the_middle_is_not_the_timing_of_a_build(timed):
+    """It has the reports of only some cases, and the slow one is written last."""
+    service, project = timed
+    root = Path(project.root)
+    whole = timed_build(root, "asic-1", "2026-12-20T10:00:00Z", status="failed")
+    timing_report(whole / "55-openroad-stapostpnr/max_ss_125C_4v50", "max.rpt", -1.5)
+    timing_report(whole / "55-openroad-stapostpnr/nom_tt_025C_5v00", "max.rpt", 6.0)
+    stopped = timed_build(root, "asic-2", "2026-12-21T10:00:00Z", status="cancelled")
+    timing_report(stopped / "12-openroad-staprepnr/nom_tt_025C_5v00", "max.rpt", 8.0)
+    timing_report(stopped / "55-openroad-stapostpnr/nom_tt_025C_5v00", "max.rpt", 6.0, ended=False)
+    answer = timing_inventory(project, service)
+    build = answer["build"]
+    assert (build["id"], build["status"], build["newest"]) == ("asic-1", "failed", False)
+    assert answer["worst"]["setup"]["slackNs"] == -1.5
+    shutil.rmtree(whole.parents[2])  # the stopped build alone: its last step that was finished
+    early = timing_inventory(project, service)
+    assert (early["build"]["status"], early["build"]["final"]) == ("cancelled", False)
+    assert early["worst"]["setup"]["slackNs"] == 8.0
+    shutil.rmtree(stopped / "12-openroad-staprepnr")  # and with no finished step there is no time
+    nothing = timing_inventory(project, service)
+    assert nothing["build"] is None and nothing["reports"] == []
+
+
+def test_a_change_that_the_build_does_not_read_leaves_its_times_current(timed):
+    service, project = timed
+    root = Path(project.root)
+    steps = timed_build(root, "asic-1", "2026-12-20T10:00:00Z", service.input_fingerprint(project),
+                        settingsDigest=settings_digest(project.descriptor, "asic_flow"))
+    timing_report(steps / "55-openroad-stapostpnr/nom_tt_025C_5v00", "max.rpt", 6.0)
+
+    def said():
+        answer = timing_inventory(project, service)
+        assert {item["current"] for item in answer["reports"]} == {answer["build"]["current"]}
+        return answer["build"]["current"], answer["build"]["changed"]
+
+    project.descriptor["waivers"] = [{"job": "asic-1", "check": "constraints", "date": "2026-12-22",
+                                      "reason": "Looked at it, it is fine", "author": "me"}]
+    assert said() == (True, None)
+    record, job = steps.parents[2] / "job.json", json.loads(
+        (steps.parents[2] / "job.json").read_text())
+    other = {**job["inputFingerprint"], "toolBindings": "another"}  # no source is to be blamed
+    record.write_text(json.dumps({**job, "inputFingerprint": other}))
+    assert said() == (False, "tools")
+    record.write_text(json.dumps(job))
+    project.descriptor.setdefault("asic", {})["clock"] = {"port": "clk", "periodNs": 7}
+    assert said() == (False, "settings")
+    (root / "src/adder.sv").write_text("// changed")
+    assert said() == (False, "files")
+    record = steps.parents[2] / "job.json"
+    job = {**json.loads(record.read_text()), "inputFingerprint": service.input_fingerprint(project)}
+    del job["settingsDigest"]
+    record.write_text(json.dumps(job))
+    assert said() == (False, "unknown")

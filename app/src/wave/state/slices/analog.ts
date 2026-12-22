@@ -47,6 +47,8 @@ export interface AnalogSliceState {
   cursors: { a: number | null; b: number | null; active: CursorName };
   /** The selected trace (the lane menu, the slope, the arrow keys). */
   selected: string | null;
+  /** The trace to select when nobody has chosen one (`select` of `ready`): a view that is restored needs it again. */
+  first?: string;
   /** The focused lane: Shift+L, D and the axis commands act on it. */
   focus: string | null;
   mode: AnalogMode;
@@ -73,6 +75,8 @@ export interface AnalogReady {
   keep?: boolean;
   /** What a magnitude in dB is counted from (`dbUnit` of the model); "dB" when it is not known. */
   dbUnit?: string;
+  /** The trace that is chosen at the start, when it is shown; else the first one. */
+  select?: string;
 }
 
 export interface LaneRangeChange { laneId: string; range: readonly [number, number] }
@@ -201,11 +205,14 @@ function ready(s: AnalogSliceState, p: AnalogReady): AnalogSliceState {
     return { ...s, ...base, edits: createHistory({ ...s.edits.present, lanes: grown, hidden }), zoom: createHistory({ x, y: s.zoom.present.y }), selected: s.selected && present.has(s.selected) ? s.selected : null };
   }
   const { shown, hidden } = defaultTraces(names);
+  const wanted = p.select ?? s.first;
+  const first = wanted !== undefined && shown.includes(wanted) ? wanted : shown[0] ?? null;
   const x = fitView(p.axis, "lin");
   const middle = (p.axis.bounds.start + p.axis.bounds.end) / 2;
   const plain: AnalogSliceState = {
     ...initialAnalog(), ...base, mode: s.mode, edits: createHistory<AnalogEdits>({ lanes: defaultLanes(p.traces), hidden, xScale: "lin" }),
-    zoom: createHistory<AnalogViewStep>({ x, y: {} }), cursors: { a: middle, b: null, active: "a" }, selected: shown[0] ?? null,
+    zoom: createHistory<AnalogViewStep>({ x, y: {} }), cursors: { a: middle, b: null, active: "a" }, selected: first,
+    ...(wanted === undefined ? {} : { first: wanted }),
   };
   if (p.xUnit !== "Hz" || !(p.axis.positive > 0)) return plain;
   // A frequency response starts as one reads it: decades on x, dB and degrees. On a linear axis the corner of a filter is squeezed at the left edge.
@@ -411,9 +418,10 @@ function restore(s: AnalogSliceState, p: AnalogRestore): AnalogSliceState {
   const inside = (at: number | null): number | null => (at === null ? null : Math.min(s.axis.bounds.end, Math.max(s.axis.bounds.start, at)));
   const b = inside(p.cursors.b);
   const cursors = { a: inside(p.cursors.a), b, active: b === null ? "a" : p.cursors.active };
+  const shown = lanes.flatMap((lane) => lane.traces).filter((name) => !hidden.includes(name));
   return {
     ...s, cursors, edits: createHistory<AnalogEdits>({ lanes, hidden, xScale }), zoom: createHistory<AnalogViewStep>({ x, y: {} }),
-    selected: lanes.flatMap((lane) => lane.traces).find((name) => !hidden.includes(name)) ?? null, focus: null, scroll: 0,
+    selected: s.first !== undefined && shown.includes(s.first) ? s.first : shown[0] ?? null, focus: null, scroll: 0,
   };
 }
 

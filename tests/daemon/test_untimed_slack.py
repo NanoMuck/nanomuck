@@ -102,7 +102,7 @@ def test_a_timing_check_without_a_number_does_not_advise_a_slower_clock(tmp_path
     advice = check_hint(missing)
     assert advice is not None and "Lengthen" not in advice and "build again" in advice
     gates = check_hint({**missing, "status": "review"})
-    assert gates is not None and "Lengthen" not in gates and "Waive" in gates
+    assert gates is not None and "Lengthen" not in gates and "accept it" in gates
     # One checked corner has no path and the others are fine: the slack is no trouble.
     corner = {**missing, "status": "review", "value": 0.4,
               "detail": "Worst setup slack 0.400 ns at nom_tt. Not timed: max_ss."}

@@ -4,9 +4,9 @@
  * It only shows what measure/compute.ts returned; every name is a text node.
  */
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WaveAction } from "../../../state/actions";
-import { MEASURE_KINDS, measureActions, type MeasureKind, type MeasureState } from "../../../state/slices/analog-measure";
+import { MEASURE_KINDS, kindFits, measureActions, type MeasureKind, type MeasureState } from "../../../state/slices/analog-measure";
 import { formatSI } from "../../../view/units";
 import { S, fill } from "../../strings";
 import { LISTED_CROSSINGS, otherTrace, parseLevel, type Measurement } from "./compute";
@@ -58,6 +58,16 @@ export function MeasurePanel({ measurement, measure, state, dispatch, onSelect, 
   const kind = measurement.kind;
   const set = (patch: Partial<MeasureState["params"]>) => dispatch(measureActions.params(patch));
   const second = otherTrace(state, measurement.trace, params.other);
+  // The answer to a question can lie below the edge of a short panel: it comes into view, and it is said.
+  const answer = useRef<HTMLTableRowElement>(null);
+  const [said, setSaid] = useState({ question: 0, text: "" });
+  const { trace } = measurement;
+  useEffect(() => {
+    answer.current?.scrollIntoView?.({ block: "nearest" });
+    const found = measurement.readings.find((r) => r.id === focus);
+    setSaid({ question: measure.asked, text: found ? fill(M.said, { trace: trace ?? "", label: found.label, value: found.value }) : "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each question, not for each step of a cursor
+  }, [measure.asked, trace]);
   return (
     <section
       className="wave-measure" aria-label={M.title} data-kind={kind}
@@ -65,7 +75,7 @@ export function MeasurePanel({ measurement, measure, state, dispatch, onSelect, 
     >
       <div className="wave-measure-head">
         <div className="wave-measure-fields">
-        <Choice<MeasureKind> label={M.kindLabel} value={kind} options={MEASURE_KINDS.map((k) => [k, M.kinds[k]] as const)} onChange={(next) => dispatch(measureActions.open(next))} />
+        <Choice<MeasureKind> label={M.kindLabel} value={kind} options={MEASURE_KINDS.filter((k) => k === kind || kindFits(k, state.xUnit)).map((k) => [k, M.kinds[k]] as const)} onChange={(next) => dispatch(measureActions.open(next))} />
         {kind !== "window" && measurement.trace !== null ? (
           <Choice<string> label={M.traceLabel} value={measurement.trace} options={state.traces.map((t) => [t.name, t.name] as const)} onChange={onSelect} />
         ) : null}
@@ -116,7 +126,7 @@ export function MeasurePanel({ measurement, measure, state, dispatch, onSelect, 
         <table className="wave-measure-readings" aria-label={M.readings}>
           <tbody>
             {measurement.readings.map((r) => (
-              <tr key={r.id} data-reading={r.id} data-ok={r.ok} aria-current={focus === r.id ? "true" : undefined}>
+              <tr key={r.id} ref={focus === r.id ? answer : undefined} data-reading={r.id} data-ok={r.ok} aria-current={focus === r.id ? "true" : undefined}>
                 <th scope="row">{r.label}</th>
                 <td className="wave-measure-value">{r.value}</td>
                 <td className="wave-measure-note">{r.note}</td>
@@ -125,6 +135,8 @@ export function MeasurePanel({ measurement, measure, state, dispatch, onSelect, 
           </tbody>
         </table>
       ) : null}
+      {/* A screen reader speaks what changes in the region: each question puts its answer there anew, also the same one. */}
+      <span className="wave-sr-only" role="status"><span key={said.question}>{said.text}</span></span>
       {/* What was measured and how, under the numbers: a short panel (above an open console) shows the numbers first. */}
       <div className="wave-measure-about">
         <p className="wave-measure-span">{measurement.span}</p>

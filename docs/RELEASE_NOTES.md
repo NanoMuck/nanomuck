@@ -1,5 +1,80 @@
 # Release notes
 
+## 0.5.0-rc.7 — 22 December 2026
+
+**Windows 11 x64 release candidate. The installer is UNSIGNED.** It replaces 0.5.0-rc.6 and 0.5.0-rc.5, installs over them and keeps projects, builds, settings and the Linux environment.
+**It is not an LTS release**: there is no support period, and no clean PC and no outside tester has tried it. This note was written before the installer was built. What is checked on the
+installer itself is recorded beside the release, not here.
+
+This version goes on repairing the window: more than 140 steps since 0.5.0-rc.6. About three quarters of the about 500 places on the list are repaired now.
+
+### Beginning with an empty project
+
+* **A first circuit runs from an empty project.** Draw it or write it, press **Run SPICE**, and see the curves. No settings are needed for that.
+* **A circuit without ground is stopped before the run** and says how to repair it. The simulator used to call it good and to draw noise.
+* **A transistor in a size that its process does not have is said in plain words,** with the line and the way in which this process counts. SKY130 takes `w=1`, GF180MCU takes `w=1u`.
+* **A clock that is no pin of the design is refused before the build.** A design without registers needs no clock.
+* **A chip that is too small for its power lines** says so, and the green button leads to the setting.
+* **A project of your own gets a README and a GUIDE about its own files,** and the form for a new project asks only what its kind of project needs.
+* **A missing semicolon is named,** and the wrong line is marked in the text.
+* **A missing part that lies in a file of the project** is named with its file, and one press adds it.
+
+### Chip builds
+
+* **A second build waits in line,** says for what, and starts by itself.
+* **A build that needs more memory than Linux has** says so while it runs.
+* **A stopped build keeps its finished steps** and the faults that they had found.
+* **Two builds are compared** in words, units and changes first. **Results** has one card for each run, the newest open.
+* **The slowest path stands in one sentence,** before any file.
+* **What the clock review found stands in the window,** with the line and what to do.
+* **A finding opens the setting that changes it,** and **Improve design** gives each step its button.
+* **A chip without metal fill or seal ring says so.** It can be accepted with a reason.
+* **A round of a foundry that is over is called closed,** with its day.
+* **Your own analog block becomes files for a chip** (GDS, LEF and a Verilog frame) with one button under its layout check.
+
+### Circuits, curves and layout
+
+* **Curves have a Measure button** with the measurements that suit them. A result can be laid over the other runs of the project, and a circuit and its drawing stand in one picture.
+* **Limits and the Monte Carlo experiment** are filled in as rows of fields.
+* **A digital signal goes from its waveform into an analog circuit** with one command, with the voltage of the project.
+* **The drawing editor never tears a wire off,** has Undo and Redo, and can be made larger.
+* **A layout check says in plain words** which wires touch, or which wire is broken. **Show locations** goes to the place.
+* **The layout view** shows the parts inside a drawing, sizes in micrometres and the layers of GF180MCU. A finished chip shows its picture at once.
+* **Magic, KLayout and OpenROAD** get a screen as large as their place in the window, and Magic saves the parts of a drawing beside it.
+
+### Text, window and files
+
+* **The text editor has the colours of the program,** wraps texts, and marks the wrong line. **A second file opens to the side,** to read.
+* **A project opens on the file and the line that were open last.** The title bar names the project, and a dot says that something is not saved.
+* **Ctrl and the mouse wheel** make the whole window larger or smaller.
+* **Show in folder** opens the folder in Windows.
+* **The search finds the words that people type:** lint, power, submit, coating.
+* **A project folder that is gone, or a service that is away,** is said plainly, with the ways out.
+* **Adding files:** each file has its own row, and one name that exists does not stop the others.
+* **Import of an FPGA project** looks through the folder and fills in its files, its top, its data files and its clock.
+
+### Thin films, sensors and masks
+
+* **A process step is added, changed, moved and removed with fields and buttons.** Nobody has to write JSON for it.
+* **Masks:** sizes, places and layers are fields, the drawing stands in the layout viewer, and each finding of a rule can be shown.
+* **Measured values of a coupon** are read in, compared and used in the window.
+* **A length typed as nanometres in a field of micrometres gets a question.**
+
+### After you install it
+
+* **Results may be out of date once.** In a project whose drawing is put together from other drawings, all results made before 0.5.0-rc.6 have to be made again.
+* **"Waive" is now called "Accept with reason",** and the dashboard says **Accepted findings**.
+* **Way back:** 0.5.0-rc.6 opens the projects of this version, except where a new setting is used: then it refuses the project and names the setting. For 0.5.0-rc.5 see the section below.
+
+### Known limits
+
+* The installer is not signed, so Windows asks before it starts.
+* About one quarter of the about 500 places on the list are still open. They are mostly wording, comfort and layout of the window. None of the open ones that we know gives a wrong result or loses work.
+* These were tried with test programs and saved builds, not on a chip build that was running: the word about too little memory, the finished steps of a stopped build, and the line of waiting builds.
+* Not tried by hand in the installed window: links in the browser, **Show in folder**, the update inside the program, and the wheel with Ctrl.
+* IHP SG13G2 takes a transistor size without a unit as metres and calculates with it. Write `w=1u`.
+* A second file beside the first one is for reading. One file at a time can be written.
+
 ## 0.5.0-rc.6 — 22 December 2026
 
 **Windows 11 x64 release candidate. The installer is UNSIGNED.** It replaces 0.5.0-rc.5, installs over it and keeps projects, builds, settings and the Linux environment. **It is not
@@ -47,7 +122,8 @@ What is still open is in the list of known limits at the end of this section.
 * **A number with a comma in a circuit file stops the run** with the line and the number to write. The simulator read `10,5k` as something else and said nothing.
 * **A SKY130 transistor placed in Xschem can be simulated.** Its sizes were written in a form that the simulator did not know.
 * **Masks:** no shape is lost and no two devices grow together without a word. If a finger or a lead would disappear, the export is refused and names it.
-* **Simulations after the layout connect the pins by name.** If you once changed the order of the pins in a test circuit to make it work, turn it back to the order of the reference circuit.
+* **Simulations after the layout connect the pins by name.** If you once changed the order of the pins in a test circuit to make it work, turn it back to the order of the reference circuit. NanoMuck stops such a test and shows the line to write.
+* **Cantilevers and bridges get a smaller anchor opening.** A saved mask set with one of them changes at its next export: the plate now covers the opening on every side. The mask set file itself does not change.
 * **Drawings with parts from other files, and GF180 drawings with PNP transistors,** go through the layout check. A check made before this version has to be run once more.
 * **Each layout run has its own button,** and a saved check that passed is enough for the two simulations after it.
 * **The metal filler keeps the distance** that the foundry asks for beside wide metal. Chip builds made before are out of date for this reason.

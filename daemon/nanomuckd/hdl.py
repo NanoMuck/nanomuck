@@ -2,11 +2,63 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from pathlib import Path, PurePosixPath
 
 from nanomuckd.projects import ProjectError
+
+INCLUDE = re.compile(r'`include\s+"([^"\n]+)"')
+
+
+def include_target(project, projects, name, include):
+    """The project file that the file ``name`` brings in with this `include, or None when there is
+    none. A path that leaves the project is refused; ``..`` inside it is not."""
+    root = Path(project.root)
+    refusal = ProjectError(f"{name} includes {include}, which lies outside the project folder. "
+                           f"Copy the file into the project, and write its new place in {name}.")
+    wanted = PurePosixPath(include.replace("\\", "/"))
+    if wanted.is_absolute():
+        raise refusal
+    folders = [projects._inside_root(project.root, name).parent]
+    folders.extend(projects._inside_root(project.root, directory)
+                   for directory in project.descriptor.get("design", {}).get("includeDirs", []))
+    for folder in folders:
+        target = folder / include
+        # Decided from the text, before the file system is asked about a place outside.
+        if ".." in wanted.parts and root not in Path(os.path.normpath(folder / wanted)).parents:
+            raise refusal
+        if target.is_file():
+            try:
+                relative = target.resolve().relative_to(root).as_posix()
+            except ValueError as error:
+                raise refusal from error
+            projects._inside_root(project.root, relative)
+            return relative
+    return None
+
+
+def included_files(project, projects, names):
+    """What these files bring in with `include, in whatever `ifdef part of them it stands. A file
+    or a path that cannot be read brings in nothing."""
+    found, pending = set(), list(names)
+    while pending:
+        name = pending.pop()
+        try:
+            text = projects._inside_root(project.root, name).read_text(encoding="utf-8",
+                                                                       errors="replace")
+        except (OSError, ProjectError):
+            continue
+        for include in INCLUDE.findall(re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)):
+            try:
+                target = include_target(project, projects, name, include)
+            except (OSError, ProjectError):
+                continue
+            if target and target not in found:
+                found.add(target)
+                pending.append(target)
+    return found
 
 
 def dependencies(project, projects, seeds):
@@ -37,20 +89,11 @@ def dependencies(project, projects, seeds):
             continue
         text = source.read_text(encoding="utf-8", errors="replace")
         text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
-        for include in re.findall(r'`include\s+"([^"\n]+)"', text):
-            projects._safe_relative(include)
-            candidates = [source.parent / include]
-            candidates.extend(projects._inside_root(project.root, directory) / include
-                              for directory in directories)
-            target = next((p for p in candidates if p.is_file()), None)
-            if target is None:
+        for include in INCLUDE.findall(text):
+            relative = include_target(project, projects, name, include)
+            if relative is None:
                 missing.add(f"include:{name}:{include}")
                 continue
-            try:
-                relative = target.resolve().relative_to(project.root).as_posix()
-            except ValueError as error:
-                raise ProjectError("HDL include escapes project root") from error
-            projects._inside_root(project.root, relative)
             if relative not in paths:
                 paths.add(relative)
                 pending.append(relative)

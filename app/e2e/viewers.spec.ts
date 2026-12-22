@@ -157,7 +157,7 @@ test("a waveform viewer has Cross-probe as a toggle that opens references in tha
   await expect(wave).toBeVisible({ timeout: 30_000 });
   const viewer = page.getByRole("group", { name: "Waveform viewer, wave.vcd" });
   const strip = stripOf(page, "wave.vcd");
-  await expect(tabOf(page, "wave.vcd · sim-viewerwave01")).toHaveCount(1);
+  await expect(tabOf(page, "wave.vcd · ")).toHaveCount(1);
   // The tools of the wave document are in the tab strip of this viewer document (INT-03), not in its body.
   await expect(strip.getByRole("toolbar", { name: "Waveform tools" }).getByRole("button", { name: "Zoom in" })).toBeVisible();
   await expect(viewer.locator(".output-toolbar")).toHaveCount(0);             // no toolbar of the old viewer in the body

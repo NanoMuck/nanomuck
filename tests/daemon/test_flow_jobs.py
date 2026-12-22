@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import pytest
 from librelane_evidence import write_build_evidence
 from nanomuckd.adapters.librelane import STAGES, LibreLaneAdapter, too_full
+from nanomuckd.design_hierarchy import wrong_clock
 from nanomuckd.events import EventHub
 from nanomuckd.flows import FlowRegistry
 from nanomuckd.jobs import FlowJobManager
 from nanomuckd.models import RuntimeStatus
-from nanomuckd.projects import ProjectService
-from nanomuckd.runtime import ProcessResult, Runtime
+from nanomuckd.pipeline import read_steps
+from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.runtime import ProcessResult, Runtime, RuntimeUnavailable
 
 
 class FakeLibreLaneRuntime(Runtime):
@@ -337,6 +340,44 @@ async def test_a_failed_step_without_an_error_line_keeps_the_exit_code(
     assert job.error == "LibreLane exited with code 2" and job.errorDetails.file is None
 
 
+async def test_a_chip_that_is_too_small_leads_to_its_size(tmp_path: Path, monkeypatch) -> None:
+    from nanomuckd.overview import overview
+
+    runtime = StoppedRuntime()
+    runtime.logs = {"openroad-generatepdn.log": "[ERROR PDN-0185] Insufficient width (15.18 um) to "
+                    "add straps on layer met4 in grid \"stdcell_grid\" with total strap width 4.9 "
+                    "um and offset 16.3 um.\n"}
+    job, project, manager = await failed_build(tmp_path, monkeypatch, runtime)
+    assert job.error.startswith("The chip area is too small for the power lines.")
+    assert job.errorDetails.action == "settings.asic"
+    assert job.errorDetails.hint.startswith("Give the chip more area: dieArea under Digital ASIC")
+    seen = overview(project, manager.projects)["problems"]
+    problem = next(item for item in seen if item.get("job") == job.id)
+    assert problem["action"] == "settings.asic" and "dieArea" in problem["hint"]
+
+
+async def test_a_clock_that_is_no_pin_is_refused_before_the_build(tmp_path: Path, monkeypatch
+                                                                  ) -> None:
+    sky130(tmp_path, monkeypatch)
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Clock", "counter")
+    manager = FlowJobManager(LibreLaneAdapter(StoppedRuntime(), projects), EventHub(), projects,
+                             STAGES)
+    asic = project.descriptor["asic"]
+    asic.pop("sdc", None)
+    asic["clock"]["port"] = "clock"
+    with pytest.raises(ProjectError, match="is called clock, but counter has no pin .* inputs are"):
+        await manager.create(project)
+    # A timing file can make the clock itself, and a design without registers has none.
+    asic["sdc"] = "constraints/counter.sdc"
+    assert wrong_clock(project, projects) is None
+    del asic["sdc"]
+    source = Path(project.root) / project.descriptor["design"]["sources"][0]
+    source.write_text("module counter (input a, output b); assign b = ~a; endmodule\n",
+                      encoding="utf-8")
+    assert wrong_clock(project, projects) is None
+
+
 class FaultyRuntime(FakeLibreLaneRuntime):
     """LibreLane counts faults, goes on to the end and then ends with code 2."""
 
@@ -397,3 +438,166 @@ async def test_an_error_while_judging_never_hides_the_failure(tmp_path: Path, mo
     job, _project, _manager = await failed_build(tmp_path, monkeypatch, FaultyRuntime())
     assert job.error == "LibreLane exited with code 2" and job.buildEvidence is None
     assert any("could not be judged: no such report" in line for line in job.logs)
+
+
+class LinuxFolder(FakeLibreLaneRuntime):
+    """A runtime with a Linux folder of its own: LibreLane works there, and what it made comes to
+    the project with the copy. LibreLane is stopped in its routing step."""
+
+    code = copy_code = 0
+    works = True  # LibreLane got as far as its run folder
+
+    def __init__(self, linux: Path) -> None:
+        self.linux, self.seen = linux, []
+        self.stop_in = "librelane"
+        self.manager: FlowJobManager | None = None
+        self.copying: Callable[[asyncio.Event], Awaitable[None]] | None = None
+
+    def status(self) -> RuntimeStatus:
+        return RuntimeStatus(type="wsl", status="available", detail="Test runtime")
+
+    async def run(self, command, cwd, on_output, cancel):
+        self.seen.append(command)
+        if command[0] == "cp":
+            if self.stop_in == "cp":
+                await self.stop()
+                return ProcessResult(returncode=-1, cancelled=True)
+            return ProcessResult(returncode=0)
+        if "librelane" in command:
+            tag = command[command.index("--run-tag") + 1]
+            if self.works:
+                for name in ("01-verilator-lint", "06-yosys-synthesis"):
+                    (self.linux / tag / name).mkdir(parents=True)
+                    (self.linux / tag / name / "state_out.json").write_text("{}")
+                (self.linux / tag / "44-openroad-detailedrouting").mkdir()
+            if self.stop_in == "librelane":
+                await self.stop()
+                return ProcessResult(returncode=-1, cancelled=True)
+            return ProcessResult(returncode=self.code)
+        if "nanomuck-copy-back" in command:
+            if self.copying is not None:
+                await self.copying(cancel)
+            if cancel.is_set():
+                return ProcessResult(returncode=-1, cancelled=True)
+            run = self.linux / Path(command[-1]).name
+            if not run.is_dir():
+                return ProcessResult(returncode=3)
+            if self.copy_code == 0:
+                shutil.copytree(run, cwd / "runs" / run.name)
+            return ProcessResult(returncode=self.copy_code)
+        return ProcessResult(returncode=0)
+
+    async def stop(self) -> None:
+        await self.manager.cancel(self.manager.list()[0].id)
+
+    def folder_deleted(self) -> bool:
+        return any(command[:2] == ["rm", "-rf"] for command in self.seen)
+
+
+async def stopped_build(tmp_path: Path, monkeypatch, runtime: LinuxFolder):
+    sky130(tmp_path, monkeypatch)
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Stopped", "counter")
+    manager = FlowJobManager(LibreLaneAdapter(runtime, projects), EventHub(), projects, STAGES)
+
+    runtime.manager = manager
+    job = await manager.wait((await manager.create(project)).id)
+    return job, project, manager
+
+
+async def test_a_stopped_build_brings_its_finished_steps_into_the_project(
+        tmp_path: Path, monkeypatch) -> None:
+    runtime = LinuxFolder(tmp_path / "linux")
+    during: list[tuple[str, bool]] = []
+
+    async def copying(cancel: asyncio.Event) -> None:
+        during.extend((job.status, cancel.is_set()) for job in runtime.manager.list())
+
+    runtime.copying = copying
+    job, project, manager = await stopped_build(tmp_path, monkeypatch, runtime)
+    assert during == [("running", False)]  # so nothing ends the service in the middle of the copy
+    assert (job.status, job.error, job.errorDetails) == ("cancelled", "Cancelled by user", None)
+    states = {step["slug"]: step["state"] for step in read_steps(
+        Path(project.root), {"id": job.id}, job.status, None)}
+    assert states == {"verilator-lint": "completed", "yosys-synthesis": "completed",
+                      "openroad-detailedrouting": "cancelled"}
+    assert "[nanomuck] Stopping. The finished steps are being copied to the project." in job.logs
+    assert "[nanomuck] Finished steps kept in the project: 2." in job.logs
+    assert runtime.folder_deleted()
+    # Steps in the project are no verdict: nothing judges a stopped build, now or later.
+    assert job.buildEvidence is None
+    with pytest.raises(ValueError, match="no recorded evidence"):
+        await manager.recheck(job.id, project)
+
+
+async def test_steps_that_could_not_be_copied_stay_in_linux(tmp_path: Path, monkeypatch) -> None:
+    async def gone(cancel: asyncio.Event) -> None:
+        raise RuntimeUnavailable("Linux does not answer")
+
+    for case in ("full disk", "gone"):
+        runtime = LinuxFolder(tmp_path / f"linux {case}")
+        runtime.copy_code, runtime.copying = 1, gone if case == "gone" else None
+        home = tmp_path / case
+        home.mkdir()
+        job, _project, _manager = await stopped_build(home, monkeypatch, runtime)
+        assert job.status == "cancelled" and not runtime.folder_deleted()
+        assert any(f"They are still in Linux, in /tmp/nanomuck-flow-{job.id}" in line
+                   for line in job.logs)
+
+
+async def test_a_copy_that_does_not_end_after_a_stop_has_a_limit(
+        tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("nanomuckd.adapters.librelane.COPY_AFTER_STOP", 0.05)
+    runtime = LinuxFolder(tmp_path / "linux")
+
+    async def hangs(cancel: asyncio.Event) -> None:
+        await asyncio.wait_for(cancel.wait(), 5)
+
+    runtime.copying = hangs
+    job, _project, _manager = await stopped_build(tmp_path, monkeypatch, runtime)
+    assert job.status == "cancelled" and not runtime.folder_deleted()
+
+
+async def test_a_finished_build_whose_output_cannot_be_copied_keeps_it_in_linux(
+        tmp_path: Path, monkeypatch) -> None:
+    runtime = LinuxFolder(tmp_path / "linux")
+    runtime.copy_code, runtime.stop_in = 1, ""
+    job, _project, _manager = await stopped_build(tmp_path, monkeypatch, runtime)
+    assert job.status == "failed" and not runtime.folder_deleted()
+    assert job.error == (
+        "The WSL flow finished, but its output could not be copied to the project. "
+        f"It is still in Linux, in /tmp/nanomuck-flow-{job.id}.")
+
+
+async def test_a_stop_while_the_finished_build_is_copied_is_a_stop(
+        tmp_path: Path, monkeypatch) -> None:
+    runtime = LinuxFolder(tmp_path / "linux")
+    runtime.stop_in = ""
+
+    async def copying(cancel: asyncio.Event) -> None:
+        await runtime.stop()
+
+    runtime.copying = copying
+    job, _project, _manager = await stopped_build(tmp_path, monkeypatch, runtime)
+    assert (job.status, job.buildEvidence) == ("cancelled", None)
+    assert runtime.folder_deleted()
+    runtime = LinuxFolder(tmp_path / "linux 2")  # LibreLane had failed by itself before the stop
+    runtime.stop_in, runtime.code, runtime.copying = "", 2, copying
+    home = tmp_path / "failed"
+    home.mkdir()
+    job, _project, _manager = await stopped_build(home, monkeypatch, runtime)
+    assert (job.status, job.error) == ("failed", "LibreLane exited with code 2")
+
+
+async def test_a_stop_before_the_first_step_leaves_nothing_behind(
+        tmp_path: Path, monkeypatch) -> None:
+    for stop_in, works in (("cp", True), ("librelane", False)):
+        runtime = LinuxFolder(tmp_path / f"linux-{stop_in}")
+        runtime.stop_in, runtime.works = stop_in, works
+        home = tmp_path / stop_in
+        home.mkdir()
+        job, _project, _manager = await stopped_build(home, monkeypatch, runtime)
+        assert (job.status, job.error) == ("cancelled", "Cancelled by user")
+        assert runtime.folder_deleted()
+        assert not any("kept in the project: " in line or "still in Linux" in line
+                       for line in job.logs)

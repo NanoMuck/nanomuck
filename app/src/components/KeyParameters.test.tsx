@@ -72,3 +72,21 @@ it("counts as unsaved flow settings while a parameter is typed and not applied",
     expect(unsavedWork("flow")).toEqual([]);
   }
 });
+
+it("opens the group of a named setting and puts the cursor in its field, once", async () => {
+  const shown = vi.fn();
+  const { rerender } = await mount(<KeyParameters descriptorPath="p" overrides={{}} disabled={false} focus="DRT_OPT_ITERS" onFocused={shown} onSave={async () => undefined} onOpenAll={() => undefined} />);
+  expect(field("DRT_OPT_ITERS").closest("details")!.open).toBe(true);
+  expect(field("FP_CORE_UTIL").closest("details")!.open).toBe(false);
+  expect(document.activeElement).toBe(field("DRT_OPT_ITERS"));
+  expect(document.querySelector(".key-param.named")!.textContent).toContain("DRT_OPT_ITERS");
+  expect(shown).toHaveBeenCalledOnce();
+  await rerender(<KeyParameters descriptorPath="p" overrides={{}} disabled={false} focus={null} onFocused={shown} onSave={async () => undefined} onOpenAll={() => undefined} />);
+  expect(shown).toHaveBeenCalledOnce();
+});
+
+it("says when the installed LibreLane does not have the named setting, and counts what is set elsewhere", async () => {
+  await mount(<KeyParameters descriptorPath="p" overrides={{ FP_CORE_UTIL: 40, ROUTING_CORES: 4 }} disabled={false} focus="RUN_POST_GRT_DESIGN_REPAIR" onSave={async () => undefined} onOpenAll={() => undefined} />);
+  expect(document.querySelector('[role="status"]')!.textContent).toBe("The installed LibreLane has no RUN_POST_GRT_DESIGN_REPAIR to set here. Look in All LibreLane variables.");
+  expect(document.body.textContent).toContain("2 set by you, 1 only in All LibreLane variables");
+});

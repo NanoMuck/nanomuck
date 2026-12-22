@@ -1,4 +1,6 @@
 import type { Problem, ProjectRun } from "../types";
+import { hasEvidence } from "./evidence";
+import type { ProblemFix } from "./problemFixes";
 
 /** New daemons provide scope; older installations can infer it only from recorded run dates. */
 export function findingScope(problem: Problem, runs: ProjectRun[]): "current" | "historical" {
@@ -10,21 +12,27 @@ export function findingScope(problem: Problem, runs: ProjectRun[]): "current" | 
       && run.createdAt < full[0].createdAt) return "historical";
   return "current";
 }
-export interface RepairAdvice { title: string; investigate: string; parameters: string; verify: string; section: string }
-const ADVICE: Record<string, RepairAdvice> = {
-  max_slew: { title: "Reduce overloaded signal paths", investigate: "Inspect the exact pin, corner, driver and fanout in the saved timing report. Separate core pins from off-chip pad loads.", parameters: "ASIC → Advanced LibreLane variables: inspect supported post-route repair, placement density and transition budgets. Do not loosen limits simply to make a badge green.", verify: "After an intentional repair, compare a new run's worst transition and violation counts at the required corners. Passing setup timing alone does not resolve slew.", section: "asic" },
-  max_cap: { title: "Reduce capacitive loading", investigate: "Inspect the worst nets and clock-tree leaf loads. Check routing length, sink count and library capacitance limits.", parameters: "ASIC → Advanced LibreLane variables: review supported clock-tree fanout, buffering and design-repair controls. Inspect macro placement before changing budgets.", verify: "Compare capacitance, slew, setup and hold together after repair. A stronger driver or extra buffer can trade area and power for better loading.", section: "asic" },
-  cdc: { title: "Review reset release and crossings", investigate: "Follow each reported crossing or asynchronous reset to its source. A reset synchronizer's first stage may be intentional; confirm the full release chain and protocol.", parameters: "Digital verification: record actual input clock domains. RTL synchronizer/protocol changes require design review; settings alone cannot prove metastability safety.", verify: "Run structural review plus relevant simulation/formal checks after changes. Review physical timing constraints separately; this is not qualified CDC signoff.", section: "digitalVerification" },
-  setup: { title: "Repair late data paths", investigate: "Inspect startpoint, endpoint and the worst corner. Confirm clocks and I/O budgets describe the real interface.", parameters: "ASIC clock/SDC and supported timing-repair controls. Improve the data path or placement; changing clock period changes requirements, not the existing silicon result.", verify: "Recheck setup and hold across required corners; retain the previous report for comparison.", section: "asic" },
-  hold: { title: "Repair early data paths", investigate: "Inspect the short path and clock skew in the reported corner.", parameters: "Supported hold-repair controls and clock-tree settings. Do not invent false paths to suppress a real failure.", verify: "Review hold and setup after the new implementation; inserted delay can affect both.", section: "asic" },
-};
-export function repairAdvice(problem: Problem): RepairAdvice {
-  const known = problem.check ? ADVICE[problem.check] : undefined;
-  if (known) return known;
-  if (/SRAM.*(outside|overlap)|macro.*(outside|overlap)/i.test(problem.message)) return {
-    title: "Validate macro placement against the selected slot", investigate: "Compare instance names, orientation and full macro bounds with the current target's core area. Check whether this finding came from an older slot configuration.",
-    parameters: "Fabrication target → SRAM macro placements. Use the target planner's geometry checks; confirm spacing, routing channels and power-grid requirements too.",
-    verify: "Validate current target settings before another physical build. A passed geometry check is only a placement preflight, not routed DRC/LVS signoff.", section: "target",
-  };
-  return { title: "Inspect the reported evidence", investigate: problem.hint ?? "Open the source report and identify the tool, run, stage and failing requirement.", parameters: "Inspect the relevant project configuration; keep assumptions and overrides explicit.", verify: "Only rerun the affected checks after an intentional change. Keep historical failures available for comparison.", section: problem.source === "design" ? "design" : "asic" };
+/** One step of a repair: a sentence, and the button that does it. */
+export interface RepairStep { text: string; fix?: ProblemFix | "evidence" | "build" }
+/** The settings for a finding that no check names. */
+const PLACES: ProblemFix = { kind: "settings", section: "target", label: "Open macro placement", title: "Opens the places of the memory blocks in the settings of the target." };
+const CLOCKS: ProblemFix = { kind: "settings", section: "digitalVerification", label: "Open clock settings", title: "Says which input belongs to which clock. It does not change the design." };
+/** What to do about a finding, in order: look at it, change what causes it, build again. The buttons are the ones of the Problems list, and what the
+ * service says about the check (`hint`) is the sentence: neither is written a second time here. */
+export function repairSteps(problem: Problem, fixes: readonly ProblemFix[]): RepairStep[] {
+  const look = fixes.find(fix => fix.kind === "locate" || fix.kind === "recheck");
+  const change = [...fixes.filter(fix => fix !== look), ...(fixes.length ? [] : /SRAM.*(outside|overlap)|macro.*(outside|overlap)/i.test(problem.message) ? [PLACES] : problem.check === "cdc" ? [CLOCKS] : [])];
+  const again = problem.source === "build" && Boolean(problem.job) && change.some(fix => fix.kind !== "recheck" && fix.kind !== "locate");
+  return [
+    ...(look ? [{ text: look.title, fix: look }] : hasEvidence(problem) ? [{ text: "See the place in the report of the tool.", fix: "evidence" as const }] : []),
+    ...(problem.hint || change.length ? [{ text: problem.hint ?? change[0]!.title, ...(change[0] ? { fix: change[0] } : {}) }] : []),
+    ...change.slice(1).map(fix => ({ text: fix.title, fix })),
+    ...(again ? [{ text: "Build again. Then compare the two builds: the earlier one stays.", fix: "build" as const }] : []),
+  ];
+}
+/** The finding as a heading: its first sentence, and the rest below it. */
+export function headingOf(message: string): { heading: string; rest: string } {
+  const end = /[.:;](?=\s)/.exec(message);
+  if (!end || end.index < 12 || end.index > 140) return message.length <= 160 ? { heading: message, rest: "" } : { heading: `${message.slice(0, 120).replace(/\s+\S*$/, "")}…`, rest: message };
+  return { heading: message.slice(0, end.index), rest: message.slice(end.index + 1).trim() };
 }

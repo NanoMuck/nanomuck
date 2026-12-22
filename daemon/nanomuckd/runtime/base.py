@@ -162,6 +162,10 @@ class Runtime(ABC):
         None: the choice is left to NanoMuck."""
         return None
 
+    def project_program(self, executable: str) -> str:
+        """What is started for the tool: its name, or the program that the project names."""
+        return executable
+
     async def path_is_file(self, path: str) -> bool:
         return Path(path).expanduser().is_file()
 

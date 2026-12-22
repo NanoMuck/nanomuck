@@ -802,6 +802,52 @@
       "type": "object",
       "additionalProperties": false,
       "description": "Maintained submission target. Tiny Tapeout profiles build a digital tile with Tiny Tapeout's own configuration and pinned templates and export a repository in the official layout. The wafer.space profile builds a whole GF180MCU chip (pad ring, seal ring, ID cells) from the pinned official project template and runs the official precheck.",
+      "$comment": "x-profiles is no rule: for each round it holds the process, the cell library (for wafer.space by supply domain) and the fields that Project settings shows.",
+      "x-profiles": {
+        "tinytapeout-sky130-ttsky26d": {
+          "pdk": "sky130A",
+          "scl": "sky130_fd_sc_hd",
+          "fields": [
+            "tiles",
+            "test",
+            "info"
+          ]
+        },
+        "tinytapeout-gf180-ttgf26c": {
+          "pdk": "gf180mcuD",
+          "scl": "gf180mcu_fd_sc_mcu7t5v0",
+          "fields": [
+            "tiles",
+            "test",
+            "info"
+          ]
+        },
+        "tinytapeout-ihp-ttihp27a": {
+          "pdk": "ihp-sg13cmos5l",
+          "scl": "sg13cmos5l_stdcell",
+          "fields": [
+            "tiles",
+            "test",
+            "info"
+          ]
+        },
+        "wafer-space-gf180-run3": {
+          "pdk": "gf180mcuD",
+          "scl": {
+            "5v": "gf180mcu_fd_sc_mcu7t5v0",
+            "3v3": "gf180mcu_as_sc_mcu7t3v3"
+          },
+          "fields": [
+            "slot",
+            "sram",
+            "srams",
+            "blocks",
+            "domain",
+            "asyncInputs",
+            "cob"
+          ]
+        }
+      },
       "required": [
         "profile"
       ],

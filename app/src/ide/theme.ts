@@ -16,14 +16,15 @@ export function resolveTheme(theme: ThemeName, prefersLight = typeof window !== 
   return theme === "system" ? (prefersLight ? "light" : "dark") : theme;
 }
 
-/** The white of Monaco's own light theme is too bright in Soft light: editor/monaco.ts defines this one for it. */
-export const SOFT_EDITOR_THEME = "nanomuck-soft";
-
-/** Monaco's theme for the current IDE theme. */
+/** Monaco's theme for the look of the page: its own one for high contrast, else one in the colours of the page (editor/editorTheme.ts). */
 export function monacoTheme(): string {
-  const theme = typeof document !== "undefined" ? document.documentElement.dataset.theme : undefined;
-  return theme === "soft" ? SOFT_EDITOR_THEME : theme === "light" ? "vs" : theme === "contrast" ? "hc-black" : "vs-dark";
+  const { theme = "dark", palette = "mint" }: DOMStringMap = typeof document !== "undefined" ? document.documentElement.dataset : {};
+  return theme === "contrast" ? "hc-black" : `nanomuck-${theme}-${palette}`;
 }
+
+let define: () => void = () => undefined;
+/** `now` makes the editor's theme for the look on the page: now, and before anything asks for the next one (Monaco takes its white theme for a name that it does not know). */
+export function defineWithLook(now: () => void): void { define = now; now(); }
 
 /** Puts the look on the page, at once. Without a family the page keeps the one it has. */
 export function showLook(theme: ThemeName, palette?: PaletteName): void {
@@ -31,6 +32,7 @@ export function showLook(theme: ThemeName, palette?: PaletteName): void {
   dataset.theme = resolveTheme(theme);
   if (palette === "mint") delete dataset.palette;
   else if (palette) dataset.palette = palette;
+  define();
 }
 
 export async function applyTheme(theme: ThemeName, palette?: PaletteName): Promise<void> {

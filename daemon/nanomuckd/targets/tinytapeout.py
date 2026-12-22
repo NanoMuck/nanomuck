@@ -20,6 +20,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -119,6 +120,11 @@ NO_DESIGN = "The project has no Verilog design. Add it in Project settings under
 
 class TargetError(ValueError):
     pass
+
+
+def round_closed(deadline: str | None, today: date | None = None) -> bool:
+    """Whether the last day to hand in has passed. On that day itself the round is still open."""
+    return bool(deadline) and (today or date.today()).isoformat() > deadline
 
 
 def rounds() -> list[dict[str, Any]]:

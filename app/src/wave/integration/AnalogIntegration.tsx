@@ -8,7 +8,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react
 import { analogCsv, MAX_CSV_LINES, type CsvResult } from "../export/csv";
 import { copyImage, copyText, downloadBlob, downloadCsv, exportName, valuesText } from "../export/files";
 import { analogPng, type PngResult } from "../export/png";
-import { joinPhase } from "../model/analog";
+import { inferTrace, joinPhase } from "../model/analog";
 import type { AnalogModel, WaveInput, WaveViewState } from "../model/types";
 import { isForcedColors, readFont, readPalette } from "../render/palette";
 import { COMMANDS, commandById, commandsFor } from "../state/commands";
@@ -21,7 +21,7 @@ import { measureActions } from "../state/slices/analog-measure";
 import { createWaveStore, useWaveSelector, type WaveStore } from "../state/store";
 import { AnalogDocument, type AnalogDocumentProps } from "../ui/analog";
 import { withComputed } from "../ui/analog/expr/computed";
-import { overlayCsv, runLabel, type OverlayCandidate } from "../ui/analog/overlay/runs";
+import { overlayCsv, runLabel, spelled, type OverlayCandidate } from "../ui/analog/overlay/runs";
 import { PlotData, readAt } from "../ui/analog/plot";
 import { FileTools, Notices } from "../ui/common";
 import { S, fill } from "../ui/strings";
@@ -53,6 +53,9 @@ export interface AnalogIntegrationProps extends AnalogDocumentProps {
   onViewChange?: (view: WaveViewState) => void;
   ref?: React.Ref<AnalogWaveHandle>;
 }
+
+/** The phase file of an AC result is read after the first draw. Its rows count as missing when they are not there after this time. */
+const PHASE_WAIT_MS = 10_000;
 
 const FILE_COMMAND = /^(export\.|view\.(save|revert)$)/;
 
@@ -104,6 +107,23 @@ function IntegratedPlot(props: AnalogIntegrationProps) {
   live.current = props;
   const view = useRef<{ key: string; identity: ReturnType<typeof analogIdentity>; session: ViewPersistence | null } | null>(null);
   const listeners = useRef(new Set<(state: WaveViewState) => void>());
+  const phaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** Names the rows of the saved view that this result does not have; the rows of a phase file that is still on its way get their time. */
+  const nameMissing = (saved: WaveViewState): void => {
+    if (phaseTimer.current !== null) clearTimeout(phaseTimer.current);
+    phaseTimer.current = null;
+    if (!view.current) return;
+    const { analog, measure } = store.getState();
+    view.current.identity = analogIdentity(analog, new Set(measure.exprs.map((e) => e.name)));
+    const gone = matchView(saved, view.current.identity).missing;
+    const coming = live.current.companions?.some((c) => /(^|[\\/])phase\.csv$/i.test(c.name)) && !analog.traces.some((t) => t.role === "phase") ? gone.filter((n) => inferTrace(n).role === "phase") : [];
+    setMissing(gone.filter((n) => !coming.includes(n)));
+    if (coming.length > 0) phaseTimer.current = setTimeout(() => {
+      const here = new Set(store.getState().analog.traces.map((t) => t.name));
+      setMissing((last) => [...last, ...coming.filter((n) => !here.has(n))]);
+    }, PHASE_WAIT_MS);
+  };
 
   const snapshot = (): WaveViewState => analogSnapshot(store.getState(), view.current!.key, view.current!.identity);
 
@@ -126,7 +146,7 @@ function IntegratedPlot(props: AnalogIntegrationProps) {
       store.dispatch(measureActions.setRuns(runs?.files.map((file) => file.key) ?? []));
       for (const file of runs?.files ?? []) if (!file.visible) store.dispatch(measureActions.runVisible(file.key, false));
       store.dispatch(measureActions.colourBy(!runs ? "auto" : runs.colourBy === "corner" ? "run" : runs.colourBy));
-      if (view.current) setMissing(matchView(saved, view.current.identity).missing);
+      nameMissing(saved);
       done();
     };
     if (present()) finish();
@@ -201,6 +221,7 @@ function IntegratedPlot(props: AnalogIntegrationProps) {
         traces = state.analog.traces;
         view.current!.identity = analogIdentity(state.analog, derived);
         if (gone.length > 0) setMissing(gone);
+        else setMissing((last) => (last.some((n) => now.has(n)) ? last.filter((n) => !now.has(n)) : last));
       }
       const next = parts();
       if (next.every((value, i) => value === last[i])) return;
@@ -214,7 +235,7 @@ function IntegratedPlot(props: AnalogIntegrationProps) {
     };
     const unsubscribe = store.subscribe(step);
     step();
-    return () => { cancelled = true; cancelApply(); unsubscribe(); if (tracking) session?.flush(); };
+    return () => { cancelled = true; cancelApply(); if (phaseTimer.current !== null) clearTimeout(phaseTimer.current); unsubscribe(); if (tracking) session?.flush(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per view
   }, [store, path, analysis, bench, formerBench, project]);
 
@@ -255,11 +276,11 @@ function IntegratedPlot(props: AnalogIntegrationProps) {
     // EXP-03: overlays are written as `run,x,trace,value`.
     const sessions: WaveSession[] = [];
     try {
-      const reads = runs.map(async (run) => ({ label: runLabel(run), model: withComputed(await withPhase(run.src, run.phase, sessions), measure.exprs).model }));
+      const reads = runs.map(async (run) => ({ label: runLabel(run), model: withComputed(spelled(await withPhase(run.src, run.phase, sessions), model), measure.exprs).model }));
       // Every read has ended before any of them is let go, also when one fails.
       await Promise.allSettled(reads);
       const others = await Promise.all(reads);
-      const all = [{ label: runLabel({ label: name, src: { text: "", name, key: name } }), model }, ...others].map((run) => ({ label: run.label, model: sliced(run.model, from, to) }));
+      const all = [{ label: doc.runName ?? runLabel({ label: name, src: { text: "", name, key: name } }), model }, ...others].map((run) => ({ label: run.label, model: sliced(run.model, from, to) }));
       const lines = all.reduce((n, run) => n + run.model.x.length * shown.filter((s) => run.model.traces.some((t) => t.name === s)).length, 0);
       return lines > MAX_CSV_LINES ? { ok: false, message: S.export.tooMany } : { ok: true, parts: [overlayCsv(all, shown)], lines };
     } finally {

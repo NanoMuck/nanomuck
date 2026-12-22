@@ -32,6 +32,7 @@ from nanomuckd.mnt.registry import (
     Input,
     MissingInputs,
     Output,
+    Usual,
     register,
 )
 
@@ -40,6 +41,8 @@ K_B = 1.380649e-23  # J/K (exact)
 N_A = 6.02214076e23  # 1/mol (exact)
 SILICON_CONSUMED = 0.44  # thickness of Si consumed per thickness of SiO2 grown
 SILICON_ATOMS_CM3 = 5e22  # atoms per cm^3 of silicon: no dopant can be denser than this
+# From the purest silicon to more than any dopant dissolves.
+USUAL_DOPING = Usual(1e13, 1e21, "power")
 DRY_START_NM = 23.0  # fast first growth in dry oxygen, see above
 
 PDG = "Plummer, Deal and Griffin, Silicon VLSI Technology, Prentice Hall 2000"
@@ -658,7 +661,12 @@ register(
             Input("temperature_c", "Temperature", "°C", minimum=700, maximum=1300),
             Input("time_min", "Time", "min", minimum=0, exclusive_minimum=True),
             Input(
-                "background_cm3", "Background doping N_B", "cm⁻³", minimum=0, exclusive_minimum=True
+                "background_cm3",
+                "Background doping N_B",
+                "cm⁻³",
+                minimum=0,
+                exclusive_minimum=True,
+                usual=USUAL_DOPING,
             ),
             Input(
                 "surface_cm3",
@@ -670,6 +678,7 @@ register(
                 optional=True,
                 help="At most 5e22, the number of silicon atoms per cm³. What really dissolves is "
                 "less: look up the solid solubility of your dopant at this temperature.",
+                usual=Usual(USUAL_DOPING.low, SILICON_ATOMS_CM3, "power"),
             ),
             Input(
                 "dose_cm2",

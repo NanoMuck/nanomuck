@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepUnsavedText, unsavedText } from "../ide/unsavedCopy";
+import { lastFile, noteFile } from "../ide/lastProject";
 import { AppErrorBoundary, errorDetails } from "./AppErrorBoundary";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -53,6 +54,8 @@ describe("the window after a fault in drawing it", () => {
   it("opens without the remembered project when that is what cannot be drawn", async () => {
     localStorage.setItem("nanomuck.lastProject", "C:/chips/counter/counter.sbproj");
     localStorage.setItem("nanomuck.dock.open", "1");
+    noteFile("C:/chips/counter/counter.sbproj", "layout/broken.sch", 1); // perhaps this file is what cannot be drawn
+    noteFile("C:/chips/other/other.sbproj", "rtl/b.v", 1);
     const reload = await mount(<Broken />);
     expect(host.textContent).toContain("If this comes back after a reload, open NanoMuck without the project. The project stays as it is.");
     await act(async () => button("Reload the window").click());
@@ -60,6 +63,7 @@ describe("the window after a fault in drawing it", () => {
     reload.mockImplementation(() => expect(localStorage.getItem("nanomuck.lastProject")).toBeNull());
     await act(async () => button("Open without this project").click());
     expect(reload).toHaveBeenCalledTimes(2);
+    expect([lastFile("C:/chips/counter/counter.sbproj"), lastFile("C:/chips/other/other.sbproj")?.file]).toEqual([null, "rtl/b.v"]); // the project then opens on its first file
     expect(localStorage.getItem("nanomuck.dock.open")).toBe("1"); // nothing else is forgotten
   });
 

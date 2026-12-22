@@ -37,7 +37,9 @@ analysis duration/signals and resistance threshold (mΩ). Re-run DRC/extraction/
 after native edits; then run C or RC transient using the Layout Lab controls.
 Characterization exposes the CACE datasheet/source/parameter selection and Monte
 Carlo sample count, seed, variation/distributions and measurement bounds.
-Lists have one entry per line; dictionaries, tuples and structured collections
+Limits on curves, Monte Carlo measurements and varying parts have rows of fields, with
+the same values as text below them.
+Lists have one entry per line; other dictionaries, tuples and structured collections
 use JSON editors. They are validated by the same project schema on apply.
 
 ## Mixed signal and evidence

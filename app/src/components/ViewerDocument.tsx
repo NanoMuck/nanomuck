@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, FileText, ListTree, MousePointer2 } from "lu
 import { Popover } from "../ui";
 import { whenTitle } from "../ide/dates";
 import { inDesktopApp } from "../ide/desktop";
-import { KIND_NAME, clipRaw, isCompact, listPlacement, sizeWords, viewerLine, type ViewerInfo, type ViewerKind } from "../layout/viewers";
+import { KIND_NAME, clipRaw, isCompact, listPlacement, probePlacement, sizeWords, viewerLine, type ViewerInfo, type ViewerKind } from "../layout/viewers";
 import { PanelTools } from "./PanelTools";
 import { FileLocation } from "./FileLocation";
 import "./viewer-document.css";
@@ -119,11 +119,13 @@ export function ViewerDocument({ id, kind, info, raw, probeable = false, childre
         <button type="button" className="viewer-toggle" aria-pressed={showRaw} aria-label="Raw output" title={showRaw ? "Back to the viewer" : "Show the output as the tool wrote it"} onClick={() => { if (!showRaw) raw.onShow?.(); setShowRaw(value => !value); }}><FileText size={14} aria-hidden="true" />{compact ? null : " Raw output"}</button>
         <Popover label="Run, file and time" className="strip-btn" panel={more !== null}><span className="viewer-line" title={whenTitle(info.time)}>{viewerLine(info)}</span>{more ? <LateInfo get={more} /> : null}</Popover>
       </PanelTools>
-      <div className="viewer-body" hidden={showRaw}>{children}</div>
-      {showRaw && <RawOutput raw={raw} file={info.file} />}
-      {probing && probe && <div className="viewer-probe" role="region" aria-label="Cross-probe">
-        {own && probe.signal !== null ? probe.references(probe.signal) : <p className="viewer-probe-hint">Choose a signal name to find it in the design.</p>}
-      </div>}
+      <div className="viewer-main" data-probe={probing ? probePlacement(width) : undefined}>
+        <div className="viewer-body" hidden={showRaw}>{children}</div>
+        {showRaw && <RawOutput raw={raw} file={info.file} />}
+        {probing && probe && <div className="viewer-probe" role="region" aria-label="Cross-probe">
+          {own && probe.signal !== null ? probe.references(probe.signal) : <p className="viewer-probe-hint">Choose a signal name to find it in the design.</p>}
+        </div>}
+      </div>
     </div>
   </ViewerContext.Provider>;
 }

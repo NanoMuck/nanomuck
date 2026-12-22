@@ -15,7 +15,7 @@ export function fill(template: string, params: Readonly<Record<string, string | 
 
 export type StateId =
   | "E1" | "E2" | "E3" | "E4" | "E5" | "E6" | "L1" | "L2" | "L3" | "L4" | "L5" | "L6" | "L7"
-  | "R1" | "R2" | "R3" | "R4" | "R5" | "R6" | "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M7" | "N1";
+  | "R1" | "R2" | "R3" | "R4" | "R5" | "R6" | "R7" | "M1" | "M2" | "M3" | "M4" | "M5" | "M6" | "M7" | "N1";
 
 /** The buttons a state can offer; the host or the document gives each one its handler. */
 export type StateActionId =
@@ -54,6 +54,7 @@ export const STATES: Readonly<Record<StateId, StateText>> = {
   R4: { title: "Could not read {name}", line: "The service answered {status}.", actions: ["retry", "raw"] },
   R5: { title: "The waveform reader stopped", line: "Your project was not changed.", actions: ["retry", "raw"] },
   R6: { title: "Not enough memory for {name}", line: "Choose fewer signals to load.", actions: ["chooseSignals"] },
+  R7: { title: "This file is empty", line: "{name} has no content. Run the simulation again. If it stays empty, check $dumpfile in the testbench.", actions: [] },
   M1: { title: "{name} is large ({size})", line: "All {n} signals need about {proj}. Choose which to load.", actions: ["chooseSignals", "gtkwave"] },
   M2: { title: "Memory limit reached", line: "Loaded up to {time} of {end}. Choose fewer signals to see the rest.", actions: ["chooseSignals", "keepPartial"] },
   M3: { title: "{name} is too large for this viewer", line: "Files over 8 GB open in GTKWave.", actions: ["gtkwave"] },
@@ -66,6 +67,9 @@ export const STATES: Readonly<Record<StateId, StateText>> = {
 
 /** M3 has a second line when the reason is the signal count and not the size. */
 export const M3_SIGNALS_LINE = "More than 500,000 signals.";
+
+/** An empty result of a circuit simulation: no testbench wrote it. */
+export const R7_ANALOG_LINE = "{name} has no content. Run the simulation again.";
 
 /** A panel under this size shows only N1 (4.1). */
 export const MIN_DOCUMENT = { width: 300, height: 160 } as const;
@@ -192,6 +196,7 @@ export const S = {
     addRecursively: "Add recursively",
     toggleChoice: "Choose or clear",
     rowMenu: "Signal menu",
+    toAnalog: "Use in an analog circuit…",
     loadMore: "Load {n} more signals",
     alreadyShown: "Already shown",
     addedOne: "Added {name}",
@@ -366,6 +371,7 @@ export const S = {
     shownCount: "{k} of {n} traces shown", logHidden: "{n} points are not shown on a log axis",
     phaseNoRoom: "Phase not shown: {name} needs {needed}, {free} is free. Close other waveforms, then open this result again.",
     phaseOverLimit: "Phase not shown: {name} is over the viewer's limits.",
+    allValues: "All values", lessValues: "One line",
     readout: "Cursor readout", traceHeader: "Trace", unitHeader: "Unit", columnA: "A", columnB: "B", columnDy: "Δy", columnDelta: "Δ",
     columnMin: "Min", columnMax: "Max",
     dx: "Δx {value}", inverse: "1/Δx {value}", slope: "slope {value} ({name})", ratio: "ratio {value}", decades: "{value} decades",
@@ -405,7 +411,7 @@ export const S = {
       window: "Window statistics", crossings: "Level crossings", edge: "Edge: rise, overshoot, settling", pulse: "Period, frequency, duty",
       delay: "Delay to a second trace", response: "Frequency response",
     },
-    spanCursors: "Span: cursor A {a} to cursor B {b}", spanWindow: "Span: the visible window, {a} to {b}", spanSweep: "Span: the whole sweep; gain at cursor A",
+    spanCursors: "Span: cursor A {a} to cursor B {b}", spanWindow: "Span: the visible window, {a} to {b}", spanSweep: "Span: the whole sweep; gain at cursor A", said: "{trace}, {label}: {value}",
     reasons: {
       "no-settled-level": "No settled level in the span", "level-not-reached": "Level not reached in this span", "not-reached": "Not reached in this sweep",
       "no-edge": "No edge in this span", "no-span": "No span: widen the window or move the cursors", "no-data": "No data in this span",
@@ -450,7 +456,7 @@ export const S = {
       delay: "Delay between traces", period: "Period, frequency and duty", gain: "Gain at a frequency", bandwidth: "-3 dB bandwidth", unity: "Unity-gain frequency",
       margins: "Gain and phase margin", nextCrossing: "Next crossing", prevCrossing: "Previous crossing", expr: "Add computed trace", fft: "FFT of the selected trace",
       overlay: "Overlay run...", across: "Measure across runs", overlayCsv: "Export overlay CSV", fromMenu: "From the Measure menu",
-      notFrequency: "Needs a frequency sweep", noLaterCrossing: "No later crossing", noEarlierCrossing: "No earlier crossing", oneTrace: "Needs two traces",
+      notFrequency: "Needs a frequency sweep", notTime: "Needs a curve over time", noLaterCrossing: "No later crossing", noEarlierCrossing: "No earlier crossing", oneTrace: "Needs two traces",
       notTransient: "Needs a transient result", noCandidates: "No other runs to overlay", noRuns: "No overlaid run",
     },
   },
@@ -458,7 +464,10 @@ export const S = {
     title: "Computed traces", field: "Expression", placeholder: "v(outp) - v(outn)", add: "Add", close: "Close expression field", listed: "Computed traces",
     hint: "Trace names, numbers like 1.5m and + - * / ^. Functions: abs sqrt log10 db deriv integ.",
     mark: "ƒ", computed: "Computed trace. No source for a computed trace", remove: "Remove", removeNamed: "Remove {name}", tooMany: "At most {n} computed traces",
-    errorAt: "Position {n}: {message}", noTrace: "The expression reads no trace", missing: "Trace {name} is missing",
+    errorAt: "Position {n}: {message}", noTrace: "The expression reads no trace", names: "Put a trace name into the expression",
+    twoCurves: "Here a signal is two curves: its size and its phase.", didYouMean: "Did you mean {text}?",
+    needsPhase: "The size of a sum or a difference needs the phase too. Add a source to the circuit: Ediff diff 0 outp outn 1. Record v(diff) and run again.",
+    useThat: "Use this", missing: "Trace {name} is missing",
     errors: {
       empty: "type an expression", "too-long": "the expression is too long", "too-deep": "too many nested parentheses",
       "unexpected-character": "unexpected character", "unexpected-token": "unexpected symbol", "unexpected-end": "the expression ends too early",
@@ -472,11 +481,13 @@ export const S = {
     pick: "Overlay run", pickHint: "The open file is the reference run.", limit: "Showing {max} of {n} runs", all: "All", none: "None", apply: "Overlay", cancel: "Cancel",
     runs: "Overlaid runs", reference: "{name} (reference)", colourBy: "Colour by", auto: "Automatic: {by}", automatic: "Automatic", byRun: "run", byTrace: "trace",
     removeAll: "Remove overlay", loading: "Loading runs: {n}", worst: "Worst case: {run}. Largest difference from the reference on {name}.",
-    runNote: "{run}: {note}", missing: "{run}: {name} is missing", readout: "Runs at cursor A, {x}", run: "Run", spread: "Spread (max - min)",
+    runNote: "{run}: {note}", missing: "{run}: {name} is missing", noneOf: "{run} has none of the signals that are shown here",
+    only: "Not in the open run, but in {run}: {names}", onlyMore: "Not in the open run, but in {run}: {names} and {n} more",
+    compare: "Compare circuit and drawing", compareOn: "Draws {run} over this curve, with a table of both", compareOff: "Takes {run} away again", readout: "Runs at cursor A, {x}", run: "Run", spread: "Spread (max - min)",
     acrossOf: "Across runs: {name}", columns: "Measurements", copy: "Copy", csv: "CSV", closeTable: "Close table", atNote: "Values and gains are read at cursor A, {x}.",
     copied: "Table copied", copyFailed: "Copy failed",
     kinds: {
-      atCursor: "Value at A", min: "Minimum", max: "Maximum", mean: "Mean", gainAt: "Gain at A", bandwidth: "-3 dB bandwidth", unity: "Unity-gain frequency",
+      atCursor: "Value at A", min: "Minimum", max: "Maximum", mean: "Mean", frequency: "Frequency", gainAt: "Gain at A", bandwidth: "-3 dB bandwidth", unity: "Unity-gain frequency",
       phaseMargin: "Phase margin",
     },
   },

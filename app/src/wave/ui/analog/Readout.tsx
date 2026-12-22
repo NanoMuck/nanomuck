@@ -73,12 +73,23 @@ export function deltaText(data: PlotData, state: AnalogSliceState): string[] {
   return text;
 }
 
-export function ReadoutGrid({ data, state }: { data: PlotData; state: AnalogSliceState }) {
+/** `low`: the document has no height to spare, so the values stand in one line until the person asks for the table. */
+export function ReadoutGrid({ data, state, low = false }: { data: PlotData; state: AnalogSliceState; low?: boolean }) {
+  const [asked, setAsked] = useState(false);
   const rows = readRows(data, state);
   const two = state.cursors.b !== null;
   if (state.cursors.a === null || rows.length === 0) return null;
+  const toggle = low ? <button type="button" className="wave-tool" aria-expanded={asked} onClick={() => setAsked(!asked)}>{asked ? S.analog.lessValues : S.analog.allValues}</button> : null;
+  if (low && !asked) {
+    // What has no room goes from the end: the differences stay, then the selected curve.
+    const ordered = [...rows.filter((row) => row.trace.name === state.selected), ...rows.filter((row) => row.trace.name !== state.selected)];
+    const words = [...(two ? deltaText(data, state) : []), ...ordered.map((row) => two
+      ? `${row.trace.name} ${fill(S.analog.valueDelta, { value: formatValue(row.b!.value - row.a!.value, row.unit) })}` : `${row.trace.name} = ${formatValue(row.a!.value, row.unit)}`)];
+    return <div className="wave-readout wave-readout-line">{toggle}<div className="wave-fit">{words.map((text) => <span key={text} className="wave-pair">{text}</span>)}</div></div>;
+  }
   return (
     <div className="wave-readout">
+      {toggle}
       <div className="wave-readout-scroll" tabIndex={0} role="region" aria-label={S.analog.readout}>
         <table className="wave-readout-grid">
           <thead>

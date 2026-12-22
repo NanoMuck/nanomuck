@@ -124,7 +124,7 @@ def adopt(
     state = microfabrication.inspect(project, projects)
     if not state["configured"]:
         raise ProjectError(
-            "Create the process profile first (Microfabrication → Process & materials)"
+            "Create the process profile first (Microfabrication → Process profile)"
         )
     if state["sha256"] != expected_sha256:
         raise ProjectError(

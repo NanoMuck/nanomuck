@@ -8,7 +8,7 @@ import type { GdsInfo, GdsLayerInfo, GdsWindow } from "../ide/pipeline";
 import {
   DEBOUNCE_MS, KEY_ZOOM, SHAPE_BUDGET, UM, applyPreset, coordinateDigits, drawWindow, fitView, formatCount, formatDie,
   formatUm, formatUmPerPixel, filterLayers, hitTest, isMetalLayer, keyAction, layerColor, minSizeUm, needsLayerFilter,
-  normalizeBbox, normalizeWindow, paletteOf, panBy, pdkTitle, placeView, requestBbox, resizeView, scaleBar, toggleLayer, truncationNotice,
+  normalizeBbox, normalizeWindow, paletteOf, panBy, pdkTitle, pictureRects, placeView, requestBbox, resizeView, scaleBar, toggleLayer, truncationNotice,
   windowCovers, zoomAt, zoomLimits, allLayers, skippedNotice,
 } from "../ide/gdsView";
 import type { Bbox, DrawStats, FetchedWindow, GdsWindowOptions, Hit, Palette, View, ViewAction } from "../ide/gdsView";
@@ -39,6 +39,8 @@ export interface Props {
   refresh?: boolean;
   /** Another text says that the same `path` has another content: it is read again, and the view and the hidden layers stay. */
   revision?: string;
+  /** The address of the picture that the build made of this whole file. It stands in until the first shapes are there. */
+  preview?: string;
   /** The place to show. It is shown once for each `id`; afterwards the view belongs to the user again. */
   focus?: { box: Bbox; id: number };
   /** What the cell outlines are for this caller, such as "Device names": the name of their button. They are then on from the start. */
@@ -92,6 +94,7 @@ interface Live {
   focus: Bbox | null;
   size: { width: number; height: number; dpr: number };
   win: GdsWindow | null;
+  picture: HTMLImageElement | null;
   /** The window held: what it covers, the layer filter it was asked with, and whether it carries cell outlines. */
   fetched: (FetchedWindow & { filter: string[] | null; cells: boolean }) | null;
   visible: ReadonlySet<string>;
@@ -107,7 +110,7 @@ function newLive(): Live {
   return {
     alive: false, infoTicket: 0, requestTicket: 0, client: defaultClient, descriptorPath: "", path: "",
     info: null, palette: {}, abort: null, constrained: false, view: null, fit: null, autoFit: true, focus: null,
-    size: { width: 0, height: 0, dpr: 1 }, win: null, fetched: null, visible: NO_KEYS, cells: false,
+    size: { width: 0, height: 0, dpr: 1 }, win: null, picture: null, fetched: null, visible: NO_KEYS, cells: false,
     timer: null, frame: null, dirty: false, pointer: null, drag: null,
   };
 }
@@ -162,7 +165,14 @@ function createController(live: Live, ui: Ui) {
     ctx.setTransform(live.size.dpr, 0, 0, live.size.dpr, 0, 0);
     ui.setDrawn(drawWindow(ctx, live.win, view, live.palette, live.visible, {
       cellOutlines: live.cells, ...(live.cells ? { outlineColor: getComputedStyle(canvas).color || "currentColor" } : {}) }));
+    const box = !live.win && live.picture && normalizeBbox(live.info?.bboxUm);
+    if (box) ctx.drawImage(live.picture!, ...(pictureRects(live.picture!, box, view) as [number, number, number, number, number, number, number, number]));
     ui.setScale(view.scale);
+  }
+
+  function setPicture(picture: HTMLImageElement | null): void {
+    live.picture = picture;
+    if (!live.win) scheduleFrame(true);
   }
 
   function updatePointer(): void {
@@ -436,7 +446,7 @@ function createController(live: Live, ui: Ui) {
     scheduleFrame(false);
   }
 
-  return { measure, load, resize, dispose, focus, perform, setVisible, setCells, retryWindow, wheel, keyDown, pointerDown, pointerMove, pointerEnd, pointerLeave };
+  return { measure, setPicture, load, resize, dispose, focus, perform, setVisible, setCells, retryWindow, wheel, keyDown, pointerDown, pointerMove, pointerEnd, pointerLeave };
 }
 
 // --- the component ---------------------------------------------------------------------------
@@ -467,10 +477,10 @@ function samePointer(a: Hit | null, b: Hit | null): boolean {
 
 function sameStats(a: DrawStats | null, b: DrawStats | null): boolean {
   if (a === b) return true;
-  return !!a && !!b && a.shapes === b.shapes && a.layers === b.layers && a.instances === b.instances && a.skippedSmall === b.skippedSmall && a.skippedLayers === b.skippedLayers;
+  return !!a && !!b && a.shapes === b.shapes && a.layers === b.layers && a.instances === b.instances && a.skippedSmall === b.skippedSmall && a.skippedMore === b.skippedMore && a.skippedLayers === b.skippedLayers;
 }
 
-export function GdsViewer({ descriptorPath, path, title, onOpenNative, refresh, revision, focus, outlines, client, pdk }: Props) {
+export function GdsViewer({ descriptorPath, path, title, onOpenNative, refresh, revision, preview, focus, outlines, client, pdk }: Props) {
   const hintId = useId();
   const compact = useViewerCompact();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -486,6 +496,7 @@ export function GdsViewer({ descriptorPath, path, title, onOpenNative, refresh, 
   const [cells, setCells] = useState(outlines !== undefined);
   const [attempt, setAttempt] = useState(0);
   const [noCanvas, setNoCanvas] = useState(false);
+  const [picture, setPicture] = useState(false);
   const [drawn, setDrawn] = useState<DrawStats | null>(null);
   const [scale, setScale] = useState(0);
   const [pointer, setPointer] = useState<Hit | null>(null);
@@ -524,6 +535,13 @@ export function GdsViewer({ descriptorPath, path, title, onOpenNative, refresh, 
     live.path = path;
     return controller.load(same && live.info !== null);
   }, [controller, live, descriptorPath, path, attempt, revision]);
+  useEffect(() => {
+    if (!preview) return;
+    const image = new Image();
+    image.onload = () => { controller.setPicture(image); setPicture(true); };
+    image.src = preview;
+    return () => { image.onload = null; controller.setPicture(null); setPicture(false); };
+  }, [controller, preview]);
   const focusId = focus?.id;
   useEffect(() => { if (focus) controller.focus(focus.box); }, [controller, focusId]); // after the file: a place that comes with a new file is one of it
 
@@ -567,13 +585,13 @@ export function GdsViewer({ descriptorPath, path, title, onOpenNative, refresh, 
       </ViewerTools>
       <div className="gds-body">
         <div className="gds-stage" ref={stageRef}>
-          <canvas ref={canvasRef} className="gds-canvas" role="img" tabIndex={0} aria-label={canvasLabel} aria-describedby={hintId}
+          <canvas ref={canvasRef} data-own-zoom="" className="gds-canvas" role="img" tabIndex={0} aria-label={canvasLabel} aria-describedby={hintId}
             onKeyDown={controller.keyDown} onPointerDown={controller.pointerDown} onPointerMove={controller.pointerMove}
             onPointerUp={controller.pointerEnd} onPointerCancel={controller.pointerEnd} onPointerLeave={controller.pointerLeave}
             onDoubleClick={() => controller.perform({ kind: "fit" })} />
           {bar && <div className="gds-scale" aria-hidden="true" style={{ width: bar.px }}>{bar.text}</div>}
           {loading && <div className="gds-overlay" aria-hidden="true">Loading layout…</div>}
-          {!loading && !infoError && !win && fetching && <div className="gds-overlay" aria-hidden="true">Loading shapes…</div>}
+          {!loading && !infoError && !win && fetching && <div className={picture ? "gds-overlay gds-overlay-low" : "gds-overlay"} aria-hidden="true">{picture ? "Picture from the build. Loading the shapes…" : "Loading shapes…"}</div>}
           {noCanvas && <div className="gds-overlay">This environment cannot draw the layout canvas, so the preview is unavailable.{onOpenNative ? " Use the native klayout button instead." : ""}</div>}
           {infoError && (
             <div className="gds-alert" role="alert">

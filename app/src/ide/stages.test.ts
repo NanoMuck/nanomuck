@@ -23,6 +23,7 @@ describe("the marks come from saved run records only", () => {
     expect(statuses({ runs: [run("simulation", "failed")] }).simulate).toBe("failed");
     expect(statuses({ runs: [run("simulation", "running")] }).simulate).toBe("running");
     expect(statuses({ runs: [run("simulation", "queued")] }).simulate).toBe("running");
+    expect(stageMarks(evidence({ runs: [run("asic_flow", "queued")] })).build.detail).toBe("Build waits for its turn.");
     expect(statuses({ runs: [run("simulation", "cancelled")] }).simulate).toBe("not-run");
   });
   it("a status it does not know proves nothing, and does not take the window down", () => {
@@ -156,6 +157,7 @@ describe("only the project's own runs decide Build and Simulate (ux-1)", () => {
     const variant = run("simulation", "succeeded", { experiment }, at("11"));
     const marks = stageMarks(evidence({ runs: [variant, monte, bench], results: [result("simulation", bench.id, "failed"), result("monte_carlo", monte.id, "passed")] }));
     expect(marks.simulate).toEqual({ status: "failed", detail: "The last simulation failed." });
+    expect(stageMarks(evidence({ runs: [run("layout_verification", "failed")] })).simulate.detail).toBe("The last layout check failed.");
     expect(statuses({ runs: [run("digital_verification", "succeeded", {}, at("12")), bench] }).simulate).toBe("failed");
     expect(stageMarks(evidence({ runs: [run("monte_carlo", "failed", {}, at("12")), run("simulation", "succeeded")] })).simulate.detail).toBe("The last Monte Carlo run failed.");
   });

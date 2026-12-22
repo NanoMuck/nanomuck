@@ -103,6 +103,16 @@ export function placeView(place: Bbox, whole: Bbox, width: number, height: numbe
   return fitView([x0 - room, y0 - room, x1 + room, y1 + room], width, height);
 }
 
+/** The part of KLayout's picture of a whole layout that is the layout, and where a view has it. KLayout fits it into the middle with
+ * a margin of 2.5 % on each side; the texts that run over the edge of the layout are left out. The numbers are those of `drawImage`. */
+export function pictureRects(picture: { width: number; height: number }, bbox: Bbox, view: View): number[] {
+  const w = bbox[2] - bbox[0];
+  const h = bbox[3] - bbox[1];
+  const scale = Math.min(picture.width / w, picture.height / h) / 1.05;
+  return [(picture.width - w * scale) / 2, (picture.height - h * scale) / 2, w * scale, h * scale,
+    view.width / 2 + (bbox[0] - view.cx) * view.scale, view.height / 2 - (bbox[3] - view.cy) * view.scale, w * view.scale, h * view.scale];
+}
+
 /** Zoom by `factor` keeping the layout point under canvas pixel (px, py) where it is. */
 export function zoomAt(view: View, px: number, py: number, factor: number, limits?: ScaleLimits): View {
   if (!(factor > 0) || !Number.isFinite(factor)) return view;
@@ -221,12 +231,12 @@ export function truncationNotice(window: Pick<GdsWindow, "truncated" | "limit" |
 }
 
 /** The sentence for shapes left out as too small, or null when there are none. */
-export function skippedNotice({ skippedSmall, skippedLayers }: Pick<DrawStats, "skippedSmall" | "skippedLayers">): string | null {
+export function skippedNotice({ skippedSmall, skippedMore, skippedLayers }: Pick<DrawStats, "skippedSmall" | "skippedMore" | "skippedLayers">): string | null {
   if (!skippedSmall) return null;
   const one = skippedSmall === 1;
   const blank = !skippedLayers ? ""
     : `; ${formatCount(skippedLayers)} shown ${skippedLayers === 1 ? "layer has nothing larger and is" : "layers have nothing larger and are"} blank`;
-  return `${formatCount(skippedSmall)} ${one ? "shape under a pixel is" : "shapes under a pixel are"} skipped at this zoom${blank}. Zoom in to see ${one ? "it" : "them"}.`;
+  return `${skippedMore ? "At least " : ""}${formatCount(skippedSmall)} ${one ? "shape under a pixel is" : "shapes under a pixel are"} skipped at this zoom${blank}. Zoom in to see ${one ? "it" : "them"}.`;
 }
 
 // --- keyboard ------------------------------------------------------------------------------
@@ -376,6 +386,8 @@ export interface DrawStats {
   instances: number;
   /** Shapes the daemon left out of the visible layers because they are smaller than a pixel. */
   skippedSmall: number;
+  /** There are more of them than the daemon counted. */
+  skippedMore?: boolean;
   /** Visible layers that are blank because every shape of theirs in the window is that small. */
   skippedLayers: number;
 }
@@ -562,6 +574,7 @@ export function drawWindow(ctx: GdsDrawContext, win: GdsWindow | null, view: Vie
   ctx.lineWidth = 1;
   for (const { layer, alpha } of planLayers(win.layers, visibleLayers, view, clamp(opts.alpha ?? FILL_ALPHA, 0, 1))) {
     stats.skippedSmall += layer.skippedSmall;
+    if (layer.skippedMore) stats.skippedMore = true;
     // A scan cut short may have left a layer empty before reaching its larger shapes: not claimed then.
     if (!win.truncated && layer.skippedSmall > 0 && !layer.boxes.length && !layer.polygons.length) stats.skippedLayers++;
     const colour = layerColor(palette, layer.key, layer.layer, layer.datatype);

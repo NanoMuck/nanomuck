@@ -1,9 +1,10 @@
 """The judge of the comparison of a drawing with its circuit (Netgen LVS).
 
-fixtures/lvs/ holds reports of real runs: the two SKY130 hand layouts (19 Dec 2026) and a chip
-part built by LibreLane. No real run with a fault was recorded yet, so each fault below is
-written into a real report. How Netgen writes it: ``netgen::convert_to_json`` in its
-tcltk/netgen.tcl.in, and the sentences of tcltk/tclnetgen.c.
+fixtures/lvs/ holds reports of real runs: the two SKY130 hand layouts (19 Dec 2026), a chip
+part built by LibreLane, and a hand layout of a comparator with one metal1 rectangle over its
+three input wires (22 Dec 2026). The other faults below are written into a real report. How
+Netgen writes them: ``netgen::convert_to_json`` in its tcltk/netgen.tcl.in, and the sentences
+of tcltk/tclnetgen.c.
 """
 
 from __future__ import annotations
@@ -110,6 +111,116 @@ def test_each_kind_of_fault_is_a_mismatch_by_itself(fault, words: str) -> None:
     # Even when the log says that all is well: the report alone is enough to fail.
     found = judge(fault)
     assert len(found) == 1 and words in found[0]
+
+
+SHORT = (FIXTURES / "sky130-comparator-short.json").read_text(encoding="utf-8")
+SHORT_LOG = ["Final result:", "Top level cell failed pin matching.", "LVS Done."]
+TOUCH = "wires touch in the drawing but are separate in the circuit: "
+
+
+def judge_short(change=None) -> list[str]:
+    records = json.loads(SHORT)
+    if change:
+        change(records[-1])
+    return lvs_judge.problems(json.dumps(records), "comparator", "comparator", SHORT_LOG)
+
+
+def test_a_short_is_said_in_plain_words() -> None:
+    assert judge_short() == [
+        f"these {TOUCH}bias, plus, minus",
+        "the layout has 10 nets, the reference has 12",
+        "1 group(s) of nets do not match (plus, (no matching net), bias ...)",
+        "pins do not match (layout / reference): plus / (no matching pin), "
+        "(no matching pin) / plus, (no matching pin) / minus"]
+
+
+def test_a_short_beside_other_faults_is_only_probable() -> None:
+    def other_devices(top: dict) -> None:
+        top["badelements"] = [[[["M1", [["1", 2]]]], [["M2", [["1", 1]]]]]]
+
+    assert f"probably these {TOUCH}bias, plus, minus" in judge_short(other_devices)
+
+    # A wire that is the same in both circuits is not one of those that touch.
+    def with_a_good_wire(top: dict) -> None:
+        for side in top["badnets"][0]:
+            side.append(["out", [["nfet", "1|3", 1]]])
+
+    assert judge_short(with_a_good_wire)[0] == f"these {TOUCH}bias, plus, minus"
+
+    # Two wires against four: which of the four touch is not in the report.
+    def two_against_four(top: dict) -> None:
+        for name, side in zip(("x", "tail"), top["badnets"][0], strict=True):
+            side.append([name, [["nfet", "1|3", 1]]])
+
+    assert judge_short(two_against_four)[0] == (
+        f"probably some of these {TOUCH}bias, plus, minus, tail")
+
+
+def test_wires_whose_connections_do_not_add_up_are_not_called_a_short() -> None:
+    def a_connection_less(top: dict) -> None:  # as when a transistor is missing in the drawing
+        top["badnets"][0][0][0][1][0][2] = 3
+
+    assert judge_short(a_connection_less)[0] == "the layout has 10 nets, the reference has 12"
+
+
+def test_a_long_list_of_wires_that_touch_is_cut() -> None:
+    bits = [[f"d{bit}", [["nfet", "2", 1]]] for bit in range(8)]
+    assert judge(nets([["d0", [["nfet", "2", 8]]]], bits))[0] == (
+        f"these {TOUCH}d0, d1, d2, d3, d4, d5 ...")
+
+
+def nets(drawn: list, wanted: list):
+    def change(top: dict) -> None:
+        top["badnets"] = [[drawn, wanted]]
+    return change
+
+
+NONE = ["(no matching net)", [["", "", 0]]]
+
+
+def test_a_broken_wire_is_said() -> None:
+    gate, drain = ["nfet", "2", 1], ["nfet", "1|3", 1]
+    assert judge(nets([["out", [gate]], ["n_2.D", [drain]]], [["out", [drain, gate]], NONE])) == [
+        "this wire is broken in the drawing: out (2 pieces)",
+        "1 group(s) of nets do not match (out, n_2.D, (no matching net))"]
+
+    # The group of a real chip on GF180 whose two pads were not wired to its analog block.
+    def pad(index: int, *more: list) -> list:
+        return [f"analog_PAD[{index}]", [["gf180mcu_fd_io__asig_5p0", "ASIG5V", 1], *more]]
+
+    found = judge(nets(
+        [pad(3), pad(2), pad(1), pad(0), ["i_chip_core.u_rtest/ana", [["rtest", "ana", 1]]],
+         ["i_chip_core.u_rtest/anb", [["rtest", "anb", 1]]]],
+        [pad(0, ["rtest", "ana", 1]), pad(1, ["rtest", "anb", 1]), pad(2), pad(3), NONE, NONE]))
+    assert found[0] == (
+        "probably some of these wires are broken in the drawing: analog_PAD[0], analog_PAD[1]")
+
+
+@pytest.mark.parametrize(("drawn", "wanted"), [
+    # Two against two, as in a real run with wrong connections.
+    ([["n_2.D", [["nfet", "1|3", 3]]], ["IREF", [["nfet", "2", 2], ["nfet", "1|3", 1]]]],
+     [["TAIL", [["nfet", "1|3", 3]]], ["MIRROR", [["nfet", "1|3", 1], ["pfet", "2", 2]]]]),
+    # Nets without a partner on the other side.
+    ([NONE], [["bias", [["nfet", "2", 1]]]]),
+    ([["bias", [["nfet", "2", 1]]]], [NONE]),
+])
+def test_equal_groups_are_not_called_a_short(drawn: list, wanted: list) -> None:
+    found = judge(nets(drawn, wanted))
+    assert len(found) == 1 and found[0].startswith("1 group(s) of nets do not match (")
+
+
+@pytest.mark.parametrize("group", [
+    None, "x", [], [[]], [None, None],
+    [[["plus"]], [["bias", None], ["plus", None]]],
+    [[["plus", [["nfet", "2", "4"]]]], [["bias", [["nfet"]]], ["plus", [[]]]]],
+    [[[["plus"], []]], [["bias", []], ["plus", []]]],
+])
+def test_an_odd_group_of_nets_is_still_a_mismatch(group) -> None:
+    def change(top: dict) -> None:
+        top["badnets"] = [group]
+
+    found = judge(change)
+    assert len(found) == 1 and found[0].startswith("1 group(s) of nets do not match")
 
 
 def test_a_wrong_parameter_below_the_top_cell_counts_too() -> None:

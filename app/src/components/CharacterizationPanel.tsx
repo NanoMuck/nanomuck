@@ -7,14 +7,17 @@ import { plural } from "../ide/diagnostics";
 import { askToStop } from "../ide/askToStop";
 import { resultWord, verdictOfResult } from "../ide/resultWords";
 import { runChip } from "../ide/runChip";
-import { runChoices, runName, shortRunName } from "../ide/runName";
+import { checkCardShown, useCheckWish } from "../ide/checkWish";
+import { CHECK_NAMES, runChoices, runName, shortRunName } from "../ide/runName";
 import type { Job, JobArtifact, ProjectInfo, ProjectResult } from "../types";
 import "./engineering-panels.css";
 import { Chip, Modal } from "../ui";
+import { CheckFindings } from "./CheckFindings";
 import { Help } from "./FieldHelp";
+import { TimingPaths, type Timing } from "./TimingPaths";
+import { RunOutputs } from "./RunOutputs";
 
 type Signoff = Awaited<ReturnType<typeof api.signoff>>;
-type Timing = Awaited<ReturnType<typeof api.timingPaths>>;
 type Submission = Awaited<ReturnType<typeof api.prepareSubmission>>;
 export type CharacterizationTab = "digital" | "analog" | "signoff" | "runs";
 export type SettingsSection = "design" | "digitalVerification" | "characterization" | "monteCarlo" | "signoff" | "asic";
@@ -62,6 +65,20 @@ interface CheckCard {
   tool?: ToolKind;
   action: string;
   run: () => void;
+}
+
+/** What a build's checks say, in one sentence; null for a run that recorded none. */
+function buildVerdict({ buildEvidence }: Job): string | null {
+  if (!buildEvidence) return null;
+  const open = buildEvidence.checks.filter(check => check.required && (check.status === "failed" || check.status === "missing")).map(check => check.label);
+  if (open.length) return `Not passed yet: ${open.slice(0, 4).join(", ")}${open.length > 4 ? ` and ${open.length - 4} more` : ""}.`;
+  return buildEvidence.accepted ? "Every required check passed. This is not the decision of a foundry or shuttle." : "The build was not accepted.";
+}
+/** The main numbers of a build, as the ASIC flow panel writes them. */
+function buildNumbers({ metrics }: Job): string {
+  if (!metrics) return "";
+  const { wns, areaUm2, cellCount, drcCount } = metrics;
+  return [wns != null && `WNS ${wns.toFixed(3)} ns`, areaUm2 != null && `Area ${areaUm2.toFixed(1)} µm²`, cellCount != null && `Cells ${cellCount}`, drcCount != null && `DRC ${drcCount}`].filter(Boolean).join(" · ");
 }
 
 const message = (reason: unknown) => reason instanceof Error ? reason.message : String(reason);
@@ -143,19 +160,19 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     { id: "lint", tab: "digital", title: "RTL lint", what: "Finds suspicious code: width mismatches, unused signals, latches.",
       limits: "Warnings still need review; a clean lint is not a functional check.", tool: "digital", action: "Run lint",
       needs: design ? undefined : { label: "RTL sources (design)", section: "design" }, run: () => void start("lint") },
-    { id: "formal", tab: "digital", title: "Formal checks", what: "Proves the properties you wrote, within the reported bound or induction.",
+    { id: "formal", tab: "digital", title: CHECK_NAMES.formal, what: "Proves the properties you wrote, within the reported bound or induction.",
       limits: "Does not prove rules you never wrote.", tool: "yosys", action: "Run formal checks",
       needs: descriptor.digitalVerification?.formal ? undefined : { label: "formal properties (digitalVerification.formal)", section: "digitalVerification" }, run: () => void start("formal") },
-    { id: "equivalence", tab: "digital", title: "Reference equivalence", what: "Compares your design with a reference, including supported mapped gates.",
+    { id: "equivalence", tab: "digital", title: CHECK_NAMES.equivalence, what: "Compares your design with a reference, including supported mapped gates.",
       limits: "Checks function, not silicon timing.", tool: "yosys", action: "Run equivalence",
       needs: descriptor.digitalVerification?.equivalence ? undefined : { label: "a reference design (digitalVerification.equivalence)", section: "digitalVerification" }, run: () => void start("equivalence") },
-    { id: "cdc", tab: "digital", title: "Clock / reset review", what: "Lists clock domains, crossings, asynchronous resets and candidate synchronizers.",
+    { id: "cdc", tab: "digital", title: CHECK_NAMES.cdc, what: "Lists clock domains, crossings, asynchronous resets and candidate synchronizers.",
       limits: "Structural only: not CDC signoff; metastability and protocol safety still need evidence.", tool: "yosys", action: "Run review",
       needs: design ? undefined : { label: "RTL sources (design)", section: "design" }, run: () => void start("cdc") },
-    { id: "constraints", tab: "digital", title: "Draft constraints", what: "Drafts timing constraints from the ports and clock you configured.",
+    { id: "constraints", tab: "digital", title: CHECK_NAMES.constraints, what: "Drafts timing constraints from the ports and clock you configured.",
       limits: "Never invents I/O budgets or false paths: review before using.", tool: "yosys", action: "Draft constraints",
       needs: design ? undefined : { label: "RTL sources (design)", section: "design" }, run: () => void start("constraints") },
-    { id: "timing", tab: "digital", title: "Timing paths", what: "Lists paths from native STA reports, with slack and nets.",
+    { id: "timing", tab: "digital", title: "Timing paths", what: "Names the slowest and the fastest path of the last build.",
       limits: "Reads existing reports; runs no analysis. Needs a finished ASIC build.", action: "Explore timing paths",
       needs: design ? undefined : { label: "RTL sources (design)", section: "design" },
       run: () => void guard("timing", async () => { await beforeRun(); setTiming(await api.timingPaths(project.descriptorPath)); setRecheck(count => count + 1); }) },
@@ -191,6 +208,10 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     const title = cards.find(item => runOf(item.id as RunKind, run))?.title;
     return title ? `${title} · ${whenTitle(run.createdAt) ?? "undated"}` : runName(run);
   };
+  /** The word of a run in the tab Runs: that of its card when the overview has read its report, else what its status and its checks say. */
+  const onCards = cards.map(lastOf);
+  const wordOf = (run: Job) => onCards.find(last => last?.run.id === run.id && last.run.status === run.status)?.word
+    ?? runChip({ status: run.status, kind: run.kind, accepted: run.buildEvidence?.accepted });
   const missing = (id: CharacterizationTab) => cards.filter(card => card.tab === id && card.needs).length;
   // Ask only about the configured checks on screen. Asked again on a tab change, after a run and on request,
   // so tools set up meanwhile are noticed.
@@ -207,6 +228,25 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
   // Timing paths only reads reports, so its button stays usable; without any finished build there are none to read.
   const unbuilt = historyRead === project.root && !history.some(saved => saved.kind === "asic_flow" && !ACTIVE.has(saved.status));
 
+  // Sent to one card ("Show me" of a lesson): its tab, then its button. While the tools are still asked the button is off, so the card
+  // takes the focus. The panel is brought to the front in the same moment and takes the focus for itself: this comes after it.
+  const wish = useCheckWish();
+  const area = useRef<HTMLDivElement>(null);
+  const wishedTab = wish && cards.find(item => item.id === wish.card)?.tab;
+  useEffect(() => {
+    if (!wish) return;
+    if (!wishedTab) { checkCardShown(); return; }
+    if (tab !== wishedTab) { setTab(wishedTab); return; }
+    const timer = window.setTimeout(() => {
+      const found = area.current?.querySelector<HTMLElement>(`[data-check="${wish.card}"]`);
+      const button = found?.querySelector<HTMLButtonElement>(".eng-actions > button");
+      found?.scrollIntoView?.({ block: "nearest" });
+      (button && !button.disabled ? button : found)?.focus({ preventScroll: true });
+      checkCardShown();
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [wish, wishedTab, tab]);
+
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     const target = event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : step ? (index + step + TABS.length) % TABS.length : -1;
@@ -221,7 +261,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     const noBuild = item.id === "timing" && !item.needs && unbuilt;
     const reason = active ? "Wait for the current run to finish, or stop it first." : item.needs ? `Needs ${item.needs.label}.`
       : tool && state === false ? TOOLS[tool].notReady : undefined;
-    return <article className="eng-card" key={item.id} aria-label={item.title}>
+    return <article className="eng-card" key={item.id} data-check={item.id} tabIndex={-1} aria-label={item.title}>
       <header className="eng-card-head"><strong>{item.title}</strong>
         {item.needs ? <Chip status="needs-review" label="Needs setup" /> : state === false ? <Chip status="needs-review" label="Needs tools" />
           : noBuild ? <Chip status="needs-review" label="Needs a build" />
@@ -239,6 +279,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
         <button className="eng-link" onClick={() => { setJob(previous); setTab("runs"); }}>Open run</button>
         {onResults && <> · <button className="eng-link" onClick={() => onResults(previous.id)}>Show in Results</button></>}
         <small> <When value={previous.createdAt} /></small></p>}
+      {previous && <CheckFindings job={previous} onSource={(path, line) => { onSource(path, line); leave(); }} />}
     </article>;
   };
 
@@ -246,17 +287,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     digital: <>
       {!design && <p className="eng-alert">This project has no RTL sources, so digital checks are unavailable. Analog and signoff tabs may still apply.</p>}
       <div className="eng-cards">{cards.filter(item => item.tab === "digital").map(card)}</div>
-      {timing && <section className="eng-card" aria-label="Native STA timing paths"><header className="eng-card-head"><strong>Native STA timing paths</strong></header>
-        {!timing.reports.length && <p>No detailed timing paths found. Run Build ASIC to generate native STA reports; summary slack alone is not a path.</p>}
-        {timing.reports.map(report => <details key={report.path}><summary>{report.path} · {report.current ? "current inputs" : "STALE: inputs changed since"}</summary>
-          {report.paths.map(path => <div className="eng-actions" key={path.line}>
-            <button className="eng-link" onClick={() => { onSource(report.path, path.line); leave(); }}>{path.startpoint} → {path.endpoint ?? "unknown endpoint"} · slack {path.slackNs ?? "unknown"} ns</button>
-            {report.database && path.endpoint && <button disabled={!report.current} title={report.current ? "Native endpoint fan-in cone; not a selected exact STA path" : "The report is stale; rebuild first"} onClick={() => { onTimingNative(report.database!, path.endpoint!.split(/\s+\(/)[0]); leave(); }}>Native timing cone</button>}
-            {report.database && Boolean(path.nets?.length) && <button disabled={!report.current} title={report.current ? "Highlight only nets listed in this STA path, including reported clock nets" : "The report is stale; rebuild first"} onClick={() => { onTimingNative(report.database!, "", path.nets); leave(); }}>Highlight reported path nets</button>}
-          </div>)}
-        </details>)}
-        {timing.truncated && <p className="eng-muted">Report list limited to 100 files.</p>}
-      </section>}
+      {timing && <TimingPaths timing={timing} onSource={(path, line) => { onSource(path, line); leave(); }} onTimingNative={(...path) => { onTimingNative(...path); leave(); }} />}
     </>,
     analog: <>
       {!descriptor.characterization && !descriptor.monteCarlo && <p className="eng-muted">Add a CACE datasheet or a Monte Carlo experiment in Project build settings, or start from the RC low-pass example to see one configured.</p>}
@@ -281,23 +312,25 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
       <Help id="characterization.run"><label className="eng-field"><span>Saved runs of this project</span>
         <select aria-label="Saved runs" disabled={active} value={job?.id ?? ""} onChange={event => setJob(history.find(saved => saved.id === event.target.value) ?? null)}>
           <option value="">{history.length ? "Select a run to inspect" : "No saved runs yet"}</option>
-          {runChoices(history, nameOf, saved => ` · ${saved.status}`).map((text, i) => <option key={history[i]!.id} value={history[i]!.id} title={history[i]!.id}>{text}</option>)}
+          {runChoices(history, nameOf, saved => ` · ${wordOf(saved).label}`).map((text, i) => <option key={history[i]!.id} value={history[i]!.id} title={history[i]!.id}>{text}</option>)}
         </select></label></Help>
       {job ? <section className="eng-card" aria-label="Selected run">
-        <header className="eng-card-head"><strong title={job.id}>{shortRunName(nameOf(job))}</strong><span className={`job-status ${job.status}`}>{job.status}</span></header>
-        <p className="eng-muted">A finished run means the tool completed; read its report to see what was checked and whether it passed.</p>
+        <header className="eng-card-head"><strong title={job.id}>{shortRunName(nameOf(job))}</strong><Chip {...wordOf(job)} /></header>
+        <p className={buildVerdict(job) ? undefined : "eng-muted"}>{buildVerdict(job) ?? "A finished run means the tool completed; read its report to see what was checked and whether it passed."}</p>
+        {buildNumbers(job) && <p>{buildNumbers(job)}</p>}
         {job.error && <p className="eng-alert" role="alert">{job.error}</p>}
+        <CheckFindings job={job} onSource={(path, line) => { onSource(path, line); leave(); }} />
         <div className="eng-actions">
           {ACTIVE.has(job.status) && <button onClick={() => void askToStop({ label: "run", startedAt: job.startedAt }).then(async yes => { if (yes) setJob(await api.cancelJob(job.id)); }).catch(reason => setError(message(reason)))}>Stop run</button>}
           {onResults && !ACTIVE.has(job.status) && <button onClick={() => onResults(job.id)}>Show in Results</button>}
         </div>
-        {job.artifacts.length > 0 && <div className="eng-actions" aria-label="Outputs">{job.artifacts.map(artifact => <button key={artifact.path} onClick={() => { onOutput(job, artifact); leave(); }}>{artifact.name}</button>)}</div>}
+        {job.artifacts.length > 0 && <div role="group" aria-label="Outputs"><RunOutputs key={job.id} job={job} onOpen={artifact => { onOutput(job, artifact); leave(); }} /></div>}
         <details open={job.status === "failed"}><summary>Run log</summary><pre className="job-log">{job.logs.join("\n") || "Waiting for output…"}</pre></details>
       </section> : <p className="eng-muted">Start a check from another tab, or pick a saved run above.</p>}
     </>,
   };
 
-  const body = <div className="eng-body">
+  const body = <div className="eng-body" ref={area}>
     <div className="eng-tabs" role="tablist" aria-label="Characterization sections">{TABS.map((item, index) =>
       <button key={item.id} ref={element => { tabRefs.current[item.id] = element; }} role="tab" id={`eng-tab-${item.id}`} aria-selected={tab === item.id}
         aria-controls={`eng-panel-${item.id}`} tabIndex={tab === item.id ? 0 : -1} onClick={() => setTab(item.id)} onKeyDown={event => onTabKey(event, index)}>

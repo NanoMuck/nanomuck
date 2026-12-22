@@ -3,7 +3,7 @@
 // the shape INT-05 states, and served by the test. The trace is the pinned counter.
 import { expect, test } from "@playwright/test";
 import { S } from "../src/wave/ui/strings";
-import { counter, createProject, download, exportItem, openRun, option, recordRun, reopen, saveButton, savedViews } from "./wave-support";
+import { counter, createProject, download, exportItem, openRun, option, recordRun, reopen, savedViews, saveView, viewerMenu } from "./wave-support";
 import { runCommand } from "./support";
 
 const LOG = ["[synthetic] %Error: counter_tb.v:41: Assertion failed in counter_tb: count mismatch at 200 ns", "[synthetic] Aborting..."];
@@ -34,9 +34,17 @@ test("W6-A7 S-FAIL steps 1, 2, 5 and 6, and the follow toggle probes once after 
   await expect(cross).toHaveAttribute("aria-pressed", "true");
   await option(page, "count [7:0]").first().dblclick();
   await expect.poll(() => probes).toEqual(["TOP.counter_tb.count"]);
-  const follow = page.locator('[data-tool="follow"]:visible');
-  await follow.click();
-  await expect(follow).toHaveAttribute("aria-pressed", "true");
+  const follow = page.locator('[data-tool="follow"]:visible'), followItem = page.getByRole("menuitemcheckbox", { name: S.follow.toggle });
+  if (await follow.count()) {
+    await follow.click();
+    await expect(follow).toHaveAttribute("aria-pressed", "true");
+  } else { // a tight strip: on the menu of the header
+    await viewerMenu(page).click();
+    await followItem.click();
+    await viewerMenu(page).click();
+    await expect(followItem).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
+  }
   probes.length = 0;
   await option(page, "rst_n").first().click();
   await option(page, "clk").first().click();   // within 150 ms: only the settled selection probes
@@ -45,7 +53,7 @@ test("W6-A7 S-FAIL steps 1, 2, 5 and 6, and the follow toggle probes once after 
   expect(probes).toEqual(["TOP.counter_tb.clk"]);
 
   // Step 6: save the view, export a PNG with the flag, copy the values.
-  await saveButton(page).click();
+  await saveView(page);
   await expect.poll(() => Object.keys(savedViews(project))).toEqual(["wave.vcd.sbview.json"]);
   const png = await download(page, "Image (PNG)");
   expect(Array.from(png.bytes.subarray(1, 4))).toEqual([0x50, 0x4e, 0x47]);

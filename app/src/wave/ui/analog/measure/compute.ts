@@ -9,7 +9,7 @@ import {
   buildStatsIndex, crossings, defaultLevel, delay, edgeMetrics, pulseMetrics, responseMetrics, shownValues, toResponseInput, windowStats,
   type Crossing, type Fail, type Reading as Reached, type ResponseMetrics, type StatsIndex,
 } from "../../../query/measure-analog";
-import type { AcrossKind, LoopSign, MeasureKind, MeasureParams } from "../../../state/slices/analog-measure";
+import { kindFits, type AcrossKind, type LoopSign, type MeasureKind, type MeasureParams } from "../../../state/slices/analog-measure";
 import { shownTraces, type AnalogSliceState } from "../../../state/slices/analog";
 import { formatSI } from "../../../view/units";
 import { S, fill } from "../../strings";
@@ -288,7 +288,7 @@ export interface AcrossValue { value: number | null; text: string; unit: string 
 export interface AcrossAxes { x: "lin" | "log"; y: "lin" | "log" }
 
 /** One measurement of one run (MEA-06), with the definitions of the panel: the same functions on that run's own samples. */
-export function acrossValue(model: AnalogModel, name: string, kind: AcrossKind, at: number | null, span: { from: number; to: number }, loop: LoopSign, axes: AcrossAxes = { x: "lin", y: "lin" }): AcrossValue {
+export function acrossValue(model: AnalogModel, name: string, kind: AcrossKind, at: number | null, span: { from: number; to: number }, loop: LoopSign, axes: AcrossAxes = { x: "lin", y: "lin" }, level: number | null = null): AcrossValue {
   const trace = model.traces.find((t) => t.name === name);
   const none = (why: string): AcrossValue => ({ value: null, text: why, unit: "" });
   if (!trace) return none(M.missingTrace);
@@ -301,6 +301,12 @@ export function acrossValue(model: AnalogModel, name: string, kind: AcrossKind, 
   if (kind === "min" || kind === "max" || kind === "mean") {
     const s = windowStats(statsIndex(model.x, y), span.from, span.to);
     return s ? give(s[kind], trace.unit, (x) => num(x, trace.unit)) : none(M.reasons["no-data"]);
+  }
+  if (kind === "frequency") {
+    if (!kindFits("pulse", model.xAxis.unit)) return none(M.cmd.notTime);
+    const pulses = pulseMetrics(model.x, y, { from: span.from, to: span.to, ...(level === null ? {} : { level }) });
+    if (!pulses.ok) return none(reason(pulses));
+    return pulses.frequency === null ? none(M.reasons["level-not-reached"]) : give(pulses.frequency, "Hz", hertz);
   }
   const found = respond(model, name, at, loop);
   if ("why" in found) return none(found.why);

@@ -172,8 +172,18 @@ def _checks(project, projects, outcome: dict[str, str], runtime=None):
     return summary, runtime
 
 
-def test_only_a_checked_unmodified_export_of_the_current_build_counts(tmp_path: Path) -> None:
+def _last_day(monkeypatch, project, day: str) -> None:
+    """Another last day to hand in for the round of this project."""
+    tile = tt.target_of(project.descriptor)
+    now = (tt.shuttle_of if tile else wafer_space.run_of)(project.descriptor)
+    monkeypatch.setitem(tt.SHUTTLES if tile else wafer_space.RUNS, now.profile,
+                        replace(now, deadline=day))
+
+
+def test_only_a_checked_unmodified_export_of_the_current_build_counts(
+        tmp_path: Path, monkeypatch) -> None:
     projects, project = _ready_tile(tmp_path)
+    _last_day(monkeypatch, project, "2999-12-31")
     _job(project, projects, "sim-01", "simulation")
     submissions = Path(project.root) / ".wafersmith" / "submissions"
     submissions.mkdir(parents=True)
@@ -203,6 +213,17 @@ def test_only_a_checked_unmodified_export_of_the_current_build_counts(tmp_path: 
     guide = chip_guide(project, projects)
     assert _status(guide)[6] == "done" and _status(guide)[7] == "ready"
     assert guide["readyToSubmit"] and guide["next"] is None
+    assert "Push it to a public GitHub repository" in guide["stages"][5]["detail"]
+
+    # The same export after the last day: the work is done, but nothing can be handed in.
+    _last_day(monkeypatch, project, "2026-11-30")
+    closed = chip_guide(project, projects)
+    assert _status(closed) == _status(guide) and not closed["readyToSubmit"]
+    assert "Push it" not in closed["stages"][5]["detail"]
+    assert closed["stages"][5]["detail"].endswith(
+        "This round closed on 2026-11-30. Keep the export and look for the next round on "
+        "tinytapeout.com.")
+    _last_day(monkeypatch, project, "2999-12-31")
 
     # The last run left tt-support-tools' read-only Git files; the checks still run again.
     left = cwd / "tt" / ".git" / "objects" / "pack" / "pack-1.idx"
@@ -296,20 +317,29 @@ def test_a_project_without_a_target_is_sent_to_an_example_that_is_offered(tmp_pa
 
 
 @pytest.mark.parametrize(("days", "said"), [
-    (-1, "(GDS was due {day}, that date has passed; check wafer.space for current dates)"),
-    (0, "(GDS due {day}; check wafer.space for current dates)"),
-    (30, "(GDS due {day}; check wafer.space for current dates)")])
+    (-1, "(this round closed on {day}; check wafer.space for current dates)"),
+    (0, "(hand in by {day}; check wafer.space for current dates)"),
+    (30, "(hand in by {day}; check wafer.space for current dates)")])
 def test_the_guide_says_when_a_due_date_has_passed(tmp_path: Path, monkeypatch, days, said) -> None:
     projects = ProjectService()
     project = projects.create(str(tmp_path), "Die", "ws-chip")
-    run, day = wafer_space.run_of(project.descriptor), date.today() + timedelta(days=days)
-    monkeypatch.setitem(wafer_space.RUNS, run.profile, replace(run, deadline=day.isoformat()))
+    day = date.today() + timedelta(days=days)
+    _last_day(monkeypatch, project, day.isoformat())
+    assert wafer_space.status(project.descriptor)["closed"] is (days < 0)
     assert said.format(day=day) in chip_guide(project, projects)["stages"][0]["detail"]
 
 
-def test_wafer_space_chip_is_ready_only_after_its_official_precheck(tmp_path: Path) -> None:
+def test_the_last_day_itself_is_still_open() -> None:
+    assert [tt.round_closed("2026-12-16", date(2026, 12, day)) for day in (15, 16, 17)] == [
+        False, False, True]
+    assert not tt.round_closed(None)
+
+
+def test_wafer_space_chip_is_ready_only_after_its_official_precheck(
+        tmp_path: Path, monkeypatch) -> None:
     projects = ProjectService()
     project = projects.create(str(tmp_path), "Chip", "ws-chip")
+    _last_day(monkeypatch, project, "2999-12-31")
     guide = chip_guide(project, projects)
     assert _status(guide) == {1: "done", 2: "done", 3: "todo", 4: "todo", 5: "todo",
                               6: "blocked", 7: "blocked"}
@@ -327,7 +357,19 @@ def test_wafer_space_chip_is_ready_only_after_its_official_precheck(tmp_path: Pa
     guide = chip_guide(project, projects)
     assert _status(guide) == {1: "done", 2: "done", 3: "done", 4: "done", 5: "done",
                               6: "done", 7: "ready"}
-    assert "final/gds/chip_top.gds" in guide["stages"][5]["detail"] and guide["readyToSubmit"]
+    detail = guide["stages"][5]["detail"]
+    assert detail.startswith("Submit ") and "final/gds/chip_top.gds" in detail
+    assert guide["readyToSubmit"]
+
+    # After the last day the same chip is finished, but there is nothing to hand it in to.
+    _last_day(monkeypatch, project, "2026-12-16")
+    closed = chip_guide(project, projects)
+    assert _status(closed) == _status(guide) and not closed["readyToSubmit"]
+    detail = closed["stages"][5]["detail"]
+    assert "final/gds/chip_top.gds" in detail and "Submit" not in detail
+    assert detail.endswith("This round closed on 2026-12-16. Keep the file and look for the next "
+                           "round on wafer.space.")
+    _last_day(monkeypatch, project, "2999-12-31")
 
     # A second build that was cancelled takes nothing away from the finished one.
     _job(project, projects, "asic-04", "asic_flow", status="cancelled")

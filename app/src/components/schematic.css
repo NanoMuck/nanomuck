@@ -1,8 +1,35 @@
-/* Schematics: the page of a drawing that needs a process kit, and a file that holds only text. Semantic tokens only. */
-.pdk-schematic > button, .schematic-text-only > button { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-ctl); padding: 0 var(--sp-3); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-3); color: var(--text); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
-.pdk-schematic > button:hover, .schematic-text-only > button:hover { border-color: var(--accent); }
-.pdk-schematic > button:focus-visible, .schematic-text-only > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Schematics: the drawing, and what stands above it. Semantic tokens only. */
+.schematic-text-only > button { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--h-ctl); padding: 0 var(--sp-3); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-3); color: var(--text); font: inherit; font-size: var(--fs-caption); cursor: pointer; }
+.schematic-text-only > button:hover { border-color: var(--accent); }
+.schematic-text-only > button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .schematic-text-only { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--info-bg); color: var(--text); font-size: var(--fs-caption); }
+.schematic-ground { fill: var(--bg); }
+.schematic-grid { fill: var(--muted); opacity: .45; }
+/* Lines, boxes and texts of the sheet: behind the circuit and quieter than it. */
+.schematic-drawn { fill: none; stroke: var(--muted); stroke-width: 1; pointer-events: none; }
+.schematic-drawn > * { vector-effect: non-scaling-stroke; }
+.schematic-drawn text { fill: var(--muted); stroke: none; font-family: var(--font-mono); white-space: pre; }
+.schematic-part.fixed { cursor: pointer; }
+.schematic-properties { max-height: calc(100% - 24px); overflow-y: auto; }
+.schematic-properties dl { display: grid; gap: var(--sp-1); margin: 0; font: var(--fs-caption) var(--font-mono); }
+.schematic-properties dl > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--sp-2); }
+.schematic-properties dt { color: var(--muted); }
+.schematic-properties dd { margin: 0; color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.schematic-properties textarea { width: 100%; resize: vertical; border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--bg); color: var(--text); font: var(--fs-caption) var(--font-mono); }
 .schematic-part .schematic-beside { text-anchor: start; }
 .schematic-place { display: flex; align-items: start; gap: var(--sp-2); }
 .schematic-place > label { flex: 1 1 0; min-width: 0; margin: 0; }
+/* What a move has connected. It lies over the sheet: a line of its own would push the sheet away under the mouse. */
+.schematic-said { position: absolute; left: var(--sp-3); bottom: var(--sp-3); max-width: calc(100% - 2 * var(--sp-3)); margin: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--info-bg); color: var(--text); font-size: var(--fs-caption); pointer-events: none; }
+.schematic-said:empty { padding: 0; border: 0; }
+/* A wire is too thin to press: a wide line without a colour lies over it and takes the click. */
+.schematic-wire-hold { stroke: transparent; stroke-width: 12; stroke-linecap: round; vector-effect: non-scaling-stroke; cursor: pointer; }
+.schematic-edit-canvas.wiring .schematic-wire-hold { cursor: crosshair; }
+.schematic-wire.selected { stroke: var(--warn); stroke-width: 3; }
+.schematic-edit-canvas:focus-visible, .layout-edit-canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.schematic-part:focus-visible, .schematic-wire-hold:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* The whole body of a part takes the mouse, not only its thin lines. */
+.schematic-part .schematic-hold { fill: transparent; stroke: none; }
+.schematic-properties .schematic-wanted { display: block; margin-top: var(--sp-1); color: var(--warn); }
+/* In a narrow place the buttons take a second row; without it the last ones stand outside. */
+.schematic-palette, .layout-tools { flex-wrap: wrap; }

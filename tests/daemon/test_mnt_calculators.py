@@ -520,3 +520,69 @@ def test_library_values_match_the_sources_they_name() -> None:
     # Biaxial modulus of the (100) plane from the elastic constants of silicon (Mason, 1958):
     # c11 + c12 - 2·c12²/c11 = 165.7 + 63.9 - 2·63.9²/165.7 = 180.3 GPa.
     assert value("si", "biaxial_modulus_pa") == pytest.approx(180.3e9, rel=0.002)
+
+
+def usual(calculator_id: str, **changes) -> list[str]:
+    """The questions about values outside the usual range, for the first example with changes."""
+    calc = registry.get(calculator_id)
+    answer = registry.run(calculator_id, {**calc.examples[0].inputs, **changes})
+    return [text for text in answer["warnings"] if "outside the usual" in text]
+
+
+def test_micrometres_typed_as_nanometres_are_asked_about() -> None:
+    assert usual("optics-quarter-wave", design_wavelength=532.0) == []
+    first = "Design wavelength λ0: 0.532 nm is outside the usual 100 to 20000 nm."
+    asked = [f"{first} Did you mean 532 nm?"]
+    assert usual("optics-quarter-wave", design_wavelength=0.532) == asked
+    answer = registry.run(
+        "optics-quarter-wave",
+        {**registry.get("optics-quarter-wave").examples[0].inputs, "design_wavelength": 0.532},
+    )
+    assert answer["warnings"][0].startswith(first)  # before the calculator's own warnings
+    film = usual("optics-film-stack", layers="1.38, 0, 96.4\n2.3, 0, 0.096377")
+    assert film == [
+        "Layers (first row next to the incident medium), row 2, thickness: 0.096377 nm is outside "
+        "the usual 0.3 nm and more. Did you mean 96.377 nm?"
+    ]
+    # A layer of 0 nm is a layer that is not there. No question where no slip explains the value.
+    assert usual("optics-film-stack", layers=[[1.38, 0.0, 0.0]]) == []
+    assert usual("optics-quarter-wave", design_wavelength=50.0) == [
+        "Design wavelength λ0: 50 nm is outside the usual 100 to 20000 nm."
+    ]
+    assert usual("optics-quarter-wave", design_wavelength=532_000) == [
+        "Design wavelength λ0: 532000 nm is outside the usual 100 to 20000 nm. "
+        "Did you mean 532 nm?"
+    ]
+
+
+def test_a_doping_without_its_power_of_ten_is_asked_about() -> None:
+    def doping(value: float) -> list[str]:
+        return usual("device-nanowire-depletion", doping=value)
+
+    assert doping(1e18) == []
+    said = "is outside the usual 1e13 to 1e21 cm⁻³."
+    assert doping(1018) == [f"Doping N: 1018 cm⁻³ {said} Did you mean 1e18 cm⁻³?"]
+    assert doping("1018") == doping(1018)
+    assert doping(1e25) == [f"Doping N: 1e25 cm⁻³ {said}"]
+    assert doping(1050) == [f"Doping N: 1050 cm⁻³ {said}"]  # 1e50 is no doping either
+
+
+def test_the_slip_is_asked_about_where_a_dopant_diffuses_too() -> None:
+    def depth(**values: float) -> list[str]:
+        return usual("diffusion-junction-depth", **values)
+
+    background = "Background doping N_B: 1016 cm⁻³ is outside the usual 1e13 to 1e21 cm⁻³."
+    surface = "Surface concentration Cs (constant source): 1020 cm⁻³ is outside the usual"
+    assert depth(background_cm3=1016) == [f"{background} Did you mean 1e16 cm⁻³?"]
+    assert depth(background_cm3=1016, surface_cm3=1020) == [
+        f"{background} Did you mean 1e16 cm⁻³?",
+        f"{surface} 1e13 to 5e22 cm⁻³. Did you mean 1e20 cm⁻³?",
+    ]
+    assert depth(background_cm3=1e15, surface_cm3=2e21) == []  # what can dissolve is no slip
+
+
+def test_no_example_of_any_calculator_is_called_unusual() -> None:
+    for calc in registry.catalogue()["calculators"]:
+        for example in calc["examples"]:
+            warnings = registry.run(calc["id"], example["inputs"])["warnings"]
+            assert not [text for text in warnings if "outside the usual" in text], calc["id"]

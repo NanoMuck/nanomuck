@@ -270,13 +270,82 @@ def test_the_cantilever_and_bridge_plates_cover_their_anchor_openings() -> None:
         assert (made["anchor"] - made["structure"]).is_empty(), kind
         # and by at least 2 µm, so that a small shift of the second mask does no harm
         free = made["structure"].enclosing_check(made["anchor"], 2000)
-        assert all(pair.first.length() == 0 or pair.distance() == 0 for pair in free.each()), kind
+        assert all(pair.first.length() == 0 for pair in free.each()), kind
     beam = regions("bridge", widthUm=20)["structure"] & db.Region(
         db.Box(100000, -9999, 100001, 99999)
     )
     assert beam.bbox().height() * masks.DBU == 20  # it was 24 µm wide
     tip = regions("cantilever", lengthUm=100, anchorUm=20)["structure"].bbox()
-    assert tip.right * masks.DBU == 120  # free length 100 µm from the anchor edge
+    assert tip.right * masks.DBU == 120  # free length 100 µm from the plate edge
+
+
+def test_the_programs_own_beams_pass_a_margin_rule() -> None:
+    fact = {"value": 2, "status": "confirmed", "source": "lab rule sheet"}
+    rule = {"id": "e", "kind": "enclosure", "layer": "b", "other": "a", "value": fact}
+    for kind in ("cantilever", "bridge"):
+        beam = device(kind, anchor="a", structure="b")
+        assert status(base(devices=[beam], rules=[rule])) == ["passed"], kind
+    # the smallest anchor of an older file is still drawn, with a hole that lies inside the plate
+    for kind in ("cantilever", "bridge"):
+        made = regions(kind, anchorUm=2)
+        assert not made["anchor"].is_empty()
+        assert made["structure"].enclosing_check(made["anchor"], 400).is_empty(), kind
+    said = masks.LIBRARY["cantilever"]["make"]({"lengthUm": 100, "widthUm": 20, "anchorUm": 20})
+    assert (said["info"]["freeLengthUm"], said["info"]["lengthFromOpeningUm"]) == (100, 105)
+
+
+def test_a_row_of_wires_shares_two_pads() -> None:
+    made = regions("nanowire-contacts", wireCount=24, pitchUm=0.2, padUm=1)
+    assert (made["wire"].count(), made["metal"].count()) == (24, 2)
+    ends = made["wire"] & made["metal"]
+    assert ends.count() == 48  # both ends of every wire lie under a pad
+    assert all(end.bbox().width() * masks.DBU == 0.5 for end in ends.each())
+    middles = sorted(wire.bbox().center().y * masks.DBU for wire in made["wire"].each())
+    gaps = [high - low for low, high in zip(middles, middles[1:], strict=False)]
+    assert gaps == pytest.approx([0.2] * 23) and sum(middles) == pytest.approx(0)
+    doc = base(devices=[device("nanowire-contacts", {"wireCount": 24}, wire="a", metal="b")])
+    assert masks.preview(doc)["devices"][0]["info"]["wires"] == 24
+
+
+def wire_row(name: str, pitch: float, y: float = 0) -> dict:
+    row = device("nanowire-contacts", {"wireCount": 10000, "pitchUm": pitch}, wire="a", metal="b")
+    return {**row, "id": name, "y": y}
+
+
+def test_a_row_that_is_larger_than_the_file_is_refused_in_words() -> None:
+    # Each corner is less than 2 m from the origin, but the pads are 4 m long.
+    with pytest.raises(ProjectError, match="^Device 'row' would be larger than a mask file can"):
+        masks.preview(base([wire_row("row", 399)]))
+    # So are two devices that fit alone, when the layer they share does not.
+    low, high = wire_row("low", 198, -300_000), wire_row("high", 198, 300_000)
+    with pytest.raises(ProjectError, match="^Layer a would be larger than a mask file can hold"):
+        masks.preview(base([low, high]))
+    layer = masks.preview(base([low]))["layers"][0]  # 1.98 m
+    assert layer["polygonCount"] == 10000
+
+
+def test_the_preview_gives_the_outline_of_each_device_with_its_own_sizes() -> None:
+    long = {**device("resistor", {"lengthUm": 900}, film="a"), "x": 70, "y": -30}
+    (outline,) = [item["boundsUm"] for item in masks.preview(base(devices=[long]))["devices"]]
+    drawn = regions("resistor", lengthUm=900)["film"].bbox()
+    assert outline == [drawn.left / 1000, drawn.bottom / 1000, drawn.right / 1000, drawn.top / 1000]
+    default = next(item for item in masks.library()["devices"] if item["type"] == "resistor")
+    assert outline[2] - outline[0] == default["boundsUm"][2] - default["boundsUm"][0] + 400
+
+
+def test_an_old_wire_device_still_opens() -> None:
+    now = {**device("nanowire-contacts", wire="a", metal="b"), "x": 100, "y": 100}
+    old = {**now, "params": {"wireWidthUm": 0.1, "wireLengthUm": 5, "padUm": 50, "overlapUm": 0.5}}
+    shown = masks.preview(base(devices=[old]))
+    assert shown["warnings"] == [] and shown["devices"][0]["info"]["wires"] == 1
+    assert shown["layers"] == masks.preview(base(devices=[now]))["layers"]
+    boxes = {role: region.moved(-100000, -100000).bbox()
+             for role, region in masks.device_regions(old).items()}
+    assert str(boxes["wire"]) == "(0,-50;5000,50)"  # what the four sizes drew before
+    assert str(boxes["metal"]) == "(-49500,-25000;54500,25000)"
+    del old["params"]["padUm"]
+    with pytest.raises(ProjectError, match="Pad size"):
+        masks.validate(base(devices=[old]))
 
 
 def test_the_piezoresistor_bridge_has_two_pairs_and_covered_contacts() -> None:
@@ -314,6 +383,9 @@ def test_the_heater_pads_touch_only_the_ends_of_the_track() -> None:
         ("contact-pad", {"openingInsetUm": 50}, "inset"),
         ("capacitor", {"topInsetUm": 100}, "inset"),
         ("nanowire-contacts", {"overlapUm": 3}, "touch"),
+        ("nanowire-contacts", {"wireCount": 3, "pitchUm": 0.1}, "larger than the wire width"),
+        ("nanowire-contacts", {"wireCount": 2.5}, "whole number"),
+        ("nanowire-contacts", {"wireCount": 10**6}, "at most"),
         ("comb-drive", {"overlapUm": 60}, "touch"),
         ("vernier", {"lineWidthUm": 10}, "touch"),
         ("vernier", {"lines": 10}, "odd"),

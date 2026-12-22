@@ -17,6 +17,7 @@ from nanomuckd.adapters.spice_deck import (
     includes_from,
     pins,
     pins_like,
+    refuse_old_order,
     with_included,
     without_double,
 )
@@ -80,6 +81,8 @@ async def drawn_circuit(project: ProjectInfo, layout: dict, netlist: Path, run_d
     ordered = pins_like(wanted, text, layout["cell"])
     if ordered == text:
         return netlist
+    for place, bench in with_included(project, layout["postLayout"]["bench"]):
+        refuse_old_order(bench, place, layout["cell"], pins(text, layout["cell"]) or [], wanted)
     target = run_dir / "circuit-from-layout.spice"
     target.write_text(ordered, encoding="utf-8", newline="\n")
     drawn = " ".join(pins(text, layout["cell"]) or [])
@@ -123,6 +126,9 @@ class PostLayoutAdapter:
         post = layout.get("postLayout") if layout else None
         if not post:
             raise SimulationFailed("This layout project has no post-layout transient bench.")
+        # For the name of this run beside others. No "analysis" here: the kind of the run says more.
+        job.runOptions = {**(job.runOptions or {}), "circuit": layout["cell"],
+                          "corner": post["corner"]}
         source = self.projects._inside_root(project.root, layout["source"])  # noqa: SLF001
         bench = self.projects._inside_root(project.root, post["bench"])  # noqa: SLF001
         if not source.is_file() or not bench.is_file():

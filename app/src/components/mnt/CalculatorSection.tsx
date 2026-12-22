@@ -1,49 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
-import { errorText, mntApi, type CalcAnswer, type CalcExample, type CalcInput, type Calculator, type Catalogue, type ExampleCheck, type Series } from "../../api/mntClient";
+import { errorText, mntApi, type CalcAnswer, type CalcExample, type CalcInput, type Calculator, type Catalogue, type ExampleCheck } from "../../api/mntClient";
 import type { ProjectInfo } from "../../types";
 import type { CalcMemory, Numbers } from "./calcMemory";
 import { keptPath, keptText } from "./keptResult";
 import { ResultTable } from "./ResultTable";
-import { FALLBACK_COLORS, Problem, useLoad, Warnings } from "./shared";
+import { SeriesChart } from "./SeriesChart";
+import { Problem, useLoad, Warnings } from "./shared";
 import { Help } from "../FieldHelp";
 import { Button, type DisabledState } from "../../ui";
-
-const traceColor = (index: number) => `var(--wave-trace-${(index % 8) + 1}, ${FALLBACK_COLORS[(index * 3 + 1) % FALLBACK_COLORS.length]})`;
-const short = (value: number) => String(Number(value.toPrecision(3)));
-
-/** One chart for each pair of axes: a current in ampere and its logarithm cannot share a scale. */
-export function SeriesChart({ series }: { series: Series[] }) {
-  const groups = new Map<string, Series[]>();
-  for (const s of series) {
-    const axes = JSON.stringify([s.xLabel, s.xUnit, s.yLabel, s.yUnit]);
-    groups.set(axes, [...(groups.get(axes) ?? []), s]);
-  }
-  return <>{[...groups].map(([axes, members]) => <Chart key={axes} series={members} />)}</>;
-}
-
-function Chart({ series }: { series: Series[] }) {
-  const width = 520, height = 220, pad = 36;
-  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const s of series) for (const [x, y] of s.points) if (y !== null) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  if (!(x0 <= x1) || !(y0 <= y1)) return null; // nothing to draw
-  // Doping falls over many powers of ten: on a straight axis everything but the first point lies at zero.
-  const log = y0 > 0 && y1 / y0 > 1000;
-  const bottom = log ? Math.max(y0, y1 * 1e-9) : y0;
-  const part = (y: number) => log ? Math.log(Math.max(y, bottom) / bottom) / Math.log(y1 / bottom) : y1 > y0 ? (y - y0) / (y1 - y0) : 0.5;
-  const sx = (x: number) => pad + (x1 > x0 ? (x - x0) / (x1 - x0) : 0.5) * (width - 2 * pad);
-  const sy = (y: number) => height - pad - part(y) * (height - 2 * pad);
-  // A missing value is a gap in the line, not a straight bridge over it.
-  const pieces = (points: Series["points"]) => points.reduce<[number, number][][]>((all, [x, y]) => { if (y === null) all.push([]); else all[all.length - 1].push([x, y]); return all; }, [[]]).filter(piece => piece.length);
-  return <figure className="mnt-chart"><svg viewBox={`0 0 ${width} ${height}`} width="100%" role="img" aria-label={series.map(s => s.name).join(", ")}>
-    <line x1={pad} y1={height - pad} x2={width - pad} y2={height - pad} stroke="currentColor" opacity={0.5} /><line x1={pad} y1={pad} x2={pad} y2={height - pad} stroke="currentColor" opacity={0.5} />
-    {series.map((s, i) => pieces(s.points).map((piece, j) => piece.length === 1 ? <circle key={`${i}-${j}`} cx={sx(piece[0][0])} cy={sy(piece[0][1])} r={2} style={{ fill: traceColor(i) }} />
-      : <polyline key={`${i}-${j}`} fill="none" style={{ stroke: traceColor(i) }} strokeWidth={1.6} points={piece.map(p => `${sx(p[0])},${sy(p[1])}`).join(" ")} />))}
-    <g fill="currentColor" fontSize="11"><text x={pad} y={height - 20}>{short(x0)}</text><text x={width - pad} y={height - 20} textAnchor="end">{short(x1)}</text>
-      <text x={width / 2} y={height - 6} textAnchor="middle">{series[0].xLabel}{series[0].xUnit ? ` (${series[0].xUnit})` : ""}</text>
-      <text x={4} y={pad - 14}>{series[0].yLabel}{series[0].yUnit ? ` (${series[0].yUnit})` : ""}, from {short(bottom)} to {short(y1)}{log ? " (logarithmic axis: equal steps are equal factors)" : ""}</text></g>
-  </svg><figcaption>{series.map((s, i) => <span key={i} className="mnt-legend"><i style={{ background: traceColor(i) }} />{s.name}</span>)}</figcaption></figure>;
-}
 
 /** How the program understood a pasted table. "4,5" in a table with two columns is 4 and 5: only the person can see that it was one number. */
 function TableRead({ table, columns }: { table: NonNullable<CalcAnswer["tables"]>[number]; columns: string[] }) {

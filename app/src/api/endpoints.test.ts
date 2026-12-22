@@ -22,7 +22,8 @@ describe("daemon endpoint identity", () => {
     expect(() => daemonEndpoints(undefined, undefined, "https://localhost")).toThrow(/WS/);
   });
   it("does not advise blindly resubmitting writes after ambiguous network failures", () => {
-    expect(connectionFailure("http://localhost:8765", true)).toContain("do not submit duplicate runs");
-    expect(connectionFailure("http://localhost:8765", false)).toContain("Reconnect");
+    expect(connectionFailure("http://localhost:8765", true)).toContain("look before you repeat it");
+    expect(connectionFailure("http://localhost:8765", false)).toBe("NanoMuck's service does not answer. Try again in a moment.");
+    expect(connectionFailure("http://localhost:8765", true)).not.toContain("localhost");
   });
 });

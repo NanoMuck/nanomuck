@@ -51,8 +51,8 @@ recomputes the hash from the real source. The LibreLane revision is unchanged.
 1. Start from a sample under **Examples**, area **Whole chips**: **wafer.space Chip Lab** (a counter, the smallest whole chip) or
    **RISC-V Microcontroller Chip** (a small computer). Or use a project of your own: search
    (Ctrl+Shift+P) for **Project settings**, open **Fabrication target**, press **Configure Fabrication target** and set
-   `profile` to `wafer-space-gf180-run3`; under **Digital ASIC build** `pdk` is `gf180mcuD` and
-   `scl` is `gf180mcu_fd_sc_mcu7t5v0`. Your design is `chip_core` with the
+   `profile` to `wafer-space-gf180-run3`; press **Set them** when it asks for the process. Under **Digital ASIC build** `pdk` is then
+   `gf180mcuD` and `scl` is `gf180mcu_fd_sc_mcu7t5v0`. Your design is `chip_core` with the
    template's port list: `clk`, `rst_n`, and per pad group the value, enables, pulls,
    Schmitt/slew controls (see `src/chip_core.sv`). The pad counts come from the slot
    (`0p5x0p5`: 4 inputs, 38 bidirectional, 4 analog).
@@ -69,10 +69,11 @@ recomputes the hash from the real source. The LibreLane revision is unchanged.
    with the reason until they fit (placements are absolute coordinates, so a smaller slot
    needs new ones). A build stopped by a target setting is listed in Problems as a
    *target* problem that opens this panel.
-   Below that it shows the latest build: acceptance and freshness, the official precheck,
-   every check that did not pass, and **setup and hold slack at all nine corners** (the
-   template requires setup only at the typical corners; the others are shown and marked),
-   then the GDS to submit once it exists.
+   Once there is a build, its result stands at the top, before the settings: acceptance and
+   freshness, the official precheck, every check that did not pass, and **setup and hold slack
+   at all nine corners** (the template requires setup only at the typical corners; the others
+   are shown and marked), then the GDS to submit once it exists. After the last day of the
+   round it says that the round is closed, and to keep the file for the next one.
 3. Search (Ctrl+Shift+P) for **Simulate RTL**. It runs the Verilator testbench.
 4. Search (Ctrl+Shift+P) for **Build ASIC**. NanoMuck stages the template (`chip_top.sv`, pad ring
    configuration, power grid, SDC, ID/logo cells) and merges its slot, macro and main

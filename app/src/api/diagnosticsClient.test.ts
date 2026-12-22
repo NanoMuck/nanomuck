@@ -91,12 +91,12 @@ describe("when the service cannot be reached", () => {
   it("tells a reader to check the service, and a writer that its request may have got through", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const read = await failureOf(getRepairPlan());
-    expect(read.message).toContain("Cannot reach the NanoMuck service");
+    expect(read.message).toContain("NanoMuck's service does not answer");
     expect(read.message).not.toContain("may already have reached");
     expect(read.status).toBeNull();
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const write = await failureOf(runRepair({ actionIds: ["state-folder"], acknowledged: true }));
-    expect(write.message).toContain("may already have reached the service");
+    expect(write.message).toContain("may have been done already");
   });
 
   it("gives up on a silent service, with advice that fits what was asked, and leaves a caller's own cancel alone", async () => {

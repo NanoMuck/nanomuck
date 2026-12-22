@@ -2,6 +2,10 @@
    Theme tokens only (defined for every theme in styles.css); no raw colours. */
 
 /* Analysis settings */
+/* While it is open the curve below stays usable: the fields scroll, the name and the buttons stay. */
+.analog-workbench[open] { flex: none; max-height: max(180px, 35%); overflow: auto; }
+.analog-workbench[open] > summary { position: sticky; z-index: 1; top: calc(-1 * var(--sp-2)); padding: var(--sp-1) 0; background: var(--panel-2); }
+.analog-workbench[open] > .aw-actions { position: sticky; z-index: 1; bottom: calc(-1 * var(--sp-2)); padding: var(--sp-1) 0; background: var(--panel-2); }
 .analog-workbench > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); cursor: pointer; }
 .analog-workbench > summary span { color: var(--text); font-size: var(--fs-caption); }
 .aw-dirty { padding: 1px var(--sp-2); border-radius: var(--r-box); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-caption); font-style: normal; }

@@ -13,6 +13,7 @@ from nanomuckd.digital import constraints_draft, structural_review
 from nanomuckd.hdl import compiler_options, yosys_path
 from nanomuckd.models import JobArtifact, ToolStatus
 from nanomuckd.projects import ProjectError
+from nanomuckd.run_verdict import report_items
 
 
 def quote(path):
@@ -239,6 +240,7 @@ class DigitalAdapter:
                 )
                 report.update(review)
                 self.projects._atomic_write(output / "constraints-draft.sdc", sdc)
+            report["items"] = report_items(self.mode, report)
         path = output / f"{self.mode}-report.json"
         self.projects._atomic_write(path, json.dumps(report, indent=2) + "\n")
         artifacts = [

@@ -212,7 +212,7 @@ describe("dashboard", () => {
       expect(table.querySelectorAll("thead th[scope=col]").length).toBe(table.querySelector("tbody tr")!.children.length);
     }
     expect([...tables[0].querySelectorAll("thead th")].map((item) => item.textContent)).toEqual(["Check", "State", "Detail", "Run ID", "Actions"]);
-    expect([...host.querySelectorAll("h2")].map((item) => item.textContent)).toEqual(["Journey", "Waivers"]);
+    expect([...host.querySelectorAll("h2")].map((item) => item.textContent)).toEqual(["Journey", "Accepted findings"]);
     expect(host.querySelectorAll("h2 button")).toHaveLength(0);
     expect(host.textContent).not.toContain("Review evidence");
     await act(async () => { button(host, "Open Problems").click(); });
@@ -221,7 +221,7 @@ describe("dashboard", () => {
 });
 
 describe("Problems dock", () => {
-  it("filters, opens each problem where it lives and records waivers", async () => {
+  it("filters, opens each problem where it lives and accepts a finding with a reason", async () => {
     const onAction = vi.fn(); const onWaive = vi.fn().mockResolvedValue(undefined);
     const host = await mount(<ProblemsDock tab="problems" problems={problems} runs={[]} height={220} onTab={vi.fn()} onAction={onAction} onWaive={onWaive}
       onRemoveWaiver={vi.fn()} onOpenRun={vi.fn()} onCancelRun={vi.fn()} onClose={vi.fn()} onResizeStart={vi.fn()} />);
@@ -229,16 +229,26 @@ describe("Problems dock", () => {
     expect(host.textContent).toContain("rtl/asic/asic_soc.sv:42");
     await act(async () => { (host.querySelector(".problem-main") as HTMLButtonElement).click(); });
     expect(onAction).toHaveBeenCalledWith(problems[0]);
-    expect(host.textContent).toContain("waived by Ada");
-    await act(async () => { button(host, "Waive…").click(); });
-    const reason = host.querySelector("textarea[aria-label='Waiver reason']") as HTMLTextAreaElement;
-    const author = host.querySelector("input[aria-label='Waiver author']") as HTMLInputElement;
+    expect(host.textContent).toContain("accepted by Ada");
+    await act(async () => { button(host, "Accept with reason…").click(); });
+    const reason = host.querySelector("textarea[aria-label='Reason']") as HTMLTextAreaElement;
+    const author = host.querySelector("input[aria-label='Your name']") as HTMLInputElement;
     const setValue = (element: HTMLInputElement | HTMLTextAreaElement, value: string) => {
       const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value")!.set!;
       setter.call(element, value); element.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    await act(async () => { setValue(reason, "Timing passes with these slews"); setValue(author, "Ada"); });
-    await act(async () => { button(host, "Record waiver").click(); });
+    // The form has the keyboard, says its rule, and a press with a part missing says which one.
+    expect(document.activeElement).toBe(reason);
+    expect(host.textContent).toContain("Write at least one sentence (10 letters or more).");
+    await act(async () => { setValue(reason, "ok"); button(host, "Accept this finding").click(); });
+    expect(host.querySelector(".waiver-form [role=alert]")!.textContent).toContain("The reason is too short");
+    await act(async () => { setValue(reason, "Timing passes with these slews"); setValue(author, ""); });
+    await act(async () => { button(host, "Accept this finding").click(); });
+    expect(host.querySelector(".waiver-form [role=alert]")!.textContent).toContain("Write your name");
+    expect(document.activeElement).toBe(author);
+    expect(onWaive).not.toHaveBeenCalled();
+    await act(async () => { setValue(author, "Ada"); });
+    await act(async () => { button(host, "Accept this finding").click(); });
     expect(onWaive).toHaveBeenCalledWith(problems[1], "Timing passes with these slews", "Ada");
   });
 

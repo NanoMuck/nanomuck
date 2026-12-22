@@ -25,19 +25,30 @@ Choose **Build chip** in the top bar when it offers it, or search for **Build AS
 How long it takes depends on the design. The **Counter** example took 3 minutes 17 seconds on the developer's PC on 19 December 2026. A whole wafer.space die (the RISC-V
 tutorial) took about 8½ hours on a laptop. A PC that goes to sleep pauses the build. You can go on editing: the build works on copies of the sources, made when it started.
 
+**Several builds.** One chip build runs at a time, because two of them often need more memory than Linux has. The next one waits in line and starts by
+itself. The panel says which build it waits for. **Start now** starts it beside the other one; **Take it out of the line** cancels it. A build that
+waited takes your files as they are when it starts, with the settings from when you asked for it. The **RTL to GDS pipeline** page says that a run waits,
+too, has **Start now**, and leaves the time in line out of the time the run took. Builds of an experiment and partial runs wait too.
+
 ## Watch a build
 
 The **ASIC flow** panel shows the current step (for example *Step 43 · openroad-detailedrouting*), how long the build has run, and how long each stage took.
 
 - **Inspect steps** lists every step, also while the build runs, with its files and the last lines of its log.
-- **Stop flow** ends the build. The run is recorded as cancelled and keeps its log.
+- **Stop flow** ends the build. Its finished steps are copied into the project first, which can take some minutes for a large chip. The panel says *Stopping* until then. The run is recorded as cancelled and keeps its log.
 
-There is no way to go on with a stopped build. The next one starts from the beginning.
+A stopped build keeps its finished steps to look at, but there is no way to go on with it. The next one starts from the beginning.
+
+**When the memory gets short.** Some steps need more memory than the PC gives Linux. Linux then puts the rest on the disk and everything in it gets
+slow. When that is full too, the step ends and the build fails. NanoMuck looks every ten seconds. The panel and a message then say how much Linux uses,
+in which step, and whether a setting of yours can be the reason. Nothing is stopped by itself: choose **Stop the build** or **Let it go on**. The
+numbers are those of the whole Linux: another build or an open tool counts too. The log of the build keeps these lines. A build that waits in line shows the memory of the build that runs, with its name.
 
 **When the timing has failed already.** The timing step comes long before the end of a build. When it finds a setup or hold
 fault, NanoMuck says so within about ten seconds: the stage *Timing & power analysis* turns red, **Problems** has a row for
 it, and a message offers **Stop now** and **Go on**. *Go on* lets the other checks finish, so that you see all faults of this layout at the end.
-*Stop now* saves the time, but the results of this build are lost.
+The **ASIC flow** panel keeps the sentence. *Stop now* saves the time. The finished steps are kept, but this build gives no verdict.
+The stage stays red after the stop, and the row in **Problems** stays until you start the next build. When you change the files, it is only a note.
 
 ## Read the result
 
@@ -85,7 +96,7 @@ all of its faults before the next long build. It stays *not accepted*, also when
 | A signal edge is too slow, or too much load | Let one output drive fewer inputs; look at **Improve design** |
 | A step stopped with a message | Read the message, then [Troubleshooting](../TROUBLESHOOTING.md) |
 
-Findings marked *review* can be accepted with a reason: [Waivers](WORKSPACE.md#waivers). Findings that block cannot.
+Findings marked *review* can be [accepted with a reason](WORKSPACE.md#accepted-findings). Findings that block cannot.
 
 **Re-check acceptance with the current rules** appears when a newer version of NanoMuck can judge an old build better. It reads the old reports again and runs no tool.
 
@@ -93,13 +104,13 @@ Findings marked *review* can be accepted with a reason: [Waivers](WORKSPACE.md#w
 
 All of them are in the **ASIC flow** panel. A change makes the last build out of date; it never starts one.
 
-- **Physical constraints:** **Clock period** and **Fixed die area** (the rectangle in micrometres). Without a fixed area the flow chooses the size. Then **Apply constraints**. If the period also stands
+- **Physical constraints:** **Clock period** and **Fixed die area** (the rectangle in micrometres). Without a fixed area the flow chooses the size. In a project for wafer.space or Tiny Tapeout the slot or the tile decides the size, so there is no number to type. Then **Apply constraints**. If the period also stands
   in your `.sdc` file, change it there too.
 - **Key parameters:** the settings that people change most (density, timing repair, clock tree, routing layers, synthesis), each with its meaning, unit and default. Then **Apply parameters**. The
   values are checked against the installed LibreLane before the build. **All LibreLane variables…** opens the full list.
 - **Cells the build may not use:** in **Project build settings**, tick **Override overrides**, then press **Leave out cells…** (or **Choose from a list…** beside
   `EXTRA_EXCLUDED_CELLS`). The list holds every cell of your project's library, with its area and a sentence on what it is. After a build it also shows the longest single
-  step of each cell on the slowest paths and how often the cell is in the chip. **Tick the weak gates** ticks the smallest NOR and AND-OR / OR-AND-invert gates with
+  step of each cell on the slowest paths and how often the cell is in the chip. When no build has got as far as the timing after its layout, the list says that the times are an early estimate. **Tick the weak gates** ticks the smallest NOR and AND-OR / OR-AND-invert gates with
   three or more transistors in a row: on a long wire they are the slowest. A pattern such as `*dly*` leaves out a whole group. A long step can also come from the wire
   or the load behind a cell, so build again and compare.
 - **Build performance · CPU:** **Build thread limit**, **Parallel timing corners**, **Parallel DRC workers**, then **Save performance settings**. An empty field uses the default. When the project holds the new values, **Saved. Used from the next build on.** stands under the button. Fewer workers need less memory, which helps when a build

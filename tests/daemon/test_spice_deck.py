@@ -11,9 +11,11 @@ from nanomuckd.adapters.spice_deck import (
     includes_from,
     pins,
     pins_like,
+    refuse_old_order,
     statements,
     without_double,
 )
+from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.models import ProjectInfo
 
 
@@ -86,6 +88,25 @@ def test_only_the_line_of_the_pins_changes() -> None:
         "* made by Magic\n.subckt other vss bias\n.ends\n"
         ".SUBCKT amp plus out bias w=1 l = 2\nX0 out plus bias other\n.ends\n")
     assert pins_like(["Bias", "plus", "out"], text, "amp") == text
+
+
+def test_only_a_bench_whose_names_follow_the_drawing_is_in_the_old_order() -> None:
+    drawn = "bias plus minus out vss vdd".split()
+    wanted = "plus minus bias out vdd vss".split()
+
+    def check(text: str) -> None:
+        refuse_old_order(text, "tb/after.cir", "comparator", drawn, wanted)
+
+    for good in ("X1 plus minus bias out vdd 0 comparator",
+                 "X1 minus plus bias out vdd 0 comparator",
+                 "X1 n1 n2 n3 n4 n5 n6 comparator", "X1 bias plus minus out 0 vdd other",
+                 "X1 a b comparator", "R1 bias plus 1k"):
+        check(f"* bench\n{good}\n.end\n")
+    with pytest.raises(SimulationFailed) as stopped:
+        check("* bench\nX1 bias plus minus\n+ out 0 vdd comparator m=2\n.end\n")
+    assert str(stopped.value).startswith("tb/after.cir, line 2: the pins stand in the order")
+    assert stopped.value.reason.hint == (
+        "Write this line instead: X1 plus minus bias out vdd 0 comparator m=2")
 
 
 def test_a_reference_with_more_than_the_circuit_stays(project: ProjectInfo) -> None:

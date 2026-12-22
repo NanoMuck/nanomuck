@@ -38,7 +38,7 @@ The closed ones can still be chosen, to learn or to build an older design again.
 **Make this a Tiny Tapeout tile**. One save writes the target and, with it, the process kit and the cell library of the round. If the project has another process, a
 question comes first. Before that the window names what the project lacks: Verilog sources, and a top module whose name begins with `tt_um_` and that has
 the connections of a tile (see [the checks](#workflow-in-the-ide)). The same values stand in **Project settings** under **Fabrication target** and
-**Digital ASIC build**; the build stops with a message if they do not fit together. The two examples for the closed shuttles, `examples/tt-counter` and `examples/ttgf-counter`, are in the source only
+**Digital ASIC build**: another round there asks whether to set its process too. The build stops with a message if they do not fit together. The two examples for the closed shuttles, `examples/tt-counter` and `examples/ttgf-counter`, are in the source only
 ([how to open one](user-guide/EXAMPLES.md#an-example-that-is-no-longer-offered)).
 
 > On 2026-12-17 the deadlines of `ttsky26d` (30 November 2026) and `ttgf26c` (7 December 2026)

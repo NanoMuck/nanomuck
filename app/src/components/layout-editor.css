@@ -1,0 +1,16 @@
+/* The layout view inside the program. The box with the numbers stands beside the drawing and is always there: one that came with
+ * the first press would push the drawing away under the mouse. Semantic tokens only. */
+.layout-editor { container-type: inline-size; }
+.layout-about { margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--info-bg); color: var(--text); font-size: var(--fs-caption); }
+.layout-body .layout-properties { position: static; flex: 0 0 172px; width: auto; overflow-y: auto; border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; }
+.layout-properties .layout-size { margin: var(--sp-2) 0; color: var(--text); font: var(--fs-caption) var(--font-mono); }
+.layout-part { pointer-events: none; }
+.layout-part rect { fill: none; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.layout-part text { stroke: none; font-family: var(--font-mono); text-anchor: middle; }
+.layer-panel .layout-part-sign { border: 1px dashed var(--text); background: none; }
+@container (max-width: 640px) {
+  .layout-body { flex-wrap: wrap; }
+  .layout-body .layer-panel { flex-basis: 132px; height: calc(100% - 150px); }
+  .layout-body .layout-canvas-wrap { flex-basis: 200px; height: calc(100% - 150px); }
+  .layout-body .layout-properties { flex: 1 0 100%; height: 150px; border-width: 1px 0 0; }
+}

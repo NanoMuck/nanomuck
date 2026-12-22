@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from nanomuckd import earlier_name
 from nanomuckd.default_folder import default_projects_folder
@@ -65,23 +65,26 @@ def runtime_generation(root):
 
 
 def validate_bindings(bindings):
-    if (
-        not isinstance(bindings, dict)
-        or set(bindings) - TOOL_IDS
-        or any(
+    if not isinstance(bindings, dict) or set(bindings) - TOOL_IDS:
+        raise ProjectError("The saved places of the tools name a tool that NanoMuck does not know")
+    for tool, value in bindings.items():
+        if (
             not isinstance(value, str)
             or not value
             or len(value) > 512
             or any(ord(char) < 32 for char in value)
             or value.startswith("-")
             or (not value.startswith("/") and not re.fullmatch(r"[\w.+-]+", value))
-            for value in bindings.values()
-        )
-    ):
-        raise ProjectError(
-            "Bindings must be runtime-side absolute paths or executable names, without arguments"
-        )
+        ):
+            raise ProjectError(
+                f"{tool_title(tool)}: write the place of the program inside Linux, for example "
+                f"/usr/bin/{tool}, or leave the field empty."
+            )
     return bindings
+
+
+def tool_title(tool):
+    return next((row[1] for row in CATALOGUE if row[0] == tool), tool)
 
 
 def read_bindings(root):
@@ -237,11 +240,20 @@ def digest(data):
 
 
 def validate_manifest(data):
+    tools = data.get("tools") if isinstance(data, dict) else None
+    if isinstance(tools, dict):  # an emptied version field means the version that is there
+        data = {**data, "tools": {
+            name: {**row, "version": "auto"}
+            if isinstance(row, dict) and row.get("version") == "" else row
+            for name, row in tools.items()}}
     try:
         value = SuiteManifest.model_validate(data).model_dump()
-    except ValueError as error:
+    except ValidationError as error:
+        place = error.errors()[0]["loc"]
+        where = (f"{tool_title(place[1])}, field {place[-1]}" if len(place) > 2
+                 else f"field {place[0]}" if place else "the file")
         raise ProjectError(
-            "Invalid suite manifest: use schemaVersion 1 and known tool/version fields"
+            f"The list of tools cannot be used: {where} has a wrong value."
         ) from error
     if set(value["tools"]) - TOOL_IDS:
         raise ProjectError("Unknown tool ID in suite manifest")
@@ -258,14 +270,15 @@ def safe_bundle_path(name):
         or any(ord(char) < 32 for char in name)
         or any(part in {"", ".", ".."} for part in name.split("/"))
     ):
-        raise ProjectError("Bundle paths must be safe relative forward-slash paths")
+        raise ProjectError(f"This name does not work on every computer: {shown(name)}")
     if any(
         part.endswith((" ", "."))
         or re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", part)
         for part in path.parts
     ):
-        raise ProjectError("Bundle contains a non-portable filename")
-    if path.name.lower() in {
+        raise ProjectError(f"This name does not work on every computer: {shown(name)}")
+    ending = path.suffix.lower()
+    if ending in {".pem", ".key", ".p12", ".pfx"} or path.name.lower() in {
         "credentials.json",
         "secrets.json",
         "token.json",
@@ -274,20 +287,13 @@ def safe_bundle_path(name):
         "id_ecdsa",
         "id_dsa",
     }:
-        raise ProjectError("Credential files cannot be shared or sent as AI context")
-    if any(part.startswith(".") for part in path.parts) or path.suffix.lower() in {
-        ".pem",
-        ".key",
-        ".p12",
-        ".pfx",
-        ".exe",
-        ".dll",
-        ".so",
-        ".zip",
-    }:
-        raise ProjectError(
-            "Hidden configuration, credentials and tool binaries are not shareable inputs"
-        )
+        raise ProjectError("This looks like a key or a password file. It is never shared.")
+    if any(part.startswith(".") for part in path.parts):
+        raise ProjectError("Hidden files and folders are not shared.")
+    if ending in {".exe", ".dll", ".so"}:
+        raise ProjectError("Programs are not shared.")
+    if ending == ".zip":
+        raise ProjectError("A ZIP inside a ZIP is not shared.")
     return path
 
 
@@ -356,14 +362,26 @@ class DesignSuite:
 
     async def inspect(self, project):
         state = self.state(project)
+        from nanomuckd import pdks
         from nanomuckd.runtime.suite import SuiteRuntime, suite_scope
 
         routed = SuiteRuntime(self.runtime)
+        # GF180MCU can have a Magic of its own beside the one of the runtime.
+        drawn = next((part["pdk"] for name in ("layout", "analog", "asic")
+                      if (part := project.descriptor.get(name) or {}).get("pdk")), None)
+        node = pdks.node(drawn) if drawn else None
+
+        async def ask(tool):
+            if tool == "magic" and node and node.newer_magic:
+                magic = await pdks.magic_for(node.id, routed)
+                if magic.version:
+                    return ToolAnswer("ready", magic.version)
+            return await routed.tool_answer(tool)
 
         async def probe(tool, requirement):
             try:
                 with suite_scope(project):
-                    answer = await asyncio.wait_for(routed.tool_answer(tool), timeout=12)
+                    answer = await asyncio.wait_for(ask(tool), timeout=12)
             except (OSError, ValueError, TimeoutError):
                 answer = ToolAnswer("no_answer")
             version = short_version(answer.version)

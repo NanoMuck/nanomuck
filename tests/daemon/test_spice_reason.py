@@ -97,6 +97,23 @@ def test_a_part_of_another_process(part: str, pdk: str, message: str) -> None:
     assert reason.action == "settings.analog"
 
 
+@pytest.mark.parametrize(("part", "pdk", "way", "message", "hint"), [
+    ("XM1 out in 0 0 sky130_fd_pr__nfet_01v8 w=1u l=0.15u", "sky130A",
+     "m.xm1.msky130_fd_pr__nfet_01v8 out in 0 0 sky130_fd_pr__nfet_01v8__model l= 1.5e-07",
+     "XM1: the process has no transistor of this size, w=1u l=0.15u.", "w=1 l=0.15"),
+    ("XM1 out in 0 0 nfet_03v3 w = 1 l = 0.28 nf=1", "gf180mcuD",
+     "m.x7.xm1.m0 out in 0 0 nfet_03v3 w= 1.000000000000000e+00 l= 2.800000000000000e-01",
+     "XM1: the process has no transistor of this size, w=1 l=0.28.", "w=1u l=0.28u"),
+])
+def test_a_size_that_the_process_does_not_have(part, pdk, way, message, hint) -> None:
+    """ngspice names a line of the kit and forty digits of the size."""
+    text = f"* a circuit\nVin in 0 1\n{part}\n"
+    reason = said("Error on line 56 or its substitute:", f"  {way}",
+                  "could not find a valid modelname", text=text, pdk=pdk, header=2)
+    assert (reason.message, reason.file, reason.line) == (message, FILE, 3)
+    assert hint in reason.hint
+
+
 def test_a_part_that_no_file_has() -> None:
     text = "* a circuit\nXM1 out in 0 0 sky130_fd_pr__nfet_01v9 w=1\nX2 in out amp\n"
     for name, line in {"sky130_fd_pr__nfet_01v9": 2, "amp": 3}.items():
@@ -191,3 +208,22 @@ def test_a_circuit_that_works_is_not_refused(text: str) -> None:
 def test_a_drawing_with_commands_that_end_the_run_is_named() -> None:
     with pytest.raises(SimulationFailed, match=r"^schematic/a.sch: The drawing has its own"):
         refuse_unusable("R1 in 0 1k\n.control\nexit\n.endc\n", "schematic/a.sch", drawn=True)
+
+
+@pytest.mark.parametrize("text", [
+    "* t\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1n\n",
+    "* t\nV1 in GND 1\nR1 in GND 1k\n",
+    "* t\n.include parts.cir\nR1 in out 1k\n",  # the ground can stand in the other file
+    "* t\nX1 in out half\n.subckt half a b\nR1 a 0 1k\n.ends\n",
+])
+def test_a_circuit_with_a_ground_is_run(text: str) -> None:
+    refuse_unusable(text, FILE)
+
+
+def test_a_circuit_without_a_ground_is_refused_with_the_way_out() -> None:
+    """ngspice calls such a run good: every point stays near 0 V, whatever the source does."""
+    text = 'V1 in net1 "PULSE(0 1 0 1u 1u 5m 10m)"\nR1 in out 1MEG m=1\nC1 out net1 1n m=1\n'
+    for drawn, circuit, way in ((True, text, "Press GND above"), (False, "* t\n" + text, "name 0")):
+        with pytest.raises(SimulationFailed, match="has no ground") as refused:
+            refuse_unusable(circuit, FILE, drawn=drawn)
+        assert way in refused.value.reason.hint

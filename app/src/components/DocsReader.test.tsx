@@ -5,6 +5,8 @@ import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeCommand, type CommandContext, type CommandState } from "../ide/commands";
 import { DOC_PAGES, closeDoc, loadDoc, openDoc, type DocPage } from "../ide/docs";
+import type { TourFacts } from "../learning/tourFacts";
+import { tour } from "../learning/tourStore";
 import { Modal } from "../ui";
 import { click, mount, press, typeText } from "../ui/testing";
 import { DocsReader } from "./DocsReader";
@@ -75,6 +77,61 @@ describe("the documentation reader", () => {
     await shows("Nand2Tetris");
     expect([...reader()!.querySelectorAll(".docs-elsewhere code")].map(item => item.textContent)).toContain("https://www.nand2tetris.org/license");
     expect(reader()!.querySelector("a")).toBeNull();
+  });
+
+  const body = () => reader()!.closest<HTMLElement>(".ui-modal-body")!;
+
+  it("Back goes to the place where one was reading, and so does the same guide when it is opened again", async () => {
+    await mount(<DocsReader />);
+    await act(async () => { openDoc("projects"); });
+    await until(() => expect(reader()!.querySelector("button.docs-link")).not.toBeNull());
+    expect(button(reader()!, "To the top")).toBeUndefined();
+    body().scrollTop = 500;
+    await click(reader()!.querySelector("button.docs-link")!);
+    await until(() => expect(button(reader()!, "Back")).toBeDefined());
+    await until(() => expect(reader()!.querySelector(".markdown-view")).not.toBeNull());
+    body().scrollTop = 90;
+    await click(button(reader()!, "Back"));
+    await until(() => expect(body().scrollTop).toBe(500));
+    expect(reader()!.textContent).toContain("docs/user-guide/PROJECTS.md");
+    // A guide is closed to do a step, and opened again to read the next one.
+    body().scrollTop = 640;
+    await press(document.activeElement!, "Escape");
+    expect(reader()).toBeNull();
+    await act(async () => { openDoc("projects"); });
+    await until(() => expect(reader()!.querySelector(".markdown-view")).not.toBeNull());
+    await until(() => expect(body().scrollTop).toBe(640));
+    await click(button(reader()!, "To the top"));
+    expect(body().scrollTop).toBe(0);
+    expect(button(reader()!, "To the top")).toBeUndefined();
+    expect(document.activeElement).toBe(reader());
+  });
+
+  it("a command that a guide names has a button that opens it; one that starts a run has none", async () => {
+    // What the command opens gives the focus back to what has it now: that must be the place the guide was opened from, not a button that is gone.
+    const from: (Element | null)[] = [], execute = vi.fn(() => { from.push(document.activeElement); });
+    tour.publish({ settled: false } as TourFacts, execute);
+    const { host } = await mount(<><button type="button">Help</button><DocsReader /></>);
+    host.querySelector("button")!.focus();
+    await act(async () => { openDoc("firstChip"); });
+    await until(() => expect(reader()!.querySelector(".docs-open")).not.toBeNull());
+    const named = [...reader()!.querySelectorAll(".docs-open")].map(item => item.textContent);
+    expect(named).toContain("Open Runtime setup");
+    expect(named).toContain("Open Chip project guide");
+    expect(named.join()).not.toMatch(/Simulate RTL|Build ASIC/);
+    expect(reader()!.textContent).toContain("Simulate RTL");
+    await click(button(reader()!, "Open Runtime setup"));
+    expect(reader()).toBeNull(); // the guide steps aside, and keeps its place
+    await until(() => expect(execute).toHaveBeenCalledExactlyOnceWith("tools.runtime"));
+    expect(from).toEqual([host.querySelector("button")]);
+  });
+
+  it("offers no such button over another dialog, where it would open something behind it", async () => {
+    await mount(<><Modal open title="A form" onClose={() => undefined}><p>Typed work.</p></Modal><DocsReader /></>);
+    await act(async () => { openDoc("firstChip"); });
+    await until(() => expect(reader()!.querySelector(".markdown-view")).not.toBeNull());
+    expect(reader()!.textContent).toContain("Runtime setup");
+    expect(reader()!.querySelector(".docs-open")).toBeNull();
   });
 
   it("opens a page for every guide that Help lists, and the (i) of the tools page still opens the tools page", async () => {

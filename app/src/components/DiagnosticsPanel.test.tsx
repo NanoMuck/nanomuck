@@ -247,9 +247,9 @@ describe("the repair plan", () => {
   });
 
   it("says when the plan could not be read, and reads it again on request", async () => {
-    vi.mocked(client.getRepairPlan).mockRejectedValueOnce(new Error("Cannot reach the NanoMuck service")).mockResolvedValue(plan([]));
+    vi.mocked(client.getRepairPlan).mockRejectedValueOnce(new Error("NanoMuck's service does not answer")).mockResolvedValue(plan([]));
     await mount();
-    expect(section("repair").querySelector('[role="alert"]')!.textContent).toBe("The repair plan could not be read: Cannot reach the NanoMuck service");
+    expect(section("repair").querySelector('[role="alert"]')!.textContent).toBe("The repair plan could not be read: NanoMuck's service does not answer");
     await click(button("Check again"));
     expect(client.getRepairPlan).toHaveBeenLastCalledWith(expect.objectContaining({ refresh: true }));
     expect(section("repair").querySelector('[role="alert"]')).toBeNull();

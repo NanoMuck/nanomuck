@@ -3,6 +3,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { DASHES } from "../render/analog";
 import { FALLBACK_PALETTE } from "../render/palette";
+import { formatWhen } from "../../ide/dates";
+import type { Job } from "../../types";
+import { analogRunProps } from "../integration/projectStore";
 import { analogActions } from "../state/slices/analog";
 import { measureActions } from "../state/slices/analog-measure";
 import { csvField, rampOf, runLabel, type OverlayCandidate } from "../ui/analog/overlay/runs";
@@ -37,6 +40,66 @@ async function strokes(m: Mounted) {
 }
 const dashKey = (i: number) => DASHES[i]!.join(" ");
 const chip = (m: Mounted, kind: string) => [...m.host.querySelectorAll(`[data-chip="${kind}"]`)].map((e) => e.textContent);
+
+describe("runs of the project over each other", () => {
+  /** A finished circuit run; `ac` runs have their phase beside the curves, as the service records them. */
+  const run = (id: string, minute: number, more: Partial<Job> & { files?: string[]; ac?: boolean } = {}): Job => {
+    const { files = ["waveforms.csv"], ac = true, ...rest } = more;
+    return { id, kind: "analog_simulation", status: "succeeded", projectRoot: "/p", createdAt: `2026-12-22T14:${String(minute).padStart(2, "0")}:07Z`, benchId: "analog/circuit.cir", ...rest,
+      artifacts: [...files, ...(ac ? ["phase.csv"] : []), "simulation.cir"].map((name) => ({ name: name.split("/").at(-1)!, path: `.wafersmith/runs/${id}/${name}`, mediaType: name.endsWith(".csv") ? "text/csv; profile=waveform" : "text/plain" })) } as unknown as Job;
+  };
+  const curves = (job: Job) => job.artifacts[0]!.path;
+  const at = (minute: number) => formatWhen(`2026-12-22T14:${String(minute).padStart(2, "0")}:07Z`);
+  const offered = (job: Job, others: Job[]) => analogRunProps(job, curves(job), others).overlayCandidates;
+
+  it("offers the other finished runs of the same analysis, newest first, each under its own key and name", () => {
+    const main = run("spice-9", 30);
+    const list = offered(main, [
+      run("spice-1", 1), main, run("spice-2", 5),
+      run("spice-3", 6, { ac: false }), // time, not frequency
+      run("spice-4", 7, { status: "failed" }), run("spice-5", 8, { status: "running" }),
+      run("spice-6", 9, { kind: "post_layout_simulation" }), run("spice-7", 10, { projectRoot: "/other" }), run("spice-8", 11, { files: [] }),
+    ]);
+    expect(list.map((c) => [c.src.key, runLabel(c)])).toEqual([
+      ["run:spice-2/waveforms.csv", `AC, circuit.cir, ${at(5)}`],
+      ["run:spice-1/waveforms.csv", `AC, circuit.cir, ${at(1)}`],
+    ]);
+    expect((list[0]!.src as { url: string }).url).toContain("/jobs/spice-2/artifacts/");
+    expect(list[0]!.phase).toMatchObject({ name: "phase.csv", key: "run:spice-2/phase.csv" });
+  });
+
+  it("names the analysis and the corner that a run recorded, and goes by them", () => {
+    const recorded = (analysis: string, corner: string | null) => ({ ac: analysis === "ac", runOptions: { analysis, circuit: "ota.sch", corner } }) as unknown as Partial<Job>;
+    const main = run("spice-9", 30, recorded("dc", "tt"));
+    const list = offered(main, [run("spice-1", 1, recorded("dc", "ss")), run("spice-2", 2, recorded("transient", "tt")), run("spice-3", 3, { ac: false })]);
+    // What an old run without the entry holds is not known: it is offered, and its x axis has the last word.
+    expect(list.map((c) => runLabel(c))).toEqual([`SPICE simulation, circuit.cir, ${at(3)}`, `DC, ota.sch, ss, ${at(1)}`]);
+  });
+
+  it("keeps the run's own files first with their keys, and tells the files and the minute of other runs apart", () => {
+    const corners = ["waveforms.csv", "pvt/ss-125C-1.6V.csv"];
+    const main = run("spice-9", 30, { files: corners });
+    expect(offered(main, []).map((c) => c.src.key)).toEqual(["pvt/ss-125C-1.6V.csv"]);
+    const soon = { ...run("spice-2", 5), createdAt: "2026-12-22T14:05:40Z" };
+    const list = offered(main, [run("spice-1", 5), soon, run("spice-3", 1, { files: corners })]);
+    expect(list.map((c) => runLabel(c))).toEqual([
+      "ss · 125 °C · 1.6 V", `AC, circuit.cir, ${at(5)}:40`, `AC, circuit.cir, ${at(5)}:07`,
+      `AC, circuit.cir, ${at(1)}, waveforms.csv`, `AC, circuit.cir, ${at(1)}, ss · 125 °C · 1.6 V`,
+    ]);
+    expect(new Set(list.map((c) => c.src.key)).size).toBe(5);
+  });
+
+  it("draws a saved overlay of another run also when the list of runs comes later", async () => {
+    const other: OverlayCandidate = { label: "AC, circuit.cir", src: { text: corner(0.8), name: "waveforms.csv", key: "run:spice-2/waveforms.csv" } };
+    const props = { source: MAIN, sourceName: "waveforms.csv" };
+    const m = (mounted = await mountAnalog({ ...props, overlayCandidates: [] }));
+    await dispatch(m, measureActions.setRuns([other.src.key])); // as the saved view does it
+    expect(m.host.querySelector(".wave-runs [data-run^='run:']")).toBeNull();
+    expect(m.store.getState().measure.runs.map((r) => r.key)).toEqual([other.src.key]); // not lost meanwhile
+    await m.rerender({ ...props, overlayCandidates: [other] });
+    await until(() => m.host.querySelector(".wave-runs [data-run^='run:']")?.getAttribute("data-status") === "ready");
+  });
+});
 
 describe("W5b-A2 run overlay", () => {
   it("W5b-A2: Overlay run... picks files; colour by trace above two traces, by run with two or fewer; the line style names the run", async () => {
@@ -132,6 +195,20 @@ describe("W5b-A2 run overlay", () => {
     expect(picker.querySelectorAll('input[type="checkbox"]')).toHaveLength(64);
     await dispatch(m, measureActions.setRuns(many.map((c) => c.src.key)));
     expect(m.store.getState().measure.runs).toHaveLength(64);
+  });
+
+  it("a chosen run behind the 64th stands in the picker too, and one more run does not take it away", async () => {
+    const many = Array.from({ length: 70 }, (_, i) => candidate(`mc${i}.csv`, corner(1, 3)));
+    const m = (mounted = await mountAnalog({ source: MAIN, sourceName: "tt.csv", overlayCandidates: many }));
+    await dispatch(m, measureActions.setRuns(["mc69.csv"]));
+    await dispatch(m, measureActions.picker(true));
+    const boxes = [...m.host.querySelectorAll<HTMLInputElement>(".wave-run-picker input")];
+    expect(boxes).toHaveLength(64);
+    expect(boxes.map((box) => box.checked).lastIndexOf(true)).toBe(63); // in the order of the list
+    expect(boxes.filter((box) => box.checked)).toHaveLength(1);
+    await click(boxes[0]!);
+    await click(m.host.querySelector('.wave-run-picker [data-action="overlay"]')!);
+    expect(m.store.getState().measure.runs.map((r) => r.key)).toEqual(["mc0.csv", "mc69.csv"]);
   });
 
   it("W5b-A2: corner names label the runs, ordered corners get a ramp, and the overlay CSV keeps every run's own samples", async () => {

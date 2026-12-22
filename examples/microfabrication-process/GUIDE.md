@@ -24,7 +24,7 @@ Search (Ctrl+Shift+P) for **Microfabrication process**. The window has four tabs
 
 ### 1. Read the facts
 
-Tab **01 · Process & materials**. One film, one mask, three rules. The line at the top counts
+Tab **01 · Process profile**. One film, one mask, three rules. The line at the top counts
 **6 unknown · 3 assumed · 0 confirmed**. The metal and its thickness are unknown, because no lab has chosen
 them yet. An empty value is honest; a guessed one is not.
 

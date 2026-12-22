@@ -107,10 +107,10 @@ describe("installing", () => {
     expect(await failureOf(installBundle({ bundleId: "lts-b" }))).toMatchObject({ status: 502, code: null, message: "502 Bad Gateway" });
   });
 
-  it("says the install may already have reached the service when the connection broke", async () => {
+  it("says the install may have been done already when the connection broke", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const failure = await failureOf(installBundle({ bundleId: "lts-b" }));
-    expect(failure.message).toContain("may already have reached the service");
+    expect(failure.message).toContain("may have been done already");
     expect(failure.code).toBeNull();
   });
 

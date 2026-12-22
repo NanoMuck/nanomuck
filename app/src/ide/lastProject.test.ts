@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from "vitest";
-import { folderOf, forgetRecent, noteRecent, recentProjects, startFolder } from "./lastProject";
+import { folderOf, forgetRecent, lastFile, noteFile, noteRecent, recentProjects, startFolder } from "./lastProject";
 
 beforeEach(() => localStorage.clear());
 
@@ -21,6 +21,24 @@ it("reads nonsense in the storage as an empty list", () => {
     localStorage.setItem("nanomuck.recentProjects", text);
     expect(recentProjects(), text).toEqual([]);
   }
+});
+
+it("keeps for each project the file on the screen and its line, for as many projects as the list has", () => {
+  const alpha = "C:\\p\\Alpha\\alpha.nanomuck";
+  expect(lastFile(alpha)).toBeNull();
+  noteFile(alpha, "rtl/a.v", 12);
+  noteFile("C:/p/beta/beta.sbproj", "rtl/b.v", 3);
+  expect(lastFile("c:/P/alpha/ALPHA.nanomuck")).toEqual({ file: "rtl/a.v", line: 12 });
+  noteFile(alpha, "rtl/a.v"); // shown again, before anybody has moved in it
+  expect(lastFile(alpha)).toEqual({ file: "rtl/a.v", line: 12 });
+  noteFile(alpha, "tb/a_tb.v");
+  expect(lastFile(alpha)).toEqual({ file: "tb/a_tb.v" }); // the line belongs to its file
+  expect(lastFile("C:/p/beta/beta.sbproj")).toEqual({ file: "rtl/b.v", line: 3 });
+  for (let n = 0; n < 8; n += 1) noteFile(`C:/p/${n}/x.nanomuck`, "x.v", 1);
+  expect(lastFile(alpha)).toBeNull();
+  for (const text of ["{", "null", '[null,{"project":"C:/q/x","file":7}]', '[{"project":"C:/q/x"}]']) { localStorage.setItem("nanomuck.lastFiles", text); expect(lastFile("C:/q/x"), text).toBeNull(); }
+  localStorage.setItem("nanomuck.lastFiles", '[{"project":"C:/q/x","file":"a.v","line":"9"}]');
+  expect(lastFile("C:/q/x")).toEqual({ file: "a.v" });
 });
 
 it("names a project by its last two folders, and starts the file window beside it", () => {

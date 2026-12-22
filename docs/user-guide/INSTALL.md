@@ -71,7 +71,7 @@ These folders have similar names. `%LOCALAPPDATA%` is `C:\Users\<you>\AppData\Lo
 | `C:\Users\<you>\NanoMuck` | **Your projects**, unless you chose another folder when you made them |
 | `%LOCALAPPDATA%\NanoMuck` | The program and its settings, the setup record and the log |
 | `%LOCALAPPDATA%\NanoMuck-Linux` | The Linux system with the chip tools, unless you chose another folder or an older version made it |
-| `%LOCALAPPDATA%\dev.nanomuck.app` | What the window keeps: your work in the Learn course, the theme, the last project |
+| `%LOCALAPPDATA%\dev.nanomuck.app` | What the window keeps: your work in the Learn course, the theme, the last projects and the file you had open in each |
 
 ## 5. Upgrade
 

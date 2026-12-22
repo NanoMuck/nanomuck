@@ -75,6 +75,9 @@ class RcTransientAdapter:
         post = layout.get("postLayout") if layout else None
         if not post:
             raise SimulationFailed("This layout project has no post-layout transient bench.")
+        # For the name of this run beside others, as in postlayout.py.
+        job.runOptions = {**(job.runOptions or {}), "circuit": layout["cell"],
+                          "corner": post["corner"]}
         root = Path(project.root)
         source = self.projects._inside_root(project.root, layout["source"])  # noqa: SLF001
         bench = self.projects._inside_root(project.root, post["bench"])  # noqa: SLF001

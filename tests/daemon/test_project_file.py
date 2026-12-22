@@ -128,6 +128,17 @@ def test_another_file_or_folder_is_refused_and_the_reason_names_both_endings(
                                       "or in .sbproj from an older version.")
 
 
+def test_a_project_that_was_moved_away_is_said_in_plain_words(tmp_path: Path) -> None:
+    """The program opens the last project by itself at its start; Windows says "[WinError 3]"."""
+    root = with_ending(tmp_path, ".nanomuck").parent
+    gone = str(root / "Old name.nanomuck")
+    for path in (gone, str(tmp_path / "no folder" / "My chip.nanomuck")):
+        with pytest.raises(ProjectError) as refused:
+            ProjectService().open(path)
+        assert str(refused.value) == (f"{path} is not there any more. It was moved, renamed or "
+                                      "deleted. Press Open project and choose it again.")
+
+
 def test_a_folder_named_x_nanomuck_is_no_project_file(tmp_path: Path) -> None:
     root = with_ending(tmp_path, ".nanomuck").parent
     (root / "copy.nanomuck").mkdir()

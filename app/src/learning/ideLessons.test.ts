@@ -46,7 +46,7 @@ const WHERE: Record<string, [file: string, source: string][]> = {
   "No runs yet.": [["components/ProblemsDock.tsx", 'title="No runs yet."']],
   "Clear filters": [["components/ProblemsDock.tsx", ">Clear filters</button>"], ["components/ResultsBrowser.tsx", ">Clear filters</button>"]],
   "vs previous": [["components/ProblemsDock.tsx", ">vs previous</button>"]],
-  "Waive…": [["components/ProblemsDock.tsx", ">Waive…</button>"]],
+  "Accept with reason…": [["components/ProblemsDock.tsx", ">Accept with reason…</button>"]],
   "Check again": [["components/ReadinessPanel.tsx", ">Check again</button>"]],
   "Transparent installation plan": [["components/RuntimeSetupPanel.tsx", "<summary>Transparent installation plan</summary>"]],
   "Diagnostics bundle": [["components/DiagnosticsPanel.tsx", ">Diagnostics bundle</h3>"]],
@@ -58,7 +58,7 @@ const WHERE: Record<string, [file: string, source: string][]> = {
   "Run lint": [["components/CharacterizationPanel.tsx", 'action: "Run lint"']],
   "Run formal checks": [["components/CharacterizationPanel.tsx", 'action: "Run formal checks"']],
   "Run review": [["components/CharacterizationPanel.tsx", 'action: "Run review"']],
-  "Clock / reset review": [["components/CharacterizationPanel.tsx", 'title: "Clock / reset review"']],
+  "Clock / reset review": [["ide/runName.ts", 'cdc: "Clock / reset review"']],
   "Run Monte Carlo": [["components/CharacterizationPanel.tsx", 'action: "Run Monte Carlo"']],
   "Check portability": [["components/RtlHandoffPanel.tsx", ">Check portability</button>"]],
   "Digital ASIC build": [["components/ProjectSettingsPanel.tsx", '["Digital ASIC build"']],
@@ -100,6 +100,7 @@ const WHERE: Record<string, [file: string, source: string][]> = {
   "Tools & workflow": [["components/DesignSuitePanel.tsx", '"Tools & workflow"']],
   "AI assistant": [["components/DesignSuitePanel.tsx", '"AI assistant"']],
   "Create the ZIP": [["components/SharePanel.tsx", ">Create the ZIP</button>"]],
+  "Measure": [["wave/ui/strings.ts", 'menu: "Measure", title: "Measure"']],
   "Preset": [["components/InferenceLab.tsx", ">Preset</label>"]],
   "Apply to project": [["components/InferenceLab.tsx", ">Apply to project</button>"]],
   "Run steps 1 to 3": [["components/InferenceLab.tsx", '"Run steps 1 to 3"']],
@@ -160,9 +161,9 @@ describe("the lessons name what is on screen", () => {
   it("every key is one the window, the editor, the waveform viewer or the panel header really uses", () => {
     const keys = new Set([...SHORTCUTS.map(shortcut => shortcut.keys),
       "Ctrl+Z", // the text editor's own undo
-      "Ctrl+M", // Expand: the workspace's own key (its command names it, checked below)
+      "Alt+M", // Expand: the workspace's own key (its command names it, checked below)
     ]);
-    expect(COMMANDS.find(command => command.id === "panel.expand")?.shortcut).toBe("Ctrl+M");
+    expect(COMMANDS.find(command => command.id === "panel.expand")?.shortcut).toBe("Alt+M");
     for (const { step } of STEPS) for (const text of textsOf(step)) {
       for (const [key] of text.matchAll(/(?:Ctrl|Alt)\+(?:Shift\+)?[^\s.,:;)]+|\bF\d{1,2}\b/g)) expect(keys, `${step.id}: ${key}`).toContain(key);
     }

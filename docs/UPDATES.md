@@ -484,8 +484,8 @@ sentence under "install when idle" says that going back is not built. Requiremen
 
 ## 10. Open issues and decisions
 
-* **Owner**: the signing provider and who holds the key; where `latest.json` and the installers are published (the repository
-  is private); both feed section 6 and are not decided (checklist section 7). Until they are, the product cannot update itself,
+* **Owner**: the signing provider and who holds the key; where `latest.json` is published (the installers
+  are on the release page of the public repository); both feed section 6 and are not decided (checklist section 7). Until they are, the product cannot update itself,
   and says so.
 * The Tauri CLI reads the **content** of the private key from `TAURI_SIGNING_PRIVATE_KEY` in the build; the first real release
   build will show whether a path works too (the documentation says it does; not measured).

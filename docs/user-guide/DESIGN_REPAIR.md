@@ -1,7 +1,7 @@
 # Investigate and improve a design
 
 **Improve design** collects the recorded findings of a project and says, for each one, where to look, what can be changed and how to check the
-repair. It reads saved results only. It starts no tool, changes no file and waives nothing.
+repair. It reads saved results only. It starts no tool, changes no file and accepts nothing for you.
 
 ## Open it
 
@@ -9,12 +9,12 @@ Search (Ctrl+Shift+P) for **Improve design**, or choose it under **Panels** in t
 
 ## Work through a finding
 
-1. **Current design** lists the findings of the latest full runs: blockers (errors) and review items (warnings). Type a net, a check or a run into the
+1. **Current design** lists the findings of the latest full runs: those that stop the chip, and those to look at. Type a net, a check or a run into the
    search field to narrow the list.
-2. Read the card. **Finding and recorded details** unfolds the original message. Below it stand three short paragraphs: **1 · Investigate**,
-   **2 · Parameters and source** and **3 · Verify the repair**.
-3. Press one of its buttons. **Inspect this run** opens exactly that run in Run review, with its checks, violations, events, metrics and reports. **Open source
-   location** goes to the line, when the finding names one. **Review relevant settings** opens the right part of the project settings.
+2. Read the card. Its heading is the finding. Below it stand the steps, each with its button: see the place in the report, change what causes it,
+   build again.
+3. Press the button of a step. **Inspect this run** opens exactly that run in Run review, with its checks, violations, events, metrics and reports. **Open source
+   location** goes to the line, when the finding names one.
 4. Change one thing on purpose: the source, a constraint or a setting. Then run the same check again and compare the numbers with the old run. The old
    run stays.
 
@@ -27,7 +27,7 @@ When a source file or a setting changed since a run, a line says that some resul
 
 | What you see | What it means |
 | --- | --- |
-| *No current findings indexed* | No saved run reported a problem. It does not prove that every check was run. Look in **Run review** for checks that are missing |
+| *No findings* | No saved run reported a problem. It does not prove that every check was run. **Results** says which ones did |
 | *Could not refresh evidence* | The service did not answer. Choose **Refresh evidence**. What you still see is from the last good read |
 | A finding you already repaired | The check was not run again since. Run it, then refresh |
 
@@ -35,6 +35,8 @@ When a source file or a setting changed since a run, a line says that some resul
 
 - **A signal edge is too slow (transition).** Look at the driving cell, the number of receivers and the corner. Split the load or let the flow add buffers.
 - **Too much load (capacitance).** Look at the clock tree, the length of the wire and the limit of the cell library.
+- **Repair settings with a large value.** `DESIGN_REPAIR_MAX_SLEW_PCT` and `DESIGN_REPAIR_MAX_CAP_PCT` say how far beyond the limit the first repair
+  goes; LibreLane takes 20. With 50 this step used 16 GB of memory on a chip with 73,635 nets and had not ended after 11 minutes. Go up in small steps.
 - **Clock or reset findings.** Look at the real synchronizer and at how the reset is released. A check of the structure alone does not prove a clock crossing.
 - **A memory block does not fit.** Compare the slot of the target with the full size of the block. A finding from an older, smaller slot may be gone.
 
@@ -43,7 +45,7 @@ Do not loosen a limit to make a warning disappear. A good setup time does not cl
 ## Names of runs
 
 A saved run has a readable name: project, kind of run and date. Results, Run review, **History** and the findings show it, and you can search for it in
-Problems and Results. The ID of the run stays the name of its folder, and waivers use it.
+Problems and Results. The ID of the run stays the name of its folder, and an accepted finding names it.
 
 ## Service and tools
 

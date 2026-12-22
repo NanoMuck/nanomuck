@@ -39,6 +39,9 @@ STOPS = {"Verilog $stop", "$stop called"}
 ENDINGS = re.compile(r"Exiting due to |Cannot continue|Command Failed |make .* exited with \d+$")
 # A memory that stayed empty is more than a warning; the simulators judge it by themselves.
 NO_DATA_FILE = re.compile(r"\$readmem.*(?:not found|Unable to open)")
+# Verilator, and Icarus.
+MISSING_MODULE = re.compile(
+    r"(?:Cannot find file containing module|Unknown module type): '?([A-Za-z_][\w$]*)")
 MESSAGE_CHARS = 400
 # Said about the message before it, and only of use to a person who types the command.
 FOLLOWS = ("This may be because there's no search path specified",)
@@ -109,6 +112,12 @@ def parse_diagnostics(lines: Iterable[str]) -> list[dict[str, Any]]:
                 "column": int(column) if column else None, "message": message,
             })
     return diagnostics
+
+
+def missing_module(message: str) -> str | None:
+    """The module that a simulator did not find in the files it was given."""
+    found = MISSING_MODULE.search(message)
+    return found[1] if found else None
 
 
 def _icarus(row: str) -> dict[str, Any] | None:
@@ -183,6 +192,29 @@ def diagnostics(lines: Iterable[str], names: Collection[str]) -> list[Reason]:
     return list(found)
 
 
+OPEN_END = re.compile(r"[\w\]}\"']$")  # not after ; , ( ) or an operator
+NO_SEMICOLON = {"begin", "end", "else", "fork", "generate", "initial", "always_comb", "final",
+                "always_latch", "always", "forever", "or", "and", "not", "default", "clocking"}
+
+
+def semicolon_hint(reason: Reason, text: str) -> str | None:
+    """A tool names the line where it noticed a syntax error. When the line of code before it has
+    an open end, the ``;`` is most often missing there. ``text`` is the file as the run read it."""
+    if not reason.line or not re.search(r"syntax error|expecting", reason.message, re.IGNORECASE):
+        return None
+    blank = re.sub(r"/\*.*?\*/", lambda found: "\n" * found[0].count("\n"), text, flags=re.DOTALL)
+    lines = [line.split("//")[0].rstrip() for line in blank.splitlines()[:reason.line - 1]]
+    number = next((at for at in range(len(lines), 0, -1) if lines[at - 1].strip()), None)
+    if number is None or not OPEN_END.search(before := lines[number - 1].strip()):
+        return None
+    words = re.findall(r"\w+", before)
+    if before.startswith("`") or words[-1] in NO_SEMICOLON or words[-1].startswith("end"):
+        return None
+    if re.search(r"\b(begin|fork|join|end\w*)\s*:\s*\w+$", before):
+        return None  # the name of a block
+    return f"Often a ; is missing at the end of the line before (line {number})."
+
+
 def first_error(lines: Iterable[str], names: Collection[str], *,
                 running: bool = False) -> Reason | None:
     """What stopped the tool: the first error in its lines, in the same words as ``diagnostics``.
@@ -220,7 +252,7 @@ KNOWN_BUILD_ERRORS = tuple((re.compile(pattern), said, hint) for pattern, said, 
      "The data file {name} was not found.", DEPENDENCIES),
     (r"Module [`'](?P<name>[^`']+)[`'] referenced in module [`'](?P<user>[^`']+)[`'] in cell "
      r"[`'](?P<cell>[^`']+)[`'] is not part of the design",
-     "The module {name} is used in {user}, but no file of the project holds it.",
+     "The module {name} is used in {user}, but no file that the project uses holds it.",
      "Correct the name, or add its file in Project settings, RTL inputs, sources."),
     (r"Module [`'](?P<name>[^`']+)[`'] referenced in module [`'](?P<user>[^`']+)[`'] in cell "
      r"[`'](?P<cell>[^`']+)[`'] does not have a port named [`'](?P<port>[^`']+)[`']",

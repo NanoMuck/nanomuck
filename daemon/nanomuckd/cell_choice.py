@@ -2,8 +2,8 @@
 
 The names come from the project's own cell library: its timing file (Liberty) at the typical corner
 lists every cell with its area and the function of its outputs. The timing reports of the newest
-ASIC build add what a beginner cannot know in advance: which cells stood on the slowest paths, with
-the longest delay of one step, and how often each cell is in the chip.
+ASIC build with timing after layout add what a beginner cannot know in advance: which cells stood on
+the slowest paths, with the longest delay of one step, and how often each cell is in the chip.
 """
 
 from __future__ import annotations
@@ -11,9 +11,10 @@ from __future__ import annotations
 import asyncio
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from nanomuckd import tools
+from nanomuckd.job_records import read_record, readable
 from nanomuckd.projects import ProjectError
 from nanomuckd.runtime import Runtime
 
@@ -154,26 +155,49 @@ def cell_counts(report: str) -> dict[str, int]:
     return counts
 
 
-def newest_build(root: Path) -> Path | None:
-    """The LibreLane run folder of the project's newest ASIC build that reached timing analysis."""
-    runs = root / ".wafersmith" / "runs"
-    found = [step.parent for step in runs.glob("asic-*/design/runs/*/*-openroad-sta*")
-             if step.is_dir()]
-    if not found:
+class Timed(NamedTuple):
+    """The last timing step that a build finished; ``final``: after layout. The larger counts."""
+    final: bool
+    written: float
+    run: Path
+    step: Path
+
+
+def timed(run: Path) -> Timed | None:
+    """A step that was stopped has the reports of only some cases, and the timing steps between
+    placement and routing list no paths."""
+    steps = [step for step in run.glob("*-openroad-sta*")
+             if (step / "state_out.json").is_file() and any(step.glob("*/max.rpt"))]
+    if not steps:
         return None
-    return max(set(found), key=lambda run: run.stat().st_mtime)
+    last = max(steps, key=lambda step: int(step.name.split("-")[0]))
+    return Timed("stapostpnr" in last.name, run.stat().st_mtime, run, last)
+
+
+def newest_build(root: Path) -> Timed | None:
+    """The project's newest ASIC build with timing after layout; without one, the newest with an
+    earlier estimate. A build of one block or of a candidate says nothing about this chip."""
+    found = []
+    for run in {step.parent for step in (root / ".wafersmith" / "runs").glob(
+            "asic-*/design/runs/*/*-openroad-sta*")}:
+        job = read_record(run.parents[2] / "job.json")
+        if job and (not readable(job) or job.get("experiment")
+                    or (job.get("runOptions") or {}).get("block")):
+            continue
+        if build := timed(run):
+            found.append(build)
+    return max(found, default=None)
 
 
 def build_facts(root: Path, library: str | None) -> dict[str, Any] | None:
     """Slow steps and cell counts of the newest build, read from its own reports."""
-    run = newest_build(root)
-    if run is None:
+    build = newest_build(root)
+    if build is None:
         return None
-    steps = sorted(run.glob("*-openroad-sta*"), key=lambda step: int(step.name.split("-")[0]))
-    final = steps[-1]
+    run = build.run
     worst: dict[str, float] = {}
     corners = []
-    for report in sorted(final.glob("*/max.rpt")):
+    for report in sorted(build.step.glob("*/max.rpt")):
         corners.append(report.parent.name)
         for cell, delay in slow_steps(report.read_text(encoding="utf-8", errors="replace")).items():
             worst[cell] = max(delay, worst.get(cell, 0.0))
@@ -181,7 +205,7 @@ def build_facts(root: Path, library: str | None) -> dict[str, Any] | None:
     for table in run.glob("*-odb-cellfrequencytables/cell.rpt"):
         counts = cell_counts(table.read_text(encoding="utf-8", errors="replace"))
     ranked = sorted(worst.items(), key=lambda item: -item[1])
-    return {"run": run.name, "step": final.name, "corners": corners,
+    return {"run": run.name, "step": build.step.name, "final": build.final, "corners": corners,
             "slowest": [{"name": cell, "short": short_name(cell, library),
                          "delayNs": round(delay, 3), "count": counts.get(cell, 0)}
                         for cell, delay in ranked],
@@ -194,7 +218,7 @@ class CellChoice:
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
         self._libraries: dict[tuple[str, str], list[dict[str, Any]]] = {}
-        self._builds: dict[tuple[str, str], tuple[float, dict[str, Any] | None]] = {}
+        self._builds: dict[tuple[str, str], tuple[Timed | None, dict[str, Any] | None]] = {}
 
     async def library(self, pdk: str | None, scl: str | None) -> list[dict[str, Any]]:
         key = (pdk or "", scl or "")
@@ -218,11 +242,10 @@ class CellChoice:
 
     def _facts(self, root: Path, library: str | None) -> dict[str, Any] | None:
         """The reports of a build do not change: read again only when a newer build is there."""
-        run = newest_build(root)
-        stamp = run.stat().st_mtime if run else 0.0
+        build = newest_build(root)
         key = (str(root), library or "")
-        if run is None or key not in self._builds or self._builds[key][0] != stamp:
-            self._builds[key] = (stamp, build_facts(root, library))
+        if build is None or key not in self._builds or self._builds[key][0] != build:
+            self._builds[key] = (build, build_facts(root, library))
         return self._builds[key][1]
 
     async def choices(self, root: Path, asic: dict[str, Any]) -> dict[str, Any]:

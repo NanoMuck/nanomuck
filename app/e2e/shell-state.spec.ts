@@ -10,6 +10,12 @@ import { counter, createProject, recordRun, reopen, type Project } from "./wave-
 const editor = (page: Page) => page.locator('[data-workspace-panel="design"] .monaco-editor');
 const lines = (page: Page) => editor(page).locator(".view-lines");
 
+/** The Verilog source of the project on the screen: a new project opens on its tutorial, an older one on the file that was open last. */
+async function openSource(page: Page) {
+  await page.locator('[data-workspace-panel="explorer"] .tree-row').filter({ hasText: /^counter\.sv$/ }).click({ timeout: 30_000 });
+  await expect(lines(page)).toContainText("module", { timeout: 30_000 });
+}
+
 /** Types at the start of the file until its tab says it is unsaved (a project that has just loaded still moves the focus once). */
 async function typeUnsaved(page: Page, text: string) {
   await expect(async () => {
@@ -37,10 +43,10 @@ test("a project whose first source is gone opens on its project file, and a relo
   await page.setViewportSize({ width: 1440, height: 900 });
   const other = await createProject(page, "E2E Shell Other");
   const sources: string[] = JSON.parse(readFileSync(other.descriptorPath, "utf8")).design.sources;
-  rmSync(join(other.root, sources[0]!));
+  await openSource(page); // left on the very file that is gone when it is opened again
   await createAnother(page, "E2E Shell First");
-  await page.locator('[data-workspace-panel="explorer"] .tree-row').filter({ hasText: /^counter\.sv$/ }).click(); // a new project opens on its tutorial
-  await expect(lines(page)).toContainText("module", { timeout: 30_000 });
+  rmSync(join(other.root, sources[0]!));
+  await openSource(page);
   await typeUnsaved(page, "// thrown away ");
 
   await openProject(page, other);
@@ -80,6 +86,7 @@ test.describe("with a ready runtime", () => {
       const job = await (await page.request.get(`/api/v1/jobs/${id}`)).json();
       await route.fulfill({ json: { ...job, status: "running", stage: "simulating", artifacts: [] } });
     });
+    await openSource(page);
     await expect(page.getByRole("button", { name: "Simulate", exact: true }).first()).toBeEnabled({ timeout: 30_000 });
     await page.keyboard.press("F5");
     await expect(page.getByRole("region", { name: "Digital run output" })).toBeVisible();

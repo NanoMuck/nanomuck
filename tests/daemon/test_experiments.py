@@ -14,6 +14,7 @@ import math
 import os
 import re
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -28,7 +29,7 @@ from nanomuckd.experiments.models import (
     PromotionRequest,
 )
 from nanomuckd.jobs import FlowJobManager, JobManager
-from nanomuckd.models import RuntimeStatus
+from nanomuckd.models import Job, RuntimeStatus
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime
 
@@ -254,6 +255,16 @@ def test_preview_validates_parameters_units_and_run_limit(tmp_path: Path, pdk: P
     ]))
     assert any("below core utilization" in warning for warning in risky["warnings"])
 
+    # The project names no density: 60 may be what the flow takes anyway.
+    unnamed = manager.plan(project, request(project, parameters=[
+        {"id": "asic.tuning.PL_TARGET_DENSITY_PCT", "values": [60]},
+    ]))
+    named = "Placement density: the project names no value"
+    assert any(warning.startswith(named) for warning in unnamed["warnings"])
+    assert not any("names no value" in warning for warning in manager.plan(project, request(
+        project, parameters=[{"id": "asic.clock.periodNs", "values": [9]}]
+    ))["warnings"])
+
     with pytest.raises(ValueError):
         request(project, workflow="mixed")
     catalogue = manager.catalogue(project)
@@ -368,6 +379,34 @@ async def test_partial_failure_and_snapshot_tampering_are_recorded(
     assert "was modified" in record.candidates[2].error
     assert record.candidates[2].jobId is None
     assert len(runtime.calls) == 2
+
+
+async def test_a_waiting_experiment_names_what_it_waits_for(tmp_path: Path, pdk: Path) -> None:
+    """It said "another run of this tool", folded away, while a build of another project ran."""
+    projects = ProjectService()
+    manager, flow_jobs, _ = build(FakeFlowRuntime(), projects)
+    project = auto_floorplan_project(tmp_path, projects)
+
+    def other(number: int) -> Job:
+        return Job(id=f"asic-other{number}", kind="asic_flow", status="running",
+                   projectRoot="/other", projectName="Stopwatch",
+                   startedAt=datetime(2026, 12, 22, 14, number, tzinfo=UTC))
+
+    flow_jobs._jobs["one"] = other(1)  # noqa: SLF001
+    record = await manager.create(project, request(project))
+    notes = lambda: [n for n in manager.get(project, record.id).notes if n.waitsFor]  # noqa: E731
+    await until(lambda: len(notes()) == 1)
+    assert notes()[0].waitsFor == "Stopwatch (ASIC build)"
+    assert notes()[0].since == datetime(2026, 12, 22, 14, 1, tzinfo=UTC)
+    assert notes()[0].message.startswith("Waits for Stopwatch (ASIC build).")
+    await asyncio.sleep(0.05)
+    assert len(notes()) == 1  # said once
+
+    flow_jobs._jobs["two"] = flow_jobs._jobs.pop("one").model_copy(  # noqa: SLF001
+        update={"id": "asic-other2"})
+    await until(lambda: len(notes()) == 2)  # and again when it is another run
+    flow_jobs._jobs.clear()  # noqa: SLF001
+    assert (await settle(manager, project, record.id)).status == "completed"
 
 
 async def test_cancel_running_and_queued_candidates(tmp_path: Path, pdk: Path) -> None:

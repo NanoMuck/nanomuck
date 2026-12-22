@@ -1,7 +1,7 @@
 import { CHECKING, type ProblemFix } from "../ide/problemFixes";
 import { When } from "./When";
 import { EarlierRunsNote } from "./EarlierRuns";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Job, JobArtifact, Problem, ProjectRun } from "../types";
 import { duration } from "./FlowPanel";
 import { runName, shortRunName } from "../ide/runName";
@@ -44,20 +44,27 @@ const namesRun = (problem: Problem) => Boolean(problem.runName) && location(prob
 /** The tooltip of a shortened run name: the full name when the row cut its date short, and always the run's ID. */
 const runTitle = (name: string, id: string | undefined) => `${shortRunName(name) === name ? "" : `${name}. `}Internal run ID: ${id}`;
 
-function WaiverForm({ problem, onWaive, onCancel }: { problem: Problem; onWaive: (reason: string, author: string) => Promise<void>; onCancel: () => void }) {
+function AcceptForm({ problem, onAccept, onCancel }: { problem: Problem; onAccept: (reason: string, author: string) => Promise<void>; onCancel: () => void }) {
   const [reason, setReason] = useState("");
   const [author, setAuthor] = useState(() => { try { return window.localStorage.getItem("nanomuck.waiver.author") ?? ""; } catch { return ""; } });
   const [busy, setBusy] = useState(false);
-  const valid = reason.trim().length >= 10 && author.trim().length > 0;
-  return <div className="waiver-form" role="group" aria-label="Waive finding">
-    <p>Accept <b>{problem.message.split(":")[0]}</b> for build <code>{problem.job}</code>. Say why it is acceptable; the waiver is stored in the project file with your name and the date, and covers this build only.</p>
-    <textarea aria-label="Waiver reason" placeholder="Why this finding is acceptable (at least 10 characters)" value={reason} onChange={(event) => setReason(event.target.value)} />
-    <input aria-label="Waiver author" placeholder="Your name" value={author} onChange={(event) => setAuthor(event.target.value)} />
-    <div className="ws-actions"><button disabled={!valid || busy} onClick={() => {
+  const [missing, setMissing] = useState<"reason" | "author" | null>(null);
+  const form = useRef<HTMLDivElement>(null), why = useRef<HTMLTextAreaElement>(null), who = useRef<HTMLInputElement>(null);
+  // The row stands low in the list as a rule: the form comes into view, and the text can be typed at once.
+  useEffect(() => { form.current?.scrollIntoView?.({ block: "nearest" }); why.current?.focus({ preventScroll: true }); }, []);
+  const lacks = reason.trim().length < 10 ? "reason" : !author.trim() ? "author" : null;
+  return <div ref={form} className="waiver-form" role="group" aria-label="Accept a finding">
+    <p>Accept <b>{problem.message.split(":")[0]}</b> for the build <code>{problem.job}</code>. Your reason, your name and the date go into the project file. It counts for this build only.</p>
+    <textarea ref={why} aria-label="Reason" aria-describedby="accept-rule" aria-invalid={missing === "reason" || undefined} placeholder="Why is this good for your design?" value={reason} onChange={(event) => { setReason(event.target.value); setMissing(null); }} />
+    <small id="accept-rule">Write at least one sentence (10 letters or more).</small>
+    <input ref={who} aria-label="Your name" aria-invalid={missing === "author" || undefined} placeholder="Your name" value={author} onChange={(event) => { setAuthor(event.target.value); setMissing(null); }} />
+    {missing && <p role="alert">{missing === "reason" ? "The reason is too short. Write at least one sentence." : "Write your name, so that others know who decided."}</p>}
+    <div className="ws-actions"><button disabled={busy} onClick={() => {
+      if (lacks) { setMissing(lacks); (lacks === "reason" ? why : who).current?.focus(); return; }
       setBusy(true);
       try { window.localStorage.setItem("nanomuck.waiver.author", author.trim()); } catch { /* storage unavailable */ }
-      void onWaive(reason.trim(), author.trim()).finally(() => setBusy(false));
-    }}>Record waiver</button><button onClick={onCancel}>Cancel</button></div>
+      void onAccept(reason.trim(), author.trim()).finally(() => setBusy(false));
+    }}>Accept this finding</button><button onClick={onCancel}>Cancel</button></div>
   </div>;
 }
 
@@ -99,14 +106,14 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
   // A list that opened with a part of the findings says so: what is left out is one press away.
   const shown = open ? (listed.length === 1 ? "the 1 open finding" : `the ${listed.length} open findings`) : initialSource && initialSource !== "all" && source === initialSource ? `only ${sourceWord(source).toLowerCase()}` : null;
   const toggle = (severity: Problem["severity"]) => setSeverities((current) => { const next = new Set(current); if (next.has(severity)) next.delete(severity); else next.add(severity); return next; });
-  const running = runs.filter((run) => run.status === "running" || run.status === "queued").length;
+  const running = runs.filter((run) => run.status === "running").length, waiting = runs.filter((run) => run.status === "queued").length;
 
   return <section className="problems-dock" style={{ height }} aria-label="Problems and runs">
     <div className="dock-resize" role="separator" aria-label="Resize the Problems panel" onPointerDown={onResizeStart} />
     <div className="dock-tabs">
       <div className="dock-segmented" role="group" aria-label="Problems view">
         <button type="button" aria-pressed={tab === "problems"} onClick={() => onTab("problems")}>Current <span className="dock-count">{counts.error > 0 && <b className="sev-error">{counts.error}</b>}{counts.warning > 0 && <b className="sev-warning">{counts.warning}</b>}{counts.error + counts.warning === 0 && "0"}</span></button>
-        <button type="button" aria-pressed={tab === "runs"} onClick={() => onTab("runs")}>History {running > 0 && <span className="dock-count"><b className="sev-running">{running} running</b></span>}</button>
+        <button type="button" aria-pressed={tab === "runs"} onClick={() => onTab("runs")}>History {running + waiting > 0 && <span className="dock-count"><b className="sev-running">{[running > 0 && `${running} running`, waiting > 0 && `${waiting} waiting`].filter(Boolean).join(", ")}</b></span>}</button>
       </div>
       {tab === "problems" && <>
         <div className="severity-filters" role="group" aria-label="Show findings">
@@ -134,16 +141,16 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
             </button>
             {problem.runName && !namesRun(problem) && <span className="problem-hint" title={runTitle(problem.runName, problem.job)}>Run: {shortRunName(problem.runName)}</span>}
             {problem.hint && problem.severity !== "info" && <span className="problem-hint">Next: {problem.hint}</span>}
-            {problem.waiver && <span className="problem-waived">waived by {problem.waiver.author}: {problem.waiver.reason}</span>}
+            {problem.waiver && <span className="problem-waived">accepted by {problem.waiver.author}: {problem.waiver.reason}</span>}
           </div>
           <div className="problem-actions">
             {onFix && !problem.waiver && fixes?.(problem).map(fix => <button key={fix.label} className="problem-waive problem-fix" disabled={fix.kind === "recheck" && Boolean(checking)} title={fix.title} aria-label={`${fix.label}: ${problem.message}`} onClick={() => onFix(problem, fix)}>{fix.kind === "recheck" && checking === problem.job ? CHECKING : fix.label}</button>)}
             {onOpenEvidence && hasEvidence(problem) && <button className="problem-waive problem-evidence" title="Open the report of this finding from its saved run. Nothing is rerun." aria-label={`Open evidence for: ${problem.message}`} onClick={() => onOpenEvidence(problem)}>Open evidence</button>}
             {onOpenFailure && problem.job && firstOfRun.get(problem.job) === problem.id && <RunFailureAction run={runs.find((item) => item.id === problem.job)} onOpen={onOpenFailure} />}
-            {problem.waiver ? <button className="problem-waive problem-secondary" aria-label={`Remove the waiver of: ${problem.message}`} onClick={() => void onRemoveWaiver(problem)}>Remove waiver</button>
-              : problem.waivable && <button className="problem-waive problem-secondary" aria-expanded={waiving === problem.id} onClick={() => setWaiving(waiving === problem.id ? null : problem.id)}>Waive…</button>}
+            {problem.waiver ? <button className="problem-waive problem-secondary" aria-label={`Undo the acceptance of: ${problem.message}`} onClick={() => void onRemoveWaiver(problem)}>Undo acceptance</button>
+              : problem.waivable && <button className="problem-waive problem-secondary" aria-expanded={waiving === problem.id} onClick={() => setWaiving(waiving === problem.id ? null : problem.id)}>Accept with reason…</button>}
           </div>
-          {waiving === problem.id && <WaiverForm problem={problem} onCancel={() => setWaiving(null)} onWaive={async (reason, author) => { await onWaive(problem, reason, author); setWaiving(null); }} />}
+          {waiving === problem.id && <AcceptForm problem={problem} onCancel={() => setWaiving(null)} onAccept={async (reason, author) => { await onWaive(problem, reason, author); setWaiving(null); }} />}
         </li>)}</ul>)
         : (runs.length === 0 ? <EmptyState title="No runs yet." line="Runs you start appear here. The top bar shows the next step." /> :
           <table className="run-table"><thead><tr><th>Run</th><th>Kind</th><th>State</th><th>Started</th><th>Took</th><th /></tr></thead><tbody>
@@ -151,7 +158,7 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
               <td title={runTitle(runName(run), run.id)}>{shortRunName(runName(run))}<details><summary>ID</summary><code>{run.id}</code></details></td>
               <td>{run.label}{run.partial ? " (partial)" : ""}{run.block ? ` · block ${run.block}` : ""}</td>
               <td><Chip {...runChip(run)} /></td>
-              <td><When value={run.createdAt} /></td>
+              <td>{run.status === "queued" ? "" : <When value={run.startedAt ?? run.createdAt} />}</td>
               <td>{run.startedAt ? duration(run.startedAt, run.completedAt ?? null) : ""}</td>
               <td className="run-actions"><button onClick={() => onOpenRun(run)}>{run.kind === "asic_flow" ? "Steps" : "Open"}</button>{onRunOutputs && run.status !== "running" && run.status !== "queued" && <button title="Every output this run recorded, in the Results library" onClick={() => onRunOutputs(run)}>Outputs</button>}{(run.status === "running" || run.status === "queued") && <button onClick={() => onCancelRun(run)}>Cancel</button>}{previous && onCompareRuns && <button title={`Parameters and files that differ from ${previous.id}`} onClick={() => onCompareRuns(run, previous)}>vs previous</button>}</td>
             </tr>; })}

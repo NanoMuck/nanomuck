@@ -74,6 +74,11 @@
 .ui-problem { margin: 0; }
 .ui-problem:empty { position: absolute; }
 
+/* Answer: what came of a press, under its button. The place decides how it looks. */
+.ui-answer { margin: var(--sp-2) 0; overflow-wrap: anywhere; }
+.ui-answer:focus { outline: none; }
+.ui-answer:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
 /* Popover: the (i) trigger and its popup. */
 .ui-info { display: inline-grid; place-items: center; flex: none; width: var(--h-ctl); height: var(--h-ctl); padding: 0; border: 0; border-radius: var(--r-box); background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .ui-info:hover, .ui-info[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
@@ -88,7 +93,7 @@
 .ui-pop-docs { display: inline-block; margin-top: var(--sp-2); padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .ui-pop-docs:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* Modal: one scrim, three widths. */
+/* Modal: one scrim, four widths. */
 .ui-scrim { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: var(--sp-5) var(--sp-4); background: var(--scrim); }
 .ui-scrim[data-clear] { background: transparent; }
 .ui-scrim[hidden] { display: none; }
@@ -98,6 +103,10 @@
 .ui-modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) 0 var(--sp-4); }
 .ui-modal-title { margin: 0; font-size: var(--fs-title); font-weight: 600; line-height: var(--h-ctl-lg); }
 .ui-modal-body { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; padding: var(--sp-2) var(--sp-4) var(--sp-3); overflow: auto; font-size: var(--fs-body); }
+.ui-modal-message { display: flex; flex: none; align-items: flex-start; gap: var(--sp-2); max-height: 6lh; padding: 0 var(--sp-4) var(--sp-3); overflow: auto; overflow-wrap: anywhere; font-size: var(--fs-body); }
+.ui-modal-message svg { flex: none; margin-top: 1px; color: var(--ok); }
+.ui-modal-message[data-tone="error"], .ui-modal-message[data-tone="error"] svg { color: var(--danger); }
+.ui-modal-message span { min-width: 0; }
 .ui-modal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-4); }
 .ui-modal-confirm { flex: 1 1 auto; margin: 0; font-weight: 600; }
 

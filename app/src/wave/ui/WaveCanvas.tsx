@@ -295,7 +295,7 @@ export function WaveCanvas(props: WaveCanvasProps) {
   const cursorValue = cursors[cursors.active] ?? cursors.a ?? cursors.b;
   return (
     <div
-      ref={wrap} className="wave-pane" data-region-mode={pointerMode === "region" ? true : undefined}
+      ref={wrap} data-own-zoom="" className="wave-pane" data-region-mode={pointerMode === "region" ? true : undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerLeave}
       onContextMenu={(event) => event.preventDefault()}
     >

@@ -238,7 +238,7 @@ MORE_ROOM = "Give the chip more area."
             "rtl/bright.v", 9, hint="Often a ; is missing at the end of the line before.")),
     ("ERROR: Module `\\vref' referenced in module `\\top' in cell `\\u1' is not part of the "
      "design.",
-     Reason("The module vref is used in top, but no file of the project holds it.",
+     Reason("The module vref is used in top, but no file that the project uses holds it.",
             hint="Correct the name, or add its file in Project settings, RTL inputs, sources.")),
     ("ERROR: Module `\\adder' referenced in module `\\top' in cell `\\u1' does not have a port "
      "named 'cary'.",
@@ -276,3 +276,25 @@ def test_the_linter_of_the_build_names_its_first_error() -> None:
     text = ["%Error: /tmp/nanomuck-flow-asic-1/src/top.sv:3:4: Can't find definition of 'x'",
             "%Error: Exiting due to 1 error(s)"]
     assert flow_reason(text, FILES) == (Reason("Can't find definition of 'x'", "src/top.sv", 3), 1)
+
+
+@pytest.mark.parametrize(("before", "said"), [
+    ("  assign y = a & b", 1), ("  q <= q + 1  // up\n\n  // a note", 1),
+    ("  wire [3:0] n [7:0]", 1), ("  if (up) begin : counting", None),
+    ("  assign y = a & b;", None), ("  if (up) begin", None), ("  always @(posedge clk)", None),
+    ("  else", None), ("  assign y = a &", None), ("endcase", None), ("`define WIDTH 8", None),
+    ("  end : counting", None), ("", None),
+])
+def test_a_missing_semicolon_is_named(before: str, said: int | None) -> None:
+    line = before.count("\n") + 2
+    reason = Reason("syntax error, unexpected end", "rtl/a.v", line)
+    hint = failures.semicolon_hint(reason, f"{before}\n  end\n")
+    assert hint == (f"Often a ; is missing at the end of the line before (line {said})."
+                    if said else None)
+
+
+def test_only_a_syntax_error_is_about_a_semicolon() -> None:
+    text = "assign y = a\nassign z = b;\n"
+    assert failures.semicolon_hint(Reason("Signal is not used", "a.v", 2), text) is None
+    assert failures.semicolon_hint(Reason("syntax error", "a.v"), text) is None
+    assert failures.semicolon_hint(Reason("syntax error", "a.v", 99), text) is None

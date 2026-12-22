@@ -61,10 +61,12 @@ export function BundleImportDialog({ toolsMissing, beforeImport, startImport, on
   if (done) return <Modal open title={title} size={640} onClose={onClose} primary={{ label: "Close", onSelect: onClose }}>
     <p role="alert" style={{ overflowWrap: "anywhere" }}>{done}</p></Modal>;
   const problem = !cleanPath(archive) ? "Choose the ZIP file you received" : !name ? "Enter a name for the new folder" : projectNameProblem(name) ?? (cleanPath(parent) ? undefined : "Choose the folder to put it in");
+  const enter = () => { if (busy) return; if (problem) setError(problem); else void submit(); };
   const field = (label: string, value: string, change: (value: string) => void, options?: OpenDialogOptions, focus = false) =>
-    <div className="eng-search"><label className="eng-field">{label}<input autoFocus={focus} disabled={busy} value={value} onChange={event => change(event.target.value)} /></label>
+    <div className="eng-search"><label className="eng-field">{label}<input autoFocus={focus} readOnly={busy} value={value} onChange={event => { change(event.target.value); setError(""); }}
+      onKeyDown={event => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); enter(); } }} /></label>
       {options && inDesktopApp() && <button disabled={busy} aria-label={`Browse: ${label}`} onClick={() => void browse(options, change)}>Browse</button>}</div>;
-  return <Modal open title={title} size={640} onClose={onClose} blockedReason={busy ? "Opening the ZIP" : undefined}
+  return <Modal open title={title} size={640} onClose={onClose} blockedReason={busy ? "Opening the ZIP" : undefined} message={error ? { tone: "error", text: error } : null}
     primary={{ label: "Import and open", busy, disabledReason: problem, onSelect: () => void submit() }}><div className="eng-panel"><div className="eng-body">
     <p>The project in the ZIP goes into a new folder; no other project is changed. Importing runs nothing. The first run asks you, because it executes the project's own code.</p>
     {toolsMissing && <p className="eng-alert" role="note">You can look at the files now. To run it, set up the Linux tools first (Runtime Setup).</p>}
@@ -72,7 +74,6 @@ export function BundleImportDialog({ toolsMissing, beforeImport, startImport, on
     {field("Name of the new folder", typed ?? name, setTyped)}
     {name !== "" && projectNameProblem(name) && <p className="eng-needs">{projectNameProblem(name)}</p>}
     {field("Put it in this folder", parent, setParent, { title: "Choose the folder to put the project in", directory: true })}
-    {error && <p role="alert" style={{ overflowWrap: "anywhere" }}>{error}</p>}
     {busy && <p role="status">Checking the ZIP and opening the project…</p>}
     <p className="eng-muted">NanoMuck checks that every file in the ZIP is as it was shared. It does not check the code for harm: open a ZIP only from somebody you trust.</p>
   </div></div></Modal>;

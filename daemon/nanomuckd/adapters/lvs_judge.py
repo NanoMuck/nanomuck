@@ -21,6 +21,8 @@ from typing import Any
 MATCH = re.compile(r"^Circuits match (?:uniquely|with \d+ symmetr(?:y|ies))\.$")
 NO_MATCH = re.compile(r"do not match|port errors|property errors|failed (?:pin )?matching", re.I)
 SHOWN = 3  # names in one sentence; the report has all of them
+WIRES = 6  # names of wires that touch: one more helps to find the place
+NO_NET = "(no matching net)"
 
 
 def problems(report: str, layout_cell: str, reference_cell: str,
@@ -99,7 +101,7 @@ def _devices(top: dict[str, Any]) -> list[str]:
 
 
 def _wires(top: dict[str, Any]) -> list[str]:
-    found = []
+    found = _touching_or_broken(top)
     drawn, wanted = top["nets"]
     if drawn != wanted:
         found.append(f"the layout has {drawn} nets, the reference has {wanted}")
@@ -107,6 +109,41 @@ def _wires(top: dict[str, Any]) -> list[str]:
         found.append(f"{len(top['badnets'])} group(s) of nets do not match"
                      + _names(top["badnets"]))
     return found
+
+
+def _touching_or_broken(top: dict[str, Any]) -> list[str]:
+    """Wires that touch, or a wire in pieces, in the words of the drawing.
+
+    Netgen sets the nets of a group side by side and fills the shorter side with NO_NET. Wires
+    that touch are one net with the connections of all of them, so both sides have the same number
+    of connections. Where they do not, something else is wrong and nothing is said here.
+    """
+    other_fault = bool(_devices(top))
+    found = []
+    for group in top["badnets"]:
+        try:
+            drawn, wanted = ({str(name): sorted(ends) for name, ends in side if name != NO_NET}
+                             for side in group)
+            for name in [name for name, ends in drawn.items() if wanted.get(name) == ends]:
+                del drawn[name], wanted[name]  # this wire is the same in both
+            ends_drawn, ends_wanted = (sum(count for ends in side.values() for *_, count in ends)
+                                       for side in (drawn, wanted))
+        except (TypeError, ValueError):
+            continue
+        if not drawn or not wanted or not 0 < ends_drawn == ends_wanted:
+            continue
+        few = min(len(drawn), len(wanted))
+        unsure = "probably " if other_fault or few > 1 else ""
+        names = ", ".join(list(wanted)[:WIRES]) + (" ..." if len(wanted) > WIRES else "")
+        if len(drawn) < len(wanted):
+            found.append(f"{unsure}{'some of ' if few > 1 else ''}these wires touch in the drawing "
+                         f"but are separate in the circuit: {names}")
+        elif len(drawn) > len(wanted):
+            found.append(f"{unsure}some of these wires are broken in the drawing: {names}"
+                         if few > 1 else
+                         f"{unsure}this wire is broken in the drawing: {names} "
+                         f"({len(drawn)} pieces)")
+    return found[:SHOWN]
 
 
 def _pins(top: dict[str, Any]) -> list[str]:

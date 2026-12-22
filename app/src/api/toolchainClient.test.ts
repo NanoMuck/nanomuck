@@ -82,12 +82,12 @@ describe("the toolchain routes", () => {
   it("tells a reader that cannot connect to check the service, and a writer that it may have got through", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const read = await failureOf(getToolchains());
-    expect(read.message).toContain("Cannot reach the NanoMuck service");
+    expect(read.message).toContain("NanoMuck's service does not answer");
     expect(read.message).not.toContain("may already have reached");
     expect(read.status).toBeNull();
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const write = await failureOf(pinProject({ descriptorPath: DESCRIPTOR }));
-    expect(write.message).toContain("may already have reached the service");
+    expect(write.message).toContain("may have been done already");
   });
 
   it("gives up on a service that does not answer, and leaves a caller's own cancel alone", async () => {

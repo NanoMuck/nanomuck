@@ -1,5 +1,6 @@
 import { Maximize2, Minimize2, Square } from "lucide-react";
 import { useState } from "react";
+import { toolLabel } from "../ide/toolchain";
 import type { ToolLaunch } from "../types";
 import { ViewerDocument, ViewerTools, useProbeSelect, useViewerCompact } from "./ViewerDocument";
 
@@ -32,9 +33,13 @@ export function EmbeddedToolViewer({ launch, onStop, maximized, onToggleMaximize
   const probe = onProbe ?? chosen;
   const nets = launch.selectedNets ?? [];
   const probeable = ["xschem", "magic"].includes(launch.tool);
+  const name = launch.tool === "yosys" ? "The gate drawing" : toolLabel(launch.tool);
+  const waiting = launch.status === "starting" || launch.status === "running";
   const body = launch.viewerUrl && launch.status === "running" ?
     <iframe title={`${toolName} workspace`} src={launch.viewerUrl} allowFullScreen referrerPolicy="no-referrer" /> :
-    <div className="output-message"><strong>{launch.status === "failed" ? "Native tool failed" : launch.status === "exited" ? "Native tool closed" : "Starting native tool…"}</strong><span>{launch.error ?? "Preparing a private native display with the requested project technology. The actual application will appear here."}</span>{launch.logs.length > 0 && <code>{launch.logs.slice(-2).join(" · ")}</code>}</div>;
+    <div className="output-message"><strong role="status">{name} {waiting ? "is starting" : launch.status === "failed" ? "failed" : "is closed"}</strong>
+      {(launch.error || waiting) && <span>{launch.error ?? "This takes about 5 seconds, the first time longer. Its window then opens here."}</span>}
+      {launch.logs.length > 0 && <details open={launch.status === "failed"}><summary>Details</summary><code>{launch.logs.slice(-6).map((line, index) => <div key={index}>{line}</div>)}</code></details>}</div>;
   return <ViewerDocument id={NATIVE_DOCUMENT_ID} kind="native" probeable={probeable}
     info={{ run: launch.pdk ? `${toolName}, ${launch.pdk} PDK` : `${toolName}, no CMOS technology assigned`, file: launch.path ?? "new workspace" }}
     raw={{ text: launch.logs.length ? launch.logs.join("\n") : null, note: "The tool has printed nothing yet." }}>

@@ -19,7 +19,9 @@ from fastapi.testclient import TestClient
 from nanomuckd.app import app
 from nanomuckd.mnt import masks, showcase
 from nanomuckd.mnt.api import build_router
+from nanomuckd.models import Job
 from nanomuckd.projects import ProjectService
+from nanomuckd.run_findings import review_run
 
 
 def make(tmp_path: Path):
@@ -157,6 +159,42 @@ def test_mask_set_save_preview_and_export_reads_back_identically(tmp_path: Path)
     assert body["readbackIdentical"] is True and body["fabricationApproved"] is False
     gds = next(a["path"] for a in body["artifacts"] if a["name"] == "maskset.gds")
     assert (root / gds).is_file()
+
+
+def test_the_record_of_a_mask_file_keeps_the_result_of_its_rules(tmp_path: Path) -> None:
+    main, api, path, root = make(tmp_path)
+    query = {"descriptorPath": path}
+    doc = api.get("/api/v1/mnt/masks", params=query).json()["maskset"]
+    doc["drawn"] = [{"layer": "m1", "polygons": [[[0, 0], [4, 0], [4, 100], [0, 100]]]}]
+    fact = {"value": 5, "status": "assumed", "source": "teaching"}
+    unknown = {"value": None, "status": "unknown", "source": None}
+    doc["rules"] = [
+        {"id": "w", "kind": "width", "layer": "m1", "value": fact},
+        {"id": "s", "kind": "space", "layer": "m1", "value": fact},
+        {"id": "x", "kind": "width", "layer": "m1", "value": unknown},
+    ]
+    saved = api.put("/api/v1/mnt/masks", json={**query, "maskset": doc}).json()
+    done = api.post("/api/v1/mnt/masks/export", json={**query, "expectedSha256": saved["sha256"]})
+    body = done.json()
+    said = (
+        "1 rule failed with 1 finding. 1 rule was not checked. 1 rule has no finding, but the "
+        "lab has not confirmed its value."
+    )
+    assert body["rulesSaid"] == said
+    job = json.loads((root / f".wafersmith/runs/{body['id']}/job.json").read_text("utf-8"))
+    assert job["ruleResults"] == {
+        "passed": 0, "review": 1, "failed": 1, "notRun": 1, "findings": 1,
+    }  # fmt: skip
+    # The list of runs, and the review with every rule.
+    overview = main.get("/api/v1/projects/overview", params=query).json()
+    run = next(item for item in overview["runs"] if item["id"] == body["id"])
+    assert (run["state"], run["short"]) == ("review", "1 rule failed")
+    rules = review_run(Job.model_validate(job))["checks"]
+    assert [(rule["id"], rule["status"]) for rule in rules] == [
+        ("w", "failed"), ("s", "review"), ("x", "not_performed"),
+    ]  # fmt: skip
+    assert rules[0]["label"] == "w: width at least 5 µm on m1"
+    assert rules[0]["detail"].startswith("1 finding. Checked by KLayout")
 
 
 def test_a_mask_file_never_leaves_a_shape_out(tmp_path: Path) -> None:
@@ -530,10 +568,30 @@ def test_a_file_that_could_not_be_opened_again_is_not_written(tmp_path: Path) ->
 
     doc = api.get("/api/v1/mnt/masks", params={"descriptorPath": path}).json()["maskset"]
     square = [[0.123456, 0.0], [1.123456, 0.0], [1.123456, 1.0], [0.123456, 1.0]]
-    doc["drawn"] = [{"layer": "m1", "polygons": [square] * 9000}]
+    doc["drawn"] = [{"layer": "m1", "polygons": [square] * 16000}]
     answer = api.put("/api/v1/mnt/masks", json={"descriptorPath": path, "maskset": doc})
     assert answer.status_code == 400 and "1 MB" in answer.json()["detail"]
+    assert "one repeated device" in answer.json()["detail"]  # and a way out
     assert not (root / "mnt" / "masks.json").exists()
+
+
+def test_4001_drawn_wires_can_be_saved(tmp_path: Path) -> None:
+    _, api, path, root = make(tmp_path)
+    query = {"descriptorPath": path}
+    doc = api.get("/api/v1/mnt/masks", params=query).json()["maskset"]
+    wires = [
+        [[0.0, y], [50.0, y], [50.0, y + 0.1], [0.0, y + 0.1]]
+        for y in (round(k * 0.2, 1) for k in range(4001))
+    ]
+    doc["name"] = 'Wires "4001" \\1 – größer'
+    doc["drawn"] = [{"layer": "m1", "polygons": wires}, {"layer": "m1", "polygons": []}]
+    answer = api.put("/api/v1/mnt/masks", json={**query, "maskset": doc})
+    assert answer.status_code == 200, answer.json()["detail"]
+    assert answer.json()["maskset"] == doc
+    text = (root / "mnt" / "masks.json").read_text("utf-8")
+    assert json.loads(text) == doc
+    assert len([line for line in text.splitlines() if line.strip().startswith("[[")]) == 4001
+    assert text.startswith('{\n  "schemaVersion": 1,\n')  # all else as before, line by line
 
 
 def test_a_failed_export_leaves_nothing_behind(tmp_path: Path, monkeypatch) -> None:

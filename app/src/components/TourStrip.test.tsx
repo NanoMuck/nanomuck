@@ -2,6 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkCardShown, useCheckWish } from "../ide/checkWish";
 import { closeDoc, useDocRequest } from "../ide/docs";
 import { LESSONS } from "../learning/ideLessons";
 import { aResult, aRun, plainFacts } from "../learning/tourFacts.fixture";
@@ -11,7 +12,7 @@ import { TourStrip } from "./TourStrip";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let end: (() => Promise<void>) | undefined;
-afterEach(async () => { await end?.(); end = undefined; closeDoc(); });
+afterEach(async () => { await end?.(); end = undefined; closeDoc(); checkCardShown(); });
 
 async function strip(lesson: string | null, facts: Partial<TourFacts> = {}, around: (strip: ReactNode) => ReactNode = item => item) {
   const tour = createTour(() => undefined), execute = vi.fn();
@@ -92,6 +93,16 @@ describe("the strip", () => {
     expect(button("Show me")).toBeUndefined();
     await click("All lessons");
     expect(execute).toHaveBeenLastCalledWith("help.learn");
+  });
+  it("Show me names the card of the checks panel that the step is about, and nothing for the other steps", async () => {
+    function Wish() { return <output>{useCheckWish()?.card ?? "none"}</output>; }
+    const { host, click, execute, tour } = await strip("check", { project: "p", descriptor: { design: {} } as unknown as TourFacts["descriptor"] }, item => <><Wish />{item}</>);
+    await click("Show me");
+    expect(host.querySelector("output")!.textContent).toBe("none");
+    while (tour.view().step!.id !== "check.reset") await click("Skip step");
+    await click("Show me");
+    expect(execute).toHaveBeenLastCalledWith("tools.characterization");
+    expect(host.querySelector("output")!.textContent).toBe("cdc");
   });
   it("explains a step and what to do when it does not work, and opens the help page in the window", async () => {
     function Page() { return <output>{useDocRequest()?.page ?? "none"}</output>; }

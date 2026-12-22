@@ -16,7 +16,15 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictBool
 
-from nanomuckd import __version__, earlier_runs, gds_palette, gds_view, pdks, project_trust
+from nanomuckd import (
+    __version__,
+    earlier_runs,
+    gds_palette,
+    gds_view,
+    pdks,
+    project_trust,
+    schematic_preview,
+)
 from nanomuckd.adapters import (
     LayoutVerificationAdapter,
     LibreLaneAdapter,
@@ -39,6 +47,7 @@ from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.ai_actions import ActionApproval, AiActions, FileProposal
 from nanomuckd.ai_assistant import AiReviewRequest
 from nanomuckd.ai_assistant import review as ai_review
+from nanomuckd.block_files import build_router as build_block_files_router
 from nanomuckd.build_info import revision as build_revision
 from nanomuckd.cell_choice import CellChoice
 from nanomuckd.chip.planner import DRIVE_MODES, SUPPLY, ChipPlanError, librelane_config
@@ -57,6 +66,7 @@ from nanomuckd.experiments.models import (
     ExperimentRequest,
     PromotionRequest,
 )
+from nanomuckd.file_upload import build_router as build_file_upload_router
 from nanomuckd.flow_steps import (
     LIVE_PREFIX,
     debug_commands,
@@ -69,11 +79,14 @@ from nanomuckd.flow_steps import (
 from nanomuckd.flows import FlowFailed, FlowRegistry
 from nanomuckd.freshness import bridge_decks, staleness
 from nanomuckd.guide import chip_guide
+from nanomuckd.import_proposal import build_router as build_import_proposal_router
 from nanomuckd.inference_api import build_router as build_inference_router
 from nanomuckd.interop import export_handoff, import_rtl, portability
 from nanomuckd.jobs import FlowJobManager, JobManager
+from nanomuckd.jobs.build_slot import BuildSlot
 from nanomuckd.jobs.flow_manager import active_job_ids, owned_job_ids
 from nanomuckd.jobs.manager import UNOWNED_STAGE, copies
+from nanomuckd.jobs.memory_watch import MEMINFO
 from nanomuckd.librelane_vars import LibreLaneCatalogue, OverrideError, resolve_overrides
 from nanomuckd.microfab_data_api import build_router as build_microfab_data_router
 from nanomuckd.microfabrication_device import RECORDS as micro_records
@@ -82,6 +95,8 @@ from nanomuckd.mixed_bridge import (
     SignalHandoffRequest,
     bridge_pwm,
     export_signal_handoff,
+    pwm_voltage,
+    signal_defaults,
 )
 from nanomuckd.mnt.api import build_router as build_mnt_router
 from nanomuckd.models import (
@@ -122,6 +137,8 @@ from nanomuckd.projects import (
     ProjectError,
     ProjectService,
 )
+from nanomuckd.projects.location import build_location_router
+from nanomuckd.projects.plain_errors import plain
 from nanomuckd.readiness import build_router as build_readiness_router
 from nanomuckd.repair import build_router as build_repair_router
 from nanomuckd.repair import busy_from_activity
@@ -212,6 +229,10 @@ flow_registry.register(orfs)
 flow_jobs = FlowJobManager(librelane, events, projects, STAGES)
 orfs_jobs = FlowJobManager(orfs, events, projects,
                            [(stage, label) for stage, _, label in ORFS_STAGES])
+# A build that needs more memory than Linux has says so in its log.
+flow_jobs.memory_read = orfs_jobs.memory_read = lambda: runtime.read_text(MEMINFO)
+# One chip build at a time; the next one waits in line.
+flow_jobs.slot = orfs_jobs.slot = BuildSlot()
 runtime_setup = WslSetupManager()
 toolchain = ToolchainService(runtime)
 interactive_tools = InteractiveToolManager(runtime, projects)
@@ -283,6 +304,14 @@ app.include_router(sysinfo_router)
 app.include_router(default_folder_router)
 # The files another person needs (share screen): GET /api/v1/projects/declared-files. Reads only.
 app.include_router(build_declared_files_router(projects))
+# Where a file of a project lies, for "Show in Explorer": GET /api/v1/projects/location.
+app.include_router(build_location_router(projects))
+# "Add files" for what is no text, as bytes: PUT /api/v1/projects/upload.
+app.include_router(build_file_upload_router(projects))
+# The GDS, the LEF and the Verilog frame of a layout that passed its check, for a chip.
+app.include_router(build_block_files_router(projects, layout_jobs))
+# What an RTL folder holds, for the import form: POST /api/v1/projects/import-proposal. Reads only.
+app.include_router(build_import_proposal_router())
 # The first failure of a simulation job, read from its log: GET /api/v1/jobs/{job_id}/sim-events.
 app.include_router(build_sim_events_router(lambda job_id: get_job(job_id), projects))
 
@@ -445,7 +474,7 @@ app.add_middleware(TrustBoundary, origin_allowed=ide_origin_allowed)
 
 
 def bad_request(error: ProjectError) -> HTTPException:
-    return HTTPException(status_code=400, detail=str(error))
+    return HTTPException(status_code=400, detail=plain(str(error)))
 
 
 @app.get("/api/v1/health", response_model=ReleaseHealth)
@@ -926,37 +955,11 @@ async def render_project_schematic(request: SchematicRenderRequest) -> FileRespo
     root, path = request.root, request.path
     try:
         project_trust.require_trust(root)
-        source = projects._inside_root(root, path)  # noqa: SLF001
-        if source.suffix.lower() != ".sch" or not source.is_file():
-            raise ProjectError("Select a project-contained Xschem .sch file")
-        probe = await runtime.tool_version("xschem")
-        if not probe:
-            raise HTTPException(status_code=409, detail="Xschem is unavailable in the runtime")
-        root_path = Path(root).expanduser().resolve(strict=True)
-        preview_directory = root_path / ".wafersmith" / "previews"
-        preview_directory.mkdir(parents=True, exist_ok=True)
-        preview = preview_directory / f"{source.stem}.svg"
-        preview.unlink(missing_ok=True)  # never answer with a picture this run did not write
-        command = [
-            "xschem",
-            "-x",
-            "-q",
-            "--svg",
-            "--plotfile",
-            preview.relative_to(root_path).as_posix(),
-            source.relative_to(root_path).as_posix(),
-        ]
-
-        async def discard_output(_: str) -> None:
-            return None
-
-        result = await runtime.run(command, root_path, discard_output, asyncio.Event())
-        if result.returncode != 0 or not preview.is_file():
-            raise HTTPException(status_code=409, detail="Xschem could not render this schematic")
-        return FileResponse(preview, media_type="image/svg+xml",
+        picture = await schematic_preview.render(runtime, projects, root, path)
+        return FileResponse(picture, media_type="image/svg+xml",
                             headers={"Cache-Control": "no-store"})
-    except HTTPException:
-        raise
+    except schematic_preview.SheetNotDrawn as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     except (ProjectError, OSError) as error:
         raise bad_request(ProjectError(str(error))) from error
 
@@ -1134,10 +1137,21 @@ def bridge_digital_pwm(request: SimulationStartRequest) -> dict[str, str | int |
         artifact = next(a for a in source_job.artifacts if a.name.endswith(".vcd"))
         vcd = projects._inside_root(project.root, artifact.path)  # noqa: SLF001
         targets = bridge_decks(project.descriptor)
-        count = bridge_pwm(projects, project.root, targets, vcd)
+        count = bridge_pwm(projects, project.root, targets, vcd, pwm_voltage(project.descriptor))
         return {"edges": count, "paths": targets, "sourceJob": source_job.id}
     except (ProjectError, BridgeError, OSError) as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/api/v1/mixed/defaults")
+def digital_signal_defaults(descriptorPath: str = Query(), job: str | None = Query(default=None),
+                            artifactPath: str | None = Query(default=None)) -> dict:
+    """The voltage of a 1 in this project, a recorded simulation and the names of its signals."""
+    try:
+        project = projects.open(descriptorPath)
+        return signal_defaults(projects, project, jobs.list(), job, artifactPath)
+    except (ProjectError, OSError) as error:
+        raise bad_request(ProjectError(str(error))) from error
 
 
 @app.post("/api/v1/mixed/signal-handoff")
@@ -1154,9 +1168,12 @@ def export_digital_signals(request: SignalHandoffRequest, http: Request) -> dict
         if not any(artifact.path == request.artifactPath and artifact.path.lower().endswith(".vcd")
                    for artifact in source.artifacts):
             raise BridgeError("Select a recorded VCD artifact from that simulation")
-        if (not source.inputFingerprint
-                or source.inputFingerprint != projects.input_fingerprint(project)):
-            raise BridgeError("Simulation evidence is stale or lacks provenance; rerun it first")
+        old = staleness(
+            source.model_dump(), project.descriptor, projects.input_fingerprint(project)
+        )
+        if not source.inputFingerprint or old:
+            raise BridgeError("This simulation is out of date: "
+                              f"{old or 'its files are not known'}. Run it again.")
         path = projects._inside_root(project.root, request.artifactPath)  # noqa: SLF001
         return export_signal_handoff(projects, project, request, path)
     except (ProjectError, BridgeError, OSError, UnicodeError) as error:
@@ -1278,9 +1295,11 @@ async def start_asic_flow(request: AsicFlowStartRequest) -> Job:
         if full and not request.again and (going := _build_under_way(project.root)):
             raise HTTPException(409, {
                 "code": "already_building", "job": going.id,
-                "startedAt": (going.startedAt or going.createdAt).isoformat(),
-                "message": "This chip is being built already. Watch that build, or start another "
-                           "one with Build chip."})
+                "startedAt": going.startedAt.isoformat() if going.startedAt else None,
+                "status": going.status,
+                "message": "This chip "
+                + ("waits in line to be" if going.status == "queued" else "is being")
+                + " built already. Watch that build, or start another one with Build chip."})
         options = {}
         if request.toStep:
             options["toStep"] = request.toStep
@@ -1376,6 +1395,15 @@ async def recheck_job(job_id: str, request: RecheckRequest) -> Job:
         raise bad_request(ProjectError(str(error))) from error
     if job is None:
         raise HTTPException(status_code=404, detail="No finished ASIC build with that id")
+    return job
+
+
+@app.post("/api/v1/jobs/{job_id}/start-now", response_model=Job)
+async def start_job_now(job_id: str) -> Job:
+    """Starts a chip build that waits in line, beside the one that runs."""
+    job = await _build_jobs(job_id).start_now(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
     return job
 
 
@@ -2203,7 +2231,8 @@ def project_overview(descriptorPath: str = Query()) -> dict:
     try:
         return overview(projects.open(descriptorPath), projects,
                         owned=lambda: owned_job_ids((*job_managers(), orfs_jobs)),
-                        scratch_root=scratch_root)  # asked only while a build runs
+                        scratch_root=scratch_root,  # asked only while a build runs
+                        stopping=lambda: flow_jobs.stopping() | orfs_jobs.stopping())
     except (ProjectError, OSError) as error:
         raise bad_request(ProjectError(str(error))) from error
 
@@ -2500,6 +2529,7 @@ def add_waiver(request: WaiverRequest) -> dict:
     from datetime import UTC, datetime
 
     from nanomuckd.guide import _jobs
+    from nanomuckd.run_verdict import is_open
 
     try:
         project = projects.open(request.descriptorPath)
@@ -2510,12 +2540,12 @@ def add_waiver(request: WaiverRequest) -> dict:
                   if item["id"] == request.check), None)
     if check is None:
         raise HTTPException(status_code=404, detail="No such check in that build")
-    if check["status"] != "review":
+    if not is_open(check):
         raise HTTPException(status_code=409, detail=(
-            f"Only review findings can be waived; {check['label']} is {check['status']}: "
+            f"Only findings to look at can be accepted; {check['label']} is {check['status']}: "
             "fix it instead"))
     if len(request.reason.strip()) < 10 or not request.author.strip():
-        raise HTTPException(status_code=400, detail="A waiver needs a reason (at least 10 "
+        raise HTTPException(status_code=400, detail="Accepting needs a reason (at least 10 "
                                                     "characters) and an author")
     descriptor = dict(project.descriptor)
     waivers = [item for item in descriptor.get("waivers") or []

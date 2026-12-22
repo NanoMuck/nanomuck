@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from nanomuckd.app import app
 from nanomuckd.projects import ProjectService
 from nanomuckd.targets import tinytapeout as tt
+from nanomuckd.targets import wafer_space
 from nanomuckd.targets.tt_export import (
     ExportError,
     export_repository,
@@ -154,6 +156,29 @@ def test_export_refuses_without_a_fresh_accepted_build(tmp_path: Path) -> None:
         export_repository(project, projects)
 
 
+@pytest.mark.parametrize(("day", "last", "written"), [
+    ("2999-12-31", "Submit through the Tiny Tapeout app before the shuttle deadline",
+     "3. Submit through the Tiny Tapeout app before the shuttle deadline. Check the current\n"
+     "   deadline and price there.\n"),
+    ("2026-11-30", "This round closed on 2026-11-30: keep the export and look for the next "
+                   "round on tinytapeout.com",
+     "3. This round closed on 2026-11-30. Keep this folder and look for the next round on\n"
+     "   tinytapeout.com.\n")])
+def test_the_last_step_after_an_export_fits_the_date(tmp_path: Path, monkeypatch, day: str,
+                                                     last: str, written: str) -> None:
+    projects, project = _project(tmp_path)
+    descriptor = json.loads(json.dumps(project.descriptor))
+    descriptor["target"]["info"]["author"] = "Ada"
+    project = projects.save_settings(project.descriptorPath, project.descriptor, descriptor)
+    _fake_build(project, projects)
+    monkeypatch.setitem(tt.SHUTTLES, tt.PROFILE, replace(tt.DEFAULT, deadline=day))
+    result = export_repository(project, projects)
+    assert result["next"][-1] == last
+    bringup = (Path(project.root) / result["path"] / "docs/bringup.md").read_text(encoding="utf-8")
+    assert f"\n{written}\n## External hardware\n" in bringup
+    assert bringup.count("deadline") == (0 if "closed" in last else 2)
+
+
 def test_export_writes_the_official_layout(tmp_path: Path) -> None:
     projects, project = _project(tmp_path)
     descriptor = json.loads(json.dumps(project.descriptor))
@@ -276,6 +301,23 @@ def test_every_round_says_what_a_project_needs_for_it() -> None:
     assert ihp["process"] == "IHP SG13CMOS5L" and ihp["deadline"] == "2027-03-08"
     assert ihp["tiles"][0] == "1x1" and "8x4" in ihp["tiles"]
     json.dumps(rounds)
+
+
+def test_the_schema_names_process_and_library_of_every_round() -> None:
+    """Project settings read them from the schema: they must be the ones the service builds with."""
+    target = json.loads((Path(__file__).parents[2] / "schemas/project.schema.json").read_text(
+        encoding="utf-8"))["properties"]["target"]
+    noted = target["x-profiles"]
+    assert list(noted) == target["properties"]["profile"]["enum"]
+    assert set(noted) == set(tt.SHUTTLES) | set(wafer_space.RUNS)
+    for profile, shuttle in tt.SHUTTLES.items():
+        assert (noted[profile]["pdk"], noted[profile]["scl"]) == (shuttle.pdk, shuttle.scl)
+    for profile in wafer_space.RUNS:
+        assert noted[profile]["pdk"] == "gf180mcuD"
+        assert noted[profile]["scl"] == {name: domain.scl
+                                         for name, domain in wafer_space.DOMAINS.items()}
+    fields = set().union(*(item["fields"] for item in noted.values()))
+    assert fields | {"profile"} == set(target["properties"])
 
 
 @pytest.mark.parametrize("item", tt.rounds(), ids=lambda item: item["shuttle"])

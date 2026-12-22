@@ -602,8 +602,8 @@ def evaluate(run: Path, chip_drc: dict[str, BuildCheck] | None = None,
             elif configured:
                 status, detail = "missing", f"{variable} is set but the step did not execute."
             else:
-                status, detail = ("not_performed", "Disabled in the chip settings. Required by "
-                                  "shuttle targets.")
+                status, detail = ("not_performed", "Left out: it is off in the chip settings. "
+                                  "A factory round asks for it.")
             checks.append(BuildCheck(
                 id=check_id, label=label, status=status, required=configured,
                 step=step.name if step else None, detail=detail))

@@ -42,6 +42,7 @@ class FakeLayoutRuntime(Runtime):
     waveform = "0 0 1.8\n1.2e-8 1.8 0\n"
     drawn_pins = "A Y VDD VSS"  # of the node samples, in the order that Magic writes
     absent: tuple[str, ...] = ()  # ends of paths that are not installed
+    outline = "MACRO {cell}\n  SIZE 10.000 BY 20.000 ;\nEND {cell}\n"  # "": Magic writes none
     newer_magic = False  # tests/daemon/test_newer_magic.py is about a runtime that has it
 
     def status(self) -> RuntimeStatus:
@@ -80,6 +81,10 @@ class FakeLayoutRuntime(Runtime):
                 )
             else:
                 (run_dir / "layout.gds").write_bytes(b"gds")
+                if self.outline and (lef := re.search(r"lef write (\S+)", script)):
+                    cell = re.match(r"load \S+/(\S+)\.mag\n", script)[1]
+                    (cwd / lef[1]).write_text(self.outline.replace("{cell}", cell),
+                                              encoding="utf-8")
                 (run_dir / "extracted.spice").write_text(".subckt sky130_inv\n.ends\n")
                 (run_dir / "parasitic.spice").write_text(
                     f".subckt sky130_inv\n.ends\n.subckt inverter {self.drawn_pins}\n.ends\n")
@@ -135,7 +140,8 @@ async def test_layout_job_runs_drc_extract_render_and_lvs(tmp_path: Path) -> Non
     assert [command[0] for command in current.commands] == [
         "env", "klayout", "klayout", "netgen"]
     assert {artifact.name for artifact in current.artifacts} >= {
-        "layout.png", "layout.gds", "drc.json", "lvs.json", "extracted.spice", "parasitic.spice"
+        "layout.png", "layout.gds", "drc.json", "lvs.json", "extracted.spice", "parasitic.spice",
+        "block.lef",
     }
 
 
@@ -200,6 +206,8 @@ async def test_post_layout_transient_requires_verified_source_and_exports_wavefo
         await asyncio.sleep(0.01)
     assert current.status == "succeeded"
     assert current.kind == "post_layout_simulation"
+    # For the name of this run beside others: the drawn cell and the corner of its models.
+    assert current.runOptions == {"circuit": "sky130_inv", "corner": "tt"}
     assert [command[0] for command in current.commands] == ["cp", "env"]
     assert {artifact.name for artifact in current.artifacts} == {
         "waveforms.csv", "postlayout.cir", "parasitic.spice", ".spiceinit",
@@ -246,6 +254,7 @@ async def test_rc_transient_uses_verified_layout_and_reports_real_components(
         await asyncio.sleep(0.01)
     assert current.status == "succeeded"
     assert current.kind == "rc_transient"
+    assert current.runOptions == {"circuit": "sky130_inv", "corner": "tt"}
     assert [command[0] for command in current.commands] == ["env", "cp", "env"]
     assert {artifact.name for artifact in current.artifacts} >= {
         "rc.spice", "rc-summary.json", "waveforms.csv",
@@ -350,7 +359,10 @@ async def test_sky130_gives_the_tools_exactly_these_commands(tmp_path: Path) -> 
         "/pdk/sky130A/libs.tech/netgen/sky130A_setup.tcl", f"{run_dir}/lvs.json", "-json"]
     script = (Path(job.projectRoot) / run_dir / "verify.tcl").read_text(encoding="utf-8")
     assert script.index("drc style drc(full)") < script.index("drc check")
-    assert script.index("parasitic.spice") < script.index("gds write") < script.index("drc euclid")
+    assert (script.index("parasitic.spice") < script.index("gds write")
+            < script.index("lef write") < script.index("drc euclid"))
+    # A fault of this command must not end the script: the rules are counted after it.
+    assert f"if {{[catch {{lef write {run_dir}/block.lef -pinonly}} fault]}} " in script
     counts = json.loads((Path(job.projectRoot) / run_dir / "drc.json").read_text(encoding="utf-8"))
     assert counts["violations"] == 0 and counts["klayout"]["rules"] == 2
     assert "[nanomuck] Magic design rules: 0 finding(s)" in job.logs
@@ -358,6 +370,15 @@ async def test_sky130_gives_the_tools_exactly_these_commands(tmp_path: Path) -> 
     assert ("[nanomuck] Netgen: layout and reference match (2 devices, 6 nets and 6 pins)"
             in job.logs)
     assert job.toolVersions["layout-verification"] == "8.3.623, 1.5, 0.30"
+
+
+async def test_a_layout_without_an_outline_still_passes(tmp_path: Path) -> None:
+    runtime = FakeLayoutRuntime()
+    runtime.outline = ""
+    job = await verify(tmp_path, runtime)
+    assert job.status == "succeeded", job.error
+    assert "block.lef" not in {artifact.name for artifact in job.artifacts}
+    assert any("Magic wrote no outline (LEF)." in line for line in job.logs)
 
 
 async def test_the_foundry_rules_can_fail_a_layout_that_magic_accepts(tmp_path: Path) -> None:
@@ -574,6 +595,20 @@ async def test_the_drawn_circuit_has_the_pins_in_the_order_of_the_reference(
     assert ".subckt inverter a y VDD VSS\n.ends" in drawn
     assert any("order of reference/inverter.spice" in line for line in job.logs)
     assert "circuit-from-layout.spice" in {item.name for item in job.artifacts}
+
+
+@AFTER_THE_LAYOUT
+async def test_a_bench_in_the_order_of_the_drawing_is_stopped_with_the_right_line(
+    tmp_path: Path, adapter_class, deck: str,
+) -> None:
+    runtime = FakeLayoutRuntime()
+    runtime.drawn_pins = "VSS A VDD Y"
+    old = "* bench\nVDD vdd 0 3.3\nVIN a 0 0\nX1 0 a vdd y inverter\n.end\n"
+    run_dir, job = await after_layout(tmp_path, runtime, adapter_class, bench=old)
+    assert job.status == "failed"
+    assert "the pins stand in the order of the drawing (VSS A VDD Y)" in job.error
+    assert "Write this line instead: X1 a y vdd 0 inverter" in str(job.errorDetails)
+    assert not (run_dir / deck).exists()
 
 
 async def test_a_reference_of_the_kit_keeps_the_order_of_the_drawing(tmp_path: Path) -> None:

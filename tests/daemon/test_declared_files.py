@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from nanomuckd.app import app
 from nanomuckd.declared_files import FIELDS, USED_AT, share_list, uses, with_path_changed
 from nanomuckd.design_suite import DesignSuite
-from nanomuckd.freshness import settings_digest, staleness
+from nanomuckd.freshness import changed_files, settings_digest, staleness
 from nanomuckd.projects import ProjectService
 from nanomuckd.submission import prepare_submission
 
@@ -265,12 +265,18 @@ def test_a_cace_result_is_old_when_the_process_changes():
     assert len(set(digests)) == 3
 
 
+def kind_reading(name: str) -> str:
+    """A kind of run that reads this file of the mixed project."""
+    return ("tapeout_signoff" if name in MNT else "layout_verification" if name[:7] == "layout/"
+            else "post_layout_simulation" if name[:3] == "tb/" else "analog_simulation")
+
+
 @pytest.mark.parametrize("name", [*MNT, *DECKS])
 def test_a_result_is_old_when_a_mask_file_or_an_included_deck_changes(projects, mixed, name):
-    before = projects.input_fingerprint(mixed)
-    job = {"kind": "analog_simulation", "inputFingerprint": before,
-           "settingsDigest": settings_digest(mixed.descriptor, "analog_simulation")}
-    assert staleness(job, mixed.descriptor, projects.input_fingerprint(mixed)) is None
+    before, kind = projects.input_fingerprint(mixed), kind_reading(name)
+    job = {"kind": kind, "inputFingerprint": before,
+           "settingsDigest": settings_digest(mixed.descriptor, kind)}
+    assert changed_files(job, projects.input_fingerprint(mixed)) == []
     with Path(mixed.root, name).open("a", encoding="utf-8") as handle:
         handle.write(" ")
     now = projects.input_fingerprint(mixed)

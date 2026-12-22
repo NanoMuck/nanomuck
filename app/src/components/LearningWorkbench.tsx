@@ -10,6 +10,7 @@ import { LearningExperiment } from "./LearningExperiment";
 import { courseBrief, courseSupport } from "../learning/courseStructure";
 import { DigitalOrientation } from "./DigitalOrientation";
 import { Explain } from "./Prose";
+import "./learning-workbench.css";
 
 const STATUS_LABEL: Record<LessonStatus, string> = {
   explore: "Explore", not_started: "Not started", failing: "Not passing yet", changed: "Changed — check fails",
@@ -24,6 +25,13 @@ function allInputs(names: string[]): Pins[] {
 /** Narrow windows start with the course map collapsed, so the lab is on the first screen. */
 function wideEnoughForMap(): boolean {
   try { return !window.matchMedia("(max-width: 760px)").matches; } catch { return true; }
+}
+/** From this inside width on the map has a column beside the editor and "Try it" (learning-workbench.css). */
+const MAP_WIDTH = 900;
+/** The width that the style sheet's container rules see: without the padding and the scroll bar. */
+function insideWidth(element: HTMLElement): number {
+  const style = getComputedStyle(element);
+  return element.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
 }
 const samePins = (a: Pins, b: Pins) => Object.keys(a).every(key => a[key] === b[key]);
 /** A safe file name for the learner's chip: its CHIP name, else the lesson id. */
@@ -54,14 +62,29 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
   const [message, setMessage] = useState<string | null>(null);
   const [embedded, setEmbedded] = useState(false);
   const [mapOpen, setMapOpen] = useState(wideEnoughForMap);
+  /** The draft that the starter took the place of, for each lesson, until it is brought back. */
+  const [kept, setKept] = useState<Record<string, string>>({});
   const root = useRef<HTMLElement | null>(null);
   const asked = useRef(ide?.asked);
   useEffect(() => { if (ide?.ide && ide.asked !== asked.current) setView({ kind: "journey" }); asked.current = ide?.asked; }, [ide]);
   // A narrow tile (even in a wide window) also starts with the map collapsed.
   useLayoutEffect(() => {
-    const width = root.current?.getBoundingClientRect().width ?? 0;
-    if (width > 0 && width <= 760) setMapOpen(false);
+    if (root.current && root.current.clientWidth > 0 && insideWidth(root.current) < MAP_WIDTH) setMapOpen(false);
   }, []);
+  // What was chosen begins at its heading. Not when the course opens, and only this panel scrolls, never the window around it.
+  const shown = useRef(view);
+  useEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    const panel = root.current, heading = panel?.querySelector<HTMLElement>(".learn-main h2");
+    if (!panel || !heading) return;
+    const place = panel.getBoundingClientRect(), under = heading.getBoundingClientRect().top - place.top;
+    if (under < 0 || under > place.height / 3) panel.scrollTop += under - 8;
+    // The arrow keys go through the list of lessons: it keeps the keyboard.
+    if (document.activeElement instanceof HTMLSelectElement && panel.contains(document.activeElement)) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, [view]);
   // Damaged saved data is kept untouched until the learner downloads it or starts fresh.
   const [damaged, setDamaged] = useState<string | undefined>(loaded.damaged);
   const fileInput = useRef<HTMLInputElement | null>(null);
@@ -95,7 +118,20 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
   const edit = (id: string, source: string) => setState(current => ({ ...current, drafts: { ...current.drafts, [id]: source } }));
   const toggle = (name: string) => lesson && setToggles(current => ({ ...current, [lesson.id]: { ...pins, [name]: (pins[name] ? 0 : 1) as Bit } }));
   const showHint = (id: string) => setState(current => ({ ...current, hintsShown: { ...current.hintsShown, [id]: (current.hintsShown[id] ?? 0) + 1 } }));
-  const reset = (id: string) => { setState(current => { const drafts = { ...current.drafts }; delete drafts[id]; return { ...current, drafts }; }); setConfirmReset(false); };
+  /** The editor gets the keyboard, so that Ctrl+Z brings the draft back at once. */
+  const reset = (id: string, draft: string) => {
+    setKept(current => ({ ...current, [id]: draft }));
+    setState(current => { const drafts = { ...current.drafts }; delete drafts[id]; return { ...current, drafts }; });
+    setConfirmReset(false);
+    root.current?.querySelector<HTMLElement>(".learn-editor")?.focus();
+  };
+  /** A text begun in between is kept in its turn: nothing is lost either way. */
+  const bringBack = (id: string, now: string, starter: string) => {
+    setKept(({ [id]: _, ...others }) => now === starter ? others : { ...others, [id]: now });
+    edit(id, kept[id]);
+    setConfirmReset(false);
+    root.current?.querySelector<HTMLElement>(".learn-editor")?.focus();
+  };
 
   const save = (content: string, name: string, type = "application/json") => {
     try {
@@ -125,6 +161,12 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
     setMessage(`Imported ${Object.keys(incoming.drafts).length} draft(s); every lesson was checked again.${incoming.ignored.length ? ` Ignored unknown or invalid entries: ${incoming.ignored.join(", ")}.` : ""}`);
   };
 
+  /** The later gates that pass now and are built from this one, directly or through another. */
+  const passingUsers = (id: string): GateLesson[] => {
+    const uses = (entry: GateLesson): boolean => entry.prerequisites.some(needed => { const lower = byId.get(needed); return needed === id || (lower !== undefined && uses(lower)); });
+    return lessons.filter(entry => progress[entry.id]?.status === "passed" && uses(entry));
+  };
+  const lost = lesson && confirmReset ? passingUsers(lesson.id) : [];
   const nextLesson = lessons.find(entry => progress[entry.id]?.status !== "passed");
   const projectStatus = (project: RoadmapProject) => {
     const local = project.localLessons.filter(id => id !== intro.id);
@@ -213,11 +255,13 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
           {item.status === "blocked" && <p className="learn-warning" role="note">This chip uses your {item.waitingFor.map(id => byId.get(id)?.title ?? id).join(", ")} chip{item.waitingFor.length > 1 ? "s" : ""}, which {item.waitingFor.length > 1 ? "do" : "does"} not pass yet. Finish {item.waitingFor.length > 1 ? "them" : "it"} first: <button className="link" onClick={() => select({ kind: "lesson", id: item.waitingFor[0] })}>go to {byId.get(item.waitingFor[0])?.title}</button>.</p>}
           {item.status === "changed" && <p className="learn-warning" role="note">This passed before, but the check fails now: this chip or one it uses has changed since.</p>}
           <label className="learn-editor-label" htmlFor={`learn-hdl-${lesson.id}`}>Your HDL {lesson.prerequisites.length > 0 && <small>· you may use Nand and your {lesson.prerequisites.map(id => byId.get(id)?.title ?? id).join(", ")} chips</small>}</label>
-          <textarea id={`learn-hdl-${lesson.id}`} className="learn-editor" aria-label="HDL source" spellCheck={false} value={item.draft} onChange={event => edit(lesson.id, event.target.value)} rows={Math.max(10, item.draft.split("\n").length + 1)} />
+          <textarea id={`learn-hdl-${lesson.id}`} className="learn-editor" aria-label="HDL source" spellCheck={false} value={item.draft} onChange={event => edit(lesson.id, event.target.value)}
+            onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z" && item.draft === lesson.starter && kept[lesson.id] !== undefined) { event.preventDefault(); bringBack(lesson.id, item.draft, lesson.starter); } }} rows={Math.max(10, item.draft.split("\n").length + 1)} />
           <div className="learn-actions">
             {lesson.id !== intro.id && (confirmReset
-              ? <span role="alert">Replace your draft with the starter? <button onClick={() => reset(lesson.id)}>Replace</button> <button onClick={() => setConfirmReset(false)}>Keep my draft</button></span>
+              ? <span role="alert">Replace your draft with the starter? {lost.length > 0 && <>{lost.length} later {lost.length === 1 ? "gate that passes uses this one: it stops" : "gates that pass use this one: they stop"} passing until this one passes again. </>}You can bring your draft back. <button onClick={() => reset(lesson.id, item.draft)}>Replace</button> <button onClick={() => setConfirmReset(false)}>Keep my draft</button></span>
               : <button disabled={item.draft === lesson.starter} onClick={() => setConfirmReset(true)}>Reset to starter…</button>)}
+            {kept[lesson.id] !== undefined && !confirmReset && <button onClick={() => bringBack(lesson.id, item.draft, lesson.starter)} title="Put back the text that stood here before the starter (Ctrl+Z)">Bring my draft back</button>}
             <button onClick={() => save(item.draft, hdlFileName(item.draft, lesson.id), "text/plain")} title="Save this draft as an .hdl file you can open in the official Web IDE">Download HDL</button>
             {lesson.hints.length > 0 && (state.hintsShown[lesson.id] ?? 0) < lesson.hints.length && <button onClick={() => showHint(lesson.id)}>Show a hint ({(state.hintsShown[lesson.id] ?? 0) + 1} of {lesson.hints.length})</button>}
           </div>
@@ -229,10 +273,10 @@ export function LearningWorkbench({ engine, lessons, intro, storage, onClose, id
         </article>
         <aside className="learn-live" aria-label="Live circuit">
           <h3>Try it</h3>
-          <LearningExperiment key={lesson.id} lesson={lesson} pins={pins} live={live} source={item.draft} />
           <div className="learn-toggles" role="group" aria-label="Inputs">{lesson.inputs.map(name => <button key={name} aria-pressed={pins[name] === 1} aria-label={`Input ${name} is ${pins[name]}`} onClick={() => toggle(name)}><span>{name}</span><b>{pins[name]}</b></button>)}</div>
           <div className="learn-outputs" aria-label="Outputs">{lesson.outputs.map(name => { const expected = lesson.expected(pins)[name]; const actual = live?.outputs[name]; return <div key={name} className={actual === undefined ? "" : actual === expected ? "ok" : "bad"}>
             <span>{name}</span><b aria-label={`Output ${name}`}>{actual ?? "?"}</b><small>expected {expected}</small></div>; })}</div>
+          <LearningExperiment key={lesson.id} lesson={lesson} pins={pins} live={live} source={item.draft} />
           <h4>Gate trace <small>{live ? `${live.trace.length} NAND evaluation(s)` : ""}</small></h4>
           <p className="learn-small">Every NAND your circuit actually used for these inputs, by instance path. This is logic, not physical timing.</p>
           {live && <ol className="learn-trace">{live.trace.slice(0, 200).map(gate => <li key={gate.id}><code>{gate.id}</code>{" "}

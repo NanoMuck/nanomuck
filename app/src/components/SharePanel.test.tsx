@@ -29,11 +29,11 @@ const lab = (): ShareList => ({
 const nothingToPin = { ...unpinned, options: [{ ...unpinned.options[0], available: false, reason: "The installed toolchain matches no known bundle exactly, so there is no bundle to pin to.", request: null }] };
 
 let close = async () => {};
-async function open(share = true) {
+async function open(share = true, beforeAction: () => Promise<void> = async () => {}) {
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   close = async () => { await act(async () => root.unmount()); host.remove(); };
   const onWorkflow = vi.fn(), onShareShown = vi.fn();
-  await act(async () => root.render(<DesignSuitePanel project={project} beforeAction={async () => {}} share={share} onShareShown={onShareShown} onWorkflow={onWorkflow} />));
+  await act(async () => root.render(<DesignSuitePanel project={project} beforeAction={beforeAction} share={share} onShareShown={onShareShown} onWorkflow={onWorkflow} />));
   const button = (name: string) => [...host.querySelectorAll("button")].find(item => (item.getAttribute("aria-label") ?? item.textContent) === name)!;
   const tick = (path: string) => [...host.querySelectorAll("label")].find(item => item.textContent!.trim().startsWith(path))!.querySelector("input")!;
   const press = (target: HTMLElement) => act(async () => target.click());
@@ -95,10 +95,60 @@ it("shows where the ZIP is and its SHA-256, each with a Copy button", async () =
     const ui = await open();
     await ui.make();
     expect(ui.text()).toContain("Send the ZIP and its SHA-256 to the other person.");
-    await ui.press(ui.button("Copy the ZIP file"));
+    await ui.press(ui.button("Copy path"));
     await ui.press(ui.button("Copy the SHA-256"));
     expect(writeText.mock.calls).toEqual([["C:\\chips\\Jürgen\\lab\\.wafersmith\\exports\\lab-0123456789ab.zip"], ["ab".repeat(32)]]);
   } finally { vi.unstubAllGlobals(); }
+});
+
+it("the answer stands directly under the button, comes into view and has the focus; a look at another tab moves nothing", async () => {
+  const shown = vi.fn(); Element.prototype.scrollIntoView = shown;
+  try {
+    const ui = await open();
+    vi.mocked(api.exportSuite).mockRejectedValueOnce(new Error("The disk is full"));
+    await ui.make();
+    const row = () => ui.button("Create the ZIP").parentElement!;
+    expect(row().nextElementSibling!.getAttribute("role")).toBe("alert");
+    expect(row().nextElementSibling!.textContent).toBe("The disk is full");
+    expect(document.activeElement).toBe(row().nextElementSibling);
+    await ui.press(ui.button("Create the ZIP"));
+    expect(ui.text()).not.toContain("The disk is full");
+    expect(row().nextElementSibling!.textContent).toContain("The ZIP is ready.");
+    expect(document.activeElement).toBe(row().nextElementSibling);
+    expect(shown).toHaveBeenCalledTimes(2);
+    await ui.press(ui.button("AI assistant")); await ui.press(ui.button("Share / import"));
+    expect(ui.text()).toContain("The ZIP is ready.");
+    expect(shown).toHaveBeenCalledTimes(2);
+  } finally { delete (Element.prototype as Partial<Element>).scrollIntoView; }
+});
+
+it("keeps the reason why there is no ZIP for a person who looked at another tab meanwhile", async () => {
+  const ui = await open();
+  let fail = (_: Error) => {};
+  vi.mocked(api.exportSuite).mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  await ui.make();
+  await ui.press(ui.button("Tools & workflow"));
+  await act(async () => fail(new Error("The disk is full")));
+  expect(ui.text()).not.toContain("The disk is full"); // it belongs to the other tab
+  await ui.press(ui.button("Share / import"));
+  expect(ui.button("Create the ZIP").parentElement!.nextElementSibling!.textContent).toBe("The disk is full");
+  await ui.make();
+  expect(ui.text()).not.toContain("The disk is full"); expect(ui.text()).toContain("The ZIP is ready.");
+});
+
+it("a file that cannot be saved first is the answer under the button, and the older ZIP is not called ready", async () => {
+  const save = vi.fn(async () => {});
+  const ui = await open(true, save);
+  await ui.make();
+  expect(ui.text()).toContain("The ZIP is ready.");
+  save.mockRejectedValueOnce(new Error("src/lab.sv could not be saved"));
+  await ui.press(ui.button("Create the ZIP"));
+  const answer = ui.button("Create the ZIP").parentElement!.nextElementSibling!;
+  expect(answer.textContent).toBe("src/lab.sv could not be saved");
+  expect(document.activeElement).toBe(answer);
+  expect(ui.text()).not.toContain("The ZIP is ready.");
+  expect(ui.host.querySelectorAll("[role=alert]")).toHaveLength(1);
+  expect(api.exportSuite).toHaveBeenCalledTimes(1);
 });
 
 it("stops when the project names another file since the list was read, and keeps what was unticked", async () => {

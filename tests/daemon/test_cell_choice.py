@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+import shutil
 import time
 from pathlib import Path
 
+import pytest
 from nanomuckd.cell_choice import (
     CellChoice,
     build_facts,
@@ -97,6 +100,7 @@ def _build(root: Path, job: str, age: float) -> Path:
         folder = run / "55-openroad-stapostpnr" / corner
         folder.mkdir(parents=True)
         (folder / "max.rpt").write_text(REPORT, encoding="utf-8")
+    (run / "55-openroad-stapostpnr" / "state_out.json").write_text("{}", encoding="utf-8")
     (run / "31-openroad-stamidpnr" / "x").mkdir(parents=True)
     (run / "53-odb-cellfrequencytables").mkdir()
     (run / "53-odb-cellfrequencytables" / "cell.rpt").write_text(COUNTS, encoding="utf-8")
@@ -112,12 +116,65 @@ def test_the_newest_build_gives_the_slow_steps_and_the_counts(tmp_path: Path) ->
     facts = build_facts(tmp_path, "gf180mcu_fd_sc_mcu7t5v0")
     assert facts is not None
     assert (facts["run"], facts["step"]) == ("asic-new", "55-openroad-stapostpnr")
+    assert facts["final"] is True
     assert facts["corners"] == ["max_ss_125C_4v50", "max_tt_025C_5v00"]
     assert facts["slowest"] == [
         {"name": "gf180mcu_fd_sc_mcu7t5v0__nor4_1", "short": "nor4_1", "delayNs": 0.724,
          "count": 7},
         {"name": "gf180mcu_fd_sc_mcu7t5v0__buf_1", "short": "buf_1", "delayNs": 0.218,
          "count": 31}]
+
+
+def _stopped(root: Path, job: str, step: str, delay: str, ended: bool) -> Path:
+    """A build that was stopped in or soon after this timing step; it is newer than the others."""
+    run = root / ".wafersmith" / "runs" / job / "design" / "runs" / job
+    folder = run / step / "nom_tt_025C_5v00"
+    folder.mkdir(parents=True)
+    (folder / "max.rpt").write_text(REPORT.replace("0.723844", delay), encoding="utf-8")
+    if ended:
+        (run / step / "state_out.json").write_text("{}", encoding="utf-8")
+    stamp = time.time() + 60
+    os.utime(run, (stamp, stamp))
+    return run
+
+
+@pytest.mark.parametrize(("step", "ended"), [
+    ("12-openroad-staprepnr", True), ("55-openroad-stapostpnr", False)],
+    ids=["before placement", "in the middle of the last timing"])
+def test_a_build_that_was_stopped_early_does_not_replace_the_times_of_a_whole_one(
+        tmp_path: Path, step: str, ended: bool) -> None:
+    _build(tmp_path, "asic-whole", 0)
+    choice = CellChoice(None)  # type: ignore[arg-type]
+    library = "gf180mcu_fd_sc_mcu7t5v0"
+    before = choice._facts(tmp_path, library)
+    stopped = _stopped(tmp_path, "asic-stopped", step, "0.300000", ended)
+    after = choice._facts(tmp_path, library)
+    assert after == before and after is not None
+    assert (after["run"], after["slowest"][0]["delayNs"]) == ("asic-whole", 0.724)
+    shutil.rmtree(tmp_path / ".wafersmith/runs/asic-whole")
+    alone = choice._facts(tmp_path, library)
+    if not ended:
+        assert alone is None  # some of its cases only
+        return
+    assert alone is not None and (alone["run"], alone["final"]) == ("asic-stopped", False)
+    assert alone["slowest"][0]["delayNs"] == 0.3 and alone["counts"] == {}
+    # Routing began: a timing step of the way has no list of paths.
+    (stopped / "31-openroad-stamidpnr").mkdir()
+    (stopped / "31-openroad-stamidpnr" / "state_out.json").write_text("{}", encoding="utf-8")
+    routed = build_facts(tmp_path, library)
+    assert routed is not None and routed["step"] == "12-openroad-staprepnr"
+
+
+@pytest.mark.parametrize("other", [{"runOptions": {"block": "cpu"}},
+                                   {"experiment": {"experimentId": "exp-1", "candidateId": "c1"}}],
+                         ids=["block", "candidate"])
+def test_the_counts_are_those_of_the_chip_not_of_a_block_or_a_candidate(tmp_path, other) -> None:
+    chip, part = _build(tmp_path, "asic-chip", 60), _build(tmp_path, "asic-part", 0)
+    for run, more in ((chip, {}), (part, other)):
+        (run.parents[2] / "job.json").write_text(json.dumps(
+            {"id": run.name, "kind": "asic_flow", "status": "succeeded", **more}), encoding="utf-8")
+    facts = build_facts(tmp_path, "gf180mcu_fd_sc_mcu7t5v0")
+    assert facts is not None and facts["run"] == "asic-chip"
 
 
 class Library:

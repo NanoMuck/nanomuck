@@ -75,6 +75,39 @@ it("says that the picture and the checks are from another text until the ones of
   expect([result(), sign()]).toEqual(["failed", ""]);
 });
 
+/** What stands directly after the button, or after the row it is in. */
+const under = (text: string) => (button(text).closest(".micro-actions") ?? button(text)).nextElementSibling as HTMLElement | null;
+
+it("masks: a refused text is said under the button, and a broken text is said although an older message stood there", async () => {
+  await open("Masks");
+  await type("Mask set JSON", wide);
+  service.previewMasks.mockRejectedValueOnce(new Error("Device beam-50: Free length must be a number of at least 1"));
+  await press("Draw and check without saving");
+  expect(under("Draw and check without saving")!.textContent).toBe("Device beam-50: Free length must be a number of at least 1");
+  expect(document.activeElement).toBe(under("Draw and check without saving"));
+  field("Mask set JSON").focus();
+  await type("Mask set JSON", wide.slice(0, -1)); // the last bracket is gone
+  expect(document.body.textContent).not.toContain("Free length");
+  expect(document.querySelector(".mnt-masks [role=alert]")!.textContent).toContain("not valid JSON");
+  expect(document.activeElement).toBe(field("Mask set JSON"));
+  await type("Mask set JSON", wide);
+  await press("Draw and check without saving");
+  expect(under("Draw and check without saving")!.textContent).toBe("Drawn and checked: the picture and the rules above are from this text.");
+});
+
+it("process: a refused step is said under the button that drew it, and a good drawing too", async () => {
+  await open("Process");
+  await type("Process JSON", field("Process JSON").value.replace("Nanowire", "Thin wire"));
+  service.simulate.mockRejectedValueOnce(new Error("Step 3 (depo): this kind of step is not known"));
+  await press("Draw without saving");
+  expect(under("Draw without saving")!.textContent).toBe("Step 3 (depo): this kind of step is not known");
+  expect(document.querySelectorAll("[role=alert]")).toHaveLength(1);
+  await press("Draw without saving");
+  expect(under("Draw without saving")!.textContent).toBe("Drawn: the picture above is from this text.");
+  await type("Process JSON", field("Process JSON").value.replace("Thin", "Wide"));
+  expect(document.body.textContent).not.toContain("Drawn: the picture");
+});
+
 it("draws the saved process again when the text is typed back to it", async () => {
   await open("Process");
   const saved = field("Process JSON").value;

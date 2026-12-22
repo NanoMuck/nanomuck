@@ -89,6 +89,14 @@ describe("openPanel: one panel, in its home region, and nothing else", () => {
     togglePanel(host, "results");
     expect(calls).toEqual(["unmount:results", "mount:results", "activate:results@right", "unmount:results"]);
   });
+  it("a toggle brings a panel that is open behind another tab to the front, and closes it when it is there", () => {
+    const { host, calls } = fake(["problems"]);
+    const front = new Set<string>();
+    const seen = { ...host, isShown: (id: PanelId) => front.has(id), activate: (id: string, home: Region) => { front.add(id); host.activate(id, home); } };
+    togglePanel(seen, "problems");
+    togglePanel(seen, "problems");
+    expect(calls).toEqual(["mount:problems", "activate:problems@bottom", "unmount:problems"]);
+  });
   it("no command except the toggles closes a panel, even with every panel open and the busiest state", () => {
     const everything = state({ blocks: ["core"], flowJob: "asic", dirty: true, trashed: true, selection: "clk", outputActive: true, crossProbe: true, embedded: true,
       open: Object.fromEntries(PANELS.map(panel => [panel.id, true])) as Record<PanelId, boolean> });
@@ -153,6 +161,9 @@ describe("the menu button: File, Edit, Run, Tools, Terminal, View and Help", () 
   it("Edit, Run, Tools and Terminal hold what people look for there, and grey rows say why", () => {
     const labels = (name: string) => labelsOf(submenu(appMenu(state()), name).items);
     expect(labels("Edit")).toEqual(["Undo", "Redo", "Find", "Replace", "Go to line…", "Toggle comment", "Format document", "Select all", "Find in files…"]);
+    const may = (id: string, patch: Partial<CommandState>) => { const now = state({ editor: false, ...patch }); return findCommand(id, now)!.enabled(now) === true; };
+    expect(["edit.undo", "edit.redo", "edit.actions.find"].map(id => may(id, { drawing: true }))).toEqual([true, true, false]); // a drawing has its own steps, and nothing else of a text editor
+    expect([may("edit.undo", {}), may("edit.undo", { drawing: true, outputActive: true }), may("edit.undo", { drawing: true, nativeVisible: true })]).toEqual([false, false, false]);
     expect(labels("Run")).toEqual(["Simulate RTL", "Build ASIC", "-", "Runs (all jobs of this project)", "Inspect ASIC run steps…", "Build experiments…", "Run options…"]);
     expect(labels("Tools").filter(label => label !== "-")).toHaveLength(11);
     expect(labels("Terminal")).toEqual(["New terminal", "Toggle terminal panel", "New terminal in the open file's folder", "New terminal in the latest ASIC run"]);
@@ -172,7 +183,7 @@ describe("the menu button: File, Edit, Run, Tools, Terminal, View and Help", () 
   it("Layout lists the four stages with a check on the current one, then Expand, Reset and the gate schematic", () => {
     const stages = (patch: Partial<CommandState>) => rows(appMenu(state(patch))).filter(node => node.command.startsWith("stage."));
     expect(stages({ stage: "build" }).map(node => [node.label, node.shortcut, node.checked])).toEqual([["Write", "Alt+1", false], ["Simulate", "Alt+2", false], ["Build", "Alt+3", true], ["Review", "Alt+4", false]]);
-    expect(rows(appMenu(state({ expanded: true }))).find(node => node.command === "panel.expand")).toMatchObject({ label: "Restore panel size", shortcut: "Ctrl+M" });
+    expect(rows(appMenu(state({ expanded: true }))).find(node => node.command === "panel.expand")).toMatchObject({ label: "Restore panel size", shortcut: "Alt+M" });
     for (const node of rows(appMenu(nothing)).filter(candidate => candidate.command.startsWith("stage.") || ["panel.expand", "layout.reset", "view.gates"].includes(candidate.command))) expect(node.reason, node.command).toBe("Open a project first.");
     expect(rows(appMenu(state({ asic: false }))).find(node => node.command === "view.gates")?.reason).toBe("This project has no ASIC flow.");
     expect(stages({ file: false, workspace: false }).map(node => node.reason)).toEqual(Array(4).fill("Open a file first."));
@@ -229,10 +240,12 @@ describe("what each command does when it runs", () => {
     ["run.steps", ["inspectSteps()"], { flowJob: "asic" }], ["run.experiments", ["openExperiments()"]], ["run.options", ["openRunOptions()"]],
     ["tools.chip", ['openDialog("chip")']], ["tools.guide", ['openDialog("chip-guide")']], ["tools.nodes", ['openDialog("process-nodes")']], ["tools.sdc", ["createConstraints()"]],
     ["tools.tinytapeout", ['openDialog("tiny-tapeout")']], ["tools.hierarchy", ['openDialog("hierarchy")']], ["tools.waferspace", ['openDialog("wafer-space")']],
-    ["ide.settings", ['openDialog("ide-settings")']], ["tools.updates", ['openDialog("ide-settings")']], ["project.settings", ["openProjectSettings()"]],
+    ["ide.settings", ['openDialog("ide-settings")']], ["tools.updates", ['openDialog("updates")']], ["project.settings", ["openProjectSettings()"]],
     ["tools.runtime", ["openRuntimeSetup()"]], ["tools.recheck", ["recheckTools()"]], ["tools.readiness", ["openSetup()"]],
     ["tools.diagnostics", ['openDiagnostics("repair")']], ["tools.diagnostics-bundle", ['openDiagnostics("bundle")']],
     ["tools.suite", ["mount:suite", "activate:suite@centre"]], ["tools.characterization", ["mount:characterization", "activate:characterization@centre"]],
+    ["tools.signal-to-analog", ['openDialog("signal-to-analog")']],
+    ["tools.lint", ["mount:characterization", "activate:characterization@centre"]],
     ["tools.results", ['showResults("outputs")']], ["tools.run-review", ['showResults("review")']],
     ["tools.microfabrication", ['openDialog("microfabrication")']], ["tools.learning", ["mount:learning", "activate:learning@centre"]],
     ["tools.xschem", ['launchTool("xschem")']], ["tools.magic", ['launchTool("magic")']], ["tools.klayout", ['launchTool("klayout")']], ["tools.openroad", ['launchTool("openroad")']],
@@ -240,12 +253,12 @@ describe("what each command does when it runs", () => {
     ["terminal.toggle", ["mount:terminal", "activate:terminal@bottom"]],
     ["help.learn", ['openDialog("learn")']], ["help.learn-step", ['openDialog("learn-step")']],
     ["help.tools", ['openDialog("tool-guide")']], ["help.shortcuts", ['openDialog("shortcuts")']], ["help.about", ['openDialog("about")']], ["palette.open", ['openDialog("palette")']],
-    ["panel.expand", ['window("expand")']], ["panel.close", ['window("close")']], ["panel.popout", ['window("pop-out")']], ["layout.reset", ['window("reset")']],
+    ["panel.expand", ['window("expand")']], ["panel.close", ['window("close")']], ["panel.popout", ['window("pop-out")']], ["panel.close-others", ['window("close-others")']], ["layout.reset", ['window("reset")']],
     ["view.inference-open", ["mount:inference", "activate:inference@centre"]], ["view.flow-open", ["mount:flow", "activate:flow@right"]], ["view.pipeline-open", ["mount:pipeline", "activate:pipeline@right"]],
     ["view.design-health", ["mount:design-health", "activate:design-health@centre", "refreshOverview()"]],
     ["tools.cross-probe", ["toggleCrossProbe()"]],
     ["view.split-output", ["splitOutput()"], { outputActive: true }], ["view.clear-selection", ["clearSelection()"], { selection: "clk" }],
-    ["view.review-workspace", ['showDock("problems")', "mount:results", "activate:results@right"]],
+    ["view.review-workspace", ["mount:results", "activate:results@right", 'showDock("problems")']],
   ];
   it.each(cases)("%s", (id, expected, patch) => {
     const { outcome, calls } = run(id, patch);
@@ -269,7 +282,7 @@ describe("what each command does when it runs", () => {
     }
     expect(executeCommand("no.such.command", { state: state(), context: fake().context })).toContain("Unknown command");
   });
-  it("Focus editor is gone: Expand (Ctrl+M) is the one way to give a panel the whole workspace, and it closes nothing", () => {
+  it("Focus editor is gone: Expand (Alt+M) is the one way to give a panel the whole workspace, and it closes nothing", () => {
     expect(findCommand("workspace.focus-editor", state())).toBeUndefined();
     expect(run("panel.expand").calls).toEqual(['window("expand")']);
   });
@@ -342,11 +355,13 @@ describe("keyboard shortcuts", () => {
     ["Ctrl+Alt+1 (AltGr) is left alone", { key: "1", code: "Digit1", altKey: true, ctrlKey: true }, undefined], ["Alt+Shift+1 is left alone", { key: "!", code: "Digit1", altKey: true, shiftKey: true }, undefined],
     ["Ctrl+=", { key: "=", ctrlKey: true }, "view.zoom-in"], ["Ctrl++", { key: "+", ctrlKey: true, shiftKey: true }, "view.zoom-in"], ["Ctrl+-", { key: "-", ctrlKey: true }, "view.zoom-out"], ["Ctrl+0", { key: "0", ctrlKey: true }, "view.zoom-reset"],
     ["Ctrl+Shift+B is not Explorer", { key: "B", ctrlKey: true, shiftKey: true }, undefined], ["plain s", { key: "s" }, undefined],
-    ["Ctrl+M belongs to the workspace", { key: "m", ctrlKey: true }, undefined], ["Ctrl+F is Monaco's", { key: "f", ctrlKey: true }, undefined],
+    ["Ctrl+M belongs to the workspace and the text", { key: "m", ctrlKey: true }, undefined], ["Alt+M belongs to the workspace", { key: "m", altKey: true }, undefined],
+    ["Shift+Alt+F", { key: "F", altKey: true, shiftKey: true }, "edit.editor.action.formatDocument"],
+    ["Ctrl+F is Monaco's", { key: "f", ctrlKey: true }, undefined],
   ];
   it.each(cases)("%s", (_name, event, command) => { expect(matchShortcut(key(event))?.command).toBe(command); });
-  it("the terminal shortcuts and F5 say why they did nothing; the others stay silent", () => {
-    expect(SHORTCUTS.filter(shortcut => shortcut.explain).map(shortcut => shortcut.keys)).toEqual(["Ctrl+Shift+`", "Ctrl+`", "F5"]);
+  it("the terminal shortcuts, F5 and Format document say why they did nothing; the others stay silent", () => {
+    expect(SHORTCUTS.filter(shortcut => shortcut.explain).map(shortcut => shortcut.keys)).toEqual(["Ctrl+Shift+`", "Ctrl+`", "F5", "Shift+Alt+F"]);
     expect(executeCommand("run.primary", { state: state({ busy: true }), context: fake().context })).toBe("Another action is still running.");
     expect(executeCommand("terminal.new", { state: nothing, context: fake().context })).toBe("Open a project to start a terminal.");
   });
@@ -356,6 +371,14 @@ describe("keyboard shortcuts", () => {
   it("every shortcut is in the Keyboard shortcuts help", () => {
     const documented = new Set(HELP_SHORTCUTS.flatMap(([keys]) => keys.split(" / ")));
     for (const shortcut of SHORTCUTS) expect(documented.has(shortcut.keys), shortcut.keys).toBe(true);
+  });
+  it("Format document is grey for a file without a formatter and says why, in the menu, in the search and with its key", () => {
+    const why = "There is no formatter for Verilog files yet.", verilog = state({ format: why }), id = "edit.editor.action.formatDocument";
+    expect(rows(appMenu(verilog)).find(node => node.command === id)).toMatchObject({ reason: why });
+    expect(paletteEntries({ state: verilog, context: fake().context }).find(entry => entry.id === id)).toMatchObject({ reason: why });
+    expect(run(id, { format: why })).toEqual({ outcome: why, calls: [] });
+    expect(run(id, { format: why, editor: false }).outcome).toBe("Open a text file in the editor first.");
+    expect(run(id, { format: true }).calls).toEqual(['editorAction("editor.action.formatDocument")']);
   });
   it("F5 runs the primary action only when it can run", () => {
     expect(run("run.primary").calls).toEqual(["primaryRun()"]);

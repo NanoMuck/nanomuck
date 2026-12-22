@@ -3,9 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { artifactSummary, candidateProblem, formatDelta, formatMetric, groupArtifacts, metricDelta, parseCandidateValues } from "../experiments/format";
+import { artifactSummary, candidateProblem, formatDelta, formatMetric, groupArtifacts, metricDelta, parseCandidateValues, splitColumns } from "../experiments/format";
 import type { Experiment, ExperimentCandidate, ExperimentCatalogue, ExperimentPlan, ProjectInfo } from "../types";
-import { ExperimentsPanel } from "./ExperimentsPanel";
+import { ExperimentsPanel, sameNumbers } from "./ExperimentsPanel";
 
 vi.mock("../api/client", () => ({ api: {
   experimentCatalogue: vi.fn(), listExperiments: vi.fn(), previewExperiment: vi.fn(), createExperiment: vi.fn(),
@@ -86,6 +86,16 @@ const waitForDebounce = () => act(async () => { await new Promise((resolve) => s
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = null; vi.clearAllMocks(); document.body.innerHTML = ""; });
 
 describe("experiment formatting", () => {
+  it("marks a run as the same as the baseline only when every number is the same and there are some", () => {
+    const three = [metric("setup_wns", 0.3, "ns"), metric("area", 12, "um^2"), metric("hold_wns", 0.1, "ns"), metric("power_total", null, "W")];
+    const baseline = candidate("baseline", { isBaseline: true, measurements: three });
+    expect(sameNumbers(candidate("c01", { measurements: three }), baseline)).toBe(true);
+    expect(sameNumbers(baseline, baseline)).toBe(false);
+    expect(sameNumbers(candidate("c01", { measurements: three }), undefined)).toBe(false);
+    expect(sameNumbers(candidate("c01", { measurements: [metric("setup_wns", 0.31, "ns"), ...three.slice(1)] }), baseline)).toBe(false);
+    expect(sameNumbers(candidate("c01", { measurements: three.map(item => ({ ...item, value: null })) }), candidate("baseline", { isBaseline: true, measurements: three.map(item => ({ ...item, value: null })) }))).toBe(false);
+  });
+
   it("never renders a missing measurement as zero", () => {
     expect(formatMetric(null, "W")).toBe("unavailable");
     expect(formatMetric(undefined, "ns")).toBe("unavailable");
@@ -129,6 +139,18 @@ describe("experiment formatting", () => {
 });
 
 describe("Experiments panel setup", () => {
+  it("says for which run a queued experiment waits, and for how long, under its name", async () => {
+    const since = new Date(Date.now() - 21 * 60_000 - 5_000).toISOString();
+    const waits = experiment({ status: "queued", candidates: [candidate("baseline", { isBaseline: true, status: "pending" })], notes: [{ at: since, message: "Waits for Stopwatch (ASIC build). One run of this tool goes at a time.", waitsFor: "Stopwatch (ASIC build)", since }] });
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    vi.mocked(api.listExperiments).mockResolvedValue([waits]);
+    const { host } = await render();
+    expect(host.querySelector(".experiment-heading")!.textContent).toContain("Queued: waits for Stopwatch (ASIC build, 21 min so far)");
+    vi.mocked(api.listExperiments).mockResolvedValue([{ ...waits, status: "running", candidates: [candidate("baseline", { isBaseline: true, status: "running" })] }]);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1600)); });
+    expect(host.querySelector(".experiment-heading")!.textContent).not.toContain("waits for");
+  });
+
   it("previews every candidate configuration and the run count before starting", async () => {
     vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
     vi.mocked(api.listExperiments).mockResolvedValue([]);
@@ -209,8 +231,8 @@ describe("Experiments panel comparison", () => {
     const { host } = await render();
     const table = host.querySelector('[aria-label="Comparison"]')!;
     const headers = [...table.querySelectorAll("th")].map((th) => th.textContent);
-    expect(headers.slice(0, 6)).toEqual(["Run", "Status", "Process", "Artifacts", "Timing", "Verification evidence"]);
-    expect(headers).toContain("Setup worst slackns");
+    expect(headers.slice(0, 3)).toEqual(["Run", "Status", "Setup worst slackns"]); // the numbers first
+    expect(headers.slice(-4)).toEqual(["Timing", "Verification evidence", "Process", "Artifacts"]);
     expect(table.querySelector("th[title*='timing__setup__ws']")).not.toBeNull();
     const rows = [...table.querySelectorAll("tbody tr")];
     expect(rows).toHaveLength(3);
@@ -222,6 +244,28 @@ describe("Experiments panel comparison", () => {
     expect(rows[2].textContent).toContain("Did not complete");
     expect(rows[2].querySelectorAll("td.metric.unavailable")).toHaveLength(2);
     expect(host.textContent).toContain("No winner is inferred");
+  });
+
+  it("shows the numbers that differ, and those that are equal in all runs on request", async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    const whole = experiment(), equal = (value: number | null) => [metric("drc", value, ""), metric("lvs", 0, "")].map(item => ({ ...item, label: item.id }));
+    whole.candidates = whole.candidates.map((item, index) => ({ ...item, measurements: [...item.measurements, ...(index < 2 ? equal(7) : equal(null))] }));
+    vi.mocked(api.listExperiments).mockResolvedValue([whole]);
+    const { host } = await render();
+    const headers = () => [...host.querySelectorAll('[aria-label="Comparison"] th')].map(th => th.textContent).join("|");
+    const box = [...host.querySelectorAll("label")].find(label => label.textContent === "Also the 2 values that are equal in all runs")!.querySelector("input")!;
+    expect(headers()).not.toContain("drc"); // the third run failed and has no number: it says so itself
+    await act(async () => box.click());
+    expect(headers()).toContain("drc");
+    expect(headers().indexOf("Setup worst slack")).toBeLessThan(headers().indexOf("drc"));
+  });
+
+  it("keeps a number in sight that a finished run does not have, that differs in a failed run, or that has nothing to be compared with", () => {
+    const [first, second, failed] = experiment().candidates, ids = (...values: [typeof first, number | null][]) => splitColumns(experiment({ candidates: values.map(([item, value]) => ({ ...item, measurements: [metric("drc", value, "")] })) })).same.map(column => column.id);
+    expect(ids([first, 0], [second, 0], [failed, null])).toEqual(["drc"]);
+    expect(ids([first, 0], [second, null])).toEqual([]);
+    expect(ids([first, 0], [second, 0], [failed, 12])).toEqual([]);
+    expect(ids([first, 0])).toEqual([]);
   });
 
   it.each([[1, "1 run"], [3, "3 runs"]])("counts the runs of an experiment in the list: %i", async (count, words) => {
@@ -258,7 +302,7 @@ describe("Experiments panel comparison", () => {
     const { host, handlers } = await render();
     await act(async () => { button(host, "c01").click(); });
     expect(host.textContent).toContain("Evidence (kept separate on purpose)");
-    await act(async () => { button(host, "Review promotion").click(); });
+    await act(async () => { button(host, "Use in project").click(); });
     const review = host.querySelector('[aria-label="Promotion review"]')!;
     expect(review.textContent).toContain("default");
     expect(review.textContent).toContain("40 %");
@@ -283,7 +327,7 @@ describe("Experiments panel comparison", () => {
     });
     const { host } = await render();
     await act(async () => { button(host, "c01").click(); });
-    await act(async () => { button(host, "Review promotion").click(); });
+    await act(async () => { button(host, "Use in project").click(); });
     expect(host.querySelector<HTMLInputElement>('[aria-label="Confirm promotion"]')!.disabled).toBe(true);
     expect(button(host, "Apply to working project").disabled).toBe(true);
     expect(host.textContent).toContain("active runs");

@@ -11,6 +11,7 @@ import {
 import { Box, Braces, ChevronDown, ChevronRight, Folder, Layers } from "lucide-react";
 import { MenuList, type MenuEntry } from "../../ui/Menu";
 import { ContextMenu } from "./ContextMenu";
+import { signalOfDecl, toAnalogEntry } from "./toAnalog";
 import { childrenOf, scopeTree, subtreeDeclCount, type ScopeIndex } from "../model/hierarchy";
 import {
   NO_PARENT, NO_STORE, cleanDisplayText, declCount, filterDecls, isAlias, keyAt, nameAt, pathAt, rangeText, scopeNameAt, scopePathAt, aliasTarget,
@@ -344,6 +345,8 @@ export interface SignalTreeProps {
   onAdd?: ((decls: number[], info: AddInfo) => void) | undefined;
   onLoadMore?: ((decls: number[]) => void) | undefined;
   onClose?: (() => void) | undefined;
+  /** The menu of a signal then has "Use in an analog circuit…". */
+  onUseInAnalog?: ((signal: { path: string; width: number }) => void) | undefined;
   /** Moves focus into the browser: the filter field or the list. A new `n` asks again. */
   focusRequest?: { target: "filter" | "list"; n: number } | undefined;
   /** The height of the list in px (the container's own height when absent). */
@@ -602,7 +605,8 @@ export function SignalTree(props: SignalTreeProps) {
   const menuEntries = (row: TreeRow): MenuEntry[] => (choosing
     ? [{ id: "toggle", label: S.tree.toggleChoice, shortcut: "Space", onSelect: () => { toggleChoice(row); setMenu(null); } }]
     : row.kind === "signal"
-      ? [{ id: "add", label: S.tree.addSignal, shortcut: "Enter", onSelect: () => { addRow(row, false); setMenu(null); } }]
+      ? [{ id: "add", label: S.tree.addSignal, shortcut: "Enter", onSelect: () => { addRow(row, false); setMenu(null); } },
+        ...toAnalogEntry(props.onUseInAnalog && (signal => { setMenu(null); props.onUseInAnalog!(signal); }), () => signalOfDecl(header, row.decl))]
       : [
         { id: "scope", label: S.tree.addScope, shortcut: "A", onSelect: () => { addRow(row, false); setMenu(null); } },
         { id: "recursive", label: S.tree.addRecursively, shortcut: "Shift+A", onSelect: () => { addRow(row, true); setMenu(null); } },

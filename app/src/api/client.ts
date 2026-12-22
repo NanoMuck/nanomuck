@@ -1,3 +1,4 @@
+import { nativeSize } from "../ide/nativeSize";
 import type {
   CellChoices,
   ChipPlanResult,
@@ -97,6 +98,7 @@ export const api = {
     method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ descriptorPath: project.descriptorPath, expectedDescriptor: project.descriptor, descriptor }),
   }),
+  importProposal: (root: string) => request<import("../components/RtlHandoffPanel").ImportProposal>("/api/v1/projects/import-proposal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root }) }),
   importRtl: (config: { root: string; name: string; top: string; sources: string[]; testbenches: string[]; testbenchTop: string | null; includeDirs: string[]; dependencies: string[]; defines: Record<string, string>; clockPort: string | null; clockPeriodNs: number | null }) =>
     request<ProjectInfo>("/api/v1/projects/import-rtl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) }),
   portability: (descriptorPath: string) => request<{ status: string; readyForTapeout: false; inputs: string[]; findings: { severity: "blocker" | "warning"; code: string; detail: string; path: string | null; line: number | null }[]; platforms: { name: string; support: string }[] }>(`/api/v1/projects/portability?descriptorPath=${encodeURIComponent(descriptorPath)}`),
@@ -141,7 +143,7 @@ export const api = {
   launchEmbeddedTool: (tool: "xschem" | "magic" | "klayout" | "openroad" | "yosys" | "gtkwave", projectRoot: string, path?: string, pdk?: import("../types").PdkNode, scl?: string, top?: string, focus?: string, focusNets?: string[], markers?: string) =>
     request<ToolLaunch>("/api/v1/tools/embedded", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tool, projectRoot, path, pdk, scl, top, focus, focusNets, markers }),
+      body: JSON.stringify({ tool, projectRoot, path, pdk, scl, top, focus, focusNets, markers, ...nativeSize() }),
     }),
   drcFindings: (descriptorPath: string, jobId: string) =>
     request<{ gds: string | null; findings: import("../types").DrcFinding[]; truncated: boolean; /** Findings of a layout check without coordinates. */ leftOut?: number }>(`/api/v1/projects/drc-findings?descriptorPath=${encodeURIComponent(descriptorPath)}&jobId=${encodeURIComponent(jobId)}`),
@@ -188,6 +190,9 @@ export const api = {
   /** The same route for code that fetches by itself (the waveform engine): no token in the URL; it travels as a header. */
   rawFileRequest: (root: string, path: string) => ({ url: `${HTTP_BASE}/api/v1/projects/raw?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`, headers: tokenHeaders() }),
   /** `expected` is the text last read or written here: when the file holds another one by now, nothing is written (`fileChanged`). */
+  /** A file of this PC as it is, for what is no text. */
+  uploadFile: (descriptorPath: string, path: string, file: Blob, replace: boolean) =>
+    send(`/api/v1/projects/upload?descriptorPath=${encodeURIComponent(descriptorPath)}&path=${encodeURIComponent(path)}&replace=${replace}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: file }).then(() => undefined),
   writeFile: (root: string, path: string, content: string, expected?: string) =>
     request<void>("/api/v1/projects/file", {
       method: "PUT",
@@ -242,6 +247,12 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ descriptorPath }),
+    }),
+  makeBlockFiles: (descriptorPath: string, jobId: string, overwrite: boolean) =>
+    request<{ state: "made" | "exists"; files: string[]; message: string }>("/api/v1/layout/block-files", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ descriptorPath, jobId, overwrite }),
     }),
   startPostLayoutTransient: (descriptorPath: string) =>
     request<Job>("/api/v1/layout/transient", {
@@ -378,6 +389,8 @@ export const api = {
   recheckJob: (jobId: string, descriptorPath: string) => request<Job>(`/api/v1/jobs/${encodeURIComponent(jobId)}/recheck`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath }) }),
   cancelJob: (jobId: string) =>
     request<Job>(`/api/v1/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST" }),
+  startJobNow: (jobId: string) =>
+    request<Job>(`/api/v1/jobs/${encodeURIComponent(jobId)}/start-now`, { method: "POST" }),
   artifactUrl: (jobId: string, path: string) =>
     `${HTTP_BASE}/api/v1/jobs/${encodeURIComponent(jobId)}/artifacts/${path
       .split("/")

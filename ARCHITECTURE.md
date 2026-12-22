@@ -1,6 +1,6 @@
 # Architecture
 
-Describes version 0.5.0-rc.6. The plan for the
+Describes version 0.5.0-rc.7. The plan for the
 first long-term-support release is [docs/LTS_RELEASE_CHECKLIST.md](docs/LTS_RELEASE_CHECKLIST.md); the
 toolchain and project-lock model is [docs/TOOLCHAIN_PINNING.md](docs/TOOLCHAIN_PINNING.md).
 
@@ -123,7 +123,7 @@ Public HTTP routes are under `/api/v1`. The event endpoint is `/ws/v1/events`. O
   "payload": {
     "protocolVersion": 1,
     "daemon": "nanomuckd",
-    "version": "0.5.0-rc.6"
+    "version": "0.5.0-rc.7"
   }
 }
 ```

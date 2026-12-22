@@ -136,6 +136,9 @@ class NewerMagic:
     warning: str
 
 
+RUNTIME_MAGIC = (8, 3, 623)
+
+
 @dataclass(frozen=True)
 class Magic:
     """The Magic for one process, from ``magic_for``."""
@@ -148,7 +151,9 @@ class Magic:
 
     @property
     def newer(self) -> bool:
-        return self.version is not None
+        """Newer than the runtime's own."""
+        number = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", self.version or "")
+        return bool(number) and tuple(map(int, number.groups())) > RUNTIME_MAGIC
 
 
 @dataclass(frozen=True)
@@ -170,6 +175,7 @@ class Node:
     domains: dict[str, Domain]
     klayout_drc_asset: str | None = None  # pinned runset under targets/pdks/<family>
     notes: tuple[str, ...] = ()
+    core_volts: float | None = None  # when every cell library of it runs at this voltage
     toolchain: Toolchain | None = None  # None: the runtime's own LibreLane builds it
     newer_magic: NewerMagic | None = None  # None: the Magic of that LibreLane draws it
 
@@ -196,7 +202,7 @@ NODES: dict[str, Node] = {
                 "ChipFoundry Caravel-based SKY130 shuttles"),
         license="Apache-2.0", librelane_pin="8afc8346a57fe1ab7934ba5a6056ea8b43078e71",
         default_scl="sky130_fd_sc_hd", scls=("sky130_fd_sc_hd", "sky130_fd_sc_hvl"),
-        supplies="1.8 V core, 3.3 V I/O",
+        supplies="1.8 V core, 3.3 V I/O", core_volts=1.8,
         analog=Analog(  # recorded runs; one file holds every device
             model_files=(ModelFile("libs.tech/ngspice/sky130.lib.spice", _transistors("tt")),),
             spinit="libs.tech/ngspice/spinit", xschemrc="libs.tech/xschem/xschemrc",
@@ -315,7 +321,7 @@ NODES: dict[str, Node] = {
         routes=("IHP open MPW runs",),
         license="Apache-2.0", librelane_pin="c4b8b4e5e7a05f375cca3815d51b3a37721fbf5c",
         default_scl="sg13g2_stdcell", scls=("sg13g2_stdcell",),
-        supplies="1.2 V core, 3.3 V I/O",
+        supplies="1.2 V core, 3.3 V I/O", core_volts=1.2,
         analog=Analog(
             # Sections: the ".LIB" lines of ngspice/models/corner*.lib at this revision.
             model_files=(
@@ -374,7 +380,7 @@ NODES: dict[str, Node] = {
         routes=("Tiny Tapeout IHP shuttle TTIHP27a",),
         license="Apache-2.0", librelane_pin="e73adb4045731ddec21634146d536380057f6a26",
         default_scl="sg13cmos5l_stdcell", scls=("sg13cmos5l_stdcell",),
-        supplies="1.2 V core, 3.3 V I/O",
+        supplies="1.2 V core, 3.3 V I/O", core_volts=1.2,
         analog=Analog(
             # Sections: the ".LIB" lines of ngspice/models/corner*.lib at this revision.
             model_files=(
@@ -439,6 +445,7 @@ NODES: dict[str, Node] = {
         process="7 nm predictive FinFET (academic)", status="learning", fabricable=False,
         routes=(), license="BSD-3-Clause", librelane_pin=None,
         default_scl="asap7sc7p5t", scls=("asap7sc7p5t",), supplies="0.7 V",
+        core_volts=0.7,
         analog=None, physical=None,
         domains={
             "digital": Domain("experimental", "Learning flow: OpenROAD-flow-scripts (one "
@@ -458,6 +465,20 @@ def node(pdk: str) -> Node | None:
     return NODES.get(pdk)
 
 
+def library_volts(pdk: str, scl: str | None = None) -> float | None:
+    """The voltage a cell library of ``pdk`` is timed at, from the name of its typical timing file
+    (tt_025C_5v00, typ_1p20V_25C). Without ``scl`` it is the library that a build takes. None for a
+    library that this program does not know."""
+    profile = node(pdk)
+    if profile is None:
+        return None
+    timing = profile.physical.typical_liberty if profile.physical else {}
+    name = timing.get(scl or profile.default_scl or "", "")
+    if volts := re.search(r"_(\d)[vp](\d\d)V?(?:_|\.lib)", name):
+        return float(f"{volts[1]}.{volts[2]}")
+    return profile.core_volts if scl in (None, *profile.scls) else None
+
+
 def pdk_root(pdk: str | None, runtime: Any) -> str:
     """The runtime folder that holds ``pdk``: a node with its own toolchain has its own."""
     profile = node(pdk) if pdk else None
@@ -467,27 +488,33 @@ def pdk_root(pdk: str | None, runtime: Any) -> str:
 
 
 async def magic_for(pdk: str, runtime: Any) -> Magic:
-    """The Magic that draws and checks ``pdk``: the newer one of the node if it is there, else the
-    runtime's own. A project that asks for another version, for a program of its own, or for no
-    Magic at all is not given the newer one; the warning about the old one stays."""
+    """The Magic that draws and checks ``pdk``: the program that the project names, else the newer
+    one of the node if it is there, else the runtime's own. A project that asks for another version
+    or for no Magic at all is not given the newer one; the warning about the old one stays."""
     configuration = physical_files(pdk, runtime)["Magic configuration"]
     own = Magic(configuration, pdk_root(pdk, runtime))
     profile = NODES[pdk]
     newer = profile.newer_magic
     status = runtime.status()
-    if newer is None:
+    # A node with a toolchain of its own is drawn with the Magic in there (``tool_command``).
+    named = profile.toolchain is None and runtime.project_wish("magic") == "own program"
+    if named:
+        own = replace(own, program=runtime.project_program("magic"))
+    if newer is None and not named:
         return own
     if status.type == "wsl" and status.status != "available":
         # No question to a Linux that is not there, or of which Windows has not said yet whether it
         # is. Should it answer before the run starts, the run must not hide which Magic it takes.
-        return replace(own, warning=newer.warning)
+        return replace(own, warning=newer.warning if newer else None)
+    if named:
+        version = await runtime.tool_version("magic")
+        old = newer is not None and newer.faulty in (version or "")
+        return replace(own, version=version, warning=newer.warning if old else None)
     if runtime.project_wish("magic") in (None, newer.version):
         kit_file = f"{newer.kit}/{pdk}/{profile.physical.magicrc}"
         there, _ = await runtime.look([newer.program, kit_file], [], [])
         if {newer.program, kit_file} <= there:
             return Magic(kit_file, newer.kit, newer.program, newer.version)
-    # Not ``tool_version``: for a project with a program of its own that asks this program, but the
-    # checks start the installed Magic.
     if newer.faulty in (await runtime.own_version("magic") or ""):
         return replace(own, warning=newer.warning)
     return own

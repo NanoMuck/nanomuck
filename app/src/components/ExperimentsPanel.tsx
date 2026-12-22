@@ -1,12 +1,13 @@
 import { When } from "./When";
 import { formatWhen } from "../ide/dates";
 import { plural } from "../ide/diagnostics";
+import { minutesSince } from "../ide/closing";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { Modal, NumberInput, useNumberProblems } from "../ui";
 import {
   EVIDENCE_LABELS, LIVE_STATUSES, STATUS_LABELS, artifactSummary, baselineCandidate, candidateProblem, formatDelta, formatMetric, formatSetting,
-  groupArtifacts, measurement, metricColumns, metricDelta, parseCandidateValues, shortHash, statusCounts,
+  groupArtifacts, measurement, splitColumns, metricDelta, parseCandidateValues, shortHash, statusCounts,
 } from "../experiments/format";
 import type {
   AnalogMeasurementSpec, Experiment, ExperimentCandidate, ExperimentCatalogue, ExperimentPlan, ExperimentRequest,
@@ -66,7 +67,7 @@ export function ExperimentsPanel(props: ExperimentsPanelProps) {
 
   const selected = experiments.find((experiment) => experiment.id === selectedId) ?? null;
 
-  return <Modal open={!hidden} keepMounted title="Build experiments" size={880} onClose={props.onClose}>
+  return <Modal open={!hidden} keepMounted title="Build experiments" size={1200} onClose={props.onClose}>
     <div className="project-settings experiments">
       <div className="dialog-bar"><span className="experiments-subtitle">{project.descriptor.name} · controlled candidate runs with the project's existing tools</span>
         <nav className="experiments-tabs" aria-label="Experiment views">
@@ -249,7 +250,9 @@ function ExperimentResults({ experiment, project, onChanged, beforePromote, onPr
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [exported, setExported] = useState<{ directory: string; files: Record<string, string> } | null>(null);
-  const columns = useMemo(() => metricColumns(experiment), [experiment]);
+  const { differ, same } = useMemo(() => splitColumns(experiment), [experiment]);
+  const [showSame, setShowSame] = useState(false);
+  const columns = showSame ? [...differ, ...same] : differ;
   const baseline = baselineCandidate(experiment);
   const live = LIVE_STATUSES.includes(experiment.status);
   const counts = statusCounts(experiment);
@@ -257,6 +260,8 @@ function ExperimentResults({ experiment, project, onChanged, beforePromote, onPr
   const rows = experiment.candidates.filter((candidate) => filter === "all" || (filter === "succeeded" ? candidate.status === "succeeded" : candidate.status !== "succeeded"));
   const selected = experiment.candidates.find((candidate) => candidate.id === candidateId) ?? null;
   const readOnly = experiment.ownedElsewhere;
+  const lastNote = experiment.notes.at(-1), waiting = live && lastNote?.waitsFor && !experiment.candidates.some(candidate => candidate.status === "running") ? lastNote : null;
+  const waitedTime = waiting && minutesSince(waiting.since);
 
   const act = async (operation: () => Promise<void>) => {
     setBusy(true); setError(null); setNotice(null);
@@ -267,6 +272,7 @@ function ExperimentResults({ experiment, project, onChanged, beforePromote, onPr
     <div className="experiment-heading">
       <div>
         <h3>{experiment.name} <span className={`experiment-status ${experiment.status}`}>{STATUS_LABELS[experiment.status]}</span></h3>
+        {waiting && <p className="experiment-caution" role="status">Queued: waits for {waiting.waitsFor!.replace(/\)$/, "")}{waiting.waitsFor!.endsWith(")") ? `${waitedTime ? `, ${waitedTime} so far` : ""})` : ""}</p>}
         <small>{experiment.workflowLabel} · {done}/{experiment.candidates.length} finished · {counts.succeeded ?? 0} succeeded{counts.failed ? ` · ${counts.failed} failed` : ""}{counts.cancelled ? ` · ${counts.cancelled} cancelled` : ""}{counts.interrupted ? ` · ${counts.interrupted} interrupted` : ""} · sequential</small>
         <div className="experiment-progress" role="progressbar" aria-valuemin={0} aria-valuemax={experiment.candidates.length} aria-valuenow={done}><span style={{ width: `${(done / Math.max(1, experiment.candidates.length)) * 100}%` }} /></div>
       </div>
@@ -284,24 +290,26 @@ function ExperimentResults({ experiment, project, onChanged, beforePromote, onPr
     <div className="experiment-toolbar">
       <Help id="experiment.show" row><label>Show<select aria-label="Filter candidates" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">All runs</option><option value="succeeded">Succeeded</option><option value="problems">Failed / cancelled / interrupted / pending</option></select></label></Help>
       <label className="setting-enable"><input type="checkbox" checked={showDeltas} onChange={(event) => setShowDeltas(event.target.checked)} />Deltas vs baseline{!baseline && " (no baseline run)"}</label>
+      {same.length > 0 && <label className="setting-enable"><input type="checkbox" checked={showSame} onChange={(event) => setShowSame(event.target.checked)} />{same.length === 1 ? "Also the value that is equal in all runs" : `Also the ${same.length} values that are equal in all runs`}</label>}
       <span className="muted">No winner is inferred. Hover a column for its source.</span>
     </div>
     <div className="table-scroll"><table className="experiment-table" aria-label="Comparison">
       <thead><tr>
-        <th>Run</th><th>Status</th><th title="Did the tool process complete?">Process</th><th title="Key outputs written by the run">Artifacts</th>
-        {experiment.workflow === "asic" && <><th title="Setup/hold slack sign at the flow's STA corners">Timing</th><th title="Flow-reported DRC/LVS counts; not foundry signoff">Verification evidence</th></>}
+        <th>Run</th><th>Status</th>
         {columns.map((column) => <th key={column.id} title={column.origin}>{column.label}{column.unit && <small>{column.unit}</small>}</th>)}
+        {experiment.workflow === "asic" && <><th title="Setup/hold slack sign at the flow's STA corners">Timing</th><th title="Flow-reported DRC/LVS counts; not foundry signoff">Verification evidence</th></>}
+        <th title="Did the tool process complete?">Process</th><th title="Key outputs written by the run">Artifacts</th>
       </tr></thead>
       <tbody>{rows.map((candidate) => <tr key={candidate.id} className={candidate.id === candidateId ? "selected" : ""} onClick={() => setCandidateId(candidate.id)}>
-        <td><button className="link" onClick={() => setCandidateId(candidate.id)}>{candidate.id}</button>{candidate.isBaseline && <span className="baseline-tag">baseline</span>}<small>{candidate.label}</small></td>
+        <td><button className="link" onClick={() => setCandidateId(candidate.id)}>{candidate.id}</button>{candidate.isBaseline && <span className="baseline-tag">baseline</span>}{sameNumbers(candidate, baseline) && <span className="baseline-tag">same as baseline</span>}<small>{candidate.label}</small></td>
         <td><span className={`candidate-status ${candidate.status}`}>{STATUS_LABELS[candidate.status]}</span>{candidate.error && <small className="candidate-error" title={candidate.error}>{candidate.error}</small>}</td>
-        <td>{candidate.evidence ? EVIDENCE_LABELS.processCompleted[candidate.evidence.processCompleted] : "—"}</td>
-        <td title={candidate.evidence?.artifactsGenerated.join(", ")}>{artifactSummary(candidate.artifacts)}</td>
+        {columns.map((column) => <MetricCell key={column.id} candidate={candidate} baseline={baseline} columnId={column.id} unit={column.unit} showDelta={showDeltas} />)}
         {experiment.workflow === "asic" && <>
           <td className={`evidence ${candidate.evidence?.timing ?? "unavailable"}`} title={candidate.evidence?.timingDetail}>{candidate.evidence ? EVIDENCE_LABELS.timing[candidate.evidence.timing] : "—"}</td>
           <td className={`evidence ${candidate.evidence?.verification ?? "unavailable"}`} title={candidate.evidence?.verificationDetail}>{candidate.evidence ? EVIDENCE_LABELS.verification[candidate.evidence.verification] : "—"}</td>
         </>}
-        {columns.map((column) => <MetricCell key={column.id} candidate={candidate} baseline={baseline} columnId={column.id} unit={column.unit} showDelta={showDeltas} />)}
+        <td>{candidate.evidence ? EVIDENCE_LABELS.processCompleted[candidate.evidence.processCompleted] : "—"}</td>
+        <td title={candidate.evidence?.artifactsGenerated.join(", ")}>{artifactSummary(candidate.artifacts)}</td>
       </tr>)}</tbody>
     </table></div>
     {selected && <CandidateDetail key={selected.id} experiment={experiment} candidate={selected} project={project} readOnly={readOnly} onChanged={onChanged} beforePromote={beforePromote} onPromoted={onPromoted} onOpenOutput={onOpenOutput} onOpenNative={onOpenNative} onInspectSteps={experiment.workflow === "asic" ? onInspectSteps : undefined} />}
@@ -319,6 +327,12 @@ function ExperimentResults({ experiment, project, onChanged, beforePromote, onPr
       <ul className="limitations">{experiment.limitations.map((item) => <li key={item}>{item}</li>)}</ul>
     </details>
   </section>;
+}
+
+/** A value that the project uses already without naming it builds the same chip: every number is the same. */
+export function sameNumbers(candidate: ExperimentCandidate, baseline?: ExperimentCandidate): boolean {
+  if (!baseline || candidate.isBaseline || candidate.measurements.filter(item => typeof item.value === "number").length < 3) return false;
+  return candidate.measurements.length === baseline.measurements.length && candidate.measurements.every(item => (measurement(baseline, item.id)?.value ?? null) === (item.value ?? null));
 }
 
 function MetricCell({ candidate, baseline, columnId, unit, showDelta }: { candidate: ExperimentCandidate; baseline?: ExperimentCandidate; columnId: string; unit: string; showDelta: boolean }) {
@@ -356,6 +370,37 @@ function CandidateDetail({ experiment, candidate, project, readOnly, onChanged, 
   return <div className="candidate-detail" aria-label={`Candidate ${candidate.id}`}>
     <header><h4>{candidate.id} · {candidate.label}</h4><span className={`candidate-status ${candidate.status}`}>{STATUS_LABELS[candidate.status]}</span></header>
     {candidate.error && <p className="runtime-error">{candidate.error}</p>}
+    <div className="candidate-actions">
+      {candidate.status === "succeeded" && <button title="Puts the settings of this run into your project. You see the old and the new values first." disabled={busy || readOnly} onClick={() => void act(async () => { setConfirmed(false); setNotice(null); setPreview(await api.promotionPreview(project.descriptorPath, experiment.id, candidate.id)); })}>Use in project…</button>}
+      {candidate.jobId && <button disabled={busy} onClick={() => void act(async () => { const job = await api.getJob(candidate.jobId!); setLogs(job.logs.slice(-400)); })}>{logs ? "Refresh log" : "Show log"}</button>}
+      {candidate.jobId && onInspectSteps && <button disabled={busy} onClick={() => void act(async () => onInspectSteps(await api.getJob(candidate.jobId!)))}>Inspect steps</button>}
+      {["pending", "running"].includes(candidate.status) && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.candidateAction(project.descriptorPath, experiment.id, candidate.id, "cancel")))}>Cancel run</button>}
+      {["failed", "cancelled", "interrupted"].includes(candidate.status) && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.candidateAction(project.descriptorPath, experiment.id, candidate.id, "retry")))}>Retry (new job)</button>}
+    </div>
+    {error && <p role="alert" className="runtime-error">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {logs && <pre className="candidate-log" aria-label="Candidate log">{logs.length ? logs.join("\n") : "No log lines were recorded."}</pre>}
+    {preview && <div className="promotion-review" role="region" aria-label="Promotion review">
+      <h5>Use the settings of {preview.candidateId} in your project</h5>
+      <p>Only the experiment parameters change. Sources, native schematics/layouts and unrelated settings are preserved. Earlier outputs stay historical.</p>
+      {preview.changes.length > 0 && <table className="experiment-table compact"><thead><tr><th>Setting</th><th>Current</th><th>Proposed</th></tr></thead><tbody>
+        {preview.changes.map((change) => <tr key={change.parameter}><td>{change.label} <code>{change.parameter}</code></td><td>{formatSetting(change.current, change.unit)}</td><td><strong>{formatSetting(change.proposed, change.unit)}</strong></td></tr>)}
+      </tbody></table>}
+      {preview.warnings.map((item) => <p className="experiment-caution" key={item}>{item}</p>)}
+      {preview.blockers.map((item) => <p role="alert" className="runtime-error" key={item}>{item}</p>)}
+      <label className="setting-enable"><input type="checkbox" aria-label="Confirm promotion" disabled={preview.blockers.length > 0} checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />I reviewed these changes and want to write them to {experiment.descriptorPath}.</label>
+      <div className="candidate-actions">
+        <button className="primary" disabled={!confirmed || busy || preview.blockers.length > 0} onClick={() => void act(async () => {
+          await beforePromote();
+          const result = await api.promoteCandidate(project.descriptorPath, experiment.id, candidate.id, preview.currentDescriptor);
+          await onPromoted(result.project);
+          setPreview(null);
+          setNotice(`Applied ${result.changes.length} setting(s). Rerun the build to obtain current evidence.`);
+          await onChanged();
+        })}>Apply to working project</button>
+        <button disabled={busy} onClick={() => setPreview(null)}>Cancel</button>
+      </div>
+    </div>}
     <div className="candidate-grid">
       <div><h5>Configuration</h5><ul>
         {experiment.parameters.map((parameter) => <li key={parameter.id}>{parameter.label}: <strong>{formatSetting(candidate.settings[parameter.id], parameter.unit)}</strong> <small>(baseline {formatSetting(experiment.baseline.settings[parameter.id], parameter.unit)})</small></li>)}
@@ -381,37 +426,6 @@ function CandidateDetail({ experiment, candidate, project, readOnly, onChanged, 
       {grouped.reports.length > 0 && <details className="report-groups"><summary>Timing reports ({grouped.reports.reduce((total, group) => total + group.items.length, 0)}) by STA step / corner</summary>
         {grouped.reports.map((group) => <div key={group.group} className="report-group"><small>{group.group}</small>{group.items.map((artifact) => <button key={artifact.path} onClick={() => openArtifact(artifact)} title={artifact.path}>{artifact.name}</button>)}</div>)}
       </details>}
-    </div>}
-    <div className="candidate-actions">
-      {candidate.jobId && <button disabled={busy} onClick={() => void act(async () => { const job = await api.getJob(candidate.jobId!); setLogs(job.logs.slice(-400)); })}>{logs ? "Refresh log" : "Show log"}</button>}
-      {candidate.jobId && onInspectSteps && <button disabled={busy} onClick={() => void act(async () => onInspectSteps(await api.getJob(candidate.jobId!)))}>Inspect steps</button>}
-      {["pending", "running"].includes(candidate.status) && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.candidateAction(project.descriptorPath, experiment.id, candidate.id, "cancel")))}>Cancel run</button>}
-      {["failed", "cancelled", "interrupted"].includes(candidate.status) && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.candidateAction(project.descriptorPath, experiment.id, candidate.id, "retry")))}>Retry (new job)</button>}
-      {candidate.status === "succeeded" && <button disabled={busy || readOnly} onClick={() => void act(async () => { setConfirmed(false); setNotice(null); setPreview(await api.promotionPreview(project.descriptorPath, experiment.id, candidate.id)); })}>Review promotion…</button>}
-    </div>
-    {error && <p role="alert" className="runtime-error">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
-    {logs && <pre className="candidate-log" aria-label="Candidate log">{logs.length ? logs.join("\n") : "No log lines were recorded."}</pre>}
-    {preview && <div className="promotion-review" role="region" aria-label="Promotion review">
-      <h5>Apply {preview.candidateId} settings to the working project</h5>
-      <p>Only the experiment parameters change. Sources, native schematics/layouts and unrelated settings are preserved. Earlier outputs stay historical.</p>
-      {preview.changes.length > 0 && <table className="experiment-table compact"><thead><tr><th>Setting</th><th>Current</th><th>Proposed</th></tr></thead><tbody>
-        {preview.changes.map((change) => <tr key={change.parameter}><td>{change.label} <code>{change.parameter}</code></td><td>{formatSetting(change.current, change.unit)}</td><td><strong>{formatSetting(change.proposed, change.unit)}</strong></td></tr>)}
-      </tbody></table>}
-      {preview.warnings.map((item) => <p className="experiment-caution" key={item}>{item}</p>)}
-      {preview.blockers.map((item) => <p role="alert" className="runtime-error" key={item}>{item}</p>)}
-      <label className="setting-enable"><input type="checkbox" aria-label="Confirm promotion" disabled={preview.blockers.length > 0} checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />I reviewed these changes and want to write them to {experiment.descriptorPath}.</label>
-      <div className="candidate-actions">
-        <button className="primary" disabled={!confirmed || busy || preview.blockers.length > 0} onClick={() => void act(async () => {
-          await beforePromote();
-          const result = await api.promoteCandidate(project.descriptorPath, experiment.id, candidate.id, preview.currentDescriptor);
-          await onPromoted(result.project);
-          setPreview(null);
-          setNotice(`Applied ${result.changes.length} setting(s). Rerun the build to obtain current evidence.`);
-          await onChanged();
-        })}>Apply to working project</button>
-        <button disabled={busy} onClick={() => setPreview(null)}>Cancel</button>
-      </div>
     </div>}
   </div>;
 }

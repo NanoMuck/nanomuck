@@ -7,6 +7,8 @@ import {
   getJob, getRuntime, isAbortError, readJobArtifact, runProjectScript, startAsicBuild, startSimulation,
   startSynthStats, waitForJob, type SynthTarget,
 } from "../api/inferenceClient";
+import { whenWritten } from "../api/written";
+import { openDoc } from "../ide/docs";
 import {
   LabUnavailable, MAX_SWEEP_SETS, TARGETS, appliedKey, appliedValues, applicableParameters, applyPayload, asicVerdict, changedNames, cycleRows,
   defaultOf, defaultsFor, draftFrom, draftValues, emptySweepRow, evidenceRows, exportedVerdict, expandSweep, failureLines, formatAccuracy, formatCount,
@@ -18,7 +20,6 @@ import {
 } from "../ide/inferenceLab";
 import { useUnsaved } from "../ide/unsaved";
 import "./inferenceLab.css";
-import { Explain } from "./Prose";
 import { Help } from "./FieldHelp";
 
 /** What stands in the fields of a stage before anybody types. */
@@ -35,6 +36,8 @@ export interface Props {
   onProjectChanged?: (project: ProjectInfo | null) => void | Promise<void>;
   onOpenArtifact?: (jobId: string, artifact: JobArtifact) => void;
   onOpenResults?: (jobId: string) => void;
+  /** Shows the list of samples, for a project without a lab. */
+  onExamples?: () => void;
   /** Start the ASIC build in the host's own flow panel. Without it the lab starts the build and follows the job itself. */
   onBuild?: () => void;
   /** Job polling interval in milliseconds (default 1000). */
@@ -169,13 +172,15 @@ function ParameterField({ parameter, stageId, value, applied, issue, disabled, o
   </div>;
 }
 
-export function InferenceLab({ project, revision, beforeAction, onProjectChanged, onOpenArtifact, onOpenResults, onBuild, pollMs = 1000, revisionThrottleMs = 2000 }: Props) {
+export function InferenceLab({ project, revision, beforeAction, onProjectChanged, onOpenArtifact, onOpenResults, onExamples, onBuild, pollMs = 1000, revisionThrottleMs = 2000 }: Props) {
   const descriptorPath = project?.descriptorPath ?? null;
   const [lab, setLab] = useState<LabModel | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<{ message: string; missing: boolean } | null>(null);
   const [rawSummary, setRawSummary] = useState<LabSummary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  /** Whether the results on screen were read after the last thing that was saved in this window: a save can make them stale. */
+  const [sinceSave, setSinceSave] = useState<"read" | "reading" | "unread">("read");
   const [simulationJob, setSimulationJob] = useState<{ id: string; version: string } | null>(null);
   const [runtime, setRuntime] = useState<Health["runtime"] | null>(null);
   const [stage, setStage] = useState("");
@@ -197,6 +202,8 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
   const mounted = useRef(true);
   const fetchedAt = useRef(0);
   const loadSeq = useRef(0);
+  const summarySeq = useRef(0);
+  const saves = useRef(0);
   const lastApplied = useRef("");
   const busyRef = useRef<string | null>(null);
   const appliedKeyRef = useRef("");
@@ -204,23 +211,27 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
 
   /* ------------------------------------------------------------------ loading */
 
+  /** An answer counts for the project as it is now only when nothing was saved after it was asked for. */
+  const answered = useCallback((atSave: number, how: "read" | "unread") => { if (mounted.current && atSave === saves.current) setSinceSave(how); }, []);
+
   const refreshSummary = useCallback(async (): Promise<LabSummary | null> => {
     if (!descriptorPath) return null;
+    const atSave = saves.current, sequence = ++summarySeq.current;
     try {
       const next = await getInferenceSummary(descriptorPath);
       if (!mounted.current) return null;
-      setRawSummary(next); setSummaryError(null);
+      if (sequence === summarySeq.current) { setRawSummary(next); setSummaryError(null); answered(atSave, "read"); }
       return next;
     } catch (error) {
-      if (mounted.current) setSummaryError(messageOf(error));
+      if (mounted.current && sequence === summarySeq.current) { setSummaryError(messageOf(error)); answered(atSave, "unread"); }
       return null;
     }
-  }, [descriptorPath]);
+  }, [descriptorPath, answered]);
 
   const loadAll = useCallback(async () => {
     if (!descriptorPath) return;
     fetchedAt.current = Date.now();
-    const sequence = ++loadSeq.current;
+    const atSave = saves.current, sequence = ++loadSeq.current;
     setLoading(true);
     try {
       const next = await getInferenceLab(descriptorPath);
@@ -237,6 +248,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
       await Promise.all([refreshSummary(), getRuntime().then(value => { if (mounted.current) setRuntime(value); }).catch(() => undefined)]);
     } catch (error) {
       if (!mounted.current || sequence !== loadSeq.current) return;
+      answered(atSave, "unread");
       // A project without a lab descriptor is an ordinary 200 answer (present: false). A 404 means the running service has no such route (an older build).
       const routeMissing = error instanceof InferenceRequestError && error.status === 404;
       setLoadError({
@@ -246,7 +258,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
     } finally {
       if (mounted.current && sequence === loadSeq.current) setLoading(false);
     }
-  }, [descriptorPath, refreshSummary]);
+  }, [descriptorPath, refreshSummary, answered]);
 
   useEffect(() => {
     mounted.current = true;
@@ -267,6 +279,18 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
     const timer = setTimeout(() => { if (!busyRef.current) void loadAll(); }, wait);
     return () => clearTimeout(timer);
   }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A save sends no such event. The lab looks at once, also while it runs something; a save during a look is followed by one more look.
+  useEffect(() => {
+    if (!descriptorPath) return;
+    let looking = false, again = false, open = true;
+    const look = async () => {
+      looking = true;
+      do { again = false; await (busyRef.current ? refreshSummary() : loadAll()); } while (again && open);
+      looking = false;
+    };
+    const quiet = whenWritten(() => { saves.current++; setSinceSave("reading"); if (looking) again = true; else void look(); });
+    return () => { open = false; quiet(); };
+  }, [descriptorPath, loadAll, refreshSummary]);
 
   /* ------------------------------------------------------------------ derived state */
 
@@ -310,15 +334,20 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
   }, [simulationJobId, simulationHasVersion]);
   const simulationVersion = simulation?.toolVersion || (simulationJob && simulationJob.id === simulationJobId ? simulationJob.version : "");
 
+  /** A good result is shown as such only when it was read after the last save. */
+  const asRead = (state: VerdictInfo): VerdictInfo => sinceSave === "read" || state.tone !== "ok" ? state
+    : sinceSave === "reading" ? verdict("running", "Checking…", "info", "Something was saved. The lab looks whether this result still belongs to the project.")
+    : verdict("unverified", "Not checked", "warn", "Something was saved, and the results could not be read again. Press Refresh.");
+
   const stepVerdict = (key: StepKey): VerdictInfo => {
     const run = liveRun(key);
     if (run?.state === "running") return verdict("running", "Running", "info", run.message ?? "");
     if (run?.state === "failed") return verdict("failed", "Failed", "bad", run.message ?? "The run failed.");
     if (run?.state === "cancelled") return verdict("cancelled", "Cancelled", "neutral", "The run was cancelled.");
     switch (key) {
-      case "reference": return referenceState;
-      case "simulate": return simulationVerdict(simulation, compared);
-      case "asic": return asicVerdict(asic);
+      case "reference": return asRead(referenceState);
+      case "simulate": return asRead(simulationVerdict(simulation, compared));
+      case "asic": return asRead(asicVerdict(asic));
       case "handoff": return exportedVerdict(handoffRecord);
       default: return resourceVerdict(resourceOf(key));
     }
@@ -602,11 +631,19 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
 
   if (!lab) {
     return <section className="il-panel" aria-label="Inference lab">{header}<div className="il-body">
-      {loadError
+      {loadError?.missing
+        ? <div className="il-empty">
+          <p><strong>This project has no inference lab yet.</strong></p>
+          <p>A lab compares your circuit bit by bit with the same calculation in Python. Beside the circuit and its test bench it needs the file <code>ai/inference-lab.json</code> and a Python file that computes the right numbers.
+            The sample Portable inference MAC has all of them.</p>
+          <div className="il-actions">
+            {onExamples && <button type="button" className="il-primary" onClick={onExamples}>Show the samples</button>}
+            <button type="button" onClick={() => openDoc("inferenceLab")}>Read how to add one</button>
+          </div>
+        </div>
+        : loadError
         ? <div className="il-empty" role="alert">
-          {loadError.missing
-            ? <p><strong>This project has no inference lab.</strong> <Explain label="How to add an inference lab" docs="inferenceLab">The lab needs the descriptor <code>ai/inference-lab.json</code>. Create a project from the Portable inference MAC template to use it.</Explain></p>
-            : <p><strong>The inference lab could not be loaded.</strong></p>}
+          <p><strong>The inference lab could not be loaded.</strong></p>
           <p className="il-muted">{loadError.message}</p>
           <button type="button" onClick={() => void loadAll()}>Try again</button>
         </div>
@@ -620,7 +657,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
   const presets = presetsForStage(lab, stage);
   const preset = matchingPreset(lab, stage, draft);
   const cycleList = cycleRows(summary?.reference ?? null, simulation);
-  const simulationState = simulationVerdict(simulation, compared);
+  const simulationState = asRead(simulationVerdict(simulation, compared));
   const simulationRun = liveRun("simulate");
   const failureReason = simulationRun?.state === "failed" ? simulationRun.message : simulation?.error ?? null;
   const failureErrors = simulationRun?.state === "failed" ? simulationRun.errors : [];
@@ -875,7 +912,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
               <caption>Each row shows only what a recorded run supports for the project as it is now.</caption>
               <thead><tr><th scope="col">Item</th><th scope="col">Status</th><th scope="col">Basis</th></tr></thead>
               <tbody>{evidenceRows(lab, summary).map(row => <tr key={row.id} data-row={row.id}>
-                <th scope="row">{row.label}</th><td><StatusBadge state={row.verdict} />{row.verdict.verdict === "stale" && <small className="il-block">{row.verdict.detail}</small>}</td>
+                <th scope="row">{row.label}</th><td><StatusBadge state={asRead(row.verdict)} />{row.verdict.verdict === "stale" && <small className="il-block">{row.verdict.detail}</small>}</td>
                 <td>{row.basis}{row.jobId && onOpenResults && <> <button type="button" className="il-link" onClick={() => onOpenResults(row.jobId!)}>Show in Results</button></>}</td>
               </tr>)}</tbody>
             </table>

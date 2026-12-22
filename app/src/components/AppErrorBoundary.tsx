@@ -1,5 +1,5 @@
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
-import { rememberedProject, rememberProject } from "../ide/lastProject";
+import { forgetFile, rememberedProject, rememberProject } from "../ide/lastProject";
 import { unsavedText, type UnsavedText } from "../ide/unsavedCopy";
 import { Button } from "../ui";
 import { useCopy } from "./CopyCommand";
@@ -50,7 +50,7 @@ function Stopped({ unsaved, details, reload }: { unsaved: UnsavedText | null; de
     {remembered && <p>If this comes back after a reload, open NanoMuck without the project. The project stays as it is.</p>}
     <div className="app-error-actions">
       <Button variant={unsaved ? "secondary" : "primary"} onClick={reload}>Reload the window</Button>
-      {remembered && <Button onClick={() => { rememberProject(null); reload(); }}>Open without this project</Button>}
+      {remembered && <Button onClick={() => { rememberProject(null); forgetFile(remembered); reload(); }}>Open without this project</Button>}
       <Button onClick={() => void report.copy(details)}>{report.state === "copied" ? "Copied" : "Copy the error details"}</Button>
     </div>
     {failed && <p role="status">The clipboard is not available here: select the text and copy it with Ctrl+C.</p>}

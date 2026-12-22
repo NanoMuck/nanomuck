@@ -307,6 +307,32 @@ for (const left of ["saved", "discarded"]) {
   });
 }
 
+test("the keys of the text: Alt+M enlarges it and the typing goes on, Ctrl+M shows that Tab leaves it, F1 opens the search of the window", async ({ page }) => {
+  await projectWith(page, "editor-keys", { "notes.txt": "one\n" });
+  await edit(page, "notes.txt", "one");
+  const workspace = page.locator(".tile-workspace"), sign = page.locator(".statusbar [role=status].status-tab");
+  await page.keyboard.press("Alt+m");
+  await expect(workspace).toHaveClass(/tile-expanded/);
+  await page.keyboard.type("x", { delay: 60 });
+  await shows(page, ["xone", ""]);
+  await page.keyboard.press("Escape");
+  await expect(workspace).not.toHaveClass(/tile-expanded/);
+
+  await page.keyboard.press("Control+m");
+  await expect(sign).toHaveText("Tab leaves the text (Ctrl+M)");
+  await expect(workspace).not.toHaveClass(/tile-expanded/);
+  await page.keyboard.press("Tab");
+  await expect.poll(() => editor(page).evaluate(root => root.contains(document.activeElement))).toBe(false);
+  await shows(page, ["xone", ""]);
+  await editor(page).locator(".view-lines").click();
+  await page.keyboard.press("Control+m");
+  await expect(sign).not.toContainText("Ctrl+M");
+
+  await page.keyboard.press("F1");
+  await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+  await expect(page.locator(".quick-input-widget:visible")).toHaveCount(0);
+});
+
 // Monaco decodes a path it parses: `a%41.txt` was the same model as `aA.txt`. Both names can be made in the app.
 for (const [first, second] of [["aA.txt", "a%41.txt"], ["a b.txt", "a%20b.txt"]]) {
   for (const left of ["saved", "discarded"]) {

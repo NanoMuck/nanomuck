@@ -72,13 +72,23 @@ test("the plus button makes a circuit and its testbench, and a file from this co
   await page.getByRole("button", { name: "Add files" }).click();
   await dialog(page).getByLabel("Files from this PC").setInputFiles([
     { name: "table.hex", mimeType: "text/plain", buffer: Buffer.from("00\r\n01\r\n") }, { name: "adder_tb.sv", mimeType: "text/plain", buffer: Buffer.from("module adder_tb; endmodule\n") },
-    { name: "chip.gds", mimeType: "application/octet-stream", buffer: Buffer.from([0, 6, 0, 2, 255, 254]) }]);
-  await expect(dialog(page).getByRole("alert")).toContainText("chip.gds is not a text file");
-  await dialog(page).getByRole("button", { name: "Add 2 files" }).click();
+    { name: "chip.gds", mimeType: "application/octet-stream", buffer: Buffer.from([0, 6, 0, 2, 255, 254]) }, { name: "tools.zip", mimeType: "application/zip", buffer: Buffer.from([80, 75, 3, 4, 0]) }]);
+  await expect(dialog(page).getByRole("alert")).toContainText("tools.zip is not a text file");
+  await dialog(page).getByRole("button", { name: "Add 3 files" }).click();
   await expect(page.locator('.tree-row[title="table.hex"]')).toBeVisible();
   expect(readFileSync(join(project.root, "table.hex"), "utf8")).toBe("00\r\n01\r\n");
   expect(settings(project).design!.testbenches).toContain("tb/adder_tb.sv");
-  expect(existsSync(join(project.root, "chip.gds"))).toBe(false);
+  expect([...readFileSync(join(project.root, "layout", "chip.gds"))]).toEqual([0, 6, 0, 2, 255, 254]); // a layout goes in as it is
+  expect(existsSync(join(project.root, "tools.zip"))).toBe(false);
+
+  // Of three files one exists already: the two others go in, and the one that is there keeps its text.
+  await page.getByRole("button", { name: "Add files" }).click();
+  await dialog(page).getByLabel("Files from this PC").setInputFiles(["mul.v", "adder.sv", "div.v"].map(name => ({ name, mimeType: "text/plain", buffer: Buffer.from(`module ${name.split(".")[0]}; endmodule\n`) })));
+  await expect(dialog(page).getByText("The project has a file with this name.")).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Add 2 files" }).click();
+  await expect(page.locator('.tree-row[title="src/div.v"]')).toBeVisible();
+  await expect(page.getByText("Added src/mul.v, src/div.v and listed in the project settings, left out 1")).toBeVisible();
+  expect(readFileSync(join(project.root, "src", "adder.sv"), "utf8")).toContain("say here what this block does");
 
   // A second file with the same name is refused, and the one that is there stays.
   await runCommand(page, "Add files");
@@ -113,6 +123,7 @@ test("the cells to leave out are ticked in a list and kept in the project", asyn
   mkdirSync(join(run, "53-odb-cellfrequencytables"), { recursive: true });
   writeFileSync(join(run, "55-openroad-stapostpnr", "max_tt_025C_1v80", "max.rpt"),
     "     1  0.01  0.30  0.912  3.10 v _101_/Y (sky130_fd_sc_hd__nor4_1)\n     2  0.01  0.10  0.250  2.18 ^ _99_/X (sky130_fd_sc_hd__buf_1)\n");
+  writeFileSync(join(run, "55-openroad-stapostpnr", "state_out.json"), "{}"); // the mark of a step that came to its end
   writeFileSync(join(run, "53-odb-cellfrequencytables", "cell.rpt"), "│ sky130_fd_sc_hd__nor4_1 │ 3 │\n│ sky130_fd_sc_hd__buf_1 │ 12 │\n");
 
   await runCommand(page, "Project settings");

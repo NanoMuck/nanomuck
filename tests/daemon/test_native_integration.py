@@ -184,6 +184,7 @@ async def test_real_first_chip_path_tiny_tapeout_tile(tmp_path: Path) -> None:
     from nanomuckd.adapters import VerilatorAdapter
     from nanomuckd.guide import chip_guide
     from nanomuckd.jobs import JobManager
+    from nanomuckd.targets import tinytapeout
     from nanomuckd.targets.tt_export import export_repository
     from nanomuckd.targets.tt_repo_checks import run_repo_checks
 
@@ -218,7 +219,8 @@ async def test_real_first_chip_path_tiny_tapeout_tile(tmp_path: Path) -> None:
     guide = chip_guide(project, projects)
     assert [stage["status"] for stage in guide["stages"]] == [
         "done", "done", "done", "not_applicable", "done", "done", "ready"], guide
-    assert guide["readyToSubmit"]
+    closed = tinytapeout.round_closed(tinytapeout.shuttle_of(project.descriptor).deadline)
+    assert guide["readyToSubmit"] is not closed
 
 
 async def _node_installed(pdk: str) -> bool:

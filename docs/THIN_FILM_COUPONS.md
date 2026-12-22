@@ -22,8 +22,8 @@ template), search (Ctrl+Shift+P) for **Microfabrication process** and choose
 3. **Save coupon** writes `process/coupon.json` and references it from the project file
    (`microfabrication.coupon`). The GDS layer and datatype are taken from the process
    profile's mask assignment; a value typed into the file is replaced. A mask without a
-   recorded layer and datatype cannot be used. Change the coupon revision when you change
-   a saved coupon.
+   recorded layer and datatype cannot be used. A changed coupon gets the
+   next revision by itself; a higher one that you type is kept.
 4. **Export review package** creates a new run `.wafersmith/runs/microcoupon-<id>/`
    (never an existing or caller-chosen directory) with `coupon.gds`, `measurements.csv`,
    `review.json`, `geometry-checks.json` (the rule results) and `sha256.json`, which
@@ -58,10 +58,10 @@ original stays as exported so `sha256.json` remains true. Fill in `value`, `unce
 instrument's stated absolute uncertainty, in the unit of the value), `instrument` and
 `sample_id`, and record `temperature_c` and `calibration_ref` whenever known. Change `unit` to
 `kohm` and so on when that is how the value was read. Rows left without any measurement data
-are skipped and reported, never invented. Then import the copy through the service
-(`POST /api/v1/microfabrication/measurements/import`; the Measurements screen is not in
-this beta): the file is kept byte for byte as an immutable dataset, compared
-with the coupon's estimate and fitted. Formats, the rejection list, the statistics and the
+are skipped and reported, never invented. Then read the copy in: tab **03**, below the table of
+the devices, **Read measured values** (or `POST /api/v1/microfabrication/measurements/import`).
+The file is kept byte for byte as an immutable dataset, compared with the coupon's estimate and
+fitted. Formats, the rejection list, the statistics and the
 caveats (a two-terminal reading contains contact and lead resistance) are in
 [MICROFABRICATION.md](MICROFABRICATION.md#measurements-import-immutable-datasets-and-comparison-with-the-estimate).
 

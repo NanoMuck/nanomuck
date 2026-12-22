@@ -17,6 +17,7 @@ The module has no third-party dependencies, so it works in the packaged service.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -46,6 +47,43 @@ class MissingInputs(CalculatorError):
 
 
 @dataclass(frozen=True)
+class Usual:
+    """Where sensible values lie. A value outside is calculated all the same, with a warning, and
+    with a question when a common slip explains it: "thousand" is micrometres typed as nanometres,
+    "power" is 1018 typed for 1e18."""
+
+    low: float
+    high: float | None = None
+    slip: str = "thousand"
+
+    def holds(self, value: float) -> bool:
+        return self.low <= value and (self.high is None or value <= self.high)
+
+    def meant(self, value: float) -> float | None:
+        if self.slip == "power":
+            power = value - 1000.0  # 1018: the 10 and the 18 written without the sign between them
+            guesses = [10.0**power] if power == int(power) and 0 < power < 100 else []
+        else:
+            guesses = [value * 1000.0, value / 1000.0]
+        return next((guess for guess in guesses if self.holds(guess)), None)
+
+    def question(self, value: float, unit: str) -> str | None:
+        """The warning for a value outside, or None. Zero is a choice: a layer that is not there."""
+        if value == 0.0 or self.holds(value):
+            return None
+        unit = f" {unit}" if unit else ""
+        end = f"{unit} and more" if self.high is None else f" to {_short(self.high)}{unit}"
+        text = f"{_short(value)}{unit} is outside the usual {_short(self.low)}{end}."
+        meant = self.meant(value)
+        return text if meant is None else f"{text} Did you mean {_short(meant)}{unit}?"
+
+
+def _short(value: float) -> str:
+    """A number as people write it: 1e18, not 1e+18."""
+    return re.sub(r"e([+-])0*(\d)", lambda m: "e" + m[1].strip("+") + m[2], f"{value:g}")
+
+
+@dataclass(frozen=True)
 class Input:
     key: str
     label: str
@@ -60,6 +98,8 @@ class Input:
     min_rows: int = 1
     optional: bool = False
     help: str = ""
+    usual: Usual | None = None  # outside of it the answer asks whether this value is meant
+    column_usual: tuple[Usual | None, ...] = ()  # the same for each column of a table
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -85,6 +125,7 @@ class Output:
     label: str
     unit: str = ""
     help: str = ""
+    origin: str | None = None  # where this one value comes from, when not as the calculator says
 
     def describe(self) -> dict[str, Any]:
         return {"key": self.key, "label": self.label, "unit": self.unit, "help": self.help}
@@ -171,7 +212,8 @@ def register(calculator: Calculator) -> Calculator:
         raise ValueError(f"calculator {calculator.id!r} is registered twice")
     if calculator.area not in AREAS:
         raise ValueError(f"calculator {calculator.id!r} names unknown area {calculator.area!r}")
-    if calculator.label not in ("formula", "simulated"):
+    origins = {calculator.label, *(item.origin or calculator.label for item in calculator.outputs)}
+    if not origins <= {"formula", "simulated"}:
         raise ValueError(
             f"calculator {calculator.id!r}: a calculator result is 'formula' or 'simulated'"
         )
@@ -366,6 +408,24 @@ def clean_inputs(
     return clean
 
 
+def _unusual(calc: Calculator, clean: Mapping[str, Any]) -> list[str]:
+    """The questions about values far outside what is sensible, one for each input or column."""
+    asked = []
+    for spec in calc.inputs:
+        value = clean[spec.key]
+        if value is None:
+            continue
+        if spec.usual and (text := spec.usual.question(value, spec.unit)):
+            asked.append(f"{spec.label}: {text}")
+        for index, (column, usual) in enumerate(zip(spec.columns, spec.column_usual, strict=False)):
+            unit = spec.column_units[index] if index < len(spec.column_units) else ""
+            for number, row in enumerate(value if usual else [], start=1):
+                if text := usual.question(row[index], unit):
+                    asked.append(f"{spec.label}, row {number}, {column}: {text}")
+                    break  # the other rows most likely have the same unit
+    return asked
+
+
 def _finite(value: Any) -> bool:
     """False if a number anywhere in the chart points or table rows is infinite or not a number."""
     if isinstance(value, float):
@@ -409,7 +469,7 @@ def run(calculator_id: str, values: Mapping[str, Any]) -> dict[str, Any]:
                 {
                     **spec.describe(),
                     "value": None,
-                    "valueLabel": calc.label,
+                    "valueLabel": spec.origin or calc.label,
                     "note": result.get("notes", {}).get(spec.key, "not defined for these inputs"),
                 }
             )
@@ -417,7 +477,9 @@ def run(calculator_id: str, values: Mapping[str, Any]) -> dict[str, Any]:
         number = float(value)
         if not math.isfinite(number):
             raise CalculatorError(f"{calc.title}: {spec.label} is not finite for these inputs")
-        outputs.append({**spec.describe(), "value": number, "valueLabel": calc.label})
+        outputs.append(
+            {**spec.describe(), "value": number, "valueLabel": spec.origin or calc.label}
+        )
     # NaN and infinity are not valid in the JSON answer, so a curve or table with one is refused.
     for curve in result.get("series") or []:
         if not _finite(curve.get("points")):
@@ -453,7 +515,7 @@ def run(calculator_id: str, values: Mapping[str, Any]) -> dict[str, Any]:
         "inputs": echo,
         "outputs": outputs,
         "label": calc.label,
-        "warnings": list(result.get("warnings", [])),
+        "warnings": [*_unusual(calc, clean), *result.get("warnings", [])],
         "series": result.get("series", []),
         "table": result.get("table"),
         "tables": tables,

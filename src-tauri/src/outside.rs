@@ -197,15 +197,57 @@ pub fn show_saved(number: u64) -> Result<(), String> {
         .path(number)
         .map(Path::to_path_buf)
         .filter(|path| path.is_file())
-        .ok_or("This file is not there any more.")?;
+        .ok_or(GONE)?;
+    explore(&select_argument(&path))
+}
+
+/// Mark a file of a project in the Explorer, or open its folder there. The path is the one of the
+/// background service, which has checked that it lies in a project (projects/location.py): the page
+/// only names the project and the file.
+#[tauri::command(async)]
+pub fn show_in_folder(root: String, path: String) -> Result<(), String> {
+    let answer = crate::updates::daemon_get(&location_request(&root, &path))
+        .map_err(|_| "NanoMuck cannot show this place.")?;
+    explore(&place_argument(&located(&answer).ok_or(GONE)?))
+}
+
+const GONE: &str = "This file is not there any more.";
+
+fn location_request(root: &str, path: &str) -> String {
+    let asked = Url::parse_with_params(
+        "http://127.0.0.1/api/v1/projects/location",
+        [("root", root), ("path", path)],
+    );
+    asked.map_or_else(
+        |_| String::new(),
+        |url| format!("{}?{}", url.path(), url.query().unwrap_or_default()),
+    )
+}
+
+fn located(answer: &str) -> Option<PathBuf> {
+    let answer: serde_json::Value = serde_json::from_str(answer).ok()?;
+    let found = answer.get("found")?.as_bool()?;
+    found.then_some(PathBuf::from(answer.get("path")?.as_str()?))
+}
+
+/// Only a folder is opened. Everything else is marked: with its path alone the Explorer would START it.
+fn place_argument(path: &Path) -> String {
+    if path.is_dir() {
+        format!("\"{}\"", path.display())
+    } else {
+        select_argument(path)
+    }
+}
+
+fn explore(argument: &str) -> Result<(), String> {
     let mut explorer = Command::new(windows_program("explorer.exe"));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        explorer.raw_arg(select_argument(&path));
+        explorer.raw_arg(argument);
     }
     #[cfg(not(windows))]
-    explorer.arg(select_argument(&path));
+    explorer.arg(argument);
     explorer
         .spawn()
         .map(drop) // it answers 1 also when all is well
@@ -222,6 +264,37 @@ fn select_argument(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_is_only_marked_never_started() {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let file = here.join("Cargo.toml");
+        assert_eq!(
+            place_argument(&file),
+            format!("/select,\"{}\"", file.display())
+        );
+        assert_eq!(place_argument(here), format!("\"{}\"", here.display()));
+        let gone = here.join("gone.exe");
+        assert!(place_argument(&gone).starts_with("/select,"));
+    }
+
+    #[test]
+    fn the_service_names_the_place_and_the_page_does_not() {
+        assert_eq!(
+            location_request("C:\\chips\\a & b", "out/ä#1.gds"),
+            "/api/v1/projects/location?root=C%3A%5Cchips%5Ca+%26+b&path=out%2F%C3%A4%231.gds"
+        );
+        let place = located(r#"{"path":"C:\\chips\\a.gds","found":true}"#);
+        assert_eq!(place, Some(PathBuf::from("C:\\chips\\a.gds")));
+        for answer in [
+            r#"{"path":"C:\\chips\\a.gds","found":false}"#,
+            r#"{"path":null,"found":true}"#,
+            r#"{"path":"C:\\a"}"#,
+            "",
+        ] {
+            assert_eq!(located(answer), None, "{answer}");
+        }
+    }
 
     #[test]
     fn only_the_pages_of_the_list_are_opened() {

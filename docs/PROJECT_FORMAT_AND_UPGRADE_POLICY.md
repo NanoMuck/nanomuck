@@ -49,7 +49,7 @@ project you already have.
 **Today.** The format is `schemas/project.schema.json`. `schemaVersion` is the constant `1`
 (`schemas/project.schema.json:64-66`); `name` is required; nearly every object is closed
 (`additionalProperties: false`), so a key the schema does not know is an error. The project service
-validates on open and before every write (`daemon/nanomuckd/projects/service.py:112-116`). These are the
+validates on open and before every write (`daemon/nanomuckd/projects/service.py:114-118`). These are the
 real answers of the validator to a descriptor that is newer or extended (checked on 2026-11-24 against
 `examples/counter/counter.sbproj` with the schema of this tree):
 
@@ -118,7 +118,7 @@ is added by a new manifest, never edited: a manifest that changed after projects
 
 | Record | File | Holds |
 | --- | --- | --- |
-| A job (simulation, ASIC build, analog run, ...) | `.wafersmith/runs/<job>/job.json` | the exact commands, `toolVersions`, an `inputFingerprint` (SHA-256 of every input file), a digest of the settings the run read, stages, metrics, the build-acceptance checklist, artifacts, errors (`daemon/nanomuckd/models.py:305-354`) |
+| A job (simulation, ASIC build, analog run, ...) | `.wafersmith/runs/<job>/job.json` | the exact commands, `toolVersions`, an `inputFingerprint` (SHA-256 of every input file), a digest of the settings the run read, stages, metrics, the build-acceptance checklist, artifacts, errors (`daemon/nanomuckd/models.py:308-357`) |
 | The toolchain a run resolved | `.wafersmith/runs/<job>/environment.json` | the state (`pinned-matches`, `unpinned`, `custom`, ...), the full lock as it was, installed and pinned versions of every tool and the PDK, the comparison ([TOOLCHAIN_PINNING.md](TOOLCHAIN_PINNING.md#9-what-a-run-records)) |
 | A pipeline (simulate, then build) | `.wafersmith/pipelines/<id>/pipeline.json` | the two job ids, status, options, and a pointer to its `environment.json` with its SHA-256 |
 | Artifacts | beside the job: GDS, reports, logs, `wafersmith-build-evidence.json` | what the tools wrote |
@@ -131,11 +131,11 @@ How long they stay readable:
 * **Opening reads them and does not rewrite them**, with one exception: when a project is opened, a build
   experiment whose daemon stopped mid-run is brought up to date in **its own record**: finished results are
   adopted from the saved job records, unfinished candidates are marked *interrupted*, and its owner marker is
-  removed; nothing is re-run (`daemon/nanomuckd/experiments/service.py:903-906`). A job or pipeline that was
+  removed; nothing is re-run (`daemon/nanomuckd/experiments/service.py:915-918`). A job or pipeline that was
   still "running" when the daemon stopped is *shown* as interrupted or failed with "outcome unknown" and is never
   shown as passed; the file on disk is not changed (`daemon/nanomuckd/jobs/manager.py:22`;
   `daemon/nanomuckd/jobs/manager.py:153-156`;
-  `daemon/nanomuckd/pipeline.py:219-225` for a job, and for a pipeline `daemon/nanomuckd/pipeline.py:1005-1012`:
+  `daemon/nanomuckd/pipeline.py:220-242` for a job, and for a pipeline `daemon/nanomuckd/pipeline.py:1028-1035`:
   "The daemon stopped during this run; its outcome is unknown.").
 * **A run from before locks has no environment file** and is shown as *unrecorded*. It is not assumed to
   have used today's toolchain (`daemon/nanomuckd/toolchains/record.py`).
@@ -169,7 +169,7 @@ How long they stay readable:
   an upgrade never rewrites a record. *Not yet verified*: the one compatibility test (section 3) covers one job
   record from one earlier release; a test per record kind is needed before this is promised.
 * Every record kind gets a `schemaVersion`. Today three of the four carry one (`environment.json`, `pipeline.json`
-  and the experiment record) and `job.json` has none (`daemon/nanomuckd/models.py:305-354`). Readers skip a
+  and the experiment record) and `job.json` has none (`daemon/nanomuckd/models.py:308-357`). Readers skip a
   newer record with a visible note instead of silently.
 * A way to make a project's run history count again after it moves, as an explicit step recorded outside
   the project (today the history can be seen as earlier runs, and does not count).
@@ -192,18 +192,18 @@ From **File → Share project…** (`app/src/components/SharePanel.tsx`; the dae
   unticked or missing is named in a warning, and the number of other project files that stay behind is always shown.
   The list cannot be complete: a script can open a file whose name is put together while it runs. You
   must confirm you reviewed the selection for secrets, missing dependencies and redistribution rights ("Review selected
-  files and redistribution rights before sharing", `daemon/nanomuckd/design_suite.py:374`).
+  files and redistribution rights before sharing", `daemon/nanomuckd/design_suite.py:392`).
 * The ZIP holds those files, `nanomuck-suite.json`, a manifest with a SHA-256 for every file, and a short
-  README. At most 2000 files and 64 MiB in all (`daemon/nanomuckd/design_suite.py:389` and
-  `daemon/nanomuckd/design_suite.py:410`). Hidden files and folders, credentials by name, tool binaries and
-  ZIPs inside the ZIP are refused ("Hidden configuration, credentials and tool binaries are not shareable
-  inputs", `daemon/nanomuckd/design_suite.py:270`).
+  README. At most 2000 files and 64 MiB in all (`daemon/nanomuckd/design_suite.py:407` and
+  `daemon/nanomuckd/design_suite.py:428`). Hidden files and folders, credentials by name, tool binaries and
+  ZIPs inside the ZIP are refused, each with its reason ("This looks like a key or a password file. It is
+  never shared.", `daemon/nanomuckd/design_suite.py:283`).
 * The manifest says `readyForTapeout: false` and `toolsBundled: false`. Tools, PDKs, licences, credentials, earlier
   runs and imported measurements are not included.
 * **Import** (**Open a shared project (ZIP)…**) creates a **new** folder (it refuses an existing one), checks every
   file against its SHA-256, rejects Windows-reserved and non-portable names, links and paths that are too long for
   Windows, opens the descriptor to validate it, and only then moves the folder into place
-  (`daemon/nanomuckd/design_suite.py:457-616`). A refused ZIP leaves nothing behind, and the message says which check
+  (`daemon/nanomuckd/design_suite.py:475-634`). A refused ZIP leaves nothing behind, and the message says which check
   failed and names the file. The one folder an import may make besides the new one is the suggested projects folder
   (`NanoMuck` in your home folder), when it does not exist yet.
 * The fingerprints detect **corruption**, not a malicious author. Imported scripts are untrusted: they never

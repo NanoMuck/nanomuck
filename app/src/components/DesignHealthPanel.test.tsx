@@ -5,25 +5,30 @@ import { expect, it, vi } from "vitest";
 import type { ProjectOverview } from "../types";
 import { DesignHealthPanel } from "./DesignHealthPanel";
 import { shortRunName } from "../ide/runName";
+import { fixesFor } from "../ide/problemFixes";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 it("connects repair evidence to exact run/settings and keeps old failures separate", async () => {
   const overview = { problems: [
     { id: "old", job: "old", source: "build", severity: "info", scope: "historical", message: "SRAM x outside core" },
-    { id: "new", job: "new", source: "build", severity: "warning", scope: "current", check: "max_slew", message: "Signal transition too slow" },
+    { id: "new", job: "new", source: "build", severity: "warning", scope: "current", check: "max_slew", message: "88 signals change too slowly. The slowest is u1/A.", hint: "Switch on the repair after routing." },
   ], runs: [], results: [] } as unknown as ProjectOverview;
   const host = document.createElement("div"); document.body.append(host);
-  const root = createRoot(host); const settings = vi.fn(); const inspect = vi.fn();
+  const root = createRoot(host); const fix = vi.fn(), evidence = vi.fn(), build = vi.fn(); const inspect = vi.fn();
   const click = async (text: string) => act(async () => { [...host.querySelectorAll("button")].find(button => button.textContent === text)!.click(); });
   try {
-    await act(async () => root.render(<DesignHealthPanel overview={overview} connection="connected" health={null} http="http://localhost:8765" events="ws://localhost:8765/ws/v1/events" onSettings={settings} onInspect={inspect} onSource={() => {}} onRuntime={() => {}} onRefresh={() => {}} />));
-    expect(host.textContent).toContain("0 current blockers");
+    await act(async () => root.render(<DesignHealthPanel overview={overview} connection="connected" health={null} http="http://localhost:8765" events="ws://localhost:8765/ws/v1/events" fixes={problem => fixesFor(problem, false)} onFix={fix} onOpenEvidence={evidence} onBuild={build} onInspect={inspect} onSource={() => {}} onRuntime={() => {}} onRefresh={() => {}} />));
+    expect(host.textContent).toContain("0 findings stop the chip"); expect(host.textContent).toContain("1 to look at");
+    expect(host.querySelector(".repair-card h3")!.textContent).toBe("88 signals change too slowly"); // the finding is the heading, not folded away
+    expect([...host.querySelectorAll(".repair-steps li")].map(step => [step.querySelector("span")!.textContent!.split(".")[0], step.querySelector("button")?.textContent])).toEqual([
+      ["See the place in the report of the tool", "Open evidence"], ["Switch on the repair after routing", "Open repair switch"], ["Build again", "Build again"]]);
     expect(host.querySelectorAll(".repair-card")).toHaveLength(1);
-    expect(host.textContent).toContain("Do not loosen limits");
     await click("Inspect this run"); expect(inspect).toHaveBeenCalledWith("new");
-    await click("Review relevant settings"); expect(settings).toHaveBeenCalledWith("asic");
+    await click("Open evidence"); expect(evidence).toHaveBeenCalledOnce();
+    await click("Open repair switch"); expect(fix.mock.calls[0]![1]).toMatchObject({ kind: "parameter", name: "RUN_POST_GRT_DESIGN_REPAIR" });
+    await click("Build again"); expect(build).toHaveBeenCalledOnce();
     await click("Previous runs");
     expect(host.textContent).toContain("SRAM x outside core");
-    expect([...host.querySelectorAll("button")].some(button => button.textContent === "Review relevant settings")).toBe(false);
+    expect(host.querySelector(".repair-steps")).toBeNull();
     await click("Inspect this run"); expect(inspect).toHaveBeenLastCalledWith("old");
     expect(host.textContent).toContain("Browser connectivity and Linux/WSL tool readiness are different");
   } finally { await act(async () => root.unmount()); host.remove(); }
@@ -32,10 +37,10 @@ it("reports failed evidence loading without claiming zero blockers", async () =>
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host); const refresh = vi.fn();
   try {
-    await act(async () => root.render(<DesignHealthPanel overview={null} error="Service disconnected" connection="reconnecting" health={null} http="http://localhost:8765" events="ws://localhost:8765/ws/v1/events" onSettings={() => {}} onInspect={() => {}} onSource={() => {}} onRuntime={() => {}} onRefresh={refresh} />));
+    await act(async () => root.render(<DesignHealthPanel overview={null} error="Service disconnected" connection="reconnecting" health={null} http="http://localhost:8765" events="ws://localhost:8765/ws/v1/events" onFix={() => {}} onOpenEvidence={() => {}} onBuild={() => {}} onInspect={() => {}} onSource={() => {}} onRuntime={() => {}} onRefresh={refresh} />));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Service disconnected");
     expect(host.textContent).not.toContain("Loading project evidence");
-    expect(host.textContent).not.toContain("0 current blockers");
+    expect(host.textContent).not.toContain("0 findings");
     await act(async () => { [...host.querySelectorAll("button")].find(button => button.textContent === "Refresh evidence")!.click(); });
     expect(refresh).toHaveBeenCalledOnce();
   } finally { await act(async () => root.unmount()); host.remove(); }
@@ -45,7 +50,7 @@ it("names a finding's run in the app's one date form", async () => {
   const overview = { problems: [{ id: "new", job: "asic-1", runName: named, source: "build", severity: "warning", scope: "current", message: "Signal transition too slow" }], runs: [], results: [] } as unknown as ProjectOverview;
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   try {
-    await act(async () => root.render(<DesignHealthPanel overview={overview} connection="connected" health={null} http="http://localhost:8765" events="ws://localhost:8765/ws/v1/events" onSettings={() => {}} onInspect={() => {}} onSource={() => {}} onRuntime={() => {}} onRefresh={() => {}} />));
+    await act(async () => root.render(<DesignHealthPanel overview={overview} connection="connected" health={null} http="http://localhost:8765" events="ws://localhost:8765/ws/v1/events" onFix={() => {}} onOpenEvidence={() => {}} onBuild={() => {}} onInspect={() => {}} onSource={() => {}} onRuntime={() => {}} onRefresh={() => {}} />));
     const line = host.querySelector(".repair-card small")!;
     expect(line.textContent).toContain(shortRunName(named));
     expect(line.textContent).not.toContain("UTC");

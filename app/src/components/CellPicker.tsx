@@ -8,6 +8,8 @@ import "./cell-picker.css";
 /** A name with * in it is a pattern: LibreLane leaves out every cell whose name it matches. */
 const isPattern = (entry: string) => entry.includes("*");
 
+/** `final`: the times are those after the layout; an older service does not say it. */
+type Build = NonNullable<CellChoices["build"]> & { final?: boolean };
 type Row = { name: string; short: string; about: string; area: number | null; delay?: number; count?: number; weak?: boolean };
 
 /**
@@ -57,7 +59,7 @@ export function CellPicker({ descriptorPath, value, onClose, onApply }: {
   const result = [...value.filter(entry => wanted.has(entry)), ...[...[...ticked].sort(), ...lines].filter(entry => !value.includes(entry))]
     .filter((entry, index, all) => all.indexOf(entry) === index);
   const changed = result.join("\n") !== value.join("\n");
-  const build = choices?.build;
+  const build: Build | null | undefined = choices?.build;
   const suggested = rows.filter(row => row.weak && !ticked.has(row.name)).map(row => row.name);
   const tickSuggested = () => setTicked(previous => new Set([...previous, ...suggested]));
 
@@ -70,7 +72,8 @@ export function CellPicker({ descriptorPath, value, onClose, onApply }: {
       {choices?.error && <p role="alert">{choices.error} The cells of the newest build and the patterns below still work.</p>}
       {choices && <p className="cell-picker-source">
         {choices.library ? <>Library <code>{choices.library}</code>{choices.cells.length ? ` · ${choices.cells.length} cells` : ""}. </> : null}
-        {build ? <>Times: newest build <code>{build.run}</code>, the longest single step of each cell on the slowest paths of {build.corners.length} {build.corners.length === 1 ? "corner" : "corners"}.</>
+        {build ? <>Times: newest build {build.final && "with timing after the layout "}<code>{build.run}</code>, the longest single step of each cell on the slowest paths of {build.corners.length} {build.corners.length === 1 ? "corner" : "corners"}.
+          {build.final === false && <strong> They are an early estimate from before the layout: build to the end before you choose cells by them.</strong>}</>
           : "No build with a timing report yet: after the first build the slow cells are marked."}
       </p>}
       <div className="cell-picker-tools">

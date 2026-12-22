@@ -68,6 +68,7 @@ def copy_own_tools(pdk: str, run_dir: Path) -> None:
 # missing (``magic_review``), and it writes one model name for all sizes (``pnp_size``).
 HAS_PNP_MISTAKES = "gf180mcuD"
 PLACES = "magic-drc.rpt"
+OUTLINE = "block.lef"  # what a chip needs to place this layout as a block (block_files)
 
 
 def finding_lines(places: str | None) -> str:
@@ -287,6 +288,7 @@ class LayoutVerificationAdapter:
         # Magic: design rules, the drawn circuit, and the layout as GDSII. "extract do local" must
         # not stand here: it cancels "extract path", and the .ext files then land in the project.
         # The rules come last: after the full rules Magic 8.3.623 no longer finds the resistors.
+        # A fault while the outline is written must not end the script before the rules: "catch".
         magic_script = run_dir / "verify.tcl"
         self.projects._atomic_write(magic_script, (  # noqa: SLF001
             f"load {relative_run}/{layout['cell']}.mag\nselect top cell\nexpand\n"
@@ -296,6 +298,8 @@ class LayoutVerificationAdapter:
             "ext2spice cthresh 0.1\n"
             f"ext2spice -p {relative_run}/extfiles -o {relative_run}/parasitic.spice\n"
             f"gds write {relative_run}/layout.gds\n"
+            f"if {{[catch {{lef write {relative_run}/{OUTLINE} -pinonly}} fault]}} "
+            "{puts stdout $fault}\n"
             "drc euclidean on\ndrc style drc(full)\ndrc check\ndrc catchup\n"
             'set drccount [drc list count total]\nputs stdout "SB_DRC_COUNT=$drccount"\n'
             + finding_lines(f"{relative_run}/{PLACES}" if pdk == HAS_PNP_MISTAKES else None)
@@ -338,6 +342,9 @@ class LayoutVerificationAdapter:
                                    "is not complete")
         if not (run_dir / "parasitic.spice").is_file():
             raise SimulationFailed("Magic did not produce the capacitance-aware SPICE netlist")
+        if not (run_dir / OUTLINE).is_file():
+            await on_log("[nanomuck] Magic wrote no outline (LEF). The checks do not need it; "
+                         "block files for a chip cannot be made from this run.")
         if pdk == HAS_PNP_MISTAKES and (named := pnp_size.names(run_dir / "extfiles")):
             for name in ("extracted.spice", "parasitic.spice"):
                 netlist = run_dir / name
@@ -408,7 +415,7 @@ class LayoutVerificationAdapter:
         await on_log(f"[nanomuck] Foundry design rules (KLayout, {foundry.rules} rules): "
                      f"{foundry.count} finding(s)")
         keep("layout.png", "drc.json", klayout_checks.MARKERS, "extracted.spice",
-             "parasitic.spice", "layout.gds", "verify.tcl", PLACES)
+             "parasitic.spice", "layout.gds", OUTLINE, "verify.tcl", PLACES)
 
         # The drawn circuit against the reference circuit.
         netgen_lines: list[str] = []

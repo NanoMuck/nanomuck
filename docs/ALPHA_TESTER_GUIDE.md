@@ -6,7 +6,7 @@ release folder): checking the file, the Windows warning, upgrading, and removing
 If you read this page next to the installer (there it is called `TESTER_GUIDE.md`), its links do not open. The same pages
 are in the folder `docs` of the file `nanomuck-<version>-source.zip`, which came with the installer.
 
-**Current release: 0.5.0-rc.6, an unsigned Windows release candidate** for Windows 11 x64. It is a candidate for a
+**Current release: 0.5.0-rc.7, an unsigned Windows release candidate** for Windows 11 x64. It is a candidate for a
 long-term release; no long-term release exists yet. The [release notes](RELEASE_NOTES.md) say what is new, what was
 checked and what was not.
 
@@ -71,7 +71,7 @@ New versions are on [the release page of the project](https://github.com/nanomuc
 The command palette (**Find an action** in the top bar, `Ctrl+Shift+P`) opens every panel and
 command named below; the [workspace guide](user-guide/WORKSPACE.md) describes the window.
 
-1. **Check the file.** Compare `Get-FileHash .\NanoMuck_0.5.0-rc.6_x64-setup.exe` with `SHA256SUMS.txt` and
+1. **Check the file.** Compare `Get-FileHash .\NanoMuck_0.5.0-rc.7_x64-setup.exe` with `SHA256SUMS.txt` and
    the build manifest of the same release. Windows will warn that the publisher is unknown (unsigned): do not
    turn off Windows security.
 2. **Install** (current user, no administrator). Over an earlier version: save, let builds finish, close NanoMuck
@@ -113,7 +113,7 @@ command named below; the [workspace guide](user-guide/WORKSPACE.md) describes th
 11. **No recorded check in the desktop window, so please try:** a picture from a build in **Results** (the layout
     preview) and a picture file of a project, with its percentage (**Actual size** is 100 %) and **Fit to window**; dragging a waveform signal onto the rows; dragging a file from Explorer
     onto the window (nothing should happen); **Copy link** at a link in **Learn**; a double-click on a **Find in files**
-    result while a file is unsaved (the question must stay open); dragging tabs between regions, **Expand** (`Ctrl+M`),
+    result while a file is unsaved (the question must stay open); dragging tabs between regions, **Expand** (`Alt+M`),
     **Pop out (experimental)**, **View → Zoom**, Windows display scaling of 125 % or 150 %, **Export** of a waveform
     picture, and the ASIC flow panel's variables on your installed tools.
 12. **Send back:** the release and revision (**Help → About**), your Windows version, the run name, what you did and
@@ -210,7 +210,7 @@ open native GTKWave, select signals and Append them. No simulation rerun is requ
 
 Drag dock tabs to group them or split at an edge; drag dividers to resize. The
 dock tab is the only title a panel has. Its **...** menu holds **Expand** (or
-**Restore**; Ctrl+M, or double-click the tab, and Escape restores), **Pop out
+**Restore**; Alt+M, or double-click the tab, and Escape restores), **Pop out
 (experimental)** and **Close**. **View > Panels** lists every panel with a check:
 checking opens it, unchecking closes it, and the palette has **Go to <panel>**.
 **View > Reset this layout** returns to the default arrangement (Explorer left,

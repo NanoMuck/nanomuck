@@ -294,9 +294,9 @@ describe("checking and failing", () => {
     expect(container.querySelector('[role="status"]')!.textContent).toContain("Checking the app, the service, the runtime, the tools and the PDK");
     expect(container.querySelector("[data-component]")).toBeNull();
     expect(container.textContent).not.toContain("Ready to build");
-    await show(<ReadinessPanel {...props({ report: null, error: "Cannot reach the NanoMuck service at http://127.0.0.1:8765." })} />);
+    await show(<ReadinessPanel {...props({ report: null, error: "NanoMuck's service does not answer." })} />);
     const alert = container.querySelector('[role="alert"]')!;
-    expect(alert.querySelector("strong")!.textContent).toBe("Setup readiness could not be read: Cannot reach the NanoMuck service at http://127.0.0.1:8765.");
+    expect(alert.querySelector("strong")!.textContent).toBe("Setup readiness could not be read: NanoMuck's service does not answer.");
     expect(alert.textContent!.replace(/\s+/g, " ")).toContain("Failed Setup readiness could not be read");
     expect(alert.textContent).toContain("Nothing about this PC is shown as ready.");
     expect(alert.textContent).toContain("Check that the service is running, then retry.");

@@ -65,9 +65,12 @@ def test_calculator_states_formula_limits_sources_and_draws_valid_series(calcula
     assert calc.area == "mems" and calc.milestone == 5
     assert calc.formula and calc.limits and calc.sources
     answer = registry.run(calculator_id, calc.examples[0].inputs)
-    expected_label = "simulated" if calculator_id == "mems-beam-fem" else "formula"
-    assert answer["label"] == expected_label
-    assert all(item["valueLabel"] == expected_label for item in answer["outputs"])
+    # Of the finite elements only the comparison values come from a formula.
+    solved = calculator_id == "mems-beam-fem"
+    assert answer["label"] == ("simulated" if solved else "formula")
+    for item in answer["outputs"]:
+        by_formula = not solved or item["key"].endswith("_closed_form")
+        assert item["valueLabel"] == ("formula" if by_formula else "simulated"), item["key"]
     assert answer["fabricationApproved"] is False
     for series in answer["series"]:
         assert 2 <= len(series["points"]) <= 400

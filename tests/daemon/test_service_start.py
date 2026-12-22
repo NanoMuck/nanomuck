@@ -585,6 +585,13 @@ def test_both_ways_of_starting_make_the_window_in_one_place() -> None:
     assert "std::thread::spawn" in trust[trust.index("pub fn start("):trust.index("fn launch(")]
 
 
+def test_the_title_of_the_page_is_the_title_of_the_window() -> None:
+    """The name of the project and the dot for unsaved text: the webview does not pass them on."""
+    window = (REPO / "src-tauri/src/window.rs").read_text(encoding="utf-8")
+    heard = window[window.index(".on_document_title_changed("):window.index("builder.build()?")]
+    assert "window.set_title(&title)" in heard
+
+
 def test_a_second_start_is_looked_for_before_anything_else() -> None:
     """Before the token is made, the port is asked or a window can flash."""
     lib = (REPO / "src-tauri/src/lib.rs").read_text(encoding="utf-8")

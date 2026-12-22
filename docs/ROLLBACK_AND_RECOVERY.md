@@ -181,7 +181,7 @@ when you open NanoMuck. **Not built:** setup that goes on without a click.
 What the source guarantees (evidence class S):
 
 * **Opening never rewrites a project file or a lock.** Writes happen on an explicit Save, Apply or Pin, through a
-  temporary file that replaces the old one (`daemon/nanomuckd/projects/service.py:460-483`). When another program or window has
+  temporary file that replaces the old one (`daemon/nanomuckd/projects/service.py:497-520`). When another program or window has
   changed the file since it was read, the editor asks first, and a settings form refuses the save once
   ([T-48](TROUBLESHOOTING.md#t-48-project-settings-changed-on-disk)).
 * **A simulation or an ASIC build copies its inputs into `.wafersmith/runs/<job>/` and works there**; it does
@@ -189,10 +189,10 @@ What the source guarantees (evidence class S):
   generate project files (the chip planner's `chip/generated/*`, a lab's script that regenerates test
   vectors) say so in their own guides.
 * **A failed or cancelled run never passes.** A run that was still going when the service stopped is shown as
-  interrupted, its outcome called unknown (`daemon/nanomuckd/pipeline.py:219-225`; the pipeline's own text is
-  "The daemon stopped during this run; its outcome is unknown." at `daemon/nanomuckd/pipeline.py:1022`).
+  interrupted, its outcome called unknown (`daemon/nanomuckd/pipeline.py:220-242`; the pipeline's own text is
+  "The daemon stopped during this run; its outcome is unknown." at `daemon/nanomuckd/pipeline.py:1045`).
 * **Import never overwrites.** The portable ZIP is imported into a new folder, and a half-done import is removed
-  (`daemon/nanomuckd/design_suite.py:457-519`).
+  (`daemon/nanomuckd/design_suite.py:475-537`).
 * **Uninstalling does not remove the WSL distribution** and the installer never unregisters one
   ([RUNTIME_SETUP.md](user-guide/RUNTIME_SETUP.md)).
 * **A project that this version did not make here from a template runs nothing before you say yes**, once for each folder. A

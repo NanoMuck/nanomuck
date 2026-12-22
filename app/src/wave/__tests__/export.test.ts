@@ -5,12 +5,17 @@ import { createVcdParser } from "../parse/vcd";
 import { LIMITS } from "../parse/limits";
 import { MAX_CSV_LINES, analogCsv, digitalCsv, textCell } from "../export/csv";
 import { exportName, valuesText } from "../export/files";
-import { PNG_MAX_SIDE, digitalPng, pngSize, type CanvasFactory } from "../export/png";
+import { PNG_MAX_SIDE, analogPng, digitalPng, pngSize, type CanvasFactory } from "../export/png";
 import { PALETTE_VARIABLES, type Palette } from "../render/contract";
 import { buildRowViews, createDeclIndex, rowValue } from "../state/selectors";
 import { declCount, keyAt, pathAt } from "../model/packed";
 import { formatTime } from "../model/time";
 import { S } from "../ui/strings";
+import { FALLBACK_PALETTE } from "../render/palette";
+import { analogActions } from "../state/slices/analog";
+import { createWaveStore } from "../state/store";
+import { PlotData } from "../ui/analog/plot";
+import { axisOf } from "../ui/analog/viewport";
 
 const VCD = `$timescale 10ns $end
 $scope module top $end
@@ -158,5 +163,36 @@ describe("W6-A5 PNG export", () => {
     expect(over!.written.join(" ")).toContain("Failure");
     const bare = await digitalPng({ ...input, caption: null, waveWidth: 9000 });
     expect(bare).toMatchObject({ width: PNG_MAX_SIDE, height: (28 + 2 * 32) * 2, cut: true });
+  });
+});
+describe("the picture of an analog plot", () => {
+  /** The words that were drawn, with the width of the finished picture. */
+  const drawn = async (name: string, plot: number) => {
+    const words: string[] = [], widths: number[] = [];
+    const factory: CanvasFactory = (width, height) => {
+      widths.push(width);
+      const context: Record<string | symbol, unknown> = { measureText: (said: string) => ({ width: said.length * 7 }), fillText: (said: string) => { words.push(said); } };
+      return { width, height, getContext: () => new Proxy(context, { get: (target, key) => (key in target ? target[key] : () => undefined), set: () => true }), toBlob: (done) => done(new Blob()) };
+    };
+    const x = Float64Array.from([1, 10, 100]);
+    const data = new PlotData({ kind: "analog", analysis: "ac", xAxis: { name: "frequency_hz", unit: "Hz" }, x, traces: [{ name, unit: "deg", role: "phase", y: Float64Array.from([-1, -39.9561, -90]) }], issues: [], issuesCounted: 0 } as never);
+    const store = createWaveStore("analog");
+    store.dispatch(analogActions.ready({ traces: [{ name, unit: "deg", role: "phase" }], axis: axisOf(x), xName: "frequency_hz", xUnit: "Hz" }));
+    store.dispatch(analogActions.cursor("a", 10));
+    await analogPng({ data, state: store.getState().analog, plotWidth: plot, plotHeight: 300, legendWidth: 120, palette: FALLBACK_PALETTE, font: { size: 12, mono: "monospace", ui: "sans-serif" }, forcedColors: false, caption: null, createCanvas: factory });
+    return { said: words.filter((said) => said.includes("deg") && said.includes("  ")), width: Math.max(...widths) / 2 };
+  };
+
+  it("makes the list as wide as its longest name and value", async () => {
+    const { said, width } = await drawn("phase_deg(v(out))", 600);
+    expect(said).toEqual(["phase_deg(v(out))  -39.9561 deg"]);
+    expect(width).toBe(600 + 36 + 31 * 7);
+  });
+
+  it("gives the list at most half the picture: a longer name is cut in its middle, the value stays whole", async () => {
+    const { said, width } = await drawn(`phase_deg(v(x1.${"stage.".repeat(20)}out))`, 300);
+    expect(width).toBe(600);
+    expect(said[0]).toMatch(/^phase_deg\(.*….*out\)\)  -39\.9561 deg$/);
+    expect(said[0]!.length * 7).toBeLessThanOrEqual(300 - 36);
   });
 });

@@ -1,7 +1,9 @@
 import Editor, { type EditorProps, type Monaco } from "@monaco-editor/react";
-import { createContext, useCallback, useContext, useLayoutEffect, useRef } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
+import { useTabLeaves, useTextOnScreen } from "./editorKeys";
 import { modelUri } from "./hdlIndex";
+import { marksAfter, type LineMark } from "./marks";
 
 /** Which showing of a project the editors belong to: the app raises it each time it puts a project on screen. */
 export const EditorLoad = createContext(0);
@@ -25,7 +27,15 @@ function dropStale(monaco: Monaco, path: string, load: number, text: string) {
 }
 
 /** `path` is the file: without one, files would share a model, and Undo in one would bring another's text. */
-type Props = Omit<EditorProps, "value" | "onChange" | "path"> & { path: string; value: string; onChange: (value: string) => void };
+type Props = Omit<EditorProps, "value" | "onChange" | "path"> & { path: string; value: string; onChange: (value: string) => void; /** The cursor came to another line. */ onLine?: (line: number) => void; /** Lines that the last run complains about. */ marks?: readonly LineMark[] };
+
+const MARKS = "nanomuck-run"; // the owner: the marks that Monaco makes itself stay
+/** Red or yellow under the whole line, a sign in the scroll bar, F8 goes from one to the next, and the text comes with the mouse. */
+function showMarks(monaco: Monaco, path: string, marks: readonly LineMark[]) {
+  const model = monaco.editor.getModel(monaco.Uri.parse(modelUri(path)));
+  if (model) monaco.editor.setModelMarkers(model, MARKS, marks.filter(mark => mark.line <= model.getLineCount()).map(mark => ({ startLineNumber: mark.line, endLineNumber: mark.line,
+    startColumn: model.getLineFirstNonWhitespaceColumn(mark.line) || 1, endColumn: model.getLineMaxColumn(mark.line), message: mark.text, severity: monaco.MarkerSeverity[mark.severity === "error" ? "Error" : "Warning"] })));
+}
 
 /**
  * Monaco for a text that the app holds and may save.
@@ -35,21 +45,26 @@ type Props = Omit<EditorProps, "value" | "onChange" | "path"> & { path: string; 
  * - Monaco never asks about unusual line terminators: it asks with `window.confirm`, which the desktop window reads as yes,
  *   and the characters are then removed from the text.
  */
-export function SourceEditor({ value, onChange, path, options, beforeMount, onMount, ...rest }: Props) {
+export function SourceEditor({ value, onChange, onLine, marks, path, options, beforeMount, onMount, ...rest }: Props) {
   const load = useContext(EditorLoad);
+  const tabFocusMode = useTabLeaves();
+  useTextOnScreen();
   const monacoRef = useRef<Monaco | null>(null);
-  const latest = useRef({ value, onChange, path });
-  latest.current = { value, onChange, path };
+  const latest = useRef({ value, onChange, onLine, path });
+  latest.current = { value, onChange, onLine, path };
   const report = useCallback((text?: string) => flushSync(() => latest.current.onChange(text ?? "")), []);
   // Another file in the same editor: this runs before the wrapper picks the model for it.
   useLayoutEffect(() => { if (monacoRef.current) dropStale(monacoRef.current, path, load, latest.current.value); }, [path]);
+  const shown = useRef<readonly LineMark[]>([]), wanted = JSON.stringify(marks ?? []);
+  const mark = useCallback((next: readonly LineMark[]) => { shown.current = next; if (monacoRef.current) showMarks(monacoRef.current, latest.current.path, next); }, []);
+  useEffect(() => mark(JSON.parse(wanted) as LineMark[]), [mark, wanted, path, load]);
   return <Editor
     {...rest}
     key={load}
     path={modelUri(path)}
     value={value}
     onChange={report}
-    options={{ ...options, unusualLineTerminators: "off" }}
+    options={{ ...options, unusualLineTerminators: "off", tabFocusMode }}
     beforeMount={monaco => {
       monacoRef.current = loaded = monaco;
       dropStale(monaco, latest.current.path, load, latest.current.value);
@@ -59,6 +74,13 @@ export function SourceEditor({ value, onChange, path, options, beforeMount, onMo
       const note = () => { const model = editor.getModel(); if (model) shownIn.set(model, load); };
       note();
       editor.onDidChangeModel(note);
+      mark(shown.current);
+      editor.onDidChangeModelContent(({ changes }) => { if (shown.current.length) mark(marksAfter(shown.current, changes)); });
+      if (onLine) {
+        let line = 0;
+        editor.onDidChangeModel(() => { line = 0; });
+        editor.onDidChangeCursorPosition(({ position }) => { if (position.lineNumber !== line) { line = position.lineNumber; latest.current.onLine?.(line); } });
+      }
       onMount?.(editor, monaco);
     }}
   />;
