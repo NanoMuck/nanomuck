@@ -211,7 +211,7 @@ describe("live and partial runs", () => {
     expect(stopAfterLabel("Odb.Something")).toBe("Odb.Something");
     expect(STOP_AFTER_OPTIONS[0]).toEqual({ value: "", label: "Whole flow" });
     expect(STOP_AFTER_OPTIONS.map(option => option.value)).toEqual([
-      "", "Yosys.Synthesis", "OpenROAD.Floorplan", "OpenROAD.GlobalPlacement", "OpenROAD.CTS", "OpenROAD.DetailedRouting"]);
+      "", "Yosys.Synthesis", "OpenROAD.STAPrePNR", "OpenROAD.Floorplan", "OpenROAD.GlobalPlacement", "OpenROAD.CTS", "OpenROAD.DetailedRouting"]);
   });
 
   it("knows when nothing has ever run", () => {

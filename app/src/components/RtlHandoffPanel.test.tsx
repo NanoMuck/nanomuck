@@ -90,6 +90,8 @@ describe("closing the handoff (ux-3)", () => {
     expect(document.body.textContent).toContain('"1,000" can mean 1 or 1000.');
     expect(reason()).toContain("Clock period in ns (optional):");
     await typeText(field("ASIC clock port (optional)"), "clk");
+    await typeText(field("Clock period in ns (optional)"), "25 MHz");
+    expect(document.querySelector(".ui-field-said")!.textContent).toBe("25 MHz = 40 ns");
     await typeText(field("Clock period in ns (optional)"), "10,5");
     await click(button("Import and open"));
     expect(importRtl).toHaveBeenLastCalledWith(expect.objectContaining({ clockPort: "clk", clockPeriodNs: 10.5 }));

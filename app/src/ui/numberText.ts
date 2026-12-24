@@ -1,8 +1,13 @@
 // Reading a number that a person typed: with a point or a comma, never by guessing. daemon/nanomuckd reads numbers by the
 // same rule and says the same sentences; tests/number-text-cases.json holds both to it.
 
-export interface NumberRule { min?: number; max?: number; above?: number; below?: number; whole?: boolean; unit?: string }
-export type Read = { value: number; problem?: undefined } | { value?: undefined; problem: string };
+export interface NumberRule {
+  min?: number; max?: number; above?: number; below?: number; whole?: boolean; unit?: string;
+  /** A clock, in the unit of the field: it may also be written with another unit, as a time or as a frequency (see clockText). */
+  clock?: boolean;
+}
+/** `said`: what was made of a clock in another unit, "25 MHz = 40 ns". The field shows it. */
+export type Read = { value: number; problem?: undefined; said?: string } | { value?: undefined; problem: string; said?: undefined };
 
 /**
  * The comma rule alone: "10,5u" -> "10.5u". For readers that allow letters after the number (SPICE).
@@ -54,10 +59,30 @@ export function limits({ min, max, above, below, unit }: NumberRule): string {
   return range && `${range[0].toUpperCase()}${range.slice(1)}${end}`;
 }
 
+/** The units that a clock is written in: a time counted in ns, a frequency counted in Hz. */
+const CLOCK_UNITS: Readonly<Record<string, { name: string; kind: "time" | "rate"; size: number }>> = Object.fromEntries([
+  ["s", "time", 1e9], ["ms", "time", 1e6], ["us", "time", 1e3], ["ns", "time", 1], ["ps", "time", 1e-3], ["Hz", "rate", 1], ["kHz", "rate", 1e3], ["MHz", "rate", 1e6], ["GHz", "rate", 1e9],
+].map(([name, kind, size]) => [String(name).toLowerCase(), { name, kind, size }])) as never;
+const WITH_LETTERS = /^(.*?)\s*([a-zµμ]+)$/i;
+const unitKey = (letters: string) => letters.toLowerCase().replace(/[µμ]/g, "u"); // both signs that a keyboard gives for micro
+
+/** A clock with its unit, "25 MHz" or "0,04 us", as a number in the unit of the field. A number alone does not come here. */
+function clockText(text: string, unit: string): Read {
+  const written = text.trim(), [, digits, letters] = WITH_LETTERS.exec(written) ?? [], from = CLOCK_UNITS[unitKey(letters ?? "")], to = CLOCK_UNITS[unit.toLowerCase()];
+  const wrong = { problem: `"${written}" is not a clock. Write a time such as 40 ns, or a frequency such as 25 MHz.` };
+  if (!from || !to || !digits) return wrong;
+  const number = plainNumber(digits);
+  if (number.problem !== undefined) return withPoint(digits).problem === undefined ? wrong : number;
+  if (from === to) return number;
+  const same = from.kind === to.kind, value = Number(((same ? number.value * from.size : 1e9 / (number.value * from.size)) / to.size).toPrecision(same ? 12 : 6));
+  return Number.isFinite(value) ? { value, said: `${number.value} ${from.name} = ${value} ${to.name}` } : wrong;
+}
+
 /** plainNumber and the limits of the field. */
 export function readNumber(text: string, rule: NumberRule): Read {
-  const read = plainNumber(text);
+  const plain = plainNumber(text), read = plain.problem !== undefined && rule.clock && rule.unit && /[a-zµμ]/i.test(text) ? clockText(text, rule.unit) : plain;
   if (read.problem !== undefined) {
+    if (rule.clock) return read;
     const bare = text.replace(/\s*[^\d\s.,]+\s*$/, "");
     if (!rule.unit || bare === text || unfinished(text) || plainNumber(bare).problem !== undefined) return read;
     return { problem: `"${text.trim()}" is not a number. Write only the number, the unit is ${rule.unit}.` };
@@ -69,8 +94,13 @@ export function readNumber(text: string, rule: NumberRule): Read {
   return inside(read.value, rule) ? read : { problem: limits(rule) };
 }
 
+function halfUnit(text: string): boolean {
+  const [, digits, letters] = WITH_LETTERS.exec(text.trim()) ?? [], typed = unitKey(letters ?? "");
+  return Boolean(digits) && plainNumber(digits!).problem === undefined && !CLOCK_UNITS[typed] && Object.keys(CLOCK_UNITS).some(unit => unit.startsWith(typed));
+}
+
 /** How a number stands in a field. */
 export const numberText = (value: number | null | undefined): string => value == null || Number.isNaN(value) ? "" : String(value);
 
-/** Nothing yet, or the beginning of a number that needs another key ("-", "10,", "1e", "5*10^"): too early to say that it is wrong. */
-export const unfinished = (text: string): boolean => /^\s*[+\-−]?(?:[\d.,]*[.,]|[\d.,]*\d\s*(?:e[+\-−]?|\^[+\-−]?|[*x×·]\s*(?:1|10|10\^[+\-−]?)?))?\s*$/i.test(text);
+/** Nothing yet, or the beginning of a number that needs another key ("-", "10,", "1e", "5*10^"), or of the unit of a clock ("25 M"): too early to say that it is wrong. */
+export const unfinished = (text: string, clock = false): boolean => clock && halfUnit(text) || /^\s*[+\-−]?(?:[\d.,]*[.,]|[\d.,]*\d\s*(?:e[+\-−]?|\^[+\-−]?|[*x×·]\s*(?:1|10|10\^[+\-−]?)?))?\s*$/i.test(text);

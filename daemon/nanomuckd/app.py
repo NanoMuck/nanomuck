@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from time import monotonic
 from typing import Literal
@@ -50,6 +50,7 @@ from nanomuckd.ai_assistant import review as ai_review
 from nanomuckd.block_files import build_router as build_block_files_router
 from nanomuckd.build_info import revision as build_revision
 from nanomuckd.cell_choice import CellChoice
+from nanomuckd.chip import timing_names
 from nanomuckd.chip.planner import DRIVE_MODES, SUPPLY, ChipPlanError, librelane_config
 from nanomuckd.chip.service import GENERATED_DIR
 from nanomuckd.cross_probe import probe_references
@@ -108,7 +109,10 @@ from nanomuckd.models import (
     FlowAdapterStatus,
     Job,
     NativeProbeRequest,
+    NewTimingFileRequest,
     OverrideValidationRequest,
+    PortTimingFileRequest,
+    PortTimingRequest,
     ProjectCreateRequest,
     ProjectFile,
     ProjectInfo,
@@ -118,6 +122,7 @@ from nanomuckd.models import (
     RuntimeSetupRequest,
     RuntimeSetupState,
     SimulationStartRequest,
+    TimingFileRequest,
     ToolchainStatus,
     ToolLaunch,
     ToolLaunchRequest,
@@ -142,10 +147,12 @@ from nanomuckd.projects.plain_errors import plain
 from nanomuckd.readiness import build_router as build_readiness_router
 from nanomuckd.repair import build_router as build_repair_router
 from nanomuckd.repair import busy_from_activity
+from nanomuckd.run_names import TIMING_STEP
 from nanomuckd.runtime import RuntimeSetupError, WslSetupManager, detect_runtime
 from nanomuckd.runtime.awake import awake
 from nanomuckd.runtime.base import RuntimeUnavailable
 from nanomuckd.runtime.suite import SuiteRuntime, suite_scope
+from nanomuckd.runtime.wsl import end_questions
 from nanomuckd.service_life import (
     ServiceLife,
     build_service_router,
@@ -155,11 +162,13 @@ from nanomuckd.service_life import (
 )
 from nanomuckd.signoff import assess_signoff
 from nanomuckd.sim_events import build_router as build_sim_events_router
+from nanomuckd.start_checks import kept, start_question
 from nanomuckd.submission import prepare_submission
 from nanomuckd.sysinfo import router as sysinfo_router
 from nanomuckd.targets import tinytapeout, wafer_space
 from nanomuckd.targets.tt_export import ExportError, export_repository, latest_accepted_build
 from nanomuckd.terminals import TerminalManager
+from nanomuckd.timing_file import clock_source
 from nanomuckd.toolchain import ToolchainService
 from nanomuckd.toolchains.api import build_router as build_toolchain_router
 from nanomuckd.tools import EmbeddedToolManager, InteractiveToolManager
@@ -273,10 +282,28 @@ pipelines = PipelineManager(
 )
 
 
+def connection_ready() -> EventEnvelope:
+    """The first message to a window. It asks for the health of the service when it comes, so it is
+    sent again when that has another answer about Linux."""
+    return EventEnvelope(
+        type="connection.ready",
+        payload={"protocolVersion": 1, "daemon": "nanomuckd", "version": __version__})
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     watching = asyncio.create_task(service_life.watch())
+    loop = asyncio.get_running_loop()
+
+    def linux_changed() -> None:
+        with suppress(RuntimeError):   # the service has just ended
+            loop.call_soon_threadsafe(
+                lambda: loop.create_task(events.publish(connection_ready())))
+
+    runtime.on_change(linux_changed)
+    runtime.known_status()   # asked now, so the first window mostly finds the answer
     yield
+    runtime.on_change(lambda: None)
     watching.cancel()
     await terminals.shutdown()
     await embedded_tools.shutdown()
@@ -371,7 +398,8 @@ service_life = ServiceLife(
     outside_tools=lambda: list(interactive_tools._launches),  # noqa: SLF001
     stop_work=lambda: stop_all(
         pipelines=pipelines, experiments=experiments,
-        managers=lambda: (*job_managers(), orfs_jobs), installs=[digital_jobs["install"]]),
+        managers=lambda: (*job_managers(), orfs_jobs), installs=[digital_jobs["install"]],
+        end_questions=end_questions),
     end_process=end_process)
 app.include_router(build_service_router(service_life))
 
@@ -487,7 +515,9 @@ def health() -> ReleaseHealth:
         version=__version__,
         revision=build_revision(),
         uptimeSeconds=round(monotonic() - started_at, 3),
-        runtime=runtime.status(),
+        # Never a question that somebody has to wait for: the window opens the last project only
+        # after this answer. "unknown" until Windows has answered for the first time.
+        runtime=runtime.known_status(),
         release=release_info(version=__version__, revision=build_revision()),
     )
 
@@ -1055,6 +1085,8 @@ async def start_simulation(request: SimulationStartRequest) -> Job:
             raise HTTPException(status_code=409, detail=(
                 "Nothing to simulate yet: add RTL inputs and Digital simulation in "
                 "Project settings (project switcher)"))
+        await ask_before(project, "simulation", request.anyway,
+                         "icarus" if request.engine == "iverilog" else "")
         return await jobs.create_simulation(
             project,
             adapter=IcarusAdapter(runtime, projects) if request.engine == "iverilog" else None,
@@ -1082,6 +1114,7 @@ async def start_rtl_lint(request: SimulationStartRequest) -> Job:
     try:
         project = projects.open(request.descriptorPath)
         project_trust.require_trust(project)
+        await ask_before(project, "rtl_lint", request.anyway)
         return await lint_jobs.create_simulation(project)
     except (ProjectError, OSError) as error:
         raise bad_request(ProjectError(str(error))) from error
@@ -1271,6 +1304,37 @@ async def start_signoff(request: SimulationStartRequest) -> Job:
         raise HTTPException(status_code=409, detail=str(error)) from error
 
 
+# The points that a person has seen and kept while this service runs (start_checks.kept).
+ANSWERED: set[tuple[str, str]] = set()
+
+
+async def refuse_impossible(project: ProjectInfo, to_step: str | None) -> None:
+    """Says why this build cannot be made at all: before any question, whose yes would only end in
+    the refusal, and before a simulation that the build waits for."""
+    manager = orfs_jobs if project.descriptor["asic"]["flow"] == "orfs" else flow_jobs
+    if wrong := await asyncio.to_thread(manager.impossible, project, to_step):
+        raise ProjectError(wrong)
+
+
+async def ask_before(project: ProjectInfo, kind: str, anyway: bool, tool: str = "",
+                     simulate: bool = False) -> None:
+    """One question with all that a person should know before this run. ``anyway`` answers it."""
+    try:
+        points = await asyncio.to_thread(
+            start_question, project, projects, kind,
+            lambda: owned_job_ids((*job_managers(), orfs_jobs)), tool, simulate)
+    except (ProjectError, OSError, ValueError):
+        return   # the run itself says what is wrong with the files
+    keys = await asyncio.to_thread(lambda: [(project.root, kept(project, one)) for one in points])
+    if anyway:
+        ANSWERED.update(key for key in keys if key[1])
+        return
+    points = [one for one, key in zip(points, keys, strict=True) if key not in ANSWERED]
+    if points:
+        raise HTTPException(409, {"code": "ask_before_start", "points": points,
+                                  "message": " ".join(one["message"] for one in points)})
+
+
 def _build_under_way(root: Path) -> Job | None:
     """The full build of this chip that waits or runs. A step, a block and a candidate of an
     experiment are other work."""
@@ -1283,6 +1347,20 @@ def _build_under_way(root: Path) -> Job | None:
     return None
 
 
+def _refuse_second_build(root: str) -> None:
+    """Says which build of this chip is under way, also one that was asked for a moment ago."""
+    going = _build_under_way(root)
+    begun = None if going else flow_jobs.beginning(root) or orfs_jobs.beginning(root)
+    if going or begun:
+        status = going.status if going else "starting"
+        raise HTTPException(409, {
+            "code": "already_building", "job": going.id if going else begun,
+            "startedAt": going.startedAt.isoformat() if going and going.startedAt else None,
+            "status": status,
+            "message": f"This chip {'waits in line to be' if status == 'queued' else 'is being'}"
+            " built already. Watch that build, or start another one with Build chip."})
+
+
 @app.post("/api/v1/flows/asic", response_model=Job, status_code=202)
 async def start_asic_flow(request: AsicFlowStartRequest) -> Job:
     try:
@@ -1292,14 +1370,8 @@ async def start_asic_flow(request: AsicFlowStartRequest) -> Job:
         if flow_registry.get(adapter_id) is None:
             raise ProjectError(f"Unknown ASIC flow adapter: {adapter_id}")
         full = not request.toStep and not request.block
-        if full and not request.again and (going := _build_under_way(project.root)):
-            raise HTTPException(409, {
-                "code": "already_building", "job": going.id,
-                "startedAt": going.startedAt.isoformat() if going.startedAt else None,
-                "status": going.status,
-                "message": "This chip "
-                + ("waits in line to be" if going.status == "queued" else "is being")
-                + " built already. Watch that build, or start another one with Build chip."})
+        if full and not request.again:
+            _refuse_second_build(project.root)
         options = {}
         if request.toStep:
             options["toStep"] = request.toStep
@@ -1308,10 +1380,8 @@ async def start_asic_flow(request: AsicFlowStartRequest) -> Job:
                 if not step.replace(".", "").replace("_", "").isalnum():
                     raise ProjectError(f"Invalid step id: {step}")
             options["skipSteps"] = request.skipSteps
-        if adapter_id == "orfs":
-            if options or request.block:
-                raise ProjectError("Partial runs and blocks are LibreLane features")
-            return await orfs_jobs.create(project)
+        if adapter_id == "orfs" and (options or request.block):
+            raise ProjectError("Partial runs and blocks are LibreLane features")
         if options:
             catalogue = await librelane_catalogue.get(project.root)
             known = {step["id"] for step in (catalogue or {}).get("flows", {})
@@ -1327,7 +1397,13 @@ async def start_asic_flow(request: AsicFlowStartRequest) -> Job:
             except BlockError as error:
                 raise ProjectError(str(error)) from error
             options["block"] = request.block
-        return await flow_jobs.create(project, options=options or None)
+        manager = orfs_jobs if adapter_id == "orfs" else flow_jobs
+        if full or request.toStep == TIMING_STEP and not request.block:
+            await refuse_impossible(project, request.toStep)
+            await ask_before(project, "asic_flow" if full else "timing", request.anyway)
+        if full and not request.again:
+            _refuse_second_build(project.root)   # nothing waits between this and the new build
+        return await manager.create(project, options=options or None)
     except (ProjectError, OSError) as error:
         raise bad_request(ProjectError(str(error))) from error
     except FlowFailed as error:
@@ -1576,11 +1652,12 @@ async def job_steps(job_id: str) -> dict:
             flow = "Classic"
     steps = (catalogue or {}).get("flows", {}).get(flow, {}).get("steps")
     running = job.status in {"queued", "running"}
-    live = live_run_directory(job, scratch_root()) if running else None
+    # In a thread: Windows can need seconds to say which Linux there is.
+    live = (live_run_directory(job, await asyncio.to_thread(scratch_root)) if running else None)
     result = await asyncio.to_thread(list_steps, job, steps, live)
     for step in result["steps"]:
         step["debug"] = debug_commands(job, step, "")
-    result["debugAliasSupported"] = runtime.status().type == "wsl"
+    result["debugAliasSupported"] = runtime.known_status().type == "wsl"
     return result
 
 
@@ -1824,13 +1901,18 @@ async def chip_plan(request: ChipPlanRequest) -> dict:
     try:
         plan, ports = await librelane.chip.plan(project)
     except (ChipPlanError, ProjectError, OSError) as error:
-        return {"valid": False, "error": str(error), **_chip_reference()}
+        return {"valid": False, "error": str(error), "fault": getattr(error, "fault", None),
+                "size": getattr(error, "size", None), **_chip_reference()}
+    config = librelane_config(plan, project.descriptor["chip"], GENERATED_DIR)
     return {
         "valid": True,
         "error": None,
         "corePorts": ports,
         "plan": plan.summary(),
-        "config": librelane_config(plan, project.descriptor["chip"], GENERATED_DIR),
+        "config": config,
+        "timingFile": timing_names.offer(project.root, (project.descriptor.get("asic") or {}).get(
+            "sdc"), plan, ports, config),
+        "clock": clock_source(project),
         **_chip_reference(),
     }
 
@@ -1858,9 +1940,10 @@ def project_drc_findings(descriptorPath: str = Query(), jobId: str = Query(
 
 
 @app.post("/api/v1/projects/sdc-template")
-async def create_sdc_template(request: SimulationStartRequest) -> dict:
+async def create_sdc_template(request: NewTimingFileRequest) -> dict:
     """Write a commented starting SDC from the design's real ports and use it for builds."""
-    from nanomuckd.constraints import sdc_template
+    from nanomuckd.constraints import more_clocks_said, sdc_template
+    from nanomuckd.port_timing import FileInTheWay, more_clocks, write_new
 
     try:
         project = projects.open(request.descriptorPath)
@@ -1877,28 +1960,66 @@ async def create_sdc_template(request: SimulationStartRequest) -> dict:
     if wafer_space.target_of(descriptor):
         raise HTTPException(status_code=409, detail="The frame of wafer.space brings the timing "
                             "rules of the whole chip, chip_top.sdc")
-    if asic.get("sdc"):
-        raise HTTPException(status_code=409, detail=f"The project already uses {asic['sdc']}")
-    relative = f"constraints/{descriptor['design']['top']}.sdc"
-    path = Path(project.root) / relative
-    if path.exists():
-        raise HTTPException(status_code=409, detail=f"{relative} already exists; set "
-                            "asic.sdc to use it")
     try:
         ports = await librelane.chip.core_ports(project)
+        clocks = [name for name in more_clocks(project, projects) if name in ports]
         text = sdc_template(descriptor["design"]["top"], ports, asic["clock"]["port"],
-                            float(asic["clock"]["periodNs"]))
+                            float(asic["clock"]["periodNs"]), pdk=asic.get("pdk"),
+                            scl=asic.get("scl"), more_clocks=clocks,
+                            overrides=asic.get("overrides"))
     except (ChipPlanError, ValueError, KeyError) as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
-    path.parent.mkdir(parents=True, exist_ok=True)
-    projects._atomic_write(path, text)  # noqa: SLF001
-    updated = {**descriptor, "asic": {**asic, "sdc": relative}}
     try:
-        saved = projects.save_settings(project.descriptorPath, descriptor, updated)
-    except (ProjectError, OSError) as error:  # the settings name no such file, so none stays behind
-        path.unlink(missing_ok=True)
+        made = write_new(project, projects, workspace, ports, text, request.replace)
+    except FileInTheWay as error:
+        raise HTTPException(409, {"code": "timing_file_in_the_way", "file": error.file,
+                                  "fits": error.fits, "message": str(error)}) from error
+    except (ProjectError, OSError) as error:
         raise bad_request(ProjectError(str(error))) from error
-    return {"path": relative, "project": saved.model_dump(), "ports": len(ports)}
+    more = "" if made["existing"] else more_clocks_said(clocks)
+    return {**made, "ports": len(ports), "note": " ".join(filter(None, (made["note"], more)))}
+
+
+@app.post("/api/v1/projects/timing-file")
+def project_timing_file(request: TimingFileRequest) -> dict:
+    """Which clock the timing file of the project sets, the text with another period, and which of
+    the usual limits it has. Reads only: the window shows the change and saves it as an edit."""
+    from nanomuckd import timing_file
+
+    try:
+        return timing_file.inspect(projects.open(request.descriptorPath), projects, request.text,
+                                   request.periodNs)
+    except (ProjectError, OSError) as error:
+        raise bad_request(ProjectError(str(error))) from error
+
+
+@app.post("/api/v1/projects/port-timing")
+def project_port_timing(request: PortTimingRequest) -> dict:
+    """The ports and clocks of the design for the tables of Project settings, the timing file from
+    the first table, and which times the chip build uses. Reads files only."""
+    from nanomuckd import port_timing
+
+    try:
+        return port_timing.describe(projects.open(request.descriptorPath), projects,
+                                    request.descriptor)
+    except (ProjectError, OSError) as error:
+        raise bad_request(ProjectError(str(error))) from error
+
+
+@app.post("/api/v1/projects/port-timing/file")
+def write_port_timing(request: PortTimingFileRequest) -> dict:
+    """Saves the settings of the window and makes the table the timing file of the chip build."""
+    from nanomuckd import port_timing
+
+    try:
+        project = projects.open(request.descriptorPath)
+        refuse_while_running(project)
+        return port_timing.write(project, projects, workspace, request.expectedDescriptor,
+                                 request.descriptor, request.replace)
+    except port_timing.FileInTheWay as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except (ProjectError, OSError) as error:
+        raise bad_request(ProjectError(str(error))) from error
 
 
 @app.get("/api/v1/chip/core-ports")
@@ -2031,12 +2152,7 @@ async def terminal_stream(websocket: WebSocket, terminal_id: str) -> None:
 @app.websocket("/ws/v1/events")
 async def event_stream(websocket: WebSocket) -> None:
     await websocket.accept()
-    await websocket.send_json(
-        EventEnvelope(
-            type="connection.ready",
-            payload={"protocolVersion": 1, "daemon": "nanomuckd", "version": __version__},
-        ).model_dump(mode="json")
-    )
+    await websocket.send_json(connection_ready().model_dump(mode="json"))
     queue = events.subscribe()
     send_lock = asyncio.Lock()
 
@@ -2241,6 +2357,7 @@ class PipelineStartRequest(BaseModel):
     descriptorPath: str
     simulate: bool = True
     toStep: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.]+$", max_length=80)
+    anyway: bool = False   # the answer to "ask_before_start"
 
 
 class ExternalOutcomeRequest(BaseModel):
@@ -2266,6 +2383,14 @@ async def start_pipeline(request: PipelineStartRequest) -> dict:
     try:
         project = projects.open(request.descriptorPath)
         project_trust.require_trust(project)
+        pipelines.refuse(project, request.toStep)   # what cannot start at all is not asked
+        await refuse_impossible(project, request.toStep)
+        simulate = request.simulate and bool(project.descriptor.get("simulation"))
+        if not request.toStep or request.toStep == TIMING_STEP:
+            await ask_before(project, "timing" if request.toStep else "asic_flow",
+                             request.anyway, simulate=simulate)
+        elif simulate:
+            await ask_before(project, "simulation", request.anyway)
         return await pipelines.start(project, simulate=request.simulate, to_step=request.toStep)
     except PipelineBusy as error:
         raise HTTPException(status_code=409, detail=str(error)) from error

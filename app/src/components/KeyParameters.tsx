@@ -12,7 +12,7 @@ export const PARAMETER_GROUPS: { title: string; help: string; names: string[] }[
   { title: "Floorplan and placement", help: "Lower density gives cells room: easier routing, longer wires.",
     names: ["FP_CORE_UTIL", "FP_ASPECT_RATIO", "PL_TARGET_DENSITY_PCT", "FP_IO_MIN_DISTANCE"] },
   { title: "Timing repair", help: "Resizer margins. Post-route repair is slower, closer to sign-off.",
-    names: ["PL_RESIZER_SETUP_SLACK_MARGIN", "PL_RESIZER_HOLD_SLACK_MARGIN", "GRT_RESIZER_SETUP_SLACK_MARGIN", "GRT_RESIZER_HOLD_SLACK_MARGIN", "RUN_POST_GRT_DESIGN_REPAIR", "RUN_POST_GRT_RESIZER_TIMING", "DESIGN_REPAIR_MAX_WIRE_LENGTH"] },
+    names: ["PL_RESIZER_SETUP_SLACK_MARGIN", "PL_RESIZER_HOLD_SLACK_MARGIN", "GRT_RESIZER_SETUP_SLACK_MARGIN", "GRT_RESIZER_HOLD_SLACK_MARGIN", "RUN_POST_GRT_DESIGN_REPAIR", "RUN_POST_GRT_RESIZER_TIMING", "DESIGN_REPAIR_MAX_WIRE_LENGTH", "DESIGN_REPAIR_MAX_SLEW_PCT", "DESIGN_REPAIR_MAX_CAP_PCT", "GRT_DESIGN_REPAIR_MAX_SLEW_PCT", "GRT_DESIGN_REPAIR_MAX_CAP_PCT"] },
   { title: "Constraints", help: "Default limits, used when the project SDC sets none.",
     names: ["MAX_FANOUT_CONSTRAINT", "MAX_TRANSITION_CONSTRAINT", "CLOCK_UNCERTAINTY_CONSTRAINT", "IO_DELAY_CONSTRAINT", "OUTPUT_CAP_LOAD"] },
   { title: "Clock tree", help: "How the clock is distributed to the flip-flops.",

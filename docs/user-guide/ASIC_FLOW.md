@@ -4,8 +4,8 @@ A chip build turns your Verilog into a layout, the drawing that a factory works 
 open tools one after the other: gates from the source, placement, clock tree, wires, then the checks of the result. NanoMuck records every step and
 decides from the reports whether the build is [accepted](../RTL_TO_GDS.md#build-acceptance-fail-closed).
 
-On this page: [before you start](#before-you-start), [build](#build), [watch it](#watch-a-build), [read the result](#read-the-result),
-[if the build is not accepted](#if-the-build-is-not-accepted), [settings](#settings-that-matter-first), [a short test build](#a-short-test-build),
+On this page: [before you start](#before-you-start), [check the timing first](#check-the-timing-before-layout), [build](#build), [watch it](#watch-a-build), [read the result](#read-the-result),
+[too slow in one case](#accepted-and-still-too-slow-in-one-case), [if the build is not accepted](#if-the-build-is-not-accepted), [settings](#settings-that-matter-first), [a short test build](#a-short-test-build),
 [the pipeline](#one-run-source-to-layout-the-rtl-to-gds-pipeline), [tools and kits](#tools-and-kits).
 
 ## Before you start
@@ -13,10 +13,53 @@ On this page: [before you start](#before-you-start), [build](#build), [watch it]
 1. The simulation passes ([Simulate](SIMULATION.md)). A build repeats none of those tests.
 2. The tools and the process kit are there. Open the panel **ASIC flow** (search with Ctrl+Shift+P for **ASIC flow**). At the top it says **Runtime ready**, or
    what is missing. **Runtime setup** installs the tools and the SKY130 kit ([what it installs](RUNTIME_SETUP.md)).
-3. The clock period is right. It is in the same panel under **Physical constraints**, and in **Project settings**.
+3. The clock period is right. It is in the same panel under **Physical constraints**, and in **Project settings**. A new chip part starts with the usual period
+   of its process: 10 ns (100 MHz) for SKY130, 25 ns (40 MHz) for GF180MCU, 20 ns (50 MHz) for the two IHP processes. Below the field stands the same as a
+   frequency, and a note when you ask for much more than is usual there. The note is a rule of thumb and stops nothing.
 4. The design has timing rules, a file that ends in `.sdc`. If it has none, search for **Create timing constraints (SDC) from ports**. It writes a file from
-   your ports: the clock, a margin of 5 %, at most 10 inputs per output, and the times of inputs and outputs. The times are assumptions. Replace them with those of the
-   parts your chip talks to. Without your own file the flow uses general values and the list of checks says so.
+   your ports: the clock, the [usual limits](#one-clock-in-two-places), and the times of inputs and outputs. The times are assumptions. Replace them with those of the
+   parts your chip talks to. When your design has a second clock, the file has a prepared line `create_clock` for it: write its period there and take the `#` away.
+   Without your own file the flow uses general values and the list of checks says so.
+   A file that names ports which your design does not have was made for another design, for example for the starting project. **Problems** says so. The same command
+   then writes a new file, and the old one goes to the trash of the project. A file that you wrote yourself goes there only when you say so. When a file that fits is in the
+   project already, but not in its settings, the command uses it as it is. The message has **Undo**, which brings the old file and the old settings back.
+   You can also fill in a table: **Project settings**, **Digital verification**, **Times outside the chip**. It has a row for each input and output, and
+   **Use these times in the chip build** writes the file.
+
+5. Nothing speaks against the build. NanoMuck looks before it starts and asks **one** question with all that it found, the most serious first: the newest simulation or
+   the check of the code failed, a module stands in two files with different text, another module uses the top of the design (then only a part of it would be built), the
+   gates need more room than the chip has, the analog circuit has another process, or the timing file names a gate of another process, for example after you changed the process, or leaves parts without a time. Below each point is a button that corrects
+   it, for example **Use board as top**. It changes the settings and builds nothing: the message has **Undo**, and you start the build again yourself. **Start all the same** builds
+   as it is. When the open point was a module in two files or another top module, the result says so. **Cancel** starts nothing. A simulation, a check of the code, **Check the timing** and **Run RTL to GDS** ask in the same way.
+   Your answer counts for the next runs, too, until something of the point changes or NanoMuck is closed. A failed test, a failed check of the code, the timing file and a module at which the
+   run stops are asked each time.
+   Two things are refused before any question, and before a simulation: a chip without any room for gates (the edge alone needs about 12 x 22 µm in SKY130), and a clock that is no input
+   of the design. The message has a button for each input that can be the clock.
+
+## Check the timing before layout
+
+You do not need a whole build to see whether your logic fits into one clock period. Press **Check the timing** in the top bar when it offers it, in the panel
+**ASIC flow**, or on the card **Timing paths** in **Characterization & signoff**. You can also search for **Check the timing before layout**. The build then runs only until the
+gates are made and timed. For a small CPU the tools needed 10 seconds. Then the slowest path opens, in one sentence, for every case.
+When the newest check has no times, the page says so first. The times of an older check are folded below, with their date.
+**Show the timing paths** (search) opens it again later.
+
+What the answer is worth:
+
+- It is an **estimate**. The wires are not in it yet, and they make the chip slower. A build also puts in stronger gates, and they make it faster. So the finished
+  chip can come out on either side. That CPU was 6.9 ns too slow in its slowest case before the layout, and 2.9 ns after it.
+- **Time to spare is no promise.** Before the layout only some of the cases are timed (3 of 9 for SKY130), and none of them has wires. A chip with pads that had 1.6 ns to spare here
+  was then built seven times with several settings. Two builds kept the clock in every case, five were 0.4 to 3.4 ns too slow in the worst one. So the line says how much there is to spare, in how many cases, and that the wires can take more.
+- When you let a run go on past the routing ([stop after a step](#a-short-test-build)), the line gives the times with the real wires, in all cases: *After routing*. They count more than the estimate of the same run.
+- It says which parts have **no time at all**. When a clock of the design is missing in the timing file, the line says *Needs review*, how many registers have no
+  clock, and the first names. No path to such a register was checked, however good the other times look, and a build is not accepted like this. Give every clock
+  its own `create_clock` line. **Problems** has a line for it too, and the button beside **Check the timing** goes to the place: **Create timing constraints** writes the file when there is none,
+  **Open the constraints file** opens yours.
+- It does **not replace the build**. It never counts as a chip, and its line in the Overview says *Finished* or *Needs review*, never *Passed*.
+- The paths of a build stay where they are. A newer check stands beside them, and it comes first only when the design or the settings changed since that build.
+- A **fastest path** that is too early is usual at this point. The clock wires come later, and the build repairs such paths then.
+
+A flow without this step (the learning kit ASAP7) does not offer it.
 
 ## Build
 
@@ -54,7 +97,14 @@ The stage stays red after the stop, and the row in **Problems** stays until you 
 
 ## Read the result
 
-A build that ended is not yet a good build. Look at **Build accepted** or **Build not accepted** in the panel and read the list below it. Every line is one check:
+A build that ended is not yet a good build. Look at the first words in the panel and read the list below them:
+
+- **Build accepted**: every check that can make the build fail passed.
+- **Build completed**: the same, but a case that is only analysed missed the clock, or the limit for the slew or the capacitance. The line below says by how much and at how
+  many pins. NanoMuck counts the build as accepted. Whether the chip may be used in that case is your decision.
+- **Build not accepted**: a check failed or is missing.
+
+Every line of the list is one check:
 
 | Word | Meaning |
 | --- | --- |
@@ -70,9 +120,25 @@ Accepted means: the tools ended without an error, the final layout exists, and e
 independent layout files compared (XOR), the power grid, and the timing at the checked corners. A required check that did not run blocks it
 ([the complete list](../RTL_TO_GDS.md#build-acceptance-fail-closed)). **It is not the decision of a factory or shuttle.**
 
+### Accepted, and still too slow in one case
+
+Every path is timed in several cases: cold and hot, high and low voltage, fast and slow gates. A SKY130 build is judged by the typical ones. So a chip can be accepted
+and still be too slow when it is hot. The panel then says **Build completed**. **All cases in one table** shows which cases can make a build fail
+([how to read it](../characterization-and-signoff.md#all-cases-in-one-table)). The box **The chip is too slow in …** (3 of 9 cases, for example) stands in the panel **ASIC flow** and directly below the slowest path in **Timing paths**, and the Overview and the next step say it
+too. It names the worst case, how much time is missing there, and three ways out:
+
+1. **A slower clock.** The box says the period that this layout needs at least. The new build can need more. **Use 12.9 ns** (with the number of your chip) takes it, in every place where the clock is written
+   ([one clock in two places](#one-clock-in-two-places)). **Open the clock** only goes to that place: the line in the file, or the field **Clock period** in the settings.
+2. **Faster gates.** `SYNTH_STRATEGY` in the build settings: a **DELAY** choice makes the circuit faster and larger. The build for wafer.space does not take this setting, so the box leaves the point out there.
+3. **A shorter path.** **Show slowest path** opens the report. Put a register into the middle of that path.
+
+The number for the slower clock is worked out from this one layout. The next build places the gates again, and with more time the tools work less hard. A small CPU at 10 ns needed 12.9 ns by this
+number. Built again with 13 ns it was still 2 ns too slow. So take a longer period than the number when a build takes long, and read the times of the new build too.
+
 Then look at the chip: choose **Layout** in the Overview, the picture in this panel, or **Explore in KLayout**. In the viewer, **Metals only** shows the wires and **All** everything. Below the
 list stand the numbers: **WNS** (the worst time reserve, negative means too slow), **Area**, **Cells** and **DRC** (design rule errors). **Build outputs** holds the files. To see
 the gates that your Verilog became, choose **Latest gate schematic** in the menu button. It opens the gate list of the last build in the editor.
+In a design with many gates, type a part of the name or the kind into **Find a gate** and start there. A drawing of the whole design takes very long then.
 
 **Messages of the tools.** The chip tools print many lines, in good runs too. Open **Run review** and its view *events*: lines that this version knows from recorded builds stand in a group of
 their own, each with the reason. Every other line is a normal warning that you should read. The group changes nothing in the list of checks.
@@ -95,19 +161,47 @@ all of its faults before the next long build. It stays *not accepted*, also when
 | Setup timing failed (the clock is too fast) | A longer clock period, or a shorter path in the source. The report names the path |
 | Hold timing failed | Usually the flow repairs this. Look at unusual values in the timing file |
 | Routing did not finish, or many design rule errors | A larger die or a lower density, under **Key parameters** |
-| A signal edge is too slow, or too much load | Let one output drive fewer inputs; look at **Improve design** |
+| A signal edge is too slow, or too much load | **Allow more inputs**, when the finding has this button ([why](../characterization-and-signoff.md#amplifiers-on-the-slowest-path)). A wire that is still far over its limit after the next build needs fewer inputs; look at **Improve design** |
 | A step stopped with a message | Read the message, then [Troubleshooting](../TROUBLESHOOTING.md) |
 
 Findings marked *review* can be [accepted with a reason](WORKSPACE.md#accepted-findings). Findings that block cannot.
 
-**Re-check acceptance with the current rules** appears when a newer version of NanoMuck can judge an old build better. It reads the old reports again and runs no tool.
+**Check again** in the red box appears when a newer version of NanoMuck can judge an old build better. It reads the old reports again and runs no tool.
+
+## One clock in two places
+
+The clock period stands in the settings. When your project has a timing file (`.sdc`), it stands there too, in the line with `create_clock`:
+
+- **The file** counts for the layout and for every timing check.
+- **The settings** count for making the gates from your Verilog.
+
+So both should say the same. When you save another period (**Apply constraints**, **Project settings**, the page of your round, or **Use … ns** beside a chip that is too slow), NanoMuck shows the
+line as it is and as it will be. **Change both** writes the file and the settings. Text in that file that you have not saved yet is saved with it, and the question says so. **Undo** in the message
+takes both back. The other times in the file, such as those of inputs and outputs, stay as they are. Check whether they still fit the new clock.
+A comment beside the clock line is yours, so it stays as well. When it still names the old clock, the question says so, for example *The comment in line 2 still says 100 MHz. Change it by hand.*
+
+NanoMuck changes only a plain number, for one clock. It leaves the line to you when the period is a variable or is worked out, when there are several clocks or one is made from another, and when the
+file has conditions, loops or units of its own. Then it says where the line is and why, and **Open the file** goes there.
+
+When the two differ all the same, **Problems** says so, with **Make the clocks equal**. A build asks before it starts. You can also press **Build as it is**: a faster clock for the gates can be
+what you want.
+
+Open the timing file to see above its text which clock the next build takes from it. The same place lists the usual limits: how slow an edge may be, how much one output may charge, how many inputs
+one output may drive, the safety margin, what drives the inputs and what the outputs drive. Your file takes the place of the timing file of the tools, so a limit that is not in yours is gone. That is no
+error. But the check is less strict then, and a result can look better than it is.
+**Create timing constraints (SDC) from ports** and **Use these times in the chip build** write all of them for SKY130 and the two IHP processes, with the numbers of the process kit. A limit that you
+have set under **Key parameters**, such as `MAX_FANOUT_CONSTRAINT`, is written with your number, because the file counts in place of that setting. When you change it later, change the file too. (The IHP kits name no limit for the edge and the charge.) For
+GF180MCU they write the margin and the number of inputs, and a general value for the edge of the inputs and for the load. One thing differs: the file from the table has
+a general value for the edge of the inputs in every process, in place of the gate that drives them. The timing file of a new project
+has the same limits from the start. A project that you made before this version keeps its file as it is.
 
 ## Settings that matter first
 
 All of them are in the **ASIC flow** panel. A change makes the last build out of date; it never starts one.
 
-- **Physical constraints:** **Clock period** and **Fixed die area** (the rectangle in micrometres). Without a fixed area the flow chooses the size. In a project for wafer.space or Tiny Tapeout the slot or the tile decides the size, so there is no number to type. Then **Apply constraints**. If the period also stands
-  in your `.sdc` file, change it there too.
+- **Physical constraints:** **Clock period** and **Fixed die area** (the rectangle in micrometres). You can write a clock as a time or as a frequency (`40`, `40 ns`, `25 MHz`); the field shows what it understood. Without a fixed area the build chooses the size: about twice the area of the cells. That is right for most designs. A very small one, such as a counter, needs a size, for example 100 x 100 µm, because the power lines need that room. In a project for wafer.space or Tiny Tapeout the slot or the tile decides the size, so there is no number to type. Then **Apply constraints**. When the project has a
+  timing file (`.sdc`), the layout takes the clock from there. The line below the field names the file and the line, and **Apply constraints** offers to change both
+  ([one clock in two places](#one-clock-in-two-places)).
 - **Key parameters:** the settings that people change most (density, timing repair, clock tree, routing layers, synthesis), each with its meaning, unit and default. Then **Apply parameters**. The
   values are checked against the installed LibreLane before the build. **All LibreLane variables…** opens the full list.
 - **Cells the build may not use:** in **Project settings**, open **Digital ASIC build**, tick **Set: Advanced LibreLane variables**, then press **Leave out cells…** (or **Choose from a list…** beside
@@ -122,7 +216,7 @@ To try several values and compare the results in one table, search for **Build e
 
 ## A short test build
 
-You do not need the whole flow to see whether the design fits. Unfold **Debug run (stop after a step)**, choose a step under **Stop after step**, for example `OpenROAD.Floorplan`, and press
+To see the times only, [check the timing](#check-the-timing-before-layout). To see how the design fits on its area, unfold **Debug run (stop after a step)**, choose a step under **Stop after step**, for example `OpenROAD.Floorplan`, and press
 **Build to step**. In **Inspect steps** the button **New build that stops after …** does the same for a step you look at. Such a run is marked *partial run*. It has no final layout and never counts as a
 finished build.
 
@@ -132,7 +226,7 @@ the folder of that step and do not change the result of the build.
 ## One run, source to layout: the RTL to GDS pipeline
 
 The panel **RTL to GDS pipeline** (search for **RTL to GDS pipeline**) puts the simulation and the build into one record you can reopen. Unfold **Run options**, leave *Simulate the RTL first* ticked and
-press **Run RTL to GDS**. *Stop after* is for a quick partial run. **Cancel run** ends it. Eleven stages follow: Sources & constraints, RTL simulation, Lint & clock-domain checks, Synthesis, Floorplan & power grid,
+press **Run RTL to GDS**. NanoMuck asks first, as before a build: one question with what it found for the simulation and for the build. *Stop after* is for a quick partial run. **Cancel run** ends it. Eleven stages follow: Sources & constraints, RTL simulation, Lint & clock-domain checks, Synthesis, Floorplan & power grid,
 Placement, Clock tree, Routing, Timing & power analysis, Physical verification, GDSII & report.
 
 * Each stage says whether it **passed**, **needs review** (it ran and something wants your attention, for example

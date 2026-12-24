@@ -14,7 +14,9 @@ a circuit file.
 
 To simulate another circuit, open its file in the Explorer (`.sch`, `.cir`, `.sp` or `.spice`) and press **Use this circuit**
 beside **Run SPICE**. **Run SPICE** then simulates this file, for a drawing with the sheets that it uses, until you choose another
-one. Choose the time and the signals in **Analysis settings**. A new project with a schematic takes the symbols and transistor models of the **Chip process** that you choose in the
+one. When a drawing with parts is open and the project simulates another circuit, **Run SPICE** asks once which of the two you mean and keeps
+your answer. Choose the time and the signals in **Analysis settings**. A new project gets a small example netlist and an empty drawing. **Run SPICE** simulates the
+netlist (its name ends in `_rc.cir`) until you choose the drawing. A new project with a schematic takes the symbols and transistor models of the **Chip process** that you choose in the
 set-up window, if its process kit is installed.
 
 A circuit file can use other files with `.include` or `.lib`. Write their path from the folder of the circuit file
@@ -22,10 +24,17 @@ A circuit file can use other files with `.include` or `.lib`. Write their path f
 value, the run is red and names the part and its line. Numbers have a decimal point: `R1 in out 10,5k` does not start, because ngspice would
 read it as another value. Write a title on the first line, for example `* RC filter`. In a project without a process ngspice leaves this line out, so a circuit file that begins with a part does not start.
 
+The times in **Analysis settings** have to fit the sources of the circuit. Three cases are red, and each one says which times fit:
+
+- More than about a million periods, for example a clock of 10 ns from 0 to 30 ms. The run does not start: it could take hours. If you
+  really want all of them, give the period as a parameter: `.param t=10n`, and `{t}` in the source. Then the run starts, and **Stop** ends it.
+- A `PULSE` with a rise or fall time of 0 that is shorter than the step. ngspice takes the step for the 0, so it would simulate another pulse.
+- A `SIN` for which ngspice took fewer than two points in a period. The curve is kept for a look, but it is wrong: it can be a flat line.
+
 When a run fails, the first words of the red box say why, with the line of your circuit file: a parameter that is not defined, a
 command that ngspice does not know, a transistor of another process, a file that was not found, or a signal that the circuit does not
 have (then with the signals that it has). A drawing has no lines: there the line is the one in `simulation.cir`, the copy that this run
-gave to ngspice. Change the drawing, not this copy. A circuit file must not have its own `.control` part that ends with `quit`; NanoMuck adds its own.
+gave to ngspice. Change the drawing, not this copy. When one wire of a drawing has two labels, the red box says both names: remove one label. When Xschem does not find a symbol of the drawing, its part would be missing in the circuit. The run stops then and names the symbol: put the symbol file into the project folder, or take another part. A circuit file must not have its own `.control` part that ends with `quit`; NanoMuck adds its own.
 
 ## Learn frequency response with the RC example
 

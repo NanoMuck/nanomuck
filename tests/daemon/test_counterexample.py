@@ -3,7 +3,9 @@
 The texts were written by Yosys 0.62 for a dice whose LED pattern for 5 is wrong; three of the nine
 steps are kept."""
 
+import json
 import re
+from pathlib import Path
 
 import pytest
 from nanomuckd import counterexample, proof_reason
@@ -203,52 +205,153 @@ def test_a_rule_on_a_constant_or_on_one_bit_is_judged_too(condition, enable, is_
 
 FAILED = "SAT proof finished - model found: FAIL!"
 VERIFY = "ERROR: Called with -verify and proof did fail!"
+BROKEN, UNDECIDED, UNCHECKED = "rule_broken", "not_decided", "not_checked"
 CASES = [
-    ([FAILED, VERIFY], {}, "formal/dice_formal.sv, line 15: The rule rule_leds is broken. Open the "
-     "counterexample."),
+    ([FAILED, VERIFY], {}, BROKEN, "formal/dice_formal.sv, line 15: The rule rule_leds is broken. "
+     "Open the counterexample."),
     # The two outputs of the tool can come in one another.
-    (["SAT proof finished - mod" + VERIFY, "el found: FAIL!"], {}, "formal/dice_formal.sv, "
+    (["SAT proof finished - mod" + VERIFY, "el found: FAIL!"], {}, BROKEN, "formal/dice_formal.sv, "
      "line 15: The rule rule_leds is broken. Open the counterexample."),
-    ([FAILED, VERIFY], {"wave": ""}, "formal/dice_formal.sv: One of these rules is broken: "
+    ([FAILED, VERIFY], {"wave": ""}, BROKEN, "formal/dice_formal.sv: One of these rules is broken: "
      "rule_range (line 13), line 14, rule_leds (line 15). Open the counterexample."),
-    ([r"     6 \rule_range_EN " + VERIFY, "    1    1"], {"induction": True}, "Not proven: "
-     "induction over 8 steps is not enough, and no broken case was found. Use a larger "
-     "depth, or add a rule about the registers."),
-    (["SAT temporal induction proof finished - model found for base case: FAIL!", VERIFY],
-     {"induction": True}, "formal/dice_formal.sv, line 15: The rule rule_leds is broken. Open the "
+    (["SAT temporal induction proof finished - model found for base case: FAIL!", VERIFY], {},
+     BROKEN, "formal/dice_formal.sv, line 15: The rule rule_leds is broken. Open the "
      "counterexample."),
+    ([r"     6 \rule_range_EN " + VERIFY, "    1    1"], {"induction": True, "held": 7}, UNDECIDED,
+     "Not proven for all time: induction over 8 steps is not enough. No broken case was found, and "
+     "the rules hold for 7 steps."),
+    (["Interrupted SAT solver: TIMEOUT!", "ERROR: Called with -verify and proof did time out!"],
+     {"held": 5}, UNDECIDED,
+     "Not decided for 8 steps: the time was over. The rules hold for 5 steps."),
     (["Interrupted SAT solver: TIMEOUT!", "ERROR: Called with -verify and proof did time out!"], {},
-     "Not decided within 60 seconds. Use a smaller depth."),
-    (["SAT solving finished - no model found.", "SAT proof finished - no model found: SUCCESS!"],
-     {}, "The assumptions exclude every case, so nothing was checked. Make the assume lines "
-     "weaker."),
+     UNDECIDED, "Not decided for 8 steps: the time was over before anything was proven."),
+    (["Interrupted SAT solver: TIMEOUT!"], {"held": 1, "induction": True}, UNDECIDED,
+     "Not decided for all time: the time was over. The rules hold for 1 step."),
+    ([], {"held": 1, "late": "the question became too large for the solver"}, UNDECIDED,
+     "Not decided for 8 steps: the question became too large for the solver. The rules hold for 1 "
+     "step."),
     (["ERROR: Assertion failed: selection contains 0 elements, less than the minimum number 1: "
-      "t:$assert"], {}, "dice_formal has no rule, so nothing was checked. Write one with assert."),
-    (["formal/dice_formal.sv:2: ERROR: Can't resolve task name `\\asser'."], {}, "formal/"
-     "dice_formal.sv, line 2: The tool stopped: Can't resolve task name `\\asser'."),
+      "t:$assert"], {}, UNCHECKED,
+     "dice_formal has no rule, so nothing was checked. Write one with assert."),
+    (["formal/dice_formal.sv:2: ERROR: Can't resolve task name `\\asser'."], {}, UNCHECKED,
+     "formal/dice_formal.sv, line 2: Not checked, because the tool stopped: Can't resolve task "
+     "name `\\asser'."),
     (["ERROR: Cannot lower edge triggered $check cell $assert$formal/dice_formal.sv:18$19, run "
-      "async2sync or clk2fflogic first."], {}, "formal/dice_formal.sv, line 18: The tool stopped: "
-     "Cannot lower edge triggered $check cell $assert$formal/dice_formal.sv:18$19, run async2sync "
-     "or clk2fflogic first."),
+      "async2sync or clk2fflogic first."], {}, UNCHECKED, "formal/dice_formal.sv, line 18: Not "
+     "checked, because the tool stopped: Cannot lower edge triggered $check cell "
+     "$assert$formal/dice_formal.sv:18$19, run async2sync or clk2fflogic first."),
     (["ERROR: Module `\\nothere' referenced in module `\\nomod' in cell `\\u' is not part of the "
-      "design."], {}, "The tool stopped: Module `\\nothere' referenced in module `\\nomod' in cell "
-     "`\\u' is not part of the design."),
-    (["Nothing said."], {}, ""),
+      "design."], {}, UNCHECKED, "Not checked, because the tool stopped: Module `\\nothere' "
+     "referenced in module `\\nomod' in cell `\\u' is not part of the design."),
+    # The four runs that asked for this: a memory and a cover line in a processor.
+    (["ERROR: Failed to import cell GPR (type $mem_v2) to SAT database."], {}, UNCHECKED,
+     "Not checked, because the tool stopped: its solver cannot calculate with GPR (type $mem_v2)."),
+    (["ERROR: Failed to import cell $cover$src/cpu.v:788$412 (type $cover) to SAT database."], {},
+     UNCHECKED, "src/cpu.v, line 788: Not checked, because the tool stopped: its solver cannot "
+     "calculate with $cover$src/cpu.v:788$412 (type $cover)."),
+    # The system ended the tool, for example because the memory of the computer was used up.
+    (["Nothing said."], {}, UNCHECKED, "Not checked, because the tool ended without an answer."),
 ]
 
 
-@pytest.mark.parametrize(("lines", "more", "said"), CASES)
-def test_each_way_a_proof_ends_has_its_own_sentence(lines, more, said):
-    given = {"top": "dice_formal", "depth": 8, "induction": False, "dump": RULES, "wave": WAVE}
-    assert sentence(proof_reason.of_formal(lines, NAMES, **{**given, **more})) == said
+@pytest.mark.parametrize(("lines", "more", "ending", "said"), CASES)
+def test_each_way_a_proof_ends_has_its_own_sentence(lines, more, ending, said):
+    given = {"top": "dice_formal", "depth": 8, "held": 0, "induction": False,
+             "found": counterexample.rules(RULES), "wave": WAVE}
+    reason = proof_reason.of_formal(lines, NAMES, **{**given, **more})
+    assert (sentence(reason), reason.category) == (said, ending)
+    assert reason.hint or reason.action or ending == BROKEN  # a next step
 
 
 def test_two_broken_rules_are_both_named():
-    dump = RULES.replace("$auto$async2sync.cc:116:execute$62", "1'0")
-    reason = proof_reason.of_formal([FAILED, VERIFY], NAMES, top="t", depth=8, induction=False,
-                                    dump=dump, wave=WAVE)
+    # The solver stops at the first step with a broken rule: both are judged there.
+    dump = RULES.replace("execute$62", "execute$56").replace("execute$58", "execute$52")
+    reason = proof_reason.of_formal([FAILED, VERIFY], NAMES, top="t", depth=8, held=0,
+                                    induction=False, found=counterexample.rules(dump), wave=WAVE)
     assert sentence(reason) == ("formal/dice_formal.sv, line 13: The rule rule_range is broken. "
                                 "Also broken: rule_leds (line 15). Open the counterexample.")
+
+
+def test_the_kinds_of_lines_and_the_memories_are_told_apart():
+    recorded = json.loads((Path(__file__).parent / "fixtures/proof/lamps.json").read_text())
+    dump = recorded["files"]["rules.txt"]
+    assert [(rule.line, rule.kind, rule.span) for kind in ("assert", "assume", "cover")
+            for rule in counterexample.rules(dump, kind)] == [
+        (17, "assert", (15, 17, 44)), (19, "assert", (7, 19, 49)), (20, "assert", (29, 20, 49)),
+        (16, "assume", (16, 16, 28)), (22, "cover", (5, 22, 32)), (23, "cover", (5, 23, 32))]
+    (picture,) = counterexample.memories(recorded["files"]["memories.txt"].splitlines())
+    assert (picture.name, picture.line, picture.words, picture.width, picture.bits) == (
+        "picture", 4, 4, 4, 16)
+    nets = ["\\in_range.hit", "$cover$lamps.sv:22$26.hit"]
+    assert counterexample.shown(nets, recorded["files"]["reach-2.vcd"]) == {nets[1]}
+
+
+def test_a_memory_with_a_start_value_and_a_table_of_the_tool_are_told_apart():
+    made = """\
+  attribute \\src "src/top.sv:7.13-7.16"
+  cell $mem_v2 %s
+    parameter \\INIT %s
+    parameter \\RD_PORTS 1
+    parameter \\SIZE 16
+    parameter \\WIDTH 4
+    parameter \\WR_PORTS %s
+  end
+"""
+    for name, start, written, starts, title in (
+            ("\\ram", "64'0000", 1, True, "ram"),  # written, and filled before
+            ("\\ram", "64'x", 1, False, "ram"),
+            ("\\rom", "64'0000", 0, False, "rom"),  # its values never change
+            ("$auto$proc_rom.cc:155:do_switch$8", "64'0000", 0, False,
+             "the table in src/top.sv, line 7")):
+        (memory,) = counterexample.memories((made % (name, start, written)).splitlines())
+        assert (memory.starts, memory.title) == (starts, title)
+
+
+def test_the_start_values_and_the_place_of_a_signal_are_read():
+    dump = """\
+
+  attribute \\src "src/z\\303\\244hler.sv:13.7-13.11"
+  attribute \\init 1'0
+  wire \\past
+
+  attribute \\init 4'0000
+  wire width 4 $formal$src/top.sv:9$2_CHECK
+
+  attribute \\src "src/top.sv:4.13-4.18"
+  wire width 4 \\count
+"""
+    past = {"name": "past", "file": "src/z\u00e4hler.sv", "line": 13}
+    assert counterexample.starts(dump) == [past]
+    assert counterexample.place(dump, "count") == ("src/top.sv", 4)
+    assert counterexample.place(dump, "nothing") == (None, None)
+
+
+def test_only_the_first_step_with_a_broken_rule_counts():
+    # Behind it the solver may break the assumptions, so another rule means nothing there.
+    wave = ("$var wire 1 n0 \\a $end\n$var wire 1 n1 \\b $end\n$enddefinitions $end\n$dumpvars\n"
+            "#1\nb1 n0\nb1 n1\n#2\nb0 n0\nb1 n1\n#3\nb0 n0\nb0 n1\n")
+    first, second = (counterexample.Rule(name, "a.sv", 1, f"\\{name}", "1'1") for name in "ab")
+    assert counterexample.broken([second, first], wave) == [first]
+
+
+def test_the_next_script_gets_the_right_file_names_and_no_wire_that_nobody_drives():
+    design = ("  attribute \\src \"z\\303\\244hler.sv:2.1-2.9\"\n"
+              "    connect \\B { \\zero [0] 2'1z \\'z }\n    connect \\Y \\size\n"
+              "  attribute \\init 1'z\n    parameter \\INIT 4'z01x\n"
+              "    parameter \\MEMID \"z 1'z\"\n")
+    assert counterexample.for_the_next_script(design) == (
+        "  attribute \\src \"z\u00e4hler.sv:2.1-2.9\"\n"
+        "    connect \\B { \\zero [0] 2'1x \\'z }\n    connect \\Y \\size\n"
+        "  attribute \\init 1'x\n    parameter \\INIT 4'x01x\n"
+        "    parameter \\MEMID \"z 1'z\"\n")
+
+
+def test_a_name_made_from_a_file_with_a_comma_stays_one_name():
+    """A command of Yosys reads ``c:$assert$a,b.sv:3$1`` as two names."""
+    design = ("  attribute \\src \"a,b.sv:3.1-3.9\"\n  cell $assert $assert$a,b.sv:3$1\n"
+              "    parameter \\MEMID \"\\\\a,b\"\n    connect \\A \\a,b\n")
+    made = counterexample.for_the_next_script(design)
+    assert made == design.replace("$assert$a,b.sv:3$1", "$assert$a_b.sv:3$1")
 
 
 def test_a_file_with_a_space_in_its_name_is_named_whole():

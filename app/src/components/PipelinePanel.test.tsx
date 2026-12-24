@@ -13,6 +13,7 @@ import {
 import { PipelinePanel, type PipelinePanelProps } from "./PipelinePanel";
 import { textWithInfo } from "../ui/testing";
 
+import { NotStarted } from "../ide/startQuestion";
 vi.mock("../api/client", () => ({
   api: { listPipelines: vi.fn(), getPipeline: vi.fn(), startPipeline: vi.fn(), cancelPipeline: vi.fn(), startJobNow: vi.fn(), recordExternalOutcome: vi.fn(), earlierRuns: vi.fn() },
 }));
@@ -406,7 +407,7 @@ describe("running a pipeline", () => {
     vi.mocked(api.startPipeline).mockResolvedValue(manifest("running"));
     await mount();
     expect([...field("Stop after").options].map(option => [option.value, option.textContent])).toEqual([
-      ["", "Whole flow"], ["Yosys.Synthesis", "Synthesis (Yosys.Synthesis)"],
+      ["", "Whole flow"], ["Yosys.Synthesis", "Synthesis (Yosys.Synthesis)"], ["OpenROAD.STAPrePNR", "Timing before layout (OpenROAD.STAPrePNR)"],
       ["OpenROAD.Floorplan", "Floorplan (OpenROAD.Floorplan)"], ["OpenROAD.GlobalPlacement", "Placement (OpenROAD.GlobalPlacement)"],
       ["OpenROAD.CTS", "Clock tree (OpenROAD.CTS)"], ["OpenROAD.DetailedRouting", "Routing (OpenROAD.DetailedRouting)"]]);
     await click(field<HTMLInputElement>("Simulate"));
@@ -429,6 +430,15 @@ describe("running a pipeline", () => {
     await click(button("Run RTL to GDS"));
     await settle();
     expect(api.startPipeline).toHaveBeenCalledWith(orfs.descriptorPath, { simulate: false, toStep: undefined });
+  });
+
+  it("says nothing when the person did not start the run after all", async () => {
+    vi.mocked(api.startPipeline).mockRejectedValueOnce(new NotStarted());
+    await mount();
+    await click(button("Run RTL to GDS"));
+    await settle();
+    expect(host().querySelector('[role="alert"]')).toBeNull();
+    expect(button("Run RTL to GDS").disabled).toBe(false);
   });
 
   it("shows the daemon's own sentence when the tools are missing, and lets the user try again", async () => {
@@ -1243,6 +1253,28 @@ describe("a run set to stop early that did not (UI-06)", () => {
     expect(banners).toContain("set to stop after Routing (OpenROAD.DetailedRouting)");
     expect(banners).not.toContain("Stopped after");
     expect(banners).toContain("Why the run ended. LibreLane exited with code 2");
+  });
+});
+
+describe("the age of what a run shows", () => {
+  it("does not say to run again while the run is going", async () => {
+    const record = counter();
+    record.stale = "project settings changed since";
+    vi.mocked(api.getPipeline).mockResolvedValue(record);
+    await mount();
+    expect(host().textContent).toContain("Run again to refresh it.");
+    await act(async () => root!.unmount()); root = null; document.body.innerHTML = "";
+    vi.mocked(api.getPipeline).mockResolvedValue({ ...record, status: "running" });
+    await mount();
+    expect(host().textContent).toContain("You changed the settings after this build began.");
+    expect(host().textContent).not.toContain("Run again to refresh it.");
+  });
+  it("says when the simulation ran that passed with the files of this build", async () => {
+    const record = counter(), stage = record.stages.find(item => item.id === "simulation")!;
+    Object.assign(stage, { state: "passed", stale: null, completedAt: "2026-12-23T12:00:00Z", detail: "Passed with the files of this build. 3 checks." });
+    vi.mocked(api.getPipeline).mockResolvedValue(record);
+    await mount();
+    expect(text(host().querySelector('[data-stage="simulation"]'))).toMatch(/Passed with the files of this build, 23 Dec( 2026,)? \d\d:\d\d\. 3 checks\./);
   });
 });
 

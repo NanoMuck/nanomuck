@@ -178,7 +178,8 @@ def validate_waveform_request(request: ToolLaunchRequest) -> None:
 
 
 def timing_net_script(library: str, nets: list[str]) -> str:
-    """Highlight only exact reported net names; reject absent database objects."""
+    """Highlight only exact reported net names; reject absent database objects. The database keeps
+    the name of a bit with a backslash before each bracket: ``state\\[2\\]``."""
     if (
         not nets
         or len(nets) > 256
@@ -191,12 +192,17 @@ def timing_net_script(library: str, nets: list[str]) -> str:
     return (
         f"read_liberty {{{library}}}\nset sb_nets {{{names}}}\n"
         "set sb_block [ord::get_db_block]\n"
+        "set sb_found {}\n"
         "foreach sb_name $sb_nets {\n"
-        "  if {[$sb_block findNet $sb_name] eq {NULL}} {\n"
+        "  set sb_net $sb_name\n"
+        "  if {[$sb_block findNet $sb_net] eq {NULL}} {\n"
+        "    set sb_net [string map {\\[ \\\\\\[ \\] \\\\\\]} $sb_name]\n  }\n"
+        "  if {[$sb_block findNet $sb_net] eq {NULL}} {\n"
         "    puts SB_PROBE_ERROR=Reported_timing_net_absent:$sb_name\n"
-        '    error "Reported timing net absent from database: $sb_name"\n  }\n}\n'
-        "gui::clear_highlights 1\nforeach sb_name $sb_nets {\n"
-        "  gui::highlight_net $sb_name 1\n"
+        '    error "Reported timing net absent from database: $sb_name"\n  }\n'
+        "  lappend sb_found $sb_net\n}\n"
+        "gui::clear_highlights 1\nforeach sb_name $sb_nets sb_net $sb_found {\n"
+        "  gui::highlight_net $sb_net 1\n"
         "  puts SB_TIMING_NET=$sb_name\n}\nputs SB_TIMING_PATH_READY\n"
     )
 

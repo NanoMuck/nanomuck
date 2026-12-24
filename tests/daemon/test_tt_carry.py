@@ -53,7 +53,9 @@ async def _accepted_build(projects: ProjectService, project) -> dict:
     async with asyncio.timeout(10):
         while (record := read_record(folder / "job.json")) is None or not record["completedAt"]:
             await asyncio.sleep(0.01)
-    record.update(stage="gds", buildEvidence={"accepted": True, "policy": "", "checks": []})
+    # A whole build was asked for no last step. A run up to one is no build of the tile.
+    record.update(stage="gds", runOptions=None,
+                  buildEvidence={"accepted": True, "policy": "", "checks": []})
     (folder / "job.json").write_text(json.dumps(record), encoding="utf-8")
     return json.loads((folder / "design" / "config.json").read_text(encoding="utf-8"))
 

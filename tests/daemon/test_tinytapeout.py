@@ -156,6 +156,29 @@ def test_export_refuses_without_a_fresh_accepted_build(tmp_path: Path) -> None:
         export_repository(project, projects)
 
 
+@pytest.mark.parametrize("status", ["succeeded", "failed", "running", "queued"])
+def test_a_run_that_makes_no_chip_does_not_hide_the_accepted_tile(tmp_path: Path, status) -> None:
+    """"Check the timing" is a build that ends after the gates. The tile that was accepted before it
+    stays the one for the export; so it does after the build of a block or of an experiment."""
+    projects, project = _project(tmp_path)
+    built = _fake_build(project, projects)
+    record = Path(project.root) / ".wafersmith" / "runs" / built / "job.json"
+    later = record.parent.parent / "asic-tt0002"
+    later.mkdir()
+    for more in ({"runOptions": {"toStep": "OpenROAD.STAPrePNR"},
+                  "stage": "partial" if status == "succeeded" else "synthesis"},
+                 {"runOptions": {"block": "ram"}}, {"experiment": {"id": "e"}}):
+        (later / "job.json").write_text(json.dumps({
+            **json.loads(record.read_text(encoding="utf-8")), "id": "asic-tt0002",
+            "status": status, "createdAt": "2026-10-07T01:00", "buildEvidence": None, **more}),
+            encoding="utf-8")
+        assert latest_accepted_build(project, projects)["id"] == built, more
+    # A whole build after it counts, and alone such a run is no build of the tile.
+    record.unlink()
+    with pytest.raises(ExportError, match="No Tiny Tapeout build exists yet"):
+        latest_accepted_build(project, projects)
+
+
 @pytest.mark.parametrize(("day", "last", "written"), [
     ("2999-12-31", "Submit through the Tiny Tapeout app before the shuttle deadline",
      "3. Submit through the Tiny Tapeout app before the shuttle deadline. Check the current\n"

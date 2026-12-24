@@ -16,6 +16,7 @@ import re
 import subprocess
 import tarfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from nanomuckd import pdks
@@ -582,9 +583,12 @@ def test_the_corner_parameter_names_every_node_that_has_models() -> None:
     assert all(name in corner.description for name in with_models)
     assert set(describe(corner, ProjectService())["options"]) == set(pdks.CORNERS)
     for name in with_models:
-        assert applicability(corner, {"analog": {"pdk": name}}) == (True, None)
+        with_kit = {"analog": {"pdk": name}}
+        project = SimpleNamespace(descriptor=with_kit)
+        assert applicability(corner, with_kit, project) == (True, None)
     for analog in ({}, {"pdk": "asap7"}, {"pdk": "nowhere"}):
-        usable, reason = applicability(corner, {"analog": analog})
+        without = {"analog": analog}
+        usable, reason = applicability(corner, without, SimpleNamespace(descriptor=without))
         assert not usable and "sky130A" in reason
 
 

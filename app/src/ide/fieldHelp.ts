@@ -165,6 +165,7 @@ export const FIELD_HELP = {
   // adding files
   "add.path": ["File name", "The folder and the name inside the project; a folder that is missing is made, and the ending is added for you."],
   "add.list": ["Use it in the project", "Writes the file into the project settings, so that simulation and build use it."],
+  "add.top": ["Start the design with", "The outermost module of your circuit; only this one and the modules inside it are checked and built."],
 } as const satisfies Record<string, readonly [string, string]>;
 
 export type FieldHelpId = keyof typeof FIELD_HELP;

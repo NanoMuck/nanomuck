@@ -323,7 +323,7 @@ them. Until they have, the statement "guided setup works" is not made for any im
 
 ## About this page
 
-> **Status of this guide (0.5.0-rc.8).** Written from the source and checked on one developer PC
+> **Status of this guide (0.5.0-rc.9).** Written from the source and checked on one developer PC
 > (Windows 11 Home Single Language, build 26300, managed runtime already installed) with 0.5.0-beta.1; the
 > names of the redesigned window were updated from the source and not tried in the desktop window. Runtime Setup
 > changed after that check: the filled-in folder, the checks above the button, the restart and the messages were

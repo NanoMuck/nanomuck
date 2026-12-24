@@ -13,10 +13,11 @@ import json
 import posixpath
 import re
 import shlex
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
-from nanomuckd.hdl import dependencies
+from nanomuckd.hdl import dependencies, posix_path
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectService
 from nanomuckd.targets import tinytapeout as tt
@@ -36,9 +37,11 @@ class CarryError(ValueError):
 
 
 class SourceFolder:
-    """``src/`` of the export: name there -> project file."""
+    """``src/`` of the export: name there -> project file. ``reserved``: names that the flow
+    writes there itself."""
 
-    def __init__(self, sources: list[str]) -> None:
+    def __init__(self, sources: list[str], reserved: Collection[str] = RESERVED) -> None:
+        self.reserved = reserved
         self.files: dict[str, str] = {Path(path).name: path for path in sources}
 
     def place(self, name: str, path: str) -> str:
@@ -46,7 +49,7 @@ class SourceFolder:
         if name.startswith(("../", "/")) or name == ".." or ":" in name:
             raise CarryError(f"{path} is read from outside the source folder; Tiny Tapeout's "
                              "src/ cannot hold it there. Move it beside the sources")
-        if name in RESERVED:
+        if name in self.reserved:
             raise CarryError(f"{path} would overwrite Tiny Tapeout's src/{name}; rename it")
         if self.files.setdefault(name, path) != path:
             raise CarryError(f"{path} and {self.files[name]} would both be src/{name}; "
@@ -55,15 +58,20 @@ class SourceFolder:
 
 
 def place_dependencies(project: ProjectInfo, projects: ProjectService,
-                       folder: SourceFolder) -> bool:
+                       folder: SourceFolder, left_out: list[str] | None = None) -> bool:
     """Put every file the sources read at the place where they look for it. Returns whether
-    there is any."""
+    there is any.
+
+    ``left_out`` gets the listed files that no source names and that are not there or have no place.
+    Without it such a file stops the caller: an export drops nothing."""
     design = project.descriptor["design"]
-    needed, _ = dependencies(project, projects, design["sources"])
-    extra = needed - set(design["sources"])
+    sources, listed, folders = (  # each name in the one spelling in which they are compared
+        [*map(posix_path, design.get(key, []))] for key in ("sources", "dependencies",
+                                                            "includeDirs"))
+    extra = {*map(posix_path, dependencies(project, projects, design["sources"])[0])} - {*sources}
     reached: set[str] = set()
     seen: set[str] = set()
-    pending = [(path, "") for path in design["sources"]]
+    pending = [(path, "") for path in sources]
     while pending:
         path, place = pending.pop()
         if path in seen or Path(path).suffix.lower() not in HDL_SUFFIXES:
@@ -73,7 +81,7 @@ def place_dependencies(project: ProjectInfo, projects: ProjectService,
             encoding="utf-8", errors="replace")
         text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
         for name in re.findall(r'"([^"\n]+)"', text):
-            for base in (posixpath.dirname(path), *design.get("includeDirs", []), ""):
+            for base in (posixpath.dirname(path), *folders, ""):
                 found = posixpath.normpath(posixpath.join(base, name))
                 if found in extra:
                     # LibreLane and the test look from src/, tt_tool.py's port check from the
@@ -84,9 +92,16 @@ def place_dependencies(project: ProjectInfo, projects: ProjectService,
                     pending.append((found, posixpath.dirname(posixpath.join(place, name))))
                     break
     # Declared, but not named by any source: beside the sources, as the last resort.
-    for path in sorted(set(design.get("dependencies", [])) & extra - reached):
-        folder.place(Path(path).name, path)
-        reached.add(path)
+    for path in sorted({*listed} & extra - reached):
+        try:
+            if left_out is not None and not (Path(project.root) / path).is_file():
+                raise CarryError(f"{path} is not there")
+            folder.place(Path(path).name, path)
+            reached.add(path)
+        except CarryError:
+            if left_out is None:
+                raise
+            left_out.append(path)
     return bool(reached)
 
 

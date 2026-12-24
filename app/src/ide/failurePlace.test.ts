@@ -12,6 +12,11 @@ it.each([
   ["nothing is known", null, undefined, { kind: "log" }],
 ])("%s", (_name, details, problem, place) => { expect(failurePlace(run(details), problem)).toEqual(place); });
 
+it("a test that printed FAIL ends in Run output: the waveform is open already and does not say where to look", () => {
+  expect(failurePlace({ ...run(null), status: "succeeded" })).toEqual({ kind: "box" });
+  expect(failurePlace({ ...run(null), status: "failed" })).toEqual({ kind: "log" });
+});
+
 it.each([{ action: "settings.analog" }, { file: "analog/rc.cir", line: 3 }, null])("a failed circuit run is shown in Run output, which says the reason and has the button to its cause: %o", details => {
   expect(failurePlace(run(details, "analog_simulation"), { file: "analog/rc.cir", line: 3 })).toEqual({ kind: "box" });
 });

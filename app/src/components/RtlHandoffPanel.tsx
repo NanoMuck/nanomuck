@@ -164,7 +164,7 @@ export function RtlHandoffPanel({ project, onImported, onClose, chooseFolder, be
             <Help id="handoff.dependencies"><label>Data / weights / explicit dependencies<textarea {...typing("dependencies")} /></label></Help>
             <Help id="handoff.defines"><label>Defines (NAME=value)<textarea {...typing("defines")} /></label></Help>
             <Help id="handoff.clock"><label>ASIC clock port (optional)<input {...typing("clock")} /></label></Help>
-            <Help id="handoff.period"><label>Clock period in ns (optional)<NumberInput label="Clock period in ns (optional)" above={0} unit="ns" optional note={false} value={period} onValue={next => { setForm(before => ({ ...before, period: next })); setMessage(null); }} {...numbers.guard} /></label></Help>
+            <Help id="handoff.period"><label>Clock period in ns (optional)<NumberInput label="Clock period in ns (optional)" above={0} unit="ns" clock optional note={false} value={period} onValue={next => { setForm(before => ({ ...before, period: next })); setMessage(null); }} {...numbers.guard} /></label></Help>
           </div>
           <p>Setting the clock creates a SKY130 core configuration, not board pin constraints or an approved chip interface. Multiple-clock designs require explicit constraint review.</p>
           <ProblemLine text={numbers.reason} />

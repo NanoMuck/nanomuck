@@ -1,0 +1,3 @@
+[5] %Error: assert.sv:5: Assertion failed in TOP.assert_tb: 'assert' failed.
+%Error: assert.sv:5: Verilog $stop
+Aborting...

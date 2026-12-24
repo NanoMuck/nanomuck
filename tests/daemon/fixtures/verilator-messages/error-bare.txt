@@ -1,0 +1,3 @@
+[5] %Error: errorbare.sv:4: Assertion failed in TOP.error_tb
+%Error: errorbare.sv:4: Verilog $stop
+Aborting...

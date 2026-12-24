@@ -64,7 +64,8 @@ Search (Ctrl+Shift+P) for **Tiny Tapeout target**. Fill in **Title**, **Author**
 
 Press **Build tile** in the same window. The window closes and the build starts. To watch it, search (Ctrl+Shift+P) for **RTL to GDS pipeline**.
 
-* At the end you see **Build accepted** and a list of checks.
+* At the end you see **Build accepted** and a list of checks. When it says **Build completed**, the required checks passed,
+  but a case that is only analysed missed the clock or a limit. Read [what that means](user-guide/ASIC_FLOW.md#read-the-result) before you go on.
 * On one PC this took 2 min 56 s, without the first download.
 * If it stops: search (Ctrl+Shift+P) for **Problems & run history**. The newest line says which step failed. **Open evidence** opens its report.
 
@@ -113,7 +114,7 @@ Search (Ctrl+Shift+P) for **Chip project guide** at any time. It shows seven sta
 | --- | --- |
 | 1. Choose a fabrication target | The project has a target. The template brings it |
 | 2. Define function, interfaces, clocks and supplies | Top module, clock and the details of step 5 are there |
-| 3. Design and test the blocks | The newest simulation passed, with the present files |
+| 3. Design and test the blocks | The newest simulation passed, with the present files. A test that prints `FAIL`, or that checks nothing, does not count. A project with Verilog and a circuit needs both tests |
 | 4. Assemble the chip with validated pads and power | It says *provided*: Tiny Tapeout brings these parts |
 | 5. Run the required checks | The newest build was accepted, with the present files |
 | 6. Export a submission package | The folder was made from this build, and its three checks passed |

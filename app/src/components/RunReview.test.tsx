@@ -40,6 +40,21 @@ describe("run review: a folder with no runs of its own", () => {
   });
 });
 
+describe("run review: what was open when the run began", () => {
+  it("says it, once", async () => {
+    const text = "The module alu stands in rtl/alu.v and rtl/alu_new.v with different text. This run used rtl/alu.v.";
+    vi.mocked(api.listJobs).mockResolvedValue([{ ...job, remarks: [{ id: "double", text }] } as Job]);
+    vi.mocked(api.runFindings).mockResolvedValue(review);
+    const host = document.createElement("div"); document.body.append(host);
+    root = createRoot(host);
+    await act(async () => { root!.render(<RunReview root="/p" descriptorPath="/p/p.sbproj" onOpen={vi.fn()} />); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(host.textContent!.split(text)).toHaveLength(2);
+    await act(async () => { root!.render(<RunReview root="/p" descriptorPath="/p/p.sbproj" onOpen={vi.fn()} overview={{ results: [{ kind: "asic_flow", label: "", state: "review", job: "asic-1", detail: `Ended. ${text}` }] } as never} />); });
+    expect(host.textContent!.split(text)).toHaveLength(2);
+  });
+});
+
 describe("run review: another project opened in the same panel", () => {
   it("drops the run chosen for the folder before", async () => {
     vi.mocked(api.listJobs).mockResolvedValue([job]);

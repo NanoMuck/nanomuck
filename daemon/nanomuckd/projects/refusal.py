@@ -19,6 +19,8 @@ KINDS = {"string": "text", "number": "a number", "integer": "a whole number",
          "boolean": "true or false", "array": "a list", "object": "a group of settings",
          "null": "null"}
 FORMS = ("10u", "v(out)", "top", "vin", "NAME", "ui[0]", "input_PAD[0]")
+# Settings that go by the name of a port, and what the port gets there.
+BY_PORT = {"ioDelays": "The times are", "inputDomains": "The clock is"}
 LONGEST = 80  # characters of a value that a message repeats
 
 
@@ -81,6 +83,16 @@ def _with_point(value: str) -> str | None:
     return point if point != value and len(point) <= LONGEST else None
 
 
+def _bits_of_a_port(error: ValidationError) -> str | None:
+    """What to type for "din[*]" or "din[3]", where only the name of a whole port has a value."""
+    given = BY_PORT.get(str(error.absolute_path[-1])) if error.absolute_path else None
+    name = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*\[.*", str(error.instance))
+    if not given or not name or "propertyNames" not in error.absolute_schema_path:
+        return None
+    return (f'Write "{name[1]}" in place of "{str(error.instance)[:LONGEST]}". {given} for the '
+            "whole port with all its bits.")
+
+
 def words(error: ValidationError) -> str:
     """What is wrong with one value, as a sentence. The place is left to the caller."""
     value, rule = error.instance, error.validator_value
@@ -116,6 +128,8 @@ def words(error: ValidationError) -> str:
         case "not" if isinstance(value, str):
             return (f'{text} is not a place inside the project folder. Write it from the project '
                     'folder on, for example src/top.sv, without ".." and without a drive.')
+        case "pattern" if said := _bits_of_a_port(error):
+            return said
         case "pattern":
             form = next((item for item in FORMS if re.search(rule, item)), None)
             point = _with_point(value)

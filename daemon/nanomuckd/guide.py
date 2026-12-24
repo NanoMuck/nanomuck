@@ -16,28 +16,40 @@ import time
 from pathlib import Path
 from typing import Any
 
-from nanomuckd.build_evidence import timed_slack
+from nanomuckd.corner_table import missed, missed_said, named
 from nanomuckd.freshness import staleness
 from nanomuckd.job_records import readable
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectService
-from nanomuckd.run_verdict import current_run, is_open
+from nanomuckd.run_verdict import bench_files, current_run, is_open, verdict
 from nanomuckd.targets import tinytapeout as tt
 from nanomuckd.targets import tt_github, wafer_space
 from nanomuckd.targets.tt_export import export_status
 from nanomuckd.targets.tt_repo_checks import CHECKS, export_record
+from nanomuckd.timing_check import corner_slacks, final_metrics, late, part_run, slow_corner
+from nanomuckd.timing_file import clock_source
 
-MAX_METRICS_BYTES = 8_000_000
 # Runs that share the ``digital_verification`` kind and check nothing about the design: a tool
 # version install (app.py) and the inference lab's script and synthesis runs (inference_api.py).
 SUPPORT_PREFIXES = ("install-", "script-", "synth-")
 # The parts of Project settings that hold what stage 2 asks for, as the window names them.
 SECTIONS = {"design": "RTL inputs", "asic": "Digital ASIC build", "chip": "Chip finishing"}
+# A part of the project that is worked on without Verilog: what its file is, the kind of run that
+# tests it, and what that is called.
+WITHOUT_VERILOG = {"analog": ("circuit", "analog_simulation", "SPICE simulation"),
+                   "layout": ("drawing", "layout_verification", "layout check")}
 
 
 def support_run(job: dict[str, Any]) -> bool:
     return (job.get("kind") == "digital_verification"
             and str(job.get("id", "")).startswith(SUPPORT_PREFIXES))
+
+
+def chip_build(job: dict[str, Any]) -> bool:
+    """Whether this run builds the project's own chip: not a part of it (one step, one block) and
+    not a candidate of an experiment."""
+    return (job.get("kind") == "asic_flow" and not part_run(job) and not job.get("experiment")
+            and not (job.get("runOptions") or {}).get("block"))
 
 
 def _jobs(project: ProjectInfo, damaged: list[str] | None = None) -> list[dict[str, Any]]:
@@ -82,21 +94,7 @@ def _jobs(project: ProjectInfo, damaged: list[str] | None = None) -> list[dict[s
 def _corner_slacks(project: ProjectInfo, build: dict[str, Any]) -> dict[str, dict[str, float]]:
     """The worst setup and hold slack of every corner, from the metrics file of the finished build
     (the job record keeps only a few totals)."""
-    name = build["id"]
-    path = (Path(project.root) / ".wafersmith" / "runs" / name / "design" / "runs" / name / "final"
-            / "metrics.json")
-    try:
-        metrics = (json.loads(path.read_text(encoding="utf-8"))
-                   if path.stat().st_size <= MAX_METRICS_BYTES else None)
-    except (OSError, ValueError, RecursionError):
-        metrics = None
-    slacks: dict[str, dict[str, float]] = {"setup": {}, "hold": {}}
-    for kind, found in slacks.items():
-        prefix = f"timing__{kind}__ws__corner:"
-        for key, value in (metrics if isinstance(metrics, dict) else {}).items():
-            if key.startswith(prefix) and (slack := timed_slack(value)) is not None:
-                found[key[len(prefix):]] = slack
-    return slacks
+    return corner_slacks(final_metrics(project.root, build))
 
 
 def _why(project: ProjectInfo, build: dict[str, Any]) -> str | None:
@@ -111,10 +109,7 @@ def wafer_space_build(project: ProjectInfo, projects: ProjectService) -> dict[st
     """The latest full build of a wafer.space project: acceptance, freshness, per-corner
     timing (every corner, not only the ones the template requires), the official precheck
     and the GDS to submit."""
-    builds = [job for job in _jobs(project) if job.get("kind") == "asic_flow"
-              and job.get("stage") != "partial" and not job.get("experiment")
-              and not (job.get("runOptions") or {}).get("block")]
-    build = current_run(builds)
+    build = current_run(job for job in _jobs(project) if chip_build(job))
     if build is None:
         return {"state": "none", "detail": "No build yet."}
     stale = staleness(build, project.descriptor, projects.input_fingerprint(project))
@@ -131,6 +126,8 @@ def wafer_space_build(project: ProjectInfo, projects: ProjectService) -> dict[st
                    for check in checks],
         "timing": _corner_slacks(project, build),
     }
+    if accepted and (found := missed(build)):
+        result["missed"] = missed_said(found)
     if accepted and precheck and precheck["status"] == "passed":
         result["gds"] = (f".wafersmith/runs/{build['id']}/design/runs/{build['id']}/final/"
                          f"gds/{wafer_space.TOP}.gds")
@@ -145,6 +142,26 @@ def _stage(number: int, title: str, status: str, detail: str, action: str | None
     """``section`` is the part of Project settings that the action opens."""
     return {"number": number, "title": title, "status": status, "detail": detail,
             "action": action, "evidence": evidence, "section": section}
+
+
+def _not_passed(run: dict[str, Any] | None, test: str, reason: str | None,
+                project: ProjectInfo) -> str | None:
+    """Why the newest run of one kind does not finish the step of the tests; None: it passed on the
+    present files. ``reason``: why it is out of date."""
+    if run is None:
+        return f"No {test} has run yet."
+    if run.get("status") in {"queued", "running"}:
+        return f"The {test} is running."
+    if run.get("status") != "succeeded":
+        return f"The latest {test} did not pass."
+    said = verdict(run, Path(project.root), bench_files(project.descriptor))
+    if said and said.state != "passed":
+        return said.detail
+    checked = said is None or said.checked
+    if reason:
+        return f"The last {'passing ' if checked else ''}{test} is out of date: {reason}."
+    return None if checked else said.detail.replace(
+        "The simulation finished.", f"The latest {test} finished.", 1)
 
 
 def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]:
@@ -184,9 +201,17 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
                              "pad rings; see docs/BRINGUP_COUNTER_CHIP.md).", "tools.chip"))
     else:
         stages.append(_stage(1, "Choose a fabrication target", "todo",
-                             "No target yet. Start a new project from the example Tiny Tapeout "
-                             "IHP Tile Lab, or add a target to this one.",
+                             "No target yet. You can design, simulate and build a chip without "
+                             "one. To have it made, start a new project from the example Tiny "
+                             "Tapeout IHP Tile Lab, or add a target to this one.",
                              "tools.tinytapeout"))
+
+    # A circuit or a drawing alone needs no testbench, no top module and no clock.
+    other = None if any(map(descriptor.get, ("design", "simulation", "asic", "chip", "target"))) \
+        else next((part for part in WITHOUT_VERILOG if descriptor.get(part)), None)
+    thing, kind, test = WITHOUT_VERILOG.get(other or "", ("", "simulation", "simulation"))
+    file = next((descriptor[other][key] for key in ("netlist", "schematic", "source")
+                 if descriptor[other].get(key)), "") if other else ""
 
     # 2. Function, interfaces, clocks, supplies
     design = descriptor.get("design") or {}
@@ -199,16 +224,22 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
     if chip and not chip.get("resetPin"):
         unset.append(("the reset pin for the power-up check", "chip"))
     missing = [f"{what} (Project settings, part {SECTIONS[part]})" for what, part in unset]
+    clock = clock_source(project) or {}   # the timing file counts where it sets the clock
+    period = (f" at {clock['periodNs']:g} ns" if clock.get("periodNs") else
+              f" ({clock['file']} sets its period)" if clock.get("line") else "")
     if target:
         missing += tt.info_errors(descriptor)
     # The service cannot see that somebody looked at what the project was made with, so it says so.
     stages.append(_stage(
+        2, "Define function, interfaces, clocks and supplies", "done",
+        f"Read from the project file: the {thing} {file}. Look whether this is your {thing}.",
+        "tools.settings", section=other) if other else _stage(
         2, "Define function, interfaces, clocks and supplies",
         "todo" if missing else "done",
         ("Missing: " + "; ".join(missing) + ("" if missing[-1].endswith(".") else "."))
         if missing else
         f"Read from the project file: top module {design.get('top')}, clock port "
-        f"{asic['clock']['port']} at {asic['clock'].get('periodNs')} ns" + (
+        f"{asic['clock']['port']}{period}" + (
             ", Tiny Tapeout tile interface" if target else
             ", wafer.space chip_core interface" if ws else
             ", pad plan in chip section" if chip else "") + ". Look whether this is your design.",
@@ -216,26 +247,46 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
         section=unset[0][1] if unset else None if target else "asic"))
 
     # 3. Design and test. A proof or a clock and reset review is no simulation: a passed review
-    # after a failed simulation made this stage done.
-    latest = current_run(job for job in jobs if job.get("kind") == "simulation"
-                         and not job.get("experiment"))
-    reason = stale(latest) if latest else None
-    if latest and latest.get("status") == "succeeded" and reason is None:
+    # after a failed simulation made this stage done. A project with a circuit beside its Verilog
+    # has two kinds of test, and one of them never speaks for the other.
+    runs = {name: current_run(job for job in jobs if job.get("kind") == name
+                              and not job.get("experiment"))
+            for name in ((kind,) if other or not descriptor.get("analog") else
+                         (kind, "analog_simulation"))}
+    latest = runs[kind]
+    bench = bool(descriptor.get("simulation") or other)
+    if other and latest and latest.get("status") == "succeeded" and not stale(latest):
         stages.append(_stage(3, "Design and test the blocks", "done",
-                             "Latest simulation passed on the current sources and settings.",
-                             "run.simulate", latest["id"]))
+                             f"The latest {test} ended without an error, with the present files "
+                             "and settings. Its result stands in the Overview.", "run.primary",
+                             latest["id"]))
+    elif not bench:
+        stages.append(_stage(3, "Design and test the blocks", "todo",
+                             "No testbench is set up yet. Name the file that tests your design in "
+                             "Project settings, part Simulation.", "tools.settings",
+                             latest["id"] if latest else None, "simulation"))
     else:
-        detail = ("No simulation has run yet." if latest is None else
-                  "The latest simulation did not pass." if latest.get("status") != "succeeded"
-                  else f"The last passing simulation is out of date: {reason}.")
-        stages.append(_stage(3, "Design and test the blocks", "todo", detail, "run.simulate",
-                             latest["id"] if latest else None))
+        names = {kind: test, "analog_simulation": "SPICE simulation"}
+        waits = [(name, run, said) for name, run in runs.items() if (said := _not_passed(
+            run, names[name], stale(run) if run else None, project))]
+        waits.sort(key=lambda item: (item[1] or {}).get("status") != "failed")   # it stops the most
+        detail = " ".join(said for _name, _run, said in waits) or (
+            f"Latest {' and latest '.join(names[name] for name in runs)} passed on the current "
+            "sources and settings.")
+        name, run, said = waits[0] if waits else (kind, latest, "")
+        spice = name == "analog_simulation" and not other
+        limits = spice and said.endswith("nothing was checked.")
+        if limits:
+            detail += (" Add one in Project settings, part Analog simulation, Limits on the "
+                       "curves.")
+        stages.append(_stage(3, "Design and test the blocks", "todo" if waits else "done",
+                             f"{f'The {thing} is {file}. ' if other and not run else ''}{detail}",
+                             "run.primary" if other else "tools.settings" if limits else
+                             "tools.analog" if spice else "run.simulate",
+                             run["id"] if run else None, "analog" if limits else None))
 
     # 4 and 5. Assemble and check (one ASIC build carries both)
-    builds = [job for job in jobs if job.get("kind") == "asic_flow"
-              and job.get("stage") != "partial" and not job.get("experiment")
-              and not (job.get("runOptions") or {}).get("block")]
-    build = current_run(builds)
+    build = current_run(job for job in jobs if chip_build(job))
     build_stale = stale(build) if build else None
     accepted = bool(build and build.get("status") == "succeeded"
                     and (build.get("buildEvidence") or {}).get("accepted")
@@ -267,10 +318,30 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
     if accepted:
         review = [check["label"] for check in build["buildEvidence"]["checks"]
                   if is_open(check)]
+        said = "Build accepted on the current design and settings" + (
+            f"; {len(review)} item(s) to review: " + named(review) if review else "")
+        if completed := bool(missed(build)):
+            said = ("Build completed on the current design and settings. Enforced checks passed. "
+                    f"{len(review)} item{'s' * (len(review) != 1)} to review: "
+                    + named(review))
+        if slow := slow_corner(project, build):
+            said += (f". {slow['late']} of {slow['cases']} cases are too slow for the clock, the "
+                     f"worst ({slow['words']}) by {late(slow['slackNs'])}" if slow["late"] > 1 else
+                     f". One case ({slow['words']}) is {late(slow['slackNs'])} too slow for the "
+                     "clock")
         stages.append(_stage(5, "Run the required checks", "done",
-                             "Build accepted on the current design and settings" + (
-                                 f"; {len(review)} item(s) to review: " + ", ".join(review[:4])
-                                 if review else "."), "run.steps", build["id"]))
+                             said + "." * (completed or bool(slow) or not review), "run.steps",
+                             build["id"]))
+    elif other:
+        stages.append(_stage(5, "Run the required checks", "blocked",
+                             "The chip build of this guide is for digital designs, and this "
+                             f"project has none. The checks of the {thing} stand in the Overview "
+                             "and in Characterization & signoff."))
+    elif not asic:
+        stages.append(_stage(5, "Run the required checks", "todo",
+                             "The chip build is not set up yet: choose the technology and the "
+                             f"clock in Project settings, part {SECTIONS['asic']}.",
+                             "tools.settings", section="asic"))
     else:
         detail = ("No complete build yet." if build is None else
                   f"The last build is out of date: {build_stale}." if build_stale else
@@ -375,7 +446,10 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
         stages.append(_stage(7, "Follow a bring-up and test procedure", "blocked",
                              "Choose a target first.", None))
 
-    next_stage = next((stage for stage in stages if stage["status"] == "todo"), None)
+    # Without a target the design comes first: a factory is a question for a chip that exists. The
+    # stages keep their places, only the mark waits.
+    order = stages if target or ws or chip else stages[1:] + stages[:1]
+    next_stage = next((stage for stage in order if stage["status"] == "todo"), None)
     ready = not closed and all(stage["status"] in {"done", "not_applicable"}
                                for stage in stages[:6])
     return {"stages": stages, "next": next_stage["number"] if next_stage else None,

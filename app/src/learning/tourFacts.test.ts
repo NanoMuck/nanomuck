@@ -121,6 +121,16 @@ describe("what a step says", () => {
     expect(stepState({ done: "history" }, open, open, null)).toEqual({ is: "done", how: "already" });
     expect(stepState({ done: "history" }, closed, open, null)).toEqual({ is: "open" });
   });
+  it("a test that did not say whether it passed does not count, and the step says why", () => {
+    const from = plainFacts({ descriptor: bench });
+    const at = (patch: object, state: "passed" | "failed" = "passed") => plainFacts({ ...from, runs: [aRun("sim-1", "simulation", "succeeded")], results: [aResult("simulation", state, { job: "sim-1", ...patch })] });
+    expect(stepState(simulate, at({ checked: false }), from, null)).toEqual({ is: "silent" });
+    expect(CHECKS.simulated(at({ checked: false }))).toBe(false);
+    expect(stepState(simulate, at({ checked: true }), from, null)).toEqual({ is: "done", how: "now" });
+    expect(stepState(simulate, at({}), from, null)).toEqual({ is: "done", how: "now" }); // an older service does not say it
+    // The simulator ended well, and the test itself printed that it failed.
+    expect(stepState(simulate, at({ checked: true }, "failed"), from, null)).toEqual({ is: "failed" });
+  });
   it("shows a run that is going, one that failed, and a repaired one", () => {
     const from = plainFacts({ descriptor: bench, results: [aResult("simulation", "passed", { job: "sim-1" })], runs: [aRun("sim-1", "simulation", "succeeded")] });
     const going = plainFacts({ ...from, runs: [aRun("sim-2", "simulation", "running"), ...from.runs!], results: [aResult("simulation", "running", { job: "sim-2" })] });
@@ -142,6 +152,9 @@ describe("what a step says", () => {
     expect(at([...ESTIMATES("failed", 2), sim])).toEqual({ is: "failed" });
     expect(at([...ESTIMATES("running"), sim])).toEqual({ is: "going" });
     expect(at([...ESTIMATES("succeeded"), sim])).toEqual({ is: "done", how: "now" });
+    // Its test printed FAIL, or nothing about it: the three estimates after it change nothing.
+    for (const [patch, is] of [[aResult("simulation", "failed", { job: "sim-2" }), "failed"], [aResult("simulation", "passed", { job: "sim-2", checked: false }), "silent"]] as const)
+      expect(stepState(step, plainFacts({ ...lab, results: [patch], runs: [...ESTIMATES("succeeded"), sim] }), from, null)).toEqual({ is });
   });
   it("a build that ended well but was not accepted has failed, and a failure the step asks for is done", () => {
     const build = { done: "built", run: "asic_flow" } as const;

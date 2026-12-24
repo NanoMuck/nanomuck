@@ -80,6 +80,8 @@ export interface PipelineOutcome {
   state: OutcomeState;
   detail: string;
   counts?: Record<string, number>;
+  /** Accepted, and a limit was missed in a case that is only analysed. */
+  missed?: boolean;
   scope?: "fabrication" | "learning";
   target?: string | null;
   stale?: string | boolean | null;
@@ -453,8 +455,16 @@ export function splitQuoted(detail: string): { head: string; lines: string[] } {
 }
 
 /** A stage's detail without LibreLane's quoted lines, which the step list shows line by line. */
-export function plainDetail(stage: Pick<PipelineStage, "detail" | "steps">): string {
-  let detail = stage.detail;
+/** How the service begins the detail of a simulation that is older than the build and ran on the same files. */
+const SAME_FILES = "Passed with the files of this build";
+type Timed = Pick<PipelineStage, "detail"> & Partial<Pick<PipelineStage, "completedAt">>;
+/** The detail of a stage; for such a simulation with its time: "Passed with the files of this build, 23 Dec 17:41." */
+export function timedDetail({ detail, completedAt }: Timed): string {
+  const when = detail.startsWith(`${SAME_FILES}.`) && formatWhen(completedAt);
+  return when ? detail.replace(SAME_FILES, `${SAME_FILES}, ${when}`) : detail;
+}
+export function plainDetail(stage: Timed & Pick<PipelineStage, "steps">): string {
+  let detail = timedDetail(stage);
   for (const step of stage.steps) {
     if (step.message) detail = detail.replace(` LibreLane says: ${step.message}`, "");
   }
@@ -578,6 +588,7 @@ export function describeOutcome(record: PipelineRecord): string {
 export const STOP_AFTER_OPTIONS: readonly { value: string; label: string }[] = [
   { value: "", label: "Whole flow" },
   { value: "Yosys.Synthesis", label: "Synthesis (Yosys.Synthesis)" },
+  { value: "OpenROAD.STAPrePNR", label: "Timing before layout (OpenROAD.STAPrePNR)" },
   { value: "OpenROAD.Floorplan", label: "Floorplan (OpenROAD.Floorplan)" },
   { value: "OpenROAD.GlobalPlacement", label: "Placement (OpenROAD.GlobalPlacement)" },
   { value: "OpenROAD.CTS", label: "Clock tree (OpenROAD.CTS)" },

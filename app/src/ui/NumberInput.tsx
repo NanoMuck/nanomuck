@@ -24,18 +24,19 @@ export type NumberInputProps = NumberRule & Omit<ComponentPropsWithRef<"input">,
 type Report = { optional?: false; onValue: (value: number) => void } | { optional: boolean; onValue: (value: number | null) => void };
 
 /** What stands in the field, the value it belongs to, and the value from before the typing began. */
-type Typed = { text: string; expects: number | null; before: number | null; resetKey: number; left?: boolean };
+type Typed = { text: string; expects: number | null; before: number | null; resetKey: number; left?: boolean; said?: string };
 
 /**
  * A field for a number. It is a text field: a number field of the browser drops the comma before the program sees it, and
  * a state that holds a number turns an empty field into 0. The text stays as typed until the field is left; a wrong or
  * missing number never reaches the form as a number: it is a problem that the form shows and that blocks its button.
+ * A `clock` may be typed with another unit ("25 MHz" in a field for ns); the field says under it what it understood.
  */
-export function NumberInput({ label, value, onValue, optional = false, when = "key", note = true, onProblem, resetKey = 0, min, max, above, below, whole, unit, className, title, onBlur, onKeyDown, ...rest }: NumberInputProps) {
+export function NumberInput({ label, value, onValue, optional = false, when = "key", note = true, onProblem, resetKey = 0, min, max, above, below, whole, unit, clock, className, title, onBlur, onKeyDown, ...rest }: NumberInputProps) {
   const control = useFieldControl();
   const id = useId();
   const report = onValue as (value: number | null) => void;
-  const rule = { min, max, above, below, whole, unit };
+  const rule = { min, max, above, below, whole, unit, clock };
   const current = value == null || Number.isNaN(value) ? null : value;
   const [typed, setTyped] = useState<Typed | null>(null);
   const live = typed && typed.resetKey === resetKey && Object.is(typed.expects, current) ? typed : null;
@@ -44,7 +45,8 @@ export function NumberInput({ label, value, onValue, optional = false, when = "k
   /** The number, null for an empty optional field, undefined when there is a problem. */
   const read = (written: string): number | null | undefined => optional && !written.trim() ? null : readNumber(written, rule).value;
   const problem = read(text) === undefined ? readNumber(text, rule).problem ?? null : null;
-  const shown = live?.left || !unfinished(text) ? problem : null;
+  const shown = live?.left || !unfinished(text, clock) ? problem : null;
+  const said = text.trim() ? readNumber(text, rule).said ?? live?.said : undefined;
 
   const before = live ? live.before : current;
   const type = (next: string) => {
@@ -56,7 +58,8 @@ export function NumberInput({ label, value, onValue, optional = false, when = "k
   };
   const leave = () => {
     const number = read(text);
-    setTyped(number === undefined ? { text, expects: current, before, resetKey, left: true } : null);
+    // What was understood of a clock stays: a line that goes away when the button is pressed moves the button, and the press is lost.
+    setTyped(number === undefined ? { text, expects: current, before, resetKey, left: true } : said ? { text: numberText(number), expects: number, before: number, resetKey, said } : null);
     if (number !== undefined && number !== current) report(number);
   };
 
@@ -68,11 +71,11 @@ export function NumberInput({ label, value, onValue, optional = false, when = "k
   const noteId = `${id}-note`;
   return <span className="ui-number">
     <input autoComplete="off" spellCheck={false} {...control} {...rest} aria-label={label} className={className} value={text}
-      inputMode={whole && (min ?? above ?? -1) >= 0 ? "numeric" : "decimal"} title={title ?? (note ? undefined : shown ?? undefined)}
-      aria-invalid={shown ? true : rest["aria-invalid"] ?? control["aria-invalid"]} aria-describedby={joinIds(control["aria-describedby"], rest["aria-describedby"], note && shown && noteId)}
+      inputMode={clock ? "text" : whole && (min ?? above ?? -1) >= 0 ? "numeric" : "decimal"} title={title ?? (note ? undefined : shown ?? undefined)}
+      aria-invalid={shown ? true : rest["aria-invalid"] ?? control["aria-invalid"]} aria-describedby={joinIds(control["aria-describedby"], rest["aria-describedby"], (note && shown || said) && noteId)}
       onChange={event => type(event.target.value)} onBlur={event => { leave(); onBlur?.(event); }}
       onKeyDown={event => { if (when === "leave" && event.key === "Enter") leave(); onKeyDown?.(event); }} />
-    {note && <span aria-live="polite">{shown && <span id={noteId} className="ui-field-error"><CircleAlert size={14} aria-hidden="true" /><span>{shown}</span></span>}</span>}
+    {(note || clock) && <span aria-live="polite">{note && shown ? <span id={noteId} className="ui-field-error"><CircleAlert size={14} aria-hidden="true" /><span>{shown}</span></span> : said && <span id={noteId} className="ui-field-said">{said}</span>}</span>}
   </span>;
 }
 

@@ -6,15 +6,21 @@ import { duration } from "./FlowPanel";
 import { RunRecordDetails } from "./CopyCommand";
 import { EarlierRuns, type EarlierFound } from "./EarlierRuns";
 import { RunOutputs, artifactCategory } from "./RunOutputs";
+import { built } from "../ide/buildWord";
+import { formatBytes } from "../ide/diagnostics";
 import { runHeadings, runName, shortRunName } from "../ide/runName";
 import { runChip } from "../ide/runChip";
-import { verdictOf } from "../ide/resultWords";
+import { endingOf, errorOf, verdictOf } from "../ide/resultWords";
 import { Chip, EmptyState, ErrorState, Loading } from "../ui";
 
 export { artifactCategory };
 
 /** So many lines of the log of a failed run are shown, and asked for. */
 const SHOWN_LINES = 100;
+/** What the service writes into the record of a run that a person stopped. */
+const STOPPED = "Cancelled by user";
+/** In the unit of the log of the run: a waveform that never ended is many GB. */
+const sizeOf = (bytes: number) => bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(1)} GB` : formatBytes(bytes);
 const outputs = (count: number) => count === 1 ? "output" : "outputs";
 
 export function ResultsBrowser({ root, descriptorPath, revision, overview, filter, onOpen, onPin, onReview }: {
@@ -66,7 +72,7 @@ export function ResultsBrowser({ root, descriptorPath, revision, overview, filte
   }, [root]);
   useEffect(() => { read.current(); }, [root, revision, refresh]);
   /** The same word as on the overview and in Runs. */
-  const wordOf = (job: Job) => runChip({ status: job.status, kind: job.kind, accepted: job.buildEvidence?.accepted, ...verdictOf(overview, job.id) });
+  const wordOf = (job: Job) => runChip({ status: job.status, kind: job.kind, ...built(job), ending: endingOf(job), ...verdictOf(overview, job.id) });
   const unknown = (job: Job) => job.status === "succeeded" && job.kind !== "asic_flow" && !verdictOf(overview, job.id) ? "Only the 40 newest runs show their result here. Open Review findings for this one." : undefined;
   const needle = query.trim().toLowerCase();
   const projectJobs = jobs.filter(job => job.projectRoot === root);
@@ -87,7 +93,8 @@ export function ResultsBrowser({ root, descriptorPath, revision, overview, filte
   const fold = (job: Job, open: boolean) => setFolds(last => ({ view, runs: { ...(last.view === view ? last.runs : {}), [job.id]: open } }));
   /** The chosen run, when it has no files at all: no filter hides any. */
   const empty = searching ? undefined : projectJobs.find(job => job.id === runId && job.artifacts.length === 0);
-  const nothing = empty ? { title: "This run wrote no files.", line: ["failed", "cancelled"].includes(empty.status) ? "Its log is above: open Last lines of the log." : "Review findings shows what it recorded." }
+  const nothing = empty ? { title: "This run has no files to show.", line: empty.status === "cancelled" ? `It was stopped. What it had written until then is in the project folder, in .wafersmith/runs/${empty.id}.`
+      : empty.status === "failed" ? "Its log is above: open Last lines of the log." : "Review findings shows what it recorded." }
     : !filtered
     ? { title: "No outputs recorded in this folder.", line: earlier.total ? "The earlier runs that came with this folder are listed below." : "Run a configured workflow." }
     : searching && earlier.runs
@@ -107,9 +114,9 @@ export function ResultsBrowser({ root, descriptorPath, revision, overview, filte
       onToggle={event => { if (event.target === event.currentTarget && event.currentTarget.open !== isOpen(job)) fold(job, event.currentTarget.open); }}>
       <summary title={runName(job)}><strong>{heading.title}</strong><small><span title={unknown(job)}><Chip {...wordOf(job)} /></span> {[heading.when, duration(job.startedAt, job.completedAt),
         `${artifacts.length < job.artifacts.length ? `${artifacts.length} of ` : ""}${job.artifacts.length} recorded ${outputs(job.artifacts.length)}`].filter(Boolean).join(" · ")}</small></summary>
-      {ended && <p>{job.error ?? "No failure description recorded."}</p>}
+      {ended && <p>{job.status === "cancelled" && (errorOf(job) ?? STOPPED) === STOPPED ? job.artifacts.length ? "It was stopped. These files are from before the stop: they can be incomplete." : "It was stopped." : errorOf(job) ?? "No failure description recorded."}</p>}
       <RunOutputs job={job} artifacts={artifacts} open={searching} onOpen={artifact => { fold(job, true); onOpen(job, artifact); }}
-        beside={artifact => <button onClick={() => onPin(job, artifact)} title="Show beside the current design">Split →</button>} />
+        beside={artifact => <>{artifact.bytes ? <small>{sizeOf(artifact.bytes)}</small> : null}<button onClick={() => onPin(job, artifact)} title="Show beside the current design">Split →</button></>} />
       {onReview && <div className="result-run-navigation"><article><button onClick={() => onReview(job)}>Review findings</button><RunRecordDetails job={job} onOpen={onOpen} /></article></div>}
       {ended && <details className="result-run-log"><summary>Last lines of the log</summary><code>{job.id}</code><pre>{job.logs.slice(-SHOWN_LINES).join("\n") || "No technical log recorded."}</pre></details>}
     </details>; })}</div>}

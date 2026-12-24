@@ -88,14 +88,19 @@ const answered = (now: TourFacts, start: TourFacts, kind: RunKind, prefix = "") 
 const LAB_ESTIMATES = 3;
 const labRan = (now: TourFacts, start: TourFacts) => {
   const simulation = ended(now, start, "simulation")[0];
-  return simulation?.status === "succeeded"
+  // The simulator ends well too when the test itself says that it failed: the result knows that.
+  const refused = result(now, "simulation")?.job === simulation?.id && !testPassed(now);
+  return simulation?.status === "succeeded" && !refused
     && now.runs!.slice(0, now.runs!.indexOf(simulation)).filter(run => run.id.startsWith("synth-") && run.status === "succeeded").length >= LAB_ESTIMATES;
 };
 const result = (facts: TourFacts, kind: RunKind) => facts.results?.find(item => item.kind === kind);
 const state = (facts: TourFacts, kind: RunKind, ...wanted: ProjectResult["state"][]) => wanted.includes(result(facts, kind)?.state ?? "not_run");
 
-/** What became of the run a step asks for: the newest one of its kind, when it is still going or ended since the step began. */
-export function runSince(now: TourFacts, start: TourFacts, kind: RunKind, prefix = ""): "going" | "failed" | "passed" | null {
+/** A test that did not say whether it passed ended well and shows nothing: it does not count as passed. */
+const testPassed = (facts: TourFacts) => state(facts, "simulation", "passed") && result(facts, "simulation")?.checked !== false;
+
+/** What became of the run a step asks for: the newest one of its kind, when it is still going or ended since the step began. `silent`: a simulation whose test did not say whether it passed. */
+export function runSince(now: TourFacts, start: TourFacts, kind: RunKind, prefix = ""): "going" | "failed" | "passed" | "silent" | null {
   const newest = ofKind(now, kind, prefix)[0];
   if (!newest) return null;
   if (GOING.includes(newest.status)) return "going";
@@ -103,7 +108,8 @@ export function runSince(now: TourFacts, start: TourFacts, kind: RunKind, prefix
   // A build can end well and still not be accepted: the result knows that, the run alone does not.
   const found = result(now, kind);
   const refused = found?.job === newest.id && (found.state === "failed" || found.underlying === "failed");
-  return newest.status === "succeeded" && !refused ? "passed" : "failed";
+  if (newest.status !== "succeeded" || refused) return "failed";
+  return kind === "simulation" && found?.job === newest.id && found.checked === false ? "silent" : "passed";
 }
 
 // ------------------------------------------------------------------------------------------------- checks
@@ -193,7 +199,7 @@ export const CHECKS = {
     || changed(now.descriptor?.target, start.descriptor?.target) || changed((now.descriptor as { chip?: unknown } | null)?.chip, (start.descriptor as { chip?: unknown } | null)?.chip),
   otherNode: now => { const pdk = now.descriptor?.asic?.pdk ?? now.descriptor?.analog?.pdk; return Boolean(pdk) && pdk !== "sky130A"; },
   // runs
-  simulated: now => state(now, "simulation", "passed"),
+  simulated: testPassed,
   simulationStale: now => state(now, "simulation", "stale"),
   simulationFailed: now => state(now, "simulation", "failed"),
   linted: (now, start) => answered(now, start, "rtl_lint"),
@@ -250,6 +256,7 @@ export type StepState =
   | { is: "open" }
   | { is: "going" }
   | { is: "failed" }
+  | { is: "silent" }
   | { is: "project"; need: ProjectNeed }
   | { is: "offline" }
   | { is: "checking" }
@@ -280,6 +287,7 @@ export function stepState(step: Checkable, now: TourFacts | null, start: TourFac
   const after = step.after && runSince(now, start, "digital_verification", step.after);
   if (run === "going" || after === "going") return { is: "going" };
   if (run === "failed" || after === "failed") return { is: "failed" };
+  if (run === "silent") return { is: "silent" };
   // Still so: a panel that was open when the step began and was closed since is not "already" open.
   if (check?.(start, start) && check(now, start)) return { is: "done", how: "already" };
   if (seen === "before") return { is: "done", how: "before" };

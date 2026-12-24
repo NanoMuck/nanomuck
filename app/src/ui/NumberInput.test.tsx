@@ -47,6 +47,37 @@ it("keeps an empty field empty and reports nothing", async () => {
   expect(reason()).toBe("free");
 });
 
+const shows = () => [...document.querySelectorAll(".ui-field-said")].map(item => item.textContent);
+it("a clock field takes a frequency, and shows the time it understood before anything is applied", async () => {
+  const { Form, heard, set } = form({ clock: true, unit: "ns", above: 0 });
+  await mount(<Form />);
+  expect(await keys(Object.assign(field(), {}), " MHz")).toEqual(["10 ", "10 M", "10 MH", "10 MHz"]);
+  expect(said()).toEqual([]); // no complaint while the unit is being typed
+  expect(shows()).toEqual(["10 MHz = 100 ns"]);
+  expect(describedBy(field())).toEqual(["10 MHz = 100 ns"]);
+  expect(reason()).toBe("free");
+  await leave(field());
+  // The sentence stays: a line that goes away moves the button under the mouse, and the press is lost.
+  expect([field().value, shows(), heard]).toEqual(["100", ["10 MHz = 100 ns"], [100]]);
+  await typeText(field(), "40");
+  expect([shows(), heard]).toEqual([[], [100, 40]]);
+  await typeText(field(), "25 MHz");
+  await set(7);
+  expect([field().value, shows()]).toEqual(["7", []]);
+});
+it("a clock field in a narrow column shows it too, and says what it cannot read when it is left", async () => {
+  const { Form, heard } = form({ clock: true, unit: "ns", above: 0, note: false });
+  await mount(<Form />);
+  await typeText(field(), "25 MHz");
+  expect(shows()).toEqual(["25 MHz = 40 ns"]);
+  await typeText(field(), "25 M");
+  expect([shows(), field().getAttribute("aria-invalid"), heard]).toEqual([[], null, [40, 10]]);
+  expect(reason()).toBe('Clock period: "25 M" is not a clock. Write a time such as 40 ns, or a frequency such as 25 MHz.');
+  await leave(field());
+  expect(field().getAttribute("aria-invalid")).toBe("true");
+  expect(field().value).toBe("25 M");
+});
+
 it("says that a number is missing once the field is left empty", async () => {
   const { Form } = form();
   await mount(<Form />);

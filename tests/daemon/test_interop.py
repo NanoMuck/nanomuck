@@ -266,13 +266,9 @@ def test_a_listed_data_file_that_a_run_finds_is_no_finding(tmp_path, name, liste
     assert data_findings(tmp_path, name, dependencies=listed) == []
 
 
-@pytest.mark.parametrize("name, file", [
-    ("level.mem", "rtl/level.mem"), ("rtl/level.mem", "rtl/level.mem"),
-])
-def test_a_data_file_that_is_not_on_the_list_is_named_and_can_be_added(tmp_path, name, file):
-    assert data_findings(tmp_path, name) == [(
-        f"The data file {file} is in the project folder, but not on the project's list, so a "
-        "simulation does not find it. Add it to the list.", file)]
+@pytest.mark.parametrize("name", ["level.mem", "rtl/level.mem", "./level.mem"])
+def test_a_data_file_that_every_tool_finds_needs_no_list(tmp_path, name):
+    assert data_findings(tmp_path, name) == []
 
 
 @pytest.mark.parametrize("name, listed, words, declare", [
@@ -290,7 +286,7 @@ def test_a_data_file_that_is_not_on_the_list_is_named_and_can_be_added(tmp_path,
     ("table.hex", ["data/table.hex"], "A simulation finds table.hex, the chip build does not: it "
      "lies in data/. Move it beside rtl/core.sv.", None),
     ("table.hex", [], "The data file table.hex lies in data/, and the chip build does not look "
-     "there. Move it beside rtl/core.sv, then put it on the project's list.", None),
+     "there. Move it beside rtl/core.sv.", None),
     # The name in the source is what is wrong.
     ("C:/share/table.hex", [], 'The project has data/table.hex. Write "data/table.hex" in place of '
      "C:/share/table.hex.", "data/table.hex"),

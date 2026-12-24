@@ -7,7 +7,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 const LABEL: Record<string, string> = { done: "done", todo: "to do", blocked: "blocked", not_applicable: "provided", ready: "your turn" };
 const ACTION_LABEL: Record<string, string> = {
   "tools.tinytapeout": "Open Tiny Tapeout", "tools.waferspace": "Open wafer.space", "tools.chip": "Open Chip & pads", "tools.settings": "Project settings",
-  "run.simulate": "Simulate", "run.build": "Build", "run.steps": "Inspect build",
+  "run.simulate": "Simulate", "run.primary": "Run", "run.build": "Build", "run.steps": "Inspect build", "tools.analog": "Open the SPICE run",
 };
 
 /** Guided chip project: what is required, what passed, what is missing, where to fix it. */

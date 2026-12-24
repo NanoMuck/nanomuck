@@ -1,11 +1,14 @@
 import { CircleAlert } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { api } from "../api/client";
+import { usualPeriod } from "../ide/clockPeriod";
 import { pdkTitle } from "../ide/gdsView";
+import { keepProcess } from "../ide/keptProcess";
 import { moduleNameFrom } from "../ide/projectName";
 import { buildStarter, DEFAULT_NODE, FILE_TYPES, nameLabel, renameStarter, setupFields, starterPreset, StarterError, WORKFLOWS, type StarterFile, type StarterNode, type StarterPlan } from "../ide/projectStarter";
 import type { PdkNode } from "../types";
 import { Modal, NumberInput, useNumberProblems } from "../ui";
+import { ClockNote } from "./ClockNote";
 import { Help } from "./FieldHelp";
 import "./project-setup.css";
 
@@ -27,7 +30,7 @@ export function ProjectSetupWizard({ name, busy, note, onCreate, onClose }: {
   const [top, setTop] = useState(() => moduleNameFrom(name));
   const [files, setFiles] = useState(() => starterPreset("digital", top));
   const [more, setMore] = useState<boolean | null>(null); // the files that this kind does not start with; null: not touched
-  const [clockNs, setClockNs] = useState(10);
+  const [typedNs, setClockNs] = useState<number | null>(null); // null: the usual one of the process
   const numbers = useNumberProblems();
   const [physical, setPhysical] = useState(false);
   const [chosen, setNode] = useState<StarterNode | null>(null);
@@ -44,16 +47,23 @@ export function ProjectSetupWizard({ name, busy, note, onCreate, onClose }: {
     return () => { open = false; };
   }, []);
   // The choices as the wizard opened: closing it with others asks before they are thrown away.
-  const choices = JSON.stringify([domain, files, top, clockNs, physical, chosen?.id]);
+  const choices = JSON.stringify([domain, files, top, typedNs, physical, chosen?.id]);
   const [offered] = useState(choices);
   const asked = setupFields(files), usual = WORKFLOWS[domain]!.kinds;
+  // What a workflow begins with stays in the form when its files are not wanted: the choice counts for the chip build that is set up later.
+  const begins = setupFields(starterPreset(domain)), shown = { has: (field: "process" | "clock" | "asic") => asked.has(field) || begins.has(field) };
   const node = chosen ?? installed?.find(item => item.id === DEFAULT_NODE.id) ?? installed?.[0] ?? DEFAULT_NODE;
+  const clockNs = typedNs ?? usualPeriod(node.id);
   // A drawing is worth nothing in another process, so the choice between several is the person's.
   const undecided = !chosen && (installed?.length ?? 0) > 1 && files.some(file => file.enabled && (file.kind === "layout" || file.kind === "schematic"));
   let plan: StarterPlan | undefined, error: StarterError | undefined;
   try { plan = buildStarter({ top, clockNs, physical: physical && asked.has("asic"), files, node, nodeInstalled: Boolean(installed?.some(item => item.id === node.id)) }); } catch (reason) { if (!(reason instanceof StarterError)) throw reason; error = reason; }
   const reason = numbers.reason ?? (undecided ? "Choose the chip process" : error?.message);
-  const submit = () => { if (plan && !reason && !busy) onCreate(plan); };
+  const submit = () => {
+    if (!plan || reason || busy) return;
+    if (shown.has("process") && !plan.settings.asic) keepProcess(name, { pdk: node.id, scl: node.scl, periodNs: clockNs });
+    onCreate(plan);
+  };
   const errorId = useId();
   /** The one problem of the form stands under the field that has to change. */
   const problem = (field: StarterError["field"]) => error?.field === field && <p id={errorId} role="alert" className="ui-field-error setup-problem"><CircleAlert size={14} aria-hidden="true" /><span>{error.message}</span></p>;
@@ -79,14 +89,16 @@ export function ProjectSetupWizard({ name, busy, note, onCreate, onClose }: {
         {Object.entries(WORKFLOWS).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
       </select></label></Help>
       {WORKFLOWS[domain]!.about && <p className="setup-limits">{WORKFLOWS[domain]!.about}</p>}
-      {asked.has("process") && <><Help id="setup.process" fill><label>Chip process<select aria-label="Chip process" value={undecided ? "" : node.id} onChange={event => setNode(installed?.find(item => item.id === event.target.value) ?? DEFAULT_NODE)}>
+      {shown.has("process") && <><Help id="setup.process" fill><label>Chip process<select aria-label="Chip process" value={undecided ? "" : node.id} onChange={event => setNode(installed?.find(item => item.id === event.target.value) ?? DEFAULT_NODE)}>
         {undecided && <option value="" disabled>Please choose</option>}
         {NODES.map(id => { const there = installed?.some(item => item.id === id); return <option key={id} value={id} disabled={id !== DEFAULT_NODE.id && !there}>{pdkTitle(id)}{installed && !there ? " (not installed)" : ""}</option>; })}
       </select></label></Help>
       <p className="setup-limits">{undecided ? "A drawing belongs to one process: its layers and parts mean nothing in another." : ABOUT_NODE[node.id]} {installed && installed.length < NODES.length && "Close this and search (Ctrl+Shift+P) for Process nodes to see how to install another one."}</p></>}
       {asked.has("name") && <><Help id="setup.top" name={nameLabel(files)} fill><label>{nameLabel(files)}<input value={top} spellCheck={false} {...marked("name")} onChange={event => { const next = event.target.value; setFiles(current => renameStarter(current, top, next)); setTop(next); }} /></label></Help>{problem("name")}</>}
-      {asked.has("clock") && <><Help id="setup.clock" fill><label>Digital clock period (ns)<NumberInput label="Digital clock period (ns)" min={0.01} max={1000000} unit="ns" value={clockNs} onValue={setClockNs} {...numbers.guard} /></label></Help>{problem("clock")}</>}
-      {asked.has("asic") && <><Help id="setup.asic" row><label className="setup-check"><input type="checkbox" checked={physical} onChange={event => setPhysical(event.target.checked)} />Configure {pdkTitle(node.id)} / LibreLane ASIC build (requires tools and PDK)</label></Help>{problem("asic")}</>}
+      {shown.has("clock") && <><Help id="setup.clock" fill><label>Digital clock period (ns)<NumberInput label="Digital clock period (ns)" min={0.01} max={1000000} unit="ns" clock value={clockNs} onValue={setClockNs} {...numbers.guard} /></label></Help><ClockNote kit={node.id} ns={numbers.reason ? null : clockNs} />{problem("clock")}</>}
+      {shown.has("asic") && <><Help id="setup.asic" row><label className="setup-check"><input type="checkbox" checked={physical && asked.has("asic")} disabled={!asked.has("asic")} onChange={event => setPhysical(event.target.checked)} />Configure {pdkTitle(node.id)} / LibreLane ASIC build (requires tools and PDK)</label></Help>{problem("asic")}
+        {!asked.has("asic") ? <p className="setup-limits">A chip build needs a design file. Add yours later: Project settings, Digital ASIC build, then starts with this process and this clock.</p>
+          : !physical && <p className="setup-limits">You can also do this later. Project settings, Digital ASIC build, then starts with this process and this clock.</p>}</>}
     </fieldset>
     <fieldset disabled={busy} className="setup-files"><legend>2 · Select files and edit relative paths</legend>
       {rows(files.filter(file => usual.includes(file.kind)))}

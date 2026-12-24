@@ -133,6 +133,30 @@ async def test_librelane_flow_is_reproducible_and_requires_real_gds(
     assert setup.status == "review"  # met at the checked tt corner, ss reported
 
 
+async def test_without_a_size_librelane_makes_the_chip_as_large_as_it_needs(
+        tmp_path: Path, monkeypatch) -> None:
+    """The size of the chip is optional. Without it the configuration names none: with a mode or
+    an area in it LibreLane would no longer take the use of the core that the person has set."""
+    pdk_root = tmp_path / "pdks"
+    (pdk_root / "sky130A" / "libs.tech" / "openlane").mkdir(parents=True)
+    (pdk_root / "sky130A" / "libs.tech" / "openlane" / "config.tcl").touch()
+    (pdk_root / "sky130A" / "libs.ref" / "sky130_fd_sc_hd").mkdir(parents=True)
+    monkeypatch.setenv("NANOMUCK_PDK_ROOT", str(pdk_root))
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "NoSize", "counter")
+    settings = json.loads(json.dumps(project.descriptor))
+    del settings["asic"]["dieArea"]
+    settings["asic"]["tuning"] = {"FP_CORE_UTIL": 40}
+    project = projects.save_settings(project.descriptorPath, project.descriptor, settings)
+    manager = FlowJobManager(
+        LibreLaneAdapter(FakeLibreLaneRuntime(), projects), EventHub(), projects, STAGES)
+    done = await manager.wait((await manager.create(project)).id)
+    assert done.status == "succeeded", done.error
+    config = json.loads((Path(project.root) / done.generatedConfig).read_text(encoding="utf-8"))
+    assert not {"FP_SIZING", "DIE_AREA"} & set(config)
+    assert config["FP_CORE_UTIL"] == 40 and config["CLOCK_PERIOD"]
+
+
 class SkippedLvsRuntime(FakeLibreLaneRuntime):
     """LibreLane exits 0 although the user disabled LVS (RUN_LVS=false)."""
 
@@ -310,14 +334,17 @@ class StoppedRuntime(FakeLibreLaneRuntime):
         (run / "01-verilator-lint" / "state_out.json").write_text("{}")
         (run / "05-yosys-jsonheader").mkdir()
         for name, text in self.logs.items():
-            (run / "05-yosys-jsonheader" / name).write_text(text, encoding="utf-8")
+            log = run / "05-yosys-jsonheader" / name
+            log.parent.mkdir(exist_ok=True)
+            log.write_text(text, encoding="utf-8")
         return ProcessResult(returncode=2)
 
 
-async def failed_build(tmp_path: Path, monkeypatch, runtime: Runtime):
+async def failed_build(tmp_path: Path, monkeypatch, runtime: Runtime, **asic):
     sky130(tmp_path, monkeypatch)
     projects = ProjectService()
     project = projects.create(str(tmp_path), "Stopped", "counter")
+    project.descriptor["asic"].update(asic)
     manager = FlowJobManager(LibreLaneAdapter(runtime, projects), EventHub(), projects, STAGES)
     job = await manager.wait((await manager.create(project)).id)
     return job, project, manager
@@ -340,6 +367,33 @@ async def test_a_failed_step_without_an_error_line_keeps_the_exit_code(
     assert job.error == "LibreLane exited with code 2" and job.errorDetails.file is None
 
 
+async def test_a_gate_of_another_process_in_the_timing_file_is_the_reason(
+        tmp_path: Path, monkeypatch) -> None:
+    """The timing tool runs once for each corner and writes its error one folder deeper."""
+    from nanomuckd.overview import overview
+
+    sky130(tmp_path, monkeypatch)
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Stopped", "counter")
+    sdc = Path(project.root) / "constraints" / "counter.sdc"
+    sdc.parent.mkdir(exist_ok=True)
+    sdc.write_text("create_clock -period 10 [get_ports clk]\n"
+                   "set_driving_cell -lib_cell sg13cmos5l_buf_4 -pin X [all_inputs]\n")
+    project.descriptor["asic"]["sdc"] = "constraints/counter.sdc"
+    runtime = StoppedRuntime()
+    runtime.logs = {f"{corner}/sta.log": "+ read_sdc counter.sdc\nError 453: counter.sdc line 2, "
+                    "'sg13cmos5l_buf_4' not found.\n" for corner in ("nom_fast", "nom_slow")}
+    manager = FlowJobManager(LibreLaneAdapter(runtime, projects), EventHub(), projects, STAGES)
+    job = await manager.wait((await manager.create(project)).id)
+    why = ("The timing file names the gate sg13cmos5l_buf_4, and the process of this chip has no "
+           "such gate.")
+    assert why in job.error and "(LibreLane exited with code 2)" in job.error
+    assert (job.errorDetails.file, job.errorDetails.line) == ("constraints/counter.sdc", 2)
+    seen = overview(project, projects)["problems"]
+    problem = next(item for item in seen if item.get("job") == job.id)
+    assert why in problem["message"] and "Create timing constraints" in problem["hint"]
+
+
 async def test_a_chip_that_is_too_small_leads_to_its_size(tmp_path: Path, monkeypatch) -> None:
     from nanomuckd.overview import overview
 
@@ -347,13 +401,17 @@ async def test_a_chip_that_is_too_small_leads_to_its_size(tmp_path: Path, monkey
     runtime.logs = {"openroad-generatepdn.log": "[ERROR PDN-0185] Insufficient width (15.18 um) to "
                     "add straps on layer met4 in grid \"stdcell_grid\" with total strap width 4.9 "
                     "um and offset 16.3 um.\n"}
-    job, project, manager = await failed_build(tmp_path, monkeypatch, runtime)
+    monkeypatch.setattr("nanomuckd.chip_size.gates_of", lambda _run: 1129.0)
+    job, project, manager = await failed_build(tmp_path, monkeypatch, runtime,
+                                               dieArea=[0, 0, 40, 40])
     assert job.error.startswith("The chip area is too small for the power lines.")
     assert job.errorDetails.action == "settings.asic"
-    assert job.errorDetails.hint.startswith("Give the chip more area: dieArea under Digital ASIC")
+    assert job.errorDetails.hint == (
+        "Give the chip more area: Size of the chip, under Digital ASIC build in Project settings, "
+        "width and height. 100 x 100 µm is enough for the gates of this design.")
     seen = overview(project, manager.projects)["problems"]
     problem = next(item for item in seen if item.get("job") == job.id)
-    assert problem["action"] == "settings.asic" and "dieArea" in problem["hint"]
+    assert problem["action"] == "settings.asic" and "100 x 100 µm" in problem["hint"]
 
 
 async def test_a_clock_that_is_no_pin_is_refused_before_the_build(tmp_path: Path, monkeypatch

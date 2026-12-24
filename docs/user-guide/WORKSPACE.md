@@ -35,10 +35,13 @@ tool runs in another project, the line at the bottom says so; press it to go the
 While a dialog is open the window's shortcuts (F5, the search, Alt+1 to Alt+4 and the rest) do nothing until it is closed; only zoom still works.
 
 **The mark beside a stage** comes from the recorded runs: Passed, Needs review, Failed, Running, Not run or Out of date. No mark means that
-nothing is recorded. Only the project's own runs decide it, not a block build, an experiment's candidate or a tool installation. Three details:
+nothing is recorded. Only the project's own runs decide it, not a block build, an experiment's candidate or a tool installation. Four details:
 
 - A later pass of another kind of run does not hide a failure, and a testbench that is out of date stays Out of date.
-- An accepted build with review items left reads Needs review.
+- An accepted build with review items left reads Needs review: a person has to decide. Other marks with the same colour say what they are:
+  *Warnings* of the lint, *Limits not met*, *Not accepted*, *Only in part*.
+- In a project with a digital and an analog circuit, a passed test of one does not stand for the other. **Simulate** says *Finished* when the
+  SPICE simulation checked nothing, and *Not run* when one of the two has not run.
 - A run that was left over when the service stopped counts like a cancelled one, because nobody knows how it ended. The Journey and the
   run list call it failed and say why.
 
@@ -49,18 +52,25 @@ While a project is open, the run button and the highlighted row of the [Overview
 | State of the project | The button says |
 | --- | --- |
 | No simulation yet, or the files changed since | **Run simulation**, **Run SPICE** or **Verify layout** |
-| The last simulation failed | **Open failing check**: the waveform at the failure time when the run's log names one, else the source line, else the run's trace. For a circuit: **Run output** at the red box with the reason |
-| The simulation passed and no build is recorded | **Build chip** |
+| The last simulation failed | **Open failing check**: the waveform at the failure time when the run's log names one, else the source line, else the run's trace. When a data file was missing: the line that names it, and the reason. For a circuit: **Run output** at the red box with the reason |
+| There is no circuit in the project yet | **Add your files** |
+| There is a circuit, and its code was not checked yet | **Check the code** (before the first build; a circuit without a test can be checked too) |
+| There is no test for the circuit, or no chip build is set up | **Set up a test**, then **Set up the chip build**: both open the right part of **Project settings** |
+| A proof is set up and was not run yet | **Open the proofs** |
+| The simulation and the checks passed, and no build is recorded | **Check the timing**: [seconds instead of a build](ASIC_FLOW.md#check-the-timing-before-layout). When the usual cases are too slow already, **Look at the times** |
+| The times were checked, and no build is recorded | **Build chip**. It builds the digital part; an analog circuit needs its own layout first |
 | The last build failed | **Open evidence**: the report of the check that stopped it. If it was the clock, the button then says **Edit clock constraint**. If signals arrive too early (hold), it says **Show the early pins**: a slower clock does not help there |
 | The files changed since the last build, and the simulation passed again | **Re-run build** |
-| The build passed with items to look at | **Review N findings** |
+| The build passed with items to look at | **Review N findings**. When the chip is [too slow in one case](ASIC_FLOW.md#accepted-and-still-too-slow-in-one-case), the line beside it says which one and by how much |
 | Nothing failed and nothing is out of date | **Choose a fabrication target**, or the target you chose |
-| No chip build in the project, and one check was never made | **Check the code**, **Check the layout** or the simulation of the drawing |
-| No chip build in the project, and every check passed | **Share project**. F5 repeats the run |
-| A run is going | **Watch simulation**, **Watch layout check**, **Watch build** or **Watch run** |
+| A circuit or a drawing without a chip build, and one check was never made | **Check the layout** or the simulation of the drawing |
+| The same, and every check passed | **Share project**. F5 repeats the run |
+| A run is going | **Watch simulation**, **Watch layout check**, **Watch timing check**, **Watch build** or **Watch run** |
 | A tool is missing | **Set up tools** |
-| The project has no testbench and no ASIC flow | **Open project settings** |
 | The connection to the service dropped | **Reconnecting** during the first quick tries, then **Retry connection**. The window still tries again every 10 seconds; the button tries at once |
+
+The quick checks stand in the way only before the first build. After it, a change asks for the simulation and then for **Re-run build**. The arrow
+beside the button holds the other runs at any time, so you can also build without them.
 
 **F5** does not follow the button. It always starts the project's own simulation, circuit simulation or layout check.
 
@@ -94,6 +104,8 @@ The **Explorer** on the left shows the files of the project. Click one to open i
   go in all the same. Text files can have up to 5 MB. Layouts (`.gds`, `.oas`, `.lef`, `.lib`, `.def`: they go to `layout/`), pictures, PDF, `.csv`, `.vcd`, `.hex`, `.mem` and
   `.bin` can have up to 256 MB and arrive unchanged. Copy anything else into the project folder with Windows Explorer (**Show in folder** opens it).
 - **Use it in the project** is ticked for circuit files, testbenches, include files and timing files. It writes the file into the project settings, so that the simulation and the build use it.
+- **Start the design with …** appears when the files bring another module for the top: one that has the present top inside, or an own circuit beside the example of a new project. Look at the tick
+  before you add the files: only what is below the top module is checked and built. The size of the example chip then goes away as well.
 
 **The list keeps itself current.** It is read again when you come back to the window, after everything that you save or make here, when a run
 ends, and every few seconds while a terminal or a drawing tool is open. **Refresh the file list** in the same menu reads it at once. If the
@@ -145,6 +157,7 @@ cut, search for a longer word. Inside one file, Ctrl+F finds and Ctrl+H replaces
 ## Unsaved changes and finished runs
 
 - **Ctrl+S** saves. A run saves the open file before it starts.
+- The project stays open when its last open file is closed or goes to the trash. The middle then says so; pick a file in the Explorer.
 - An open file that is deleted or moved outside NanoMuck keeps its text on the screen, with **Save it again** and **Close it** above it.
 - Closing the window while a build or a simulation runs asks whether it goes on in the background or is stopped. In the background it is finished, the result is saved, and then NanoMuck ends completely.
 - Closing the window with an unsaved file asks **Save and close**, **Discard and close** or **Cancel**. Reloading the page, or closing it in a browser, asks the browser's own question.
@@ -169,7 +182,9 @@ the number of the run and its buttons. The row of the next step carries the mark
 | State | Meaning |
 | --- | --- |
 | Passed | Ran on the current files and settings and passed every check, or every finding to look at was accepted |
-| Needs review | Passed the required checks, with findings someone must look at |
+| Needs review | Passed the required checks, with findings that a person has to look at and decide |
+| Warnings | The lint found something that is often a mistake. The lines are in **Problems** |
+| Limits not met | The run ended, and a value is outside the limits of the project |
 | Failed | Did not complete, or a required check failed |
 | Out of date | A file that this run reads, or one of its settings, changed since; the line names the file. Run it again. A new timing file does not touch a simulation, and a changed testbench does not touch the chip |
 | Running | In progress |
@@ -187,7 +202,8 @@ The buttons of a row:
 Below the list, folded:
 
 - **Target & technology**: the fabrication target with its deadline, the top module, the process, the cells and the clock.
-- **Evidence & prerequisites**: the seven stages from an idea to a chip, each with **Open step →**. The same list is in **Chip project guide**.
+- **Evidence & prerequisites**: the seven stages from an idea to a chip, each with **Open step →**. The same list is in **Chip project guide**. A project with
+  only a circuit or a drawing is asked for its own simulation or layout check there, and not for a testbench or a clock.
 
 **Accepted findings** shows what somebody accepted, with the reason and the name.
 
@@ -201,10 +217,30 @@ Open it with **Ctrl+Shift+M** (the same keys bring it to the front when it is be
 
 * **design**: missing modules, unconnected inputs, unused modules, memory placements that name no instance; each opens the file and line;
 * **target**: wafer.space or Tiny Tapeout settings that cannot work;
-* **simulation**: compiler errors of the last failed run and warnings of the last run, located in the source;
+* **simulation**: errors and warnings of the last simulation, the last lint, a proof and the clock review, located in the source;
 * **build**: every check of the last chip build that did not pass, with its step; click to open that step (design rule findings open their locations);
 * **results**: results that are out of date;
 * **runtime**: settings that an older installation lacks. Repair in **Runtime Setup** adds them.
+
+The word at the start of a row says what kind of finding it is:
+
+| Word | Meaning |
+| --- | --- |
+| Failed | Something is wrong, or a run stopped at it |
+| Not decided | A proof ended without an answer. Nothing is wrong, and nothing is sure |
+| Not checked | A tool could not read or handle this part, so it says nothing about it |
+| Warning | A tool found something that is often a mistake |
+| Needs review | It can be right or wrong. Only a person can decide |
+| Info | Only to know, for example what an earlier chip build had |
+| Out of date | A run said this about an older state of the project. The line below it says what to do |
+
+One mistake is one row. When the simulation and the lint find the same at the same line, the row has the words of the newest run that says something about this
+line, and *Also found by* names the others. After you change a file, the findings about it read *Out of date*. They are gone as soon as a lint has
+read the new file and does not find them again.
+
+**A loop** (*Circular combinational logic*) is a signal that is made from itself without a clock between. **Follow the loop, step by step**
+lists the way through the design; each step leads to its line. Break the way at one step: take the old value from a register
+(`always @(posedge clk)` with `<=`). Verilator shows one example of the way, and sometimes only different bits of one signal are meant.
 
 A finding of a run names the run with its local date; point at it to see the exact time and the run ID. A build finding also says what to
 try next. The buttons of a row are **Open evidence**, which shows the line of the report it came from ([how](OPEN_EVIDENCE.md)), and **Accept with reason…** where
@@ -212,7 +248,7 @@ that is possible.
 
 **The button in the top bar counts the open findings,** and shows exactly these: *Shown: the 3 open findings*. **Show all** brings the notes and the earlier builds back.
 
-**To narrow the list,** switch **Errors**, **Review** and **Info** on or off, choose one source instead of **All sources**, or type into **Filter findings**.
+**To narrow the list,** switch **Errors**, **To look at** and **Info** on or off, choose one source instead of **All sources**, or type into **Filter findings**.
 **Clear filters** shows everything again.
 
 Messages that the chip tools print in every run are not errors of your design. They are in [Run review](../WORKSPACE_AND_RUN_REVIEW.md#completed-runs) under *events*.
@@ -234,7 +270,7 @@ A build reads *Passed* once every finding to look at is accepted.
 ## History: all runs
 
 **History** in the Problems panel lists every run of the project, newest first, also those from earlier
-sessions: kind, state (a chip build says *accepted* or *finished, not accepted*), start time and duration. Its buttons:
+sessions: kind, state (a chip build says *accepted*, [*completed*](ASIC_FLOW.md#read-the-result) or *finished, not accepted*), start time and duration. Its buttons:
 
 - **Steps** opens the step inspector of a chip build, live while it runs. **Open** shows the output of any other run.
 - **Outputs** opens the run in Results.

@@ -14,16 +14,32 @@ A setting that starts with **Set** may be missing: without its tick the default 
 ## Digital
 
 - RTL inputs: ordered sources/testbenches, include directories, defines and data dependencies.
+  A data file that a source reads by a fixed name, and that lies beside it or in the project
+  folder, is used without an entry here ([more](user-guide/SIMULATION.md#files-that-the-code-reads)).
+  A chip build is refused before it starts when such a file is missing. It is not refused for what the
+  chip tools leave out themselves: text between `// synthesis translate_off` and `// synthesis translate_on`
+  (or `synopsys`), and text under a name that LibreLane defines, such as `` `ifndef __librelane__ ``,
+  `__pnr__`, `PDK_sky130A` or `SCL_sky130_fd_sc_hd`. `// pragma translate_off` leaves out nothing there.
+  A missing `` `include `` file stops the build in such a text too: the first step of the build, the lint, looks for it.
 - Simulation: testbench top and tracing.
+- The top module of the design, the simulation and the proof: below each field is a list of the
+  modules in the listed files, the fitting ones first. Typing stays possible. A name that no listed
+  file has is said there, with a button for the module that fits. No run starts with such a name.
 - Verification: formal depth/mode, equivalence inputs/cell models, CDC annotations,
   uncertainty and I/O budgets. Coverage limitations still apply.
-- ASIC: clock period (ns), port, PDK/library, project-relative SDC, optional die
-  rectangle (µm), core utilization (%), placement density (%) and ABC strategy.
+- Two tables have a row for each port of the top module: **Times outside the chip** (smallest and largest
+  time in ns) and **Clock of each input**. One press fills all inputs or all outputs. An entry for a port that
+  is gone is shown and can be removed. If the source cannot be read, type the names. The times reach a chip
+  build only through its timing file, which one press writes ([more](RTL_TO_GDS.md#timing-constraints)).
+- ASIC: clock period (ns), port, PDK/library, project-relative SDC, optional width and
+  height of the chip (µm), core utilization (%), placement density (%) and ABC strategy.
+  Each has its usual value beside it, and a ticked number begins with it.
 
 Unset overrides preserve LibreLane/PDK defaults. Core utilization affects automatic
 floorplan sizing; fixed die sizing remains authoritative when enabled. Placement
 density is a percentage (55, not 0.55). SDC files hold detailed timing constraints;
-the clock-period field is not an SDC editor. Use **Build ASIC**, inspect the
+the clock-period field changes only the period, also in the SDC, after a question
+([one clock in two places](user-guide/ASIC_FLOW.md#one-clock-in-two-places)). Use **Build ASIC**, inspect the
 generated config, timing reports and native OpenROAD/KLayout results. Flow completion
 and GDS generation are not proof of timing closure or tapeout acceptance.
 

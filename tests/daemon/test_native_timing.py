@@ -104,3 +104,11 @@ async def test_exact_reported_path_nets(tmp_path):
     )
     assert "SB_TIMING_PATH_READY" not in lines
     assert any("absent from database" in line for line in lines)
+
+
+def test_a_bit_of_a_bus_is_also_asked_for_as_the_database_writes_it():
+    """OpenROAD keeps state[2] as state\\[2\\]: without that a signal of the source is "absent"."""
+    script = timing_net_script("/a.lib", ["state[2]"])
+    second = script.index(r"string map {\[ \\\[ \] \\\]} $sb_name")
+    assert script.index("findNet $sb_net") < second < script.index("SB_PROBE_ERROR")
+    assert "gui::highlight_net $sb_net 1" in script and "SB_TIMING_NET=$sb_name" in script

@@ -19,6 +19,7 @@ import {
   type SweepRow, type SweepSet, type VerdictInfo,
 } from "../ide/inferenceLab";
 import { useUnsaved } from "../ide/unsaved";
+import { rememberAnswers } from "../ide/startQuestion";
 import "./inferenceLab.css";
 import { Help } from "./FieldHelp";
 
@@ -75,6 +76,10 @@ const messageOf = (error: unknown): string => error instanceof Error ? error.mes
 const progressText = (job: Job): string => `${job.status}${job.stage && job.stage !== job.status ? ` · ${job.stage}` : ""}`;
 const verdict = (verdictName: VerdictInfo["verdict"], label: string, tone: VerdictInfo["tone"], detail = ""): VerdictInfo => ({ verdict: verdictName, label, tone, detail });
 const NOT_APPLICABLE_STAGE = "This stage's bench checks its own constants; there is no reference or vector file to generate.";
+
+/** What the test itself said against a run that ended well: the word FAIL that it printed. */
+const refusedBy = (job: Job | null, summary: LabSummary | null): string | null =>
+  job?.status === "succeeded" && summary?.simulation?.jobId === job.id && summary.simulation.status === "failed" ? summary.simulation.error : null;
 
 /**
  * Whether the summary already holds the run that just ended. The reference script's evidence is the files it wrote (there when
@@ -423,7 +428,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
     try { outcome = await runJob(start, signal, patch => patchRun(key, patch)); }
     catch (error) { patchRun(key, { state: "cancelled", message: "Cancelled." }); throw error; }
     if (!outcome.job) { patchRun(key, { state: "failed", message: outcome.failure ?? "The run did not finish." }); return null; }
-    const job = outcome.job;
+    let job = outcome.job;
     const result = key === "simulate" ? await readSimulationResult(job) : null;
     // The daemon announces a finished job a moment before its record is on disk, and the summary is built from the records: ask again until it holds this job.
     let next = await refreshSummary();
@@ -431,6 +436,8 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
       await new Promise(resolve => setTimeout(resolve, 150));
       next = await refreshSummary();
     }
+    const refused = refusedBy(job, next);
+    if (refused) job = { ...job, status: "failed", error: refused };
     patchRun(key, { state: job.status === "succeeded" ? "succeeded" : job.status === "cancelled" ? "cancelled" : "failed", jobId: job.id, job, message: job.error, errors: failureLines(job.logs), result });
     return job;
   };
@@ -558,6 +565,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
     const update = (index: number, patch: Partial<SweepRow>) => { rows = rows.map((row, position) => position === index ? { ...row, ...patch } : row); setSweepRows(rows); };
     let finished = 0;
     let interrupted = false;
+    const forget = rememberAnswers();                                                  // what the service asks before a start is asked once for the series
     try {
       for (let index = 0; index < sets.length; index++) {
         const set = sets[index];
@@ -594,6 +602,8 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
           await new Promise(resolve => setTimeout(resolve, 150));
           recorded = await getInferenceSummary(descriptorPath, signal);
         }
+        const refused = refusedBy(simulated.job, recorded);
+        if (refused) failure = `Simulation failed: ${refused}`;
         update(index, { ...sweepRowFrom(rows[index], recorded, ran), state: failure ? "failed" : "done", phase: null, error: failure });
         finished++;
       }
@@ -603,6 +613,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
       rows = rows.map((row): SweepRow => row.state === "running" || row.state === "pending" ? { ...row, state: "cancelled", phase: null } : row);
       setSweepRows(rows);
     } finally {
+      forget();
       let restored = false;
       if (sweepRestore) {
         try { await applyInferenceLab(descriptorPath, original.stage, original.values); restored = true; }    // no expectedDescriptor: this undoes the sweep's own writes

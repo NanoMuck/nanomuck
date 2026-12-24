@@ -9,6 +9,7 @@ from nanomuckd.job_records import read_record, readable
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectService
 from nanomuckd.run_verdict import current_run
+from nanomuckd.timing_check import part_run
 
 
 def assess_signoff(project: ProjectInfo, projects: ProjectService) -> dict:
@@ -38,7 +39,7 @@ def assess_signoff(project: ProjectInfo, projects: ProjectService) -> dict:
     # A build that was stopped after a step, a trial and the build of a single block are no build of
     # this chip, however well they ended.
     whole = [job for job in current
-             if job.get("stage") != "partial" and not job.get("experiment")
+             if not part_run(job) and not job.get("experiment")
              and not (job.get("runOptions") or {}).get("block")]
     required = (
         ("asic_flow", "Digital physical flow"),

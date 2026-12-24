@@ -128,3 +128,27 @@ async def test_a_missing_frame_of_an_own_block_leads_to_the_blocks(tmp_path: Pat
     assert job.error == ("The file layout/vref.v describes the own block vref, but it is not in "
                          "the folder. (Simulation input does not exist: layout/vref.v)")
     assert saved_failure(project, job.id)["action"] == "tools.waferspace"
+
+
+async def test_a_stop_of_the_test_says_what_to_write_instead(tmp_path: Path) -> None:
+    project, job = await simulated(tmp_path, Verilator5020([], [
+        "%Error: tb/counter_tb.sv:21: Verilog $stop", "Aborting..."], 134))
+    assert job.error == ("tb/counter_tb.sv, line 21: The test bench ended this run itself, with "
+                         "$stop. (Simulation failed with exit code 134)")
+    saved = saved_failure(project, job.id)
+    assert (saved["file"], saved["line"]) == ("tb/counter_tb.sv", 21)
+    assert "Write $finish instead" in saved["hint"]
+
+
+async def test_a_compile_error_names_the_two_parts_without_an_operator(tmp_path: Path) -> None:
+    class Typed(Verilator5020):
+        async def run(self, command, cwd, on_output, cancel):
+            (cwd / "src/counter.sv").write_text(
+                "module counter;\n  zero =   ( ~(|a[3:0]) ~(|b[15:0]) );\nendmodule\n",
+                encoding="utf-8")
+            return await super().run(command, cwd, on_output, cancel)
+
+    project, job = await simulated(tmp_path, Typed([
+        "%Error: src/counter.sv:2:25: syntax error, unexpected '~'"]))
+    assert saved_failure(project, job.id)["hint"] == (
+        "Between ~(|a[3:0]) and ~(|b[15:0]) an operator is missing, such as & or |.")

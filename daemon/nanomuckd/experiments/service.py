@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from nanomuckd import __version__, pdks
+from nanomuckd import __version__, pdks, timing_file
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.events import EventHub
 from nanomuckd.experiments import metrics
@@ -44,6 +44,7 @@ from nanomuckd.experiments.models import (
     ReferencedInput,
 )
 from nanomuckd.experiments.parameters import (
+    CLOCK_PERIOD,
     MIXED_SIGNAL_REASON,
     UNSET,
     WORKFLOWS,
@@ -203,12 +204,12 @@ class ExperimentManager:
             if supported:
                 in_use = self._in_use(descriptor, workflow.parameters)
                 for spec in workflow.parameters:
-                    applicable, note = applicability(spec, descriptor)
+                    applicable, note = applicability(spec, descriptor, project)
                     parameters.append({
                         **describe(spec, self.projects),
                         "applicable": applicable,
                         "note": note,
-                        "caution": caution(spec, descriptor, self.projects, project.root),
+                        "caution": caution(spec, project),
                         "baseline": get_path(descriptor, spec.path),
                         "inUse": in_use[spec.id],
                     })
@@ -298,11 +299,11 @@ class ExperimentManager:
             if any(existing.id == spec.id for existing, _ in chosen):
                 errors.append(f"{spec.label} is selected more than once.")
                 continue
-            applicable, note = applicability(spec, descriptor)
+            applicable, note = applicability(spec, descriptor, project)
             if not applicable:
                 errors.append(f"{spec.label}: {note}")
                 continue
-            if warning := caution(spec, descriptor, self.projects, project.root):
+            if warning := caution(spec, project):
                 warnings.append(warning)
             values: list[Any] = []
             for raw in choice.values:
@@ -1035,10 +1036,22 @@ class ExperimentManager:
             raise ExperimentConflict(
                 "No candidates are waiting to start. Use Retry on a candidate."
             )
+        self._refuse_one_clock(project, record)
         record.cancelRequested = False
         record.notes.append(Note(message="Resumed by user; pending candidates will run."))
         self._start(record)
         return record
+
+    def _refuse_one_clock(self, project: ProjectInfo, record: ExperimentRecord) -> None:
+        """An older experiment can still hold several clock periods for equal builds."""
+        if not any(one.id == CLOCK_PERIOD for one in record.parameters):
+            return
+        built = ProjectInfo(root=str(Path(project.root) / (record.inputs.directory or "")),
+                            descriptorPath=record.descriptorPath,
+                            descriptor=record.baseline.descriptor)
+        if timing_file.follows(built) is False:
+            raise ExperimentConflict(timing_file.fixed_words(built)
+                                     + " Then start a new experiment.")
 
     async def retry(self, project: ProjectInfo, experiment_id: str,
                     candidate_id: str) -> ExperimentRecord:
@@ -1046,6 +1059,7 @@ class ExperimentManager:
         candidate = self._candidate(record, candidate_id)
         if candidate.status not in {"failed", "cancelled", "interrupted"}:
             raise ExperimentConflict("Only failed, cancelled or interrupted candidates can retry.")
+        self._refuse_one_clock(project, record)
         candidate.status = "pending"
         candidate.jobId = None
         candidate.error = None
@@ -1136,6 +1150,10 @@ class ExperimentManager:
                 f"({', '.join(input_drift)}). The candidate's results describe the snapshot, "
                 "not the current sources."
             )
+        if any(one["parameter"] == CLOCK_PERIOD for one in changes) and (
+                timing_file.follows(project) is False):
+            blockers.append(timing_file.fixed_words(project) + " To take another clock, change it "
+                            "in Project settings: that changes the file too.")
         if candidate.evidence and candidate.evidence.timing == "violated":
             warnings.append("This candidate reported negative slack (timing not met).")
         return {

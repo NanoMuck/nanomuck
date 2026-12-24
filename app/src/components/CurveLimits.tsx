@@ -70,7 +70,7 @@ export function limitHint(row: CurveLimit, recorded: Recorded): string | null {
 /** Hears what holds the button of the window back. `typed`: a field holds something that the value does not have yet. */
 export type OnFormProblem = (problem: string | null, typed: boolean) => void;
 /** Tells the settings window what holds its button back, and takes it back when the form goes. */
-function useSaid(problem: string | null, typed: boolean, onProblem: OnFormProblem) {
+export function useSaid(problem: string | null, typed: boolean, onProblem: OnFormProblem) {
   const tell = useRef(onProblem);
   useEffect(() => { tell.current = onProblem; });
   useEffect(() => { tell.current(problem, typed); }, [problem, typed]);
@@ -79,7 +79,7 @@ function useSaid(problem: string | null, typed: boolean, onProblem: OnFormProble
 
 const EMPTY = readNumber("", {}).problem;
 /** The problems of the fields, and whether one of them holds something that the value does not have. A field that is only empty has nothing to lose. */
-function useFieldProblems() {
+export function useFieldProblems() {
   const { reason, guard } = useNumberProblems(), [unread, setUnread] = useState<string[]>([]);
   const onProblem = useCallback((id: string, label: string, problem: string | null, lost = problem !== null && problem !== EMPTY) => {
     guard.onProblem(id, label, problem);

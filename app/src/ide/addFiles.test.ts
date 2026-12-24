@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectInfo } from "../types";
-import { NEW_FILE_TYPES, folderFor, isListed, kindOfFile, moduleIn, moduleNameProblem, newFilePath, newFileText, readText, rowState, withFiles, withUsedFile, type PickedRow } from "./addFiles";
+import { NEW_FILE_TYPES, folderFor, isListed, kindOfFile, moduleIn, moduleNameProblem, newFilePath, newFileText, newTop, readText, rowState, withFiles, withUsedFile, type PickedRow } from "./addFiles";
 
 type Descriptor = ProjectInfo["descriptor"];
 const empty: Descriptor = { schemaVersion: 1, name: "demo" };
@@ -43,6 +43,73 @@ describe("adding files from the Explorer", () => {
   it("finds the first module and not one in a comment", () => {
     expect(moduleIn("// module wrong;\n/* module also_wrong; */\nmodule right (input a);")).toBe("right");
     expect(moduleIn("package p; endpackage")).toBeUndefined();
+  });
+  it("takes the module that no other one has inside, and for a test the one without ports", () => {
+    const rom = "module rom (input [2:0] a, output [7:0] d);\nendmodule\n", cpu = "module cpu #(parameter W = 8) (input clk);\n  rom #(.D(8)) u_rom (.a(1), .d(q));\nendmodule\n";
+    for (const text of [rom + cpu, cpu + rom]) expect(moduleIn(text)).toBe("cpu");
+    expect(moduleIn("module watch (input a);\nendmodule\nmodule cpu_tb;\n  cpu dut (.clk(c));\nendmodule", true)).toBe("cpu_tb");
+    expect(moduleIn("module a; b u (); endmodule\nmodule b; a u (); endmodule")).toBe("a"); // no way out of a circle
+  });
+  it("a circuit of several files begins with the module that has the others inside", () => {
+    const next = withFiles(empty, [{ path: "src/alu.v", kind: "verilog", text: "module alu (input a);\nendmodule\n" }, { path: "src/cpu.v", kind: "verilog", text: "module cpu (input a);\n  alu u_alu (.a(a));\nendmodule\n" }])!;
+    expect(next.design).toEqual({ top: "cpu", sources: ["src/alu.v", "src/cpu.v"], testbenches: [] });
+  });
+  describe("the module at the top is asked for anew when files come in", () => {
+    const own = (name: string, inside = "") => ({ path: `src/${name}.v`, kind: "verilog" as const, text: `module ${name} (input a);\n${inside && `  ${inside} u_${inside} (.a(a));\n`}endmodule\n` });
+    const test = (name: string, inside: string) => ({ path: `tb/${name}.sv`, kind: "testbench" as const, text: `module ${name};\n  ${inside} dut (.a(a));\nendmodule\n` });
+    const starter: Descriptor = { ...empty, design: { top: "counter", sources: ["src/counter.sv"], testbenches: ["tb/counter_tb.sv"] }, simulation: { engine: "verilator", top: "counter_tb", trace: true } };
+    it("files that come one after the other end with the same top as all at once", () => {
+      const files = [own("vga_timing"), own("vga_pattern"), { ...own("vga_top", "vga_timing"), text: "module vga_top (input a);\n  vga_timing t (.a(a));\n  vga_pattern p (.a(a));\nendmodule\n" }];
+      const one = files.reduce<Descriptor>((project, file) => withFiles(project, [file])!, empty);
+      expect([one.design!.top, withFiles(empty, files)!.design!.top]).toEqual(["vga_top", "vga_top"]);
+      expect(one.design!.sources).toEqual(files.map(file => file.path));
+      // Two steps up in one go, and a helper that has nothing to do with it stands first.
+      expect(newTop(withFiles(empty, [own("alu")])!, [own("pll"), own("cpu", "alu"), own("soc", "cpu")])).toEqual({ top: "soc", because: "holds" });
+    });
+    it("an own circuit with its own test takes the place of the example", () => {
+      const next = withFiles(starter, [own("cpu"), test("cpu_tb", "cpu")])!;
+      expect([next.design, next.simulation]).toEqual([{ top: "cpu", sources: ["src/counter.sv", "src/cpu.v"], testbenches: ["tb/counter_tb.sv", "tb/cpu_tb.sv"] }, { engine: "verilator", top: "cpu_tb", trace: true }]);
+      expect(newTop(starter, [own("cpu"), test("cpu_tb", "cpu")])).toEqual({ top: "cpu", test: "cpu_tb", because: "tested" });
+      // A test on one line is a test as well.
+      expect(newTop(starter, [own("cpu"), { ...test("cpu_tb", "cpu"), text: "module cpu_tb; cpu c(); endmodule" }])).toEqual({ top: "cpu", test: "cpu_tb", because: "tested" });
+      const grown = withFiles(withFiles(starter, [own("cpu")])!, [test("cpu_tb", "cpu")])!;
+      expect(grown.design!.top).toBe("counter"); // the test alone does not say which circuit is the whole one
+    });
+    it("a circuit alone is a question for the person, and the answer counts", () => {
+      expect(newTop(starter, [own("cpu")])).toEqual({ top: "cpu", because: "unknown" });
+      expect(withFiles(starter, [own("cpu")])!.design!.top).toBe("counter");
+      expect(withFiles(starter, [{ ...own("cpu"), top: true }])!.design!.top).toBe("cpu");
+      for (const files of [[own("cpu"), test("cpu_tb", "cpu")], [own("chip", "counter")]]) {
+        const kept = withFiles(starter, files.map(file => ({ ...file, top: false })))!;
+        expect([kept.design!.top, kept.simulation!.top]).toEqual(["counter", "counter_tb"]);
+      }
+    });
+    it("a block that joins a design of several files asks nothing and changes nothing", () => {
+      const cpu = withFiles(empty, [own("alu"), own("cpu", "alu")])!;
+      expect(newTop(cpu, [own("shifter")])).toBeNull();
+      expect(withFiles(cpu, [own("shifter"), test("shifter_tb", "shifter")])!.design!.top).toBe("cpu");
+      expect(newTop(starter, [test("other_tb", "counter")])).toBeNull();
+      // A module without ports is a test, whatever its file is called: it never becomes the chip.
+      for (const inside of ["counter", "cpu"]) expect(newTop(starter, [{ ...test("check", inside), path: "src/check.v", kind: "verilog" }]), inside).toBeNull();
+      expect(newTop(starter, [own("counter")])).toBeNull();
+      expect(newTop(empty, [own("cpu")])).toBeNull(); // the first file of a project needs no question
+    });
+    it("the size of the starting chip goes with the starting circuit, and another size stays", () => {
+      const chip = (dieArea?: number[]) => ({ ...starter, asic: { flow: "librelane", pdk: "sky130A", scl: "x", clock: { port: "clk", periodNs: 10 }, ...(dieArea ? { dieArea } : {}) } }) as Descriptor;
+      const files = [own("cpu"), test("cpu_tb", "cpu")];
+      expect(withFiles(chip([0, 0, 100, 100]), files)!.asic).toEqual(chip().asic);
+      expect(withFiles(chip([0, 0, 150, 150]), files)!.asic).toEqual(chip().asic); // GF180 starts with this one
+      expect(withFiles(chip([0, 0, 400, 300]), files)!.asic!.dieArea).toEqual([0, 0, 400, 300]);
+      expect(withFiles(chip([0, 0, 100, 100]), [own("cpu")])!.asic!.dieArea).toEqual([0, 0, 100, 100]);
+    });
+  });
+  it("puts a data file, a folder with included files and a file of the proof on the lists of their own", () => {
+    const proven: Descriptor = { ...design, digitalVerification: { formal: { sources: ["formal/top.sv"], top: "top", depth: 8 } } };
+    expect(withUsedFile(design, "data/program.mem", "data")!.design).toEqual({ ...design.design, dependencies: ["data/program.mem"] });
+    expect(withUsedFile(design, "headers", "headers")!.design).toEqual({ ...design.design, includeDirs: ["headers"] });
+    expect(withUsedFile(proven, "rtl/counter.sv", "proof")!.digitalVerification!.formal!.sources).toEqual(["formal/top.sv", "rtl/counter.sv"]);
+    expect(withUsedFile(design, "rtl/counter.sv", "proof")).toBeNull(); // no proof to add it to
+    expect(withUsedFile(withUsedFile(design, "data/program.mem", "data")!, "data/program.mem", "data")).toBeNull();
   });
   it("lists a new design file once, and leaves what was there alone", () => {
     const next = withFiles(design, [{ path: "rtl/adder.sv", kind: "rtl", text: "module adder; endmodule" }])!;

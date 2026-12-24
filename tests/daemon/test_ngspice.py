@@ -395,15 +395,17 @@ async def test_a_comma_in_a_value_stops_the_run_before_it_begins(tmp_path: Path)
 
 
 class DrawingRuntime(FakeNgSpiceRuntime):
-    """An Xschem that writes this netlist."""
+    """An Xschem that says these lines and writes this netlist."""
 
-    def __init__(self, netlist: str) -> None:
+    def __init__(self, netlist: str, *said: str) -> None:
         super().__init__()
-        self.netlist = netlist
+        self.netlist, self.said = netlist, said
 
     async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
         result = await super().run(command, cwd, on_output, cancel)
         if "xschem" in command:
+            for line in self.said:
+                await on_output(line)
             folder = cwd / command[command.index("--netlist_path") + 1]
             (folder / f"{Path(command[-1]).stem}.spice").write_text(self.netlist, encoding="utf-8")
         return result
@@ -425,6 +427,42 @@ async def test_an_empty_drawing_is_refused(tmp_path: Path) -> None:
                          "to simulate.")
     assert job.errorDetails.file == "schematic/rc_lowpass.sch"
     assert [command[0] for command in runtime.commands] == ["xschem"]
+
+
+@pytest.mark.parametrize("parts", ["", "Vin in 0 1\n"])
+async def test_a_part_that_xschem_does_not_find_fails_the_run(tmp_path: Path, parts: str) -> None:
+    """Xschem ends with 0 and leaves the part out: without this the run said "has no parts", or it
+    showed the curve of another circuit."""
+    runtime = DrawingRuntime(
+        f"** sch_path: x.sch\n**.subckt rc_lowpass\n{parts}*  R1 -  my_res  IS MISSING !!!!\n"
+        "**.ends\n.end\n", *["l_s_d(): Symbol not found: my_res.sym"] * 3)
+    _, job = await spice_run(tmp_path, runtime)
+    assert job.status == "failed"
+    assert job.error.startswith("Xschem did not find the symbol my_res.sym in "
+                                "schematic/rc_lowpass.sch.")
+    assert job.errorDetails.file == "schematic/rc_lowpass.sch" and job.errorDetails.hint
+    assert [command[0] for command in runtime.commands] == ["xschem"]
+
+
+async def test_the_lost_symbols_are_the_reason_when_xschem_ends_with_an_error(
+        tmp_path: Path) -> None:
+    class Unhappy(DrawingRuntime):
+        async def run(self, *words) -> ProcessResult:
+            await super().run(*words)
+            return ProcessResult(returncode=10, cancelled=False)   # as Xschem 3.4.6 does
+
+    _, job = await spice_run(tmp_path, Unhappy(".end\n", "l_s_d(): Symbol not found: a.sym",
+                                               "l_s_d(): Symbol not found: b.sym"))
+    assert job.error == ("Xschem did not find 2 symbols of schematic/rc_lowpass.sch: a.sym and "
+                         "b.sym. What they stand for is missing in the circuit. (Xschem "
+                         "netlisting failed with exit code 10)")
+
+
+async def test_a_title_that_xschem_does_not_find_stops_nothing(tmp_path: Path) -> None:
+    runtime = DrawingRuntime("** sch_path: x.sch\nVin in 0 1\n*  l9 -  title  IS MISSING !!!!\n"
+                             ".end\n", "l_s_d(): Symbol not found: lost/title.sym")
+    _, job = await spice_run(tmp_path, runtime)
+    assert job.status == "succeeded", job.error
 
 
 async def test_a_drawing_that_only_includes_a_circuit_is_not_empty(tmp_path: Path) -> None:
@@ -522,3 +560,42 @@ async def test_a_file_without_a_usable_circuit_does_not_reach_the_simulator(
     _, job = await spice_run(tmp_path, runtime, circuit)
     assert (job.status, job.error) == ("failed", said)
     assert runtime.commands == []
+
+
+async def test_a_drawing_with_two_names_on_a_wire_says_so(tmp_path: Path) -> None:
+    """The window showed "undriven node: vin", the first line with an error."""
+    class ShortedXschem(FakeNgSpiceRuntime):
+        async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+            await on_output("Error: undriven node: vin")
+            await on_output("Error: Net shorted: in - vin")
+            return ProcessResult(returncode=10, cancelled=False)
+
+    project, job = await spice_run(tmp_path, ShortedXschem())
+    drawing = project.descriptor["analog"]["schematic"]
+    assert job.status == "failed"
+    assert job.error == (f"{drawing}: One wire has two names: in and vin. "
+                         "(Xschem netlisting failed with exit code 10)")
+    assert (job.errorDetails.file, job.errorDetails.stage) == (drawing, "netlist")
+    assert "one of the two labels" in job.errorDetails.hint
+
+
+async def test_a_run_of_millions_of_periods_does_not_begin(tmp_path: Path) -> None:
+    circuit = "* t\nVin in 0 PULSE(0 1.8 0 1n 1n 5n 10n)\nR1 in out 1k\nC1 out 0 1p\n"
+    runtime = FakeNgSpiceRuntime()
+    _, job = await spice_run(tmp_path, runtime, circuit)
+    assert job.status == "failed" and runtime.commands == []
+    assert job.error.startswith("analog/mine.cir, line 2: Vin repeats every 10 ns, so 0 to 30 ms")
+    assert job.errorDetails.action == "settings.analog"
+    # The curve of a run that stepped over its sine stays for a look.
+    (tmp_path / "sine").mkdir()
+    _, job = await spice_run(tmp_path / "sine", FakeNgSpiceRuntime(),
+                             circuit.replace("PULSE(0 1.8 0 1n 1n 5n 10n)", "SIN(0 1 100k)"))
+    assert job.error == ("analog/mine.cir, line 2: Vin repeats every 10 us, but the run has only 2 "
+                         "points from 0 to 30 ms: the curve is wrong.")
+    assert [item.name for item in job.artifacts] == ["waveforms.csv", "simulation.cir"]
+    # Other kinds of analysis do not go through the time.
+    (tmp_path / "ac").mkdir()
+    _, job = await spice_run(tmp_path / "ac", FakeNgSpiceRuntime(), circuit, analysis={
+        "type": "dc", "source": "Vin", "start": "0", "stop": "0.03", "step": "0.01",
+        "signals": ["v(in)", "v(out)"]})
+    assert job.status == "succeeded", job.error

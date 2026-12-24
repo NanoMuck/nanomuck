@@ -8,39 +8,47 @@ netlist this finds:
 * **crossings**: a flip-flop whose data input depends on a flip-flop of another domain;
 * **synchronisers**: a crossing into flip-flop A with no logic in between, where A feeds
   only flip-flop B of the same domain, again with no logic (the two-flop synchroniser);
-* **resets**: flip-flops with an asynchronous reset driven straight from an input port
-  (its release is asynchronous to the clock unless it is synchronised);
+* **resets**: flip-flops with an asynchronous reset that does not end in step with their clock.
+  The two registers in a row that bring its end to the clock are right (``clock_net``);
+* **memories**: contents that are written with one clock and read with another (``clock_net``);
 * **start values**: registers with ``reg x = 0`` that nothing resets. An FPGA loads such a value
-  when it is configured; a chip has no such moment.
+  when it is configured; a chip has no such moment;
+* **registers without a reset** that nothing else sets either, in a design where others have one.
 
 It is structural: it cannot prove the protocol across a crossing (handshake, Gray code,
-FIFO pointers), so multi-bit crossings are flagged for review even when every bit is
-synchronised. Single-domain designs pass.
+FIFO pointers), so multi-bit crossings and memories between two clocks are flagged for review even
+when every bit is synchronised. So is everything that it cannot read: a latch, a module without its
+source. Single-domain designs pass.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import re
 from collections import Counter, defaultdict
 from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
 from nanomuckd.blocks import check_sources
+from nanomuckd.clock_net import (
+    AT_ONCE,
+    FLOPS,
+    TRANSPARENT,
+    WHY,
+    ClockNet,
+    and_so_on,
+    bridged,
+    memories_said,
+    memory_report,
+    number,
+    shown_said,
+)
+from nanomuckd.clock_net import constant as _constant
+from nanomuckd.clock_net import place as _place
 from nanomuckd.hdl import compiler_options, yosys_path
 
-FLOPS = {"$dff", "$dffe", "$adff", "$adffe", "$sdff", "$sdffe", "$sdffce", "$aldff",
-         "$aldffe", "$dffsr", "$dffsre"}
-TRANSPARENT = {"$buf", "$not", "$_BUF_", "$_NOT_", "$pos"}
-
-
 RESET_PINS = ("ARST", "SRST", "ALOAD", "SET", "CLR")
-
-
-def _constant(bits: list) -> bool:
-    return bool(bits) and all(bit in ("0", "1") for bit in bits)
 
 
 def start_values(module: dict[str, Any]) -> list[dict[str, Any]]:
@@ -150,12 +158,17 @@ def start_values(module: dict[str, Any]) -> list[dict[str, Any]]:
     # A memory that is only read is a table, and a table is right in a chip.
     written: dict[str, bool] = {}
     for cell in cells.values():
+        memory = cell.get("parameters", {}).get("MEMID", "")
         if cell["type"] in {"$memwr", "$memwr_v2"}:
-            memory = cell.get("parameters", {}).get("MEMID", "")
             written[memory] = written.get(memory, False) or _constant(cell["connections"]["DATA"])
+        elif cell["type"] in {"$mem", "$mem_v2"} and (data := cell["connections"].get("WR_DATA")):
+            width = number(cell["parameters"]["WIDTH"])
+            written[memory] = any(_constant(data[at:at + width])
+                                  for at in range(0, len(data), width))
     for cell in cells.values():
         memory = cell.get("parameters", {}).get("MEMID", "")
-        if cell["type"] in {"$meminit", "$meminit_v2"} and memory in written:
+        if memory in written and (cell["type"] in {"$meminit", "$meminit_v2"} or set(
+                str(cell["parameters"].get("INIT", ""))) & {"0", "1"}):
             name = f"memory {memory.lstrip(chr(92))}"
             found.setdefault(name, {
                 "register": name, "value": "", **_place(cell.get("attributes", {}).get("src", "")),
@@ -163,9 +176,119 @@ def start_values(module: dict[str, Any]) -> list[dict[str, Any]]:
     return [found[name] for name in sorted(found)]
 
 
-def _place(src: str) -> dict[str, Any]:
-    place = re.match(r"(.+?):(\d+)", src)
-    return {"file": place[1] if place else None, "line": int(place[2]) if place else None}
+def without_reset(module: dict[str, Any]) -> list[dict[str, Any]]:
+    """The registers without a reset that nothing else can set, in the order of the source: every
+    next value comes from the old one, as in a pointer of a FIFO. Empty for a design in which
+    nothing has a reset.
+
+    Most registers without a reset are right: data beside a valid signal, a counter that starts
+    again with the work. So this follows from the inputs what can be known after power-up, and in
+    doubt a value counts as known: what a memory or a block gives, and what one known part of a
+    logic cell can decide. ``start_values`` has the registers with a start value."""
+    net = ClockNet(module)
+    flops = [cell for cell in net.cells.values() if cell["type"] in FLOPS]
+    given_by = {bit for cell in flops for bit in cell["connections"]["Q"]}
+
+    def live(cell: dict, *pins: str) -> list[int]:
+        return [bit for pin in pins for bit in cell["connections"].get(pin, [])
+                if isinstance(bit, int)]
+
+    def chooser(cell: dict, pin: str) -> Any:
+        """The net that chooses at this pin, before the inverters."""
+        bit = net.root(cell["connections"][pin][0])
+        for _ in range(16):
+            _, by, _, _ = net.driver.get(bit, (None, None, None, 0))
+            if by is None or by["type"] not in {"$logic_not", "$reduce_bool"} or len(
+                    by["connections"]["A"]) != 1:
+                break
+            bit = net.root(by["connections"]["A"][0])
+        return bit
+
+    choices = Counter(chooser(cell, "S") for cell in net.cells.values() if cell["type"] == "$mux"
+                      and any(_constant(cell["connections"][side]) for side in "AB"))
+
+    def has_reset(cell: dict) -> bool:
+        """An input puts a constant in, or a register that does so for several registers."""
+        if live(cell, *AT_ONCE):
+            return True
+        found = [chooser(cell, "SRST")] if live(cell, "SRST") else []
+        waiting, seen = cell["connections"]["D"][:1], set()
+        while waiting:
+            bit = waiting.pop()
+            _, by, _, at = net.driver.get(bit, (None, None, None, 0))
+            if by is None or by["type"] != "$mux" or bit in seen:
+                continue
+            seen.add(bit)
+            sides = [by["connections"][side][at] for side in "AB"]
+            waiting += sides
+            found += [chooser(by, "S")] if _constant(sides[:1]) or _constant(sides[1:]) else []
+        return any(bit in net.pins or bit in given_by and choices[bit] > 1 for bit in found)
+
+    if not any(map(has_reset, flops)):
+        return []
+    known = {*net.pins, *net.given, *(bit for cell in flops if live(cell, *AT_ONCE)
+                                      for bit in cell["connections"]["Q"])}
+    for info in module.get("netnames", {}).values():
+        known.update(bit for bit, start in zip(info["bits"], reversed(
+            str(info.get("attributes", {}).get("init", ""))), strict=False) if start in "01")
+
+    def sure(bit: Any) -> bool:
+        return not isinstance(bit, int) or bit in known or bit not in net.driver
+
+    def settled(cell: dict) -> list:
+        """The outputs of a cell that can be known, as far as its inputs are."""
+        kind, nets = str(cell["type"]), cell["connections"]
+        out = [bit for pin, way in cell.get("port_directions", {}).items() if way == "output"
+               for bit in nets.get(pin, [])]
+        if kind in FLOPS:
+            if live(cell, "SRST") and all(map(sure, nets["SRST"])):
+                return out
+            on = all(map(sure, nets.get("EN", [])))
+            return [q for d, q in zip(nets["D"], nets["Q"], strict=True) if on and sure(d)]
+        if not kind.startswith("$") or kind.startswith(("$paramod", "$mem")) or (
+                "ff" in kind or "latch" in kind or kind == "$sr"):
+            return out
+        if kind in {"$mux", "$pmux"}:
+            return [bit for at, bit in enumerate(out) if all(map(sure, nets["S"]))
+                    and any(map(sure, [nets["A"][at], *nets["B"][at::len(out)]]))]
+        ways = [nets[pin] for pin in ("A", "B") if pin in nets]
+        if kind in {"$and", "$or", "$xor", "$xnor", "$not", "$buf", "$pos"}:
+            enough = any if kind in {"$and", "$or"} else all
+            return [bit for at, bit in enumerate(out)
+                    if enough(sure(way[at]) if at < len(way) else kind[1:] not in {"and", "or"}
+                              for way in ways)]
+        if kind in {"$logic_and", "$logic_or", "$mul"}:
+            decided = any(all(map(sure, way)) for way in ways)
+        elif kind in {"$reduce_and", "$reduce_or", "$reduce_bool", "$logic_not"}:
+            decided = any(map(sure, nets["A"]))
+        elif kind in {"$eq", "$ne"}:
+            decided = any(sure(a) and sure(b) for a, b in zip(*ways, strict=False))
+        else:
+            decided = all(sure(bit) for pin, way in cell["port_directions"].items()
+                          if way != "output" for bit in nets.get(pin, []))
+        return out if decided else []
+
+    waiting = dict.fromkeys(name for name, cell in net.cells.items() if cell.get("connections"))
+    while waiting:
+        name, _ = waiting.popitem()
+        new = {bit for bit in settled(net.cells[name]) if isinstance(bit, int)} - known
+        known |= new
+        waiting.update(dict.fromkeys(reader for bit in new
+                                     for reader, _, _ in net.readers.get(bit, ())))
+    named: dict[Any, tuple[str, Any]] = {}
+    for name, info in sorted(module.get("netnames", {}).items(),
+                             key=lambda item: (item[1].get("hide_name", 0), len(item[0]), item[0])):
+        for bit in info["bits"]:
+            named.setdefault(bit, (name, info.get("attributes", {}).get("src")))
+    found = {}
+    for cell in flops:
+        for bit in cell["connections"]["Q"]:
+            if isinstance(bit, int) and bit not in known and bit in named:
+                name, src = named[bit]
+                found.setdefault(name, {"register": name, **_place(
+                    cell.get("attributes", {}).get("src") or src)})
+    return sorted(found.values(), key=lambda item: (item["file"] or "", item["line"] or 0,
+                                                    item["register"]))
 
 
 def start_verdict(report: dict[str, Any]) -> tuple[str, str]:
@@ -193,133 +316,323 @@ def analyze_netlist(netlist: dict[str, Any], top: str,
     if module is None:
         raise ValueError(f"No module {top} in the elaborated netlist")
     names: dict[int, str] = {}
+    own: dict[int, str] = {}  # without the ports: an output that shows a register is another name
+    ports = module.get("ports", {})
     for name, info in sorted(module.get("netnames", {}).items(),
                              key=lambda item: (item[1].get("hide_name", 0), len(item[0]))):
         for index, bit in enumerate(info["bits"]):
             if isinstance(bit, int) and bit not in names:
                 names[bit] = name if len(info["bits"]) == 1 else f"{name}[{index}]"
-    inputs = {bit for port in module.get("ports", {}).values() if port["direction"] == "input"
-              for bit in port["bits"] if isinstance(bit, int)}
-    driver: dict[int, tuple[str, dict]] = {}
-    readers: dict[int, list[tuple[str, str]]] = defaultdict(list)
-    cells = module.get("cells", {})
-    for name, cell in cells.items():
-        for port, bits in cell["connections"].items():
-            direction = cell.get("port_directions", {}).get(port, "input")
-            for bit in bits:
-                if not isinstance(bit, int):
-                    continue
-                if direction == "output":
-                    if cell["type"] not in own_blocks:
-                        driver[bit] = (name, cell)
-                else:
-                    readers[bit].append((name, port))
-    flops = {name: cell for name, cell in cells.items() if cell["type"] in FLOPS}
-
-    def root(bit: Any) -> Any:
-        """Follow buffers/inverters back to the clock's source net."""
-        seen = set()
-        while isinstance(bit, int) and bit in driver and bit not in seen:
-            seen.add(bit)
-            name, cell = driver[bit]
-            if cell["type"] not in TRANSPARENT:
-                break
-            bit = next(iter(cell["connections"].get("A", [bit])), bit)
-        return bit
+            if isinstance(bit, int) and name not in ports and not info.get("hide_name"):
+                own.setdefault(bit, name)
+    net = ClockNet(module, own_blocks)
+    flops = {name: cell for name, cell in net.cells.items() if cell["type"] in FLOPS}
 
     def label(bit: Any) -> str:
         return names.get(bit, str(bit)) if isinstance(bit, int) else f"constant {bit}"
 
-    domain = {name: root(cell["connections"]["CLK"][0]) for name, cell in flops.items()
+    def register(nets: Any) -> str | None:
+        """A register by the net it drives (``count`` rather than ``$procdff$4``)."""
+        return next((own[bit] for bit in nets if bit in own),
+                    next((names[bit].split("[")[0] for bit in nets if bit in names), None))
+
+    # What takes a value over at the edge of a clock: a register, and a port of a memory with a
+    # clock. The write ports of a memory with the same clock are one.
+    domain = {name: net.root(cell["connections"]["CLK"][0]) for name, cell in flops.items()
               if cell["connections"].get("CLK")}
+    taken = {name: [*cell["connections"].get("D", []), *cell["connections"].get("EN", [])]
+             for name, cell in flops.items()}
+    called = {name: register(cell["connections"].get("Q", [])) or name
+              for name, cell in flops.items()}
+    given: dict[Any, tuple[str, Any]] = {}  # the bits that a memory gives: its name and the port
+    for memory in net.memories:
+        for ports, kind in ((memory.reads, "read"), (memory.writes, "write")):
+            for port in ports:
+                key = f"memory {memory.name}, {kind} {port.clock}"
+                given.update((bit, (memory.name, key, port)) for bit in port.data)
+                if port.clock is not None:
+                    domain[key] = net.root(port.clock)
+                    taken.setdefault(key, []).extend(port.inputs)
+                    called[key] = register(port.data) or f"memory {memory.name}"
 
-    def register(flop: str) -> str:
-        """A flip-flop by the register it drives (``count[3]`` rather than ``$procdff$4``)."""
-        q = [bit for bit in flops[flop]["connections"].get("Q", []) if isinstance(bit, int)]
-        return names.get(q[0], flop).split("[")[0] if q else flop
-
-    def sources(bits: list) -> tuple[set[str], bool]:
-        """Flip-flops feeding ``bits`` through combinational logic; True if any logic."""
+    def sources(bits: list) -> tuple[set[str], set[str]]:
+        """The registers, and the memories, on which ``bits`` depend through logic."""
         found: set[str] = set()
-        logic = False
+        contents: set[str] = set()
         stack = [bit for bit in bits if isinstance(bit, int)]
         seen: set[int] = set()
         while stack:
             bit = stack.pop()
-            if bit in seen or bit not in driver:
+            if bit in seen or (bit not in net.driver and bit not in given):
                 continue
             seen.add(bit)
-            name, cell = driver[bit]
+            if bit in given:
+                memory, key, port = given[bit]
+                if port.clock is not None:
+                    found.add(key)
+                else:
+                    contents.add(memory)
+                    stack.extend(one for one in port.inputs if isinstance(one, int))
+                continue
+            name, cell, _, _ = net.driver[bit]
             if name in flops:
                 found.add(name)
                 continue
-            if cell["type"] not in TRANSPARENT:
-                logic = True
-            for port, port_bits in cell["connections"].items():
-                if cell.get("port_directions", {}).get(port, "input") != "output":
+            for port_name, port_bits in cell["connections"].items():
+                if cell.get("port_directions", {}).get(port_name, "input") != "output":
                     stack.extend(b for b in port_bits if isinstance(b, int))
-        return found, logic
+        return found, contents
+
+    def crossing(name: str, foreign: list[str]) -> dict[str, Any]:
+        """How the register ``name`` takes over what comes from another clock, bit by bit."""
+        here, cell, found, behind = domain[name], flops.get(name), set(), []
+        # An enable on the first register, or a memory that takes the value over, is logic.
+        direct = cell is not None and _constant(cell["connections"].get("EN", ["1"]))
+        faults, second, shown = set(), set(), set()
+        for at, bit in enumerate(cell["connections"].get("D", []) if cell else []):
+            away = {src for src in sources([bit])[0] if domain.get(src) != here}
+            if not away:
+                continue
+            found |= away
+            source_bit, selects = net.way(bit)
+            behind.append(source_bit)
+            source, _, port, _ = net.driver.get(source_bit, (None, None, None, 0))
+            choosing, held = sources(selects)
+            direct = direct and port == "Q" and away == {source} and not held and all(
+                domain.get(src) == here for src in choosing)
+            follows, fault, seen = net.second(cell["connections"]["Q"][at],
+                                              lambda other: domain.get(other) == here)
+            faults.add(fault)
+            second.add(follows)
+            shown |= seen
+        direct = direct and found == set(foreign)
+        why = ("memory" if cell is None else "logic" if not direct else
+               next((fault for fault in WHY if fault in faults), None))
+        return {"to": called[name], "toClock": label(here),
+                "from": sorted({called[src] for src in foreign}),
+                "fromClock": sorted({label(domain.get(src)) for src in foreign}),
+                "synchronised": not why and not shown, "logicBeforeCapture": not direct,
+                "why": why or ("shown" if shown else None), "shownBy": [] if why else sorted(shown),
+                "second": and_so_on(sorted({called[item] for item in second if item})),
+                "bits": len(behind) or len(taken[name]), "gray": direct and net.gray(behind)}
 
     crossings = []
-    for name, cell in flops.items():
-        data = list(cell["connections"].get("D", [])) + list(cell["connections"].get("EN", []))
-        upstream, logic = sources(data)
+    readers: dict[tuple[str, Any], set[str]] = defaultdict(set)
+    choosers = {memory.name: {domain[src] for port in memory.reads if port.clock is None
+                              for src in sources(list(port.inputs))[0] if src in domain}
+                for memory in net.memories}
+    for name in taken:
+        upstream, contents = sources(taken[name])
+        # A word that resets the register is taken over, too: at once, without its clock.
+        given_at_once = flops[name]["connections"] if name in flops else {}
+        for memory in contents | sources([bit for pin in (*AT_ONCE, "AD")
+                                          for bit in given_at_once.get(pin, [])])[1]:
+            readers[memory, domain.get(name)].add(called[name])
         foreign = sorted(src for src in upstream if domain.get(src) != domain.get(name))
-        if not foreign:
-            continue
-        synchronised = False
-        if not logic and len(upstream) == 1:
-            q_bits = [b for b in cell["connections"].get("Q", []) if isinstance(b, int)]
-            loads = {reader for bit in q_bits for reader, _ in readers.get(bit, [])}
-            synchronised = (len(loads) == 1 and next(iter(loads)) in flops
-                            and domain.get(next(iter(loads))) == domain.get(name)
-                            and not sources(flops[next(iter(loads))]["connections"]["D"])[1])
-        crossings.append({
-            "to": register(name), "toClock": label(domain.get(name)),
-            "from": sorted({register(src) for src in foreign}),
-            "fromClock": sorted({label(domain.get(src)) for src in foreign}),
-            "synchronised": synchronised, "logicBeforeCapture": logic})
+        if foreign and name in domain:
+            crossings.append(crossing(name, foreign))
+    for memory in net.memories:
+        for port in memory.reads:
+            if port.clock is not None:
+                readers[memory.name, net.root(port.clock)].add(
+                    register(port.data) or f"memory {memory.name}")
+    links = [{"signal": source, "from": clock, "to": item["toClock"], "bits": item["bits"],
+              "gray": item["gray"]}
+             for item in crossings if item["synchronised"] or item["shownBy"]
+             for source in item["from"] for clock in item["fromClock"]]
+    memories, between = memory_report(net.memories, readers, net.root, label, links, choosers)
 
-    resets = []
-    for name, cell in flops.items():
-        arst = cell["connections"].get("ARST")
-        if arst and isinstance(arst[0], int) and root(arst[0]) in inputs:
-            resets.append({"flop": register(name), "reset": label(root(arst[0]))})
+    known = set(domain.values())
+
+    def made_from(clock: Any, before: frozenset = frozenset()) -> set:
+        """The nets from which a clock is made, by gates and by registers. At the inputs of a gate
+        a net that is a clock elsewhere is the clock, and the others only enable it. When there is
+        none, any input can be the clock, and all of them count."""
+        waiting, seen, clocks, ends = [clock], set(), set(), set()
+        while waiting:
+            bit = waiting.pop()
+            if bit in seen or not isinstance(bit, int):
+                continue
+            seen.add(bit)
+            by = net.driver[bit][1] if bit in net.driver else None
+            if bit in known and bit != clock:
+                clocks.add(bit)
+            elif by is None:
+                ends.add((bit, None))
+            elif by["type"] in FLOPS:
+                ends.add((bit, by["connections"]["CLK"][0]))
+            else:
+                waiting += [one for pin, bits in by["connections"].items()
+                            if by.get("port_directions", {}).get(pin) != "output" for one in bits]
+        before |= {clock}
+        return set().union(*(made_from(bit, before) if bit not in before else {bit}
+                             for bit in clocks)) if clocks else set().union(*(
+            {bit} if by is None or by in before else made_from(by, before) for bit, by in ends))
+
+    # A memory takes a value straight from another clock. A signal that goes between the two clocks
+    # through two registers can keep the value still, as in a handshake, and so can two clocks that
+    # are made from one: a person has to judge it. Else nothing in the design can, and the memory
+    # also takes the value while it changes.
+    origins = {label(bit): made_from(bit) for bit in known}
+    for item in crossings:
+        ways = [[link for link in links if {link["from"], link["to"]} == {clock, item["toClock"]}]
+                for clock in item["fromClock"]]
+        own = origins[item["toClock"]]
+        shared = [origins[clock] & own for clock in item["fromClock"]]
+        may = item["why"] == "memory" and all(
+            way or same for way, same in zip(ways, shared, strict=True))
+        item["held"] = {
+            "signals": sum(ways, []),
+            "madeFrom": sorted({label(bit) for bit in set().union(*shared)}),
+            "sure": len(own) == 1 and all(origins[clock] == own for clock in item["fromClock"]),
+        } if may else None
+
+    resets = [{"register": called.get(item.cell, f"memory {item.cell}"),
+               "clock": label(item.clock), "kind": item.kind,
+               "inputs": sorted({label(pin) for pin in item.pins}),
+               "from": sorted({called.get(source, source) for source, _ in item.foreign}),
+               "fromClock": sorted({label(clock) for _, clock in item.foreign})}
+              for item in net.resets() if item.kind not in {"step", "unknown"}]
     clocks = sorted({label(bit) for bit in domain.values()})
     return {"clocks": clocks, "flops": len(flops), "crossings": crossings,
-            "asyncInputResets": sorted({entry["reset"] for entry in resets}),
-            "asyncResetFlops": len(resets), "startValues": start_values(module)}
+            "memories": memories, "memoryCrossings": between,
+            "notRead": net.not_read(register, own_blocks), "resets": resets,
+            "startValues": start_values(module)}
+
+
+def _memory_point(item: dict[str, Any]) -> str:
+    where = f" ({item['file']}, line {item['line']})" if item.get("file") else ""
+    clocks = (f"written by {and_so_on(item['writeClocks'])} and read by {item['readClock']}"
+              if item["readClock"] else f"written by {and_so_on(item['writeClocks'])}")
+    return (f"memory {item['memory']}{where} is {clocks}. A person must judge it: the structure "
+            f"cannot show that a word is read only after it was written ({bridged(item)})")
+
+
+def _not_read_point(items: list[dict[str, Any]]) -> str:
+    said = [{"latch": f"latch {item['name']}",
+             "block": f"{item['name']} of the type {item['type']}",
+             "memory": f"memory {item['name']}, which is written without a clock"}.get(
+                 item["kind"], f"cell {item['name']}")
+            + (f" ({item['file']}, line {item['line']})" if item.get("file") else "")
+            for item in items]
+    # One name can stand for several cells: the words of a memory that became latches.
+    return ("not read, so nothing is known about the clocks of "
+            f"{and_so_on(list(dict.fromkeys(said)), 4)}")
+
+
+def _bus_points(crossings: list[dict[str, Any]]) -> list[str]:
+    """Several bits that cross together, each through its two registers."""
+    buses = [item for item in crossings if item.get("bits", 1) > 1]
+    gray = sorted({name for item in buses if item["gray"] for name in item["from"]})
+    plain = sorted({name for item in buses if not item["gray"] for name in item["from"]})
+    points = []
+    if gray:
+        behind = "number behind it moves" if len(gray) == 1 else "numbers behind them move"
+        points.append(f"{and_so_on(gray)} cross{'es' * (len(gray) == 1)} in Gray code: confirm "
+                      f"that the {behind} by one step at a time")
+    if plain:
+        points.append(f"no Gray code was found in {and_so_on(plain)}: the bits can arrive one "
+                      "clock apart, so a wrong number can be taken over. Use Gray code, or confirm "
+                      "that a handshake holds the value still or that the bits are no number")
+    single = [item for item in crossings if item.get("bits", 1) == 1]
+    if len(single) > 1:
+        names = sorted({name for item in single for name in item["from"]})
+        points.append(f"{len(single)} single bits cross on their own (from {and_so_on(names)}): "
+                      "when they are one number, a wrong number can be taken over. Use Gray code "
+                      "or a handshake for it, or confirm that they are no number")
+    return points
+
+
+def _shown_points(crossings: list[dict[str, Any]]) -> list[str]:
+    """Crossings whose first register an output of the design shows, too. Two registers are there,
+    so it is no missing synchroniser: a person has to judge who uses the output."""
+    return ["the register " + shown_said(
+                item["to"], item["second"], item["shownBy"], f"({item['toClock']}) takes "
+                f"{and_so_on(item['from'])} ({and_so_on(item['fromClock'])}) over and ")
+            for item in crossings if item.get("shownBy")]
+
+
+def _held_points(crossings: list[dict[str, Any]]) -> list[str]:
+    """Values that a memory takes straight from another clock, where a handshake can hold them."""
+    points = []
+    for item in crossings:
+        if held := item.get("held"):
+            ways = list(dict.fromkeys(f"{link['signal']} goes to {link['to']}"
+                                      for link in held["signals"]))
+            made = and_so_on(held["madeFrom"])
+            points.append(
+                f"{item['to']} ({item['toClock']}) takes {and_so_on(item['from'])} "
+                f"({and_so_on(item['fromClock'])}) over with no register between them. Confirm "
+                "that the value stands still at that moment"
+                + (f", as after a handshake: {and_so_on(ways)}, through two registers in a row"
+                   if ways else f": the two clocks are made from {made}, so the time between them "
+                   "is fixed" if held["sure"] else
+                   f": both clocks depend on {made}, and the time between them is fixed only when "
+                   f"{'one of these' if held['madeFrom'][1:] else made} is the clock of both"))
+    return points
+
+
+def _reset_points(resets: list[dict[str, Any]]) -> list[str]:
+    """Registers whose asynchronous reset does not end in step with their clock, by name."""
+    points = []
+
+    resets = sorted(resets, key=lambda item: item["register"])
+    if pins := [item for item in resets if item["kind"] in {"pin", "gate"}]:
+        straight = "straight " * all(item["kind"] == "pin" for item in pins)
+        inputs = and_so_on(sorted({name for item in pins for name in item["inputs"]}))
+        points.append(
+            f"{len(pins)} register(s) reset asynchronously {straight}from input {inputs}: "
+            f"{and_so_on([item['register'] for item in pins])}. This "
+            "reset ends at any time. Bring its end to the clock with two registers in a row, or "
+            "make sure on the board that the clock stands still while it ends")
+    if others := [item for item in resets if item["kind"] == "clock"]:
+        said = [f"{item['register']} ({item['clock']}) from {and_so_on(item['from'])} "
+                f"({and_so_on(item['fromClock'])})" for item in others]
+        points.append(
+            f"{len(others)} register(s) reset asynchronously by another clock: {and_so_on(said)}. "
+            "This check does not judge it: such a reset must end in step with the clock of the "
+            "register")
+    if made := [item for item in resets if item["kind"] == "logic"]:
+        points.append(
+            f"{len(made)} register(s) reset asynchronously by logic: "
+            f"{and_so_on([item['register'] for item in made])}. Logic can switch for a moment "
+            "while its inputs change, and that resets them, too. Let a register give the reset")
+    return points
 
 
 def verdict(report: dict[str, Any]) -> tuple[str, str]:
-    """(status, detail) for build evidence."""
+    """(status, detail) for build evidence. Whatever a person has to judge, or could not be read,
+    is a review: only a design where nothing of that is found passes."""
     crossings = report["crossings"]
-    unsafe = [c for c in crossings if not c["synchronised"]]
+    unsafe = [c for c in crossings
+              if not (c["synchronised"] or c.get("shownBy") or c.get("held"))]
     clocks = report["clocks"]
     parts = [f"{report['flops']} register(s) in {len(clocks)} clock domain(s) "
              f"({', '.join(clocks[:4]) or 'none'})"]
     if own_blocks := report.get("ownBlocks"):
         parts[0] += (f", without a look inside the own block{'s' * (len(own_blocks) > 1)} "
                      f"{', '.join(own_blocks)}")
+    if said := memories_said(report):
+        parts.append(said)
+    judge = [*_shown_points(crossings), *_held_points(crossings),
+             *(_memory_point(item) for item in report.get("memoryCrossings") or [])]
+    if not_read := report.get("notRead"):
+        judge.append(_not_read_point(not_read))
+    judge += _reset_points(report.get("resets") or [])
     if unsafe:
-        examples = "; ".join(f"{c['to']} ({c['toClock']}) from {', '.join(c['from'][:2])} "
-                             f"({', '.join(c['fromClock'])})" for c in unsafe[:3])
+        examples = "; ".join(
+            f"{c['to']} ({c['toClock']}) from {', '.join(c['from'][:2])} "
+            f"({', '.join(c['fromClock'])})" + (f", {WHY[c['why']][0]}" if c.get("why") else "")
+            for c in unsafe[:3])
         return "failed", (f"{parts[0]}; {len(unsafe)} unsynchronised crossing(s): {examples}. "
-                          "Add a two-flop synchroniser (no logic between the domains) or a "
-                          "handshake/FIFO.")
-    status = "passed"
+                          "Take one bit over with two registers in a row and nothing between them, "
+                          "several bits with a handshake or a FIFO."
+                          + "".join(f" {point[0].upper()}{point[1:]}." for point in judge))
+    if through := sum(c["synchronised"] for c in crossings):
+        parts.append(f"{through} crossing(s), each through a two-flop synchroniser")
     if crossings:
-        parts.append(f"{len(crossings)} crossing(s), each through a two-flop synchroniser")
-        if len(crossings) > 1:
-            status = "review"
-            parts.append("several synchronised bits may form a bus: confirm it is Gray-coded "
-                         "or qualified by a handshake")
-    if report["asyncInputResets"]:
-        status = "review" if status == "passed" else status
-        parts.append(f"{report['asyncResetFlops']} register(s) reset asynchronously straight "
-                     f"from input {', '.join(report['asyncInputResets'])}: its release must be "
-                     "synchronous to the clock (synchronise it, or guarantee it on the board)")
-    return status, "; ".join(parts) + "."
+        judge = [*_bus_points([c for c in crossings if not c.get("held")]), *judge]
+    return "review" if judge else "passed", "; ".join([*parts, *judge]) + "."
 
 
 async def analyze(project_root: Path, descriptor: dict, runtime: Any,

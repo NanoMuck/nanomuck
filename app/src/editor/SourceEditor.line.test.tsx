@@ -2,11 +2,11 @@
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { SourceEditor } from "./SourceEditor";
+import { newUndo, SourceEditor } from "./SourceEditor";
 
 const monaco = vi.hoisted(() => ({ model: [] as (() => void)[], cursor: [] as ((event: { position: { lineNumber: number } }) => void)[],
-  typed: [] as ((event: { changes: { range: { startLineNumber: number; endLineNumber: number }; text: string }[] }) => void)[], marked: [] as string[] }));
-const model = { getLineCount: () => 9, getLineFirstNonWhitespaceColumn: () => 3, getLineMaxColumn: () => 20, isAttachedToEditor: () => true };
+  typed: [] as ((event: { changes: { range: { startLineNumber: number; endLineNumber: number }; text: string }[] }) => void)[], marked: [] as string[], set: [] as string[] }));
+const model = { getLineCount: () => 9, getLineFirstNonWhitespaceColumn: () => 3, getLineMaxColumn: () => 20, isAttachedToEditor: () => true, setValue: (text: string) => { monaco.set.push(text); } };
 const library = { Uri: { parse: (uri: string) => uri }, MarkerSeverity: { Error: 8, Warning: 4 }, editor: { getModel: () => model,
   setModelMarkers: (_model: unknown, owner: string, marks: { startLineNumber: number; severity: number; message: string }[]) => monaco.marked.push(`${owner} ${marks.map(mark => `${mark.startLineNumber}/${mark.severity}/${mark.message}`).join(" ")}`) } };
 vi.mock("@monaco-editor/react", () => ({ default: function FakeEditor({ onMount, beforeMount }: { onMount: (editor: unknown) => void; beforeMount: (monaco: unknown) => void }) {
@@ -39,5 +39,13 @@ it("marks the lines that the run complains about, until they are changed", async
   expect(monaco.marked.at(-1)).toBe("nanomuck-run 8/4/unused");
   await show([]);
   expect(monaco.marked.at(-1)).toBe("nanomuck-run ");
+  await act(async () => root.unmount());
+});
+
+it("begins a new Undo history for the text on screen", async () => {
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<SourceEditor path="a.v" value="new" onChange={() => undefined} />));
+  newUndo("a.v", "new");
+  expect(monaco.set).toEqual(["new"]); // setValue is the one way of Monaco that forgets the steps before it
   await act(async () => root.unmount());
 });

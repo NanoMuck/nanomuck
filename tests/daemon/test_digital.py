@@ -19,7 +19,6 @@ from nanomuckd.models import Job
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.run_verdict import report_items
 from nanomuckd.runtime import ProcessResult, detect_runtime
-from test_counterexample import RULES, WAVE
 
 
 def ff(clock, data, output, reset=None):
@@ -28,6 +27,8 @@ def ff(clock, data, output, reset=None):
         connections["ARST"] = [reset]
     return {
         "type": "$adff" if reset is not None else "$dff",
+        "parameters": {"CLK_POLARITY": "1", **(
+            {"ARST_POLARITY": "0", "ARST_VALUE": "0"} if reset is not None else {})},
         "connections": connections,
         "port_directions": {p: "output" if p == "Q" else "input" for p in connections},
     }
@@ -463,105 +464,20 @@ def test_a_missing_input_is_named_with_the_settings_that_list_it(
 
 
 class Yosys:
-    """Knows ``chformal -lower`` and answers the script with a recorded run."""
+    """Answers the script with a recorded run. The proofs are in test_formal.py."""
 
-    def __init__(self, returncode=0, lines=(), files=None, lower="    -lower"):
+    def __init__(self, returncode=0, lines=(), files=None):
         self.returncode, self.lines, self.files = returncode, lines, files or {}
-        self.lower, self.script = lower, ""
 
     async def tool_version(self, name):
         return "Yosys 0.62"
 
     async def run(self, command, root, output, cancel):
-        if command[-1] == "help chformal":
-            await output(self.lower)
-            return ProcessResult(0, False)
-        script = root / command[-1]
-        self.script = script.read_text()
         for name, text in self.files.items():
-            script.with_name(name).write_text(text)
+            (root / command[-1]).with_name(name).write_text(text)
         for line in self.lines:
             await output(line)
         return ProcessResult(self.returncode, False)
-
-
-def formal_run(folder, runtime, **formal):
-    projects = ProjectService()
-    folder.mkdir(exist_ok=True)
-    project = projects.create(str(folder), "Dice", "counter")
-    (Path(project.root) / "formal").mkdir()
-    (Path(project.root) / "formal/dice_formal.sv").write_text("module dice_formal; endmodule\n")
-    project.descriptor["digitalVerification"] = {"formal": {
-        "sources": ["formal/dice_formal.sv"], "top": "dice_formal", "depth": 8, **formal}}
-    job = Job(id="check-1", kind="digital_verification", projectRoot=project.root,
-              projectName="Dice")
-    log = []
-
-    async def on_log(line):
-        log.append(line)
-
-    async def quiet(*_words):
-        return None
-
-    try:
-        asyncio.run(DigitalAdapter(runtime, projects, "formal").run(
-            job, project, asyncio.Event(), quiet, on_log))
-    except SimulationFailed as error:
-        return Path(project.root), job, error, log
-    return Path(project.root), job, None, log
-
-
-PROVEN = ("SAT solving finished - model found:", "SAT proof finished - no model found: SUCCESS!")
-
-
-@pytest.mark.parametrize(
-    ("multiclock", "conversion"), [(False, "async2sync"), (True, "clk2fflogic")])
-def test_the_lowering_stands_after_the_clock_conversion(tmp_path, multiclock, conversion):
-    yosys = Yosys(lines=PROVEN)
-    assert formal_run(tmp_path, yosys, multiclock=multiclock)[2] is None
-    order = [line.split()[0] for line in yosys.script.splitlines()]
-    assert order == ["read_verilog", "hierarchy", "prep", conversion, "chformal", "select",
-                     "select", "dffunmap", "opt_clean", "tee", "select", "sat", "sat"]
-    assert "select -assert-min 1 t:$assert\n" in yosys.script
-    old = Yosys(lines=PROVEN, lower="")
-    formal_run(tmp_path / "old", old)
-    assert "chformal" not in old.script
-
-
-@pytest.mark.parametrize("mode", ["bounded", "induction"])
-def test_no_step_of_a_proof_is_left_out(tmp_path, mode):
-    yosys = Yosys(lines=PROVEN)
-    formal_run(tmp_path, yosys, mode=mode, depth=1)
-    first, proof = [line for line in yosys.script.splitlines() if line.startswith("sat ")]
-    # A rule in a clocked block is judged one step after its clock edge.
-    assert "-seq 2 " in first
-    # With induction, Yosys proves only what comes after the steps of -seq.
-    assert ("-seq" in proof, "-tempinduct -maxsteps 1 " in proof) == (
-        (True, False) if mode == "bounded" else (False, True))
-
-
-def test_a_broken_rule_and_a_tool_error_say_different_things(tmp_path):
-    broken = Yosys(1, [PROVEN[0], "SAT proof finished - model found: FAIL!",
-                       "ERROR: Called with -verify and proof did fail!"],
-                   {"rules.txt": RULES, "counterexample.vcd": WAVE})
-    root, job, error, log = formal_run(tmp_path / "broken", broken)
-    ended = "(Native formal failed or was unproven; see tool log)"
-    assert str(error) == ("formal/dice_formal.sv, line 15: The rule rule_leds is broken. Open the "
-                          f"counterexample. {ended}")
-    assert (error.reason.file, error.reason.line) == ("formal/dice_formal.sv", 15)
-    # The first look has the names of the design; the file of the tool stays beside it, unlisted.
-    waves = [artifact for artifact in job.artifacts if artifact.name.endswith(".vcd")]
-    assert [wave.name for wave in waves] == ["counterexample.vcd"]
-    assert "$var wire 7 v16 led $end" in (root / waves[0].path).read_text()
-    raw = root / ".wafersmith/runs/check-1/counterexample.raw.vcd"
-    assert raw.read_text() == WAVE
-    assert any(raw.name in line for line in log)
-
-    stopped = Yosys(1, ["formal/dice_formal.sv:2: ERROR: syntax error, unexpected TOK_ID"])
-    root, job, error, _ = formal_run(tmp_path / "stopped", stopped)
-    assert str(error) == ("formal/dice_formal.sv, line 2: The tool stopped: syntax error, "
-                          f"unexpected TOK_ID. {ended}")
-    assert not [artifact for artifact in job.artifacts if artifact.name.endswith(".vcd")]
 
 
 @pytest.mark.parametrize(("mode", "severity", "words"), [

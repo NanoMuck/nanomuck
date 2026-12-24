@@ -37,6 +37,7 @@
  */
 import { HTTP_BASE } from "./client";
 import { connectionFailure } from "./endpoints";
+import { countStart } from "./openStarts";
 import { noteWrite } from "./written";
 import {
   ACTIVATE_PATH, INSTALL_PATH, RESTORE_PATH, normalizeChange, normalizeChannels, normalizeInstallJob, normalizeLockStatus,
@@ -100,7 +101,7 @@ async function request(path: string, init: RequestInit = {}, timeoutMs = TOOLCHA
   if (outer) { if (outer.aborted) forward(); else outer.addEventListener("abort", forward, { once: true }); }
   const mutation = !["GET", "HEAD"].includes((init.method ?? "GET").toUpperCase());
   let response: Response;
-  try { response = await fetch(`${HTTP_BASE}${path}`, { ...init, signal: control.signal }); }
+  try { response = await countStart(init, () => fetch(`${HTTP_BASE}${path}`, { ...init, signal: control.signal })); }
   catch (error) {
     if (outer?.aborted) throw error;                       // the caller gave up: not a failure to report
     if (control.signal.aborted) throw new ToolchainRequestError("The service did not answer the toolchain check in time. It may be busy starting the Linux runtime; check again in a moment.", null, { cause: error });

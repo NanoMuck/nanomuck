@@ -8,6 +8,7 @@ import type { ProjectInfo } from "../types";
 import { unsavedWork } from "../ide/unsaved";
 import { click, mount, typeText } from "../ui/testing";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+import { NotStarted } from "../ide/startQuestion";
 vi.mock("../api/client", () => ({ api: { suiteState: vi.fn(), listFiles: vi.fn(), saveSuite: vi.fn(), checkSuite: vi.fn(), exportSuite: vi.fn(), aiReview: vi.fn(), startSimulation: vi.fn() } }));
 const project = { root: "/lab", descriptorPath: "/lab/lab.sbproj", descriptor: { name: "lab", schemaVersion: 1, design: { top: "counter", sources: ["src/counter.sv"], testbenches: [] } } } as ProjectInfo;
 const initial: SuiteState = { manifest: { schemaVersion: 1, name: "Test suite", tools: {} }, sha256: "initial", bindings: {}, catalogue: [{ id: "verilator", name: "Verilator", domain: "RTL", support: "Integrated simulation", url: "https://verilator.org" }], presets: { rtl: ["verilator"], analog: [] }, limits: "Direct adapter executables only" };
@@ -135,6 +136,15 @@ const icarus = { id: "iverilog", name: "Icarus Verilog", domain: "RTL", support:
 const simulated = { ...project, descriptor: { ...project.descriptor, simulation: { engine: "verilator", top: "counter_tb", trace: true } } } as ProjectInfo;
 const tools = (next: SuiteState["manifest"]["tools"], extra: Partial<SuiteState> = {}): SuiteState =>
   ({ ...structuredClone(initial), catalogue: [...initial.catalogue, icarus, vvp], ...extra, manifest: { ...initial.manifest, tools: next } });
+it("says nothing when the person did not start the run after all", async () => {
+  vi.mocked(api.startSimulation).mockRejectedValue(new NotStarted());
+  const ui = await setup(simulated);
+  try {
+    await ui.click("Simulate with Icarus");
+    expect(api.startSimulation).toHaveBeenCalled();
+    expect(ui.host.querySelectorAll("[role=alert]")).toHaveLength(0);
+  } finally { await ui.close(); }
+});
 it("the message stands under the pressed button", async () => {
   vi.mocked(api.startSimulation).mockRejectedValue(new Error("Icarus needs vvp too."));
   const ui = await setup(simulated);

@@ -37,7 +37,7 @@ export function ProcessNodesPanel({ onClose, onUse, cannot }: {
       <div><b id={`${names}-${way.command}`}>{way.title}</b><p>{way.text}</p></div>
       {onUse && <Button aria-describedby={`${names}-${way.command}`} onClick={() => onUse(way.command)} {...blocked}>Use this one</Button>}</li>; })}</ul>
     {onUse && <small>The button opens the page where you choose it. Nothing changes until you save there.</small>}
-    {error && <div className="flow-error"><strong>Error</strong><span>{error}</span><button className="flow-recheck" onClick={() => void load()}>Try again</button></div>}
+    {error && <div className="flow-error"><strong>Error</strong><span>{error}</span><Button size={28} variant="secondary" onClick={() => void load()}>Try again</Button></div>}
     <details><summary>All details and what is installed</summary>
     <div className="dialog-bar"><small>Open PDKs, what NanoMuck supports on each, and what is installed. Verified means checked with real tools, not that a chip is ready to fabricate. Magic, Xschem and KLayout open a project with the files of its own node.</small>
       <button onClick={() => void load()}>Refresh</button></div>

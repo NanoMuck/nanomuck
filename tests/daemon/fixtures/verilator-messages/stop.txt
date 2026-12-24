@@ -1,0 +1,3 @@
+R1 = 10
+%Error: stop.sv:5: Verilog $stop
+Aborting...

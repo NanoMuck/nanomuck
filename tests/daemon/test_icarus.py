@@ -7,7 +7,7 @@ from nanomuckd.events import EventHub
 from nanomuckd.jobs import JobManager
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import ProcessResult
-from test_jobs import DataRuntime, FakeRuntime, data_run
+from test_jobs import LATE, DataRuntime, FakeRuntime, data_run
 
 
 class IcarusRuntime(FakeRuntime):
@@ -23,7 +23,7 @@ class IcarusRuntime(FakeRuntime):
         await on_output("Icarus test command")
         if command[0] == "iverilog":
             return ProcessResult(1 if self.fail_compile else 0, cancel.is_set())
-        assert command == ["vvp", "simulation.vvp"]
+        assert command == ["vvp", "-N", "simulation.vvp"]
         (cwd / "counter.vcd").write_text("$enddefinitions $end\n")
         return ProcessResult(0, cancel.is_set())
 
@@ -37,7 +37,7 @@ async def test_icarus_uses_shared_history_and_waveforms(tmp_path):
     job = await manager.wait(created.id)
     assert job.status == "succeeded"
     assert job.commands[0][:4] == ["iverilog", "-g2012", "-s", "counter_tb"]
-    assert job.commands[1] == ["vvp", "simulation.vvp"]
+    assert job.commands[1] == ["vvp", "-N", "simulation.vvp"]
     assert job.toolVersions == {"iverilog": "Icarus Verilog 12.0"}
     assert Path(project.root, job.artifacts[0].path).is_file()
     manager.load_history(project)
@@ -85,7 +85,7 @@ async def test_a_missing_data_file_fails_the_run_and_is_named(tmp_path, line):
         def missing_line(self, name):
             return line.format(name)
 
-    job, _root = await data_run(tmp_path, Runtime("golden.hex"), IcarusAdapter)
+    job, _root = await data_run(tmp_path, Runtime("golden.hex"), IcarusAdapter, call=LATE)
     assert job.status == "failed"
     assert "The data file golden.hex was not found" in job.error
     assert job.errorDetails.hint.startswith("It is at tb/golden.hex.")
@@ -198,6 +198,10 @@ class SpeakingIcarus(IcarusRuntime):
      "tb/counter_tb.sv, line 12: syntax error. (Icarus compilation failed with exit code 2)"),
     (SpeakingIcarus(test=["FATAL: tb/counter_tb.sv:22: got 2", "       Time: 55  Scope: tb"]),
      "tb/counter_tb.sv, line 22: got 2. (Icarus simulation failed with exit code 1)"),
+    # vvp 12 with -N: without it the run waits for a person at a prompt, and then ends with 0.
+    (SpeakingIcarus(test=["ERROR: wrong", "tb/counter_tb.sv:22: $stop called at 0 (1s)"]),
+     "tb/counter_tb.sv, line 22: The test bench ended this run itself, with $stop. "
+     "(Icarus simulation failed with exit code 1)"),
     (SpeakingIcarus(), "Icarus compilation failed with exit code 1"),
 ])
 async def test_the_reason_of_icarus_comes_first(tmp_path, runtime, error):

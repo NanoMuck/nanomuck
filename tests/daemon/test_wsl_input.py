@@ -122,7 +122,7 @@ def test_every_program_the_service_starts_has_an_input_on_purpose() -> None:
                 empty.add(place)
     # The lists above name what is there, and the calls that start wsl.exe were really seen.
     assert silent == set(NOT_WSL) and sending == SEND_INPUT
-    assert empty >= {("runtime/wsl.py", "_ask"), ("runtime/wsl.py", "_capture"),
+    assert empty >= {("runtime/wsl.py", "_ask"), ("runtime/wsl.py", "_question"),
                      ("runtime/wsl.py", "run"), ("runtime/setup.py", "_wsl_installed"),
                      ("runtime/setup.py", "_run_setup"), ("readiness.py", "run"),
                      ("repair.py", "terminate")}
@@ -163,7 +163,7 @@ async def test_a_tool_has_an_empty_input_and_a_terminal_has_one(
         async def read(_: int = 0) -> bytes:
             return b""
 
-        return SimpleNamespace(communicate=communicate, wait=wait, returncode=0,
+        return SimpleNamespace(pid=0, communicate=communicate, wait=wait, returncode=0,
                                stdout=SimpleNamespace(read=read))
 
     async def on_output(_: str) -> None:

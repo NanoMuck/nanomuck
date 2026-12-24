@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { openWorkflow } from "./support";
 import { createProject } from "./wave-support";
@@ -22,6 +22,8 @@ async function writeInEditor(page: Page, file: string, next: string) {
   await page.keyboard.press("Control+s");
   await expect(unsaved(page)).toHaveCount(0);
 }
+/** The timing file of the project sets the clock too, so the window asks before it changes both. */
+const both = (page: Page) => page.getByRole("dialog", { name: "Change the clock to 12 ns?" }).getByRole("button", { name: "Change both" }).click();
 const flow = async (page: Page) => {
   await openWorkflow(page, "Implement", "ASIC flow");
   const panel = page.locator(".flow-panel");
@@ -43,6 +45,7 @@ test("settings saved in the editor survive Apply constraints and the performance
   const panel = await flow(page);
   await panel.getByLabel("Clock period").fill("12");
   await panel.getByRole("button", { name: "Apply constraints" }).click();
+  await both(page);
   await expect.poll(() => read().asic.clock.periodNs, { timeout: 15_000 }).toBe(12);
   expect(read().asic.overrides).toEqual(next.asic.overrides);
   await expect(editor(page).locator(".view-lines")).toContainText('"periodNs": 12'); // the open project file shows what was saved
@@ -73,11 +76,15 @@ test("settings another program wrote are read again, not overwritten, and the ne
   changed.asic.overrides = { FP_CORE_UTIL: 33 };
   writeFileSync(project.descriptorPath, JSON.stringify(changed, null, 2) + "\n");
   await panel.getByLabel("Clock period").fill("12");
+  const sdc = join(dirname(project.descriptorPath), changed.asic.sdc), before = readFileSync(sdc, "utf8");
   await panel.getByRole("button", { name: "Apply constraints" }).click();
+  await both(page);
   await expect(toast(page)).toContainText("The project file was changed outside this form");
   expect(read()).toEqual(changed);
+  await expect.poll(() => readFileSync(sdc, "utf8")).toBe(before); // the timing file goes back with the settings
   await panel.getByLabel("Clock period").fill("12");
   await panel.getByRole("button", { name: "Apply constraints" }).click();
+  await both(page);
   await expect.poll(() => read().asic.clock.periodNs, { timeout: 15_000 }).toBe(12);
   expect(read().asic.overrides).toEqual({ FP_CORE_UTIL: 33 });
 });

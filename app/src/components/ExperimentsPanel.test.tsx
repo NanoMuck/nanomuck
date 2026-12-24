@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { artifactSummary, candidateProblem, formatDelta, formatMetric, groupArtifacts, metricDelta, parseCandidateValues, splitColumns } from "../experiments/format";
+import { artifactSummary, candidateProblem, clockSaid, formatDelta, formatMetric, groupArtifacts, metricDelta, parseCandidateValues, splitColumns } from "../experiments/format";
 import type { Experiment, ExperimentCandidate, ExperimentCatalogue, ExperimentPlan, ProjectInfo } from "../types";
 import { ExperimentsPanel, sameNumbers } from "./ExperimentsPanel";
 
@@ -117,6 +117,28 @@ describe("experiment formatting", () => {
     expect(candidateProblem("35, 1,8")).toBe('"35, 1,8" can be two numbers or three. Write 35; 1.8, or 35; 1; 8.');
     expect(candidateProblem("10,5u, 12,5u", "spice")).toBe('"10,5u, 12,5u" can be two numbers or four. Write 10.5u; 12.5u, or 10; 5u; 12; 5u.');
     for (const list of ["", "35", "35, 45", "35, 45, 55", "35,45,55", "35,45,55, 65", "35;5", "35.5", "1.5, 2.5"]) expect(candidateProblem(list), list).toBeNull();
+  });
+
+  it("shows beside the list of clocks what a frequency was understood as, and sends the periods", async () => {
+    const timed = structuredClone(catalogue), like = timed.workflows[0]!.parameters.find((item) => item.id === "asic.tuning.PL_TARGET_DENSITY_PCT")!;
+    timed.workflows[0]!.parameters.push({ ...like, id: "asic.clock.periodNs", label: "Clock period", unit: "ns" });
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(timed);
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    vi.mocked(api.previewExperiment).mockResolvedValue(plan);
+    const { host } = await render();
+    await act(async () => { host.querySelector<HTMLInputElement>("[aria-label='Vary Clock period']")!.click(); });
+    await act(async () => { input(host.querySelector<HTMLInputElement>("[aria-label='Clock period candidates']")!, "50 MHz, 25 MHz"); });
+    expect(host.querySelector(".experiment-parameter .ui-field-said")!.textContent).toBe("50 MHz = 20 ns; 25 MHz = 40 ns");
+    await vi.waitFor(() => expect(JSON.stringify(vi.mocked(api.previewExperiment).mock.calls.at(-1))).toContain('{"id":"asic.clock.periodNs","values":[20,40]}'));
+  });
+  it("reads a list of clocks as every other clock field does, and says what it understood", () => {
+    expect(parseCandidateValues("25 MHz; 0.05 GHz, 30ns, 12.5", "clock")).toEqual([40, 20, 30, 12.5]);
+    expect(clockSaid("25 MHz; 0.05 GHz, 30ns, 12.5")).toBe("25 MHz = 40 ns; 0.05 GHz = 20 ns");
+    expect(clockSaid("40, 20")).toBe("");
+    // "25,5 MHz" would be 25 ns and 5 MHz without a word.
+    expect(candidateProblem("25,5 MHz", "clock")).toBe('"25,5 MHz" can be one number or two. Write 25.5 MHz, or 25; 5 MHz.');
+    expect(candidateProblem("25 MHz, 50 MHz", "clock")).toBeNull();
+    expect(candidateProblem("40, 25 q", "clock")).toBe('"25 q" is not a clock. Write a time such as 40 ns, or a frequency such as 25 MHz.');
   });
 
   it("summarizes outputs and groups per-corner timing reports", () => {

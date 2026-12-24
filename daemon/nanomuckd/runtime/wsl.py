@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 import subprocess
 import threading
 from collections.abc import Awaitable, Callable
+from functools import wraps
 from pathlib import Path
 from time import monotonic
 
@@ -23,6 +25,7 @@ from nanomuckd.runtime.base import (
 )
 from nanomuckd.runtime.base import version_line as _version_line
 from nanomuckd.runtime.output import OutputLines, output_chunks
+from nanomuckd.runtime.with_service import ends_with_service
 
 # How long to wait before a path is asked for again, in seconds.
 PATH_RETRY_PAUSES = (0.5, 2.0, 5.0)
@@ -46,6 +49,36 @@ def _decode_windows_output(data: bytes) -> str:
     return data.decode(errors="replace")
 
 
+class QuestionLoop:
+    """An event loop in a thread of its own, for the short questions to Linux.
+
+    asyncio starts a program on the loop that asks for it, and Windows needs up to a second for
+    one wsl.exe while memory is short. On the loop of the service the questions about ten tools
+    held every other request for ten seconds.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def runs(self, method):  # noqa: ANN001, ANN201
+        @wraps(method)
+        async def asked(*args, **kwargs):  # noqa: ANN002, ANN003, ANN202
+            with self._lock:
+                if self._loop is None:
+                    self._loop = asyncio.new_event_loop()
+                    threading.Thread(target=self._loop.run_forever, name="wsl-questions",
+                                     daemon=True).start()
+            return await asyncio.wrap_future(
+                asyncio.run_coroutine_threadsafe(method(*args, **kwargs), self._loop))
+
+        return asked
+
+
+_questions = QuestionLoop()
+log = logging.getLogger("uvicorn.error")
+
+
 class DistributionList:
     """The Linux distributions Windows has installed, asked for in the background.
 
@@ -60,16 +93,25 @@ class DistributionList:
         self._names: list[str] | None = None
         self._read_at = self._gave_up_at = float("-inf")
         self._pending: threading.Event | None = None
+        # Called when the list is another one than before, also when it is the first. And when
+        # Windows did not answer and nothing is known yet: whoever shows that then asks again.
+        self.changed: Callable[[], None] = lambda: None
+
+    def _asked(self) -> threading.Event | None:
+        """The question that is under way, a new one if need be. None: the answer is fresh."""
+        if monotonic() - self._read_at < self._fresh:
+            return None
+        if self._pending is None:
+            self._pending = threading.Event()
+            threading.Thread(target=self._ask, args=(self._pending,), name="wsl-list",
+                             daemon=True).start()
+        return self._pending
 
     def names(self) -> list[str] | None:
         with self._lock:
-            if monotonic() - self._read_at < self._fresh:
+            pending = self._asked()
+            if pending is None:
                 return self._names
-            if self._pending is None:
-                self._pending = threading.Event()
-                threading.Thread(target=self._ask, args=(self._pending,), name="wsl-list",
-                                 daemon=True).start()
-            pending = self._pending
             waited = monotonic() - self._gave_up_at < self._fresh
         # One wait for each question is enough: callers must not queue up behind a slow WSL.
         if not pending.wait(0 if waited else self._patience):
@@ -77,6 +119,12 @@ class DistributionList:
                 if not waited:
                     self._gave_up_at = monotonic()
         with self._lock:
+            return self._names
+
+    def last(self) -> list[str] | None:
+        """The last answer, at once. An old one is asked for again, and nobody waits for it."""
+        with self._lock:
+            self._asked()
             return self._names
 
     def known(self) -> list[str] | None:
@@ -112,15 +160,95 @@ class DistributionList:
             names = []  # there is no wsl.exe
         finally:
             with self._lock:
+                other = self._names is None or names not in (None, self._names)
                 if names is not None:
                     self._names, self._read_at = names, monotonic()
                 self._gave_up_at = float("-inf")
                 self._pending = None
             done.set()
+            if other:
+                self.changed()
 
 
 # One for the process: every WslRuntime asks Windows the same question.
 _distributions = DistributionList()
+
+# The questions to Linux that have no answer yet, of every WslRuntime.
+_open: dict[int, asyncio.subprocess.Process] = {}
+
+
+class FirstQuestion:
+    """One small question before all others, when Linux may be asleep.
+
+    Seen on one busy PC (24 December 2026, WSL 3.0.5): now and then Linux, shortly after nobody had
+    used it, answered none of the questions of a window that had just opened, nor any later one,
+    until all of them were ended. Why is not known; it could not be repeated on purpose. So the
+    others wait for the answer to this one. It does nothing, so it can be ended and asked again; a
+    question about a tool may be building its environment and can not.
+    """
+
+    FRESH = 8.0                            # Linux has just answered: it is awake
+    PATIENCE = (40.0, 60.0)                # a slow PC took 28 to start Linux; then the last
+
+    def __init__(self) -> None:
+        self._answered = self._ended = float("-inf")
+        self._asking: asyncio.Task[bool] | None = None
+
+    def answered(self, asked: float) -> None:
+        """A question from that moment has come back. An error is an answer, too: Linux, or
+        Windows for it, said something. One that ``end`` ended is none."""
+        if self._ended < asked:
+            self._answered = monotonic()
+
+    def end(self) -> None:
+        """Whoever waits now is told that there is no answer."""
+        self._ended = monotonic()
+
+    async def awake(self, start: Callable[[], Awaitable[asyncio.subprocess.Process]]) -> bool:
+        """Wait until Linux answers. False: the questions were ended meanwhile."""
+        if monotonic() - self._answered < self.FRESH:
+            return True
+        if self._asking is None or self._asking.done():
+            self._asking = asyncio.create_task(self._ask(start))
+        # Shielded: one that stops waiting does not end the question of the others.
+        return await asyncio.shield(self._asking)
+
+    async def _ask(self, start: Callable[[], Awaitable[asyncio.subprocess.Process]]) -> bool:
+        began, tries = monotonic(), 0
+        while self._ended < began:
+            process = await start()
+            _open[id(process)] = process
+            try:
+                await asyncio.wait_for(process.wait(),
+                                       self.PATIENCE[min(tries, len(self.PATIENCE) - 1)])
+            except TimeoutError:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+                await process.wait()
+                tries += 1
+                log.warning("Linux gave no answer. It is asked again (%d).", tries)
+                continue
+            finally:
+                _open.pop(id(process), None)
+            self.answered(began)
+            return self._ended < began     # after an error the others say what it is
+        return False
+
+
+first_question = FirstQuestion()
+
+
+def end_questions() -> int:
+    """End every question to Linux that has no answer yet; whoever asked is told "no answer". For
+    a stop while Linux hangs: a run that is only starting waits for these answers without a limit.
+    The run of a tool is not touched."""
+    first_question.end()
+    asked = tuple(_open.values())
+    for process in asked:
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+    return len(asked)
+
 
 DISTRIBUTION = "NanoMuck"
 # The program had these names before (0.5.0-rc.4, and until 0.5.0-rc.3), and so has the Linux
@@ -146,17 +274,26 @@ class WslRuntime(Runtime):
         return self._asked_for or managed_distribution(_distributions.known())
 
     def status(self) -> RuntimeStatus:
-        names = _distributions.names()
+        return self._status(_distributions.names())
+
+    def known_status(self) -> RuntimeStatus:
+        return self._status(_distributions.last())
+
+    def on_change(self, changed: Callable[[], None]) -> None:
+        _distributions.changed = changed
+
+    def _status(self, names: list[str] | None) -> RuntimeStatus:
+        distribution = self._asked_for or managed_distribution(names)
         if names is None:
             return RuntimeStatus(
                 type="wsl",
                 status="unknown",
                 detail=(
-                    f"Windows has not said yet whether '{self.distribution}' is installed: this PC "
+                    f"Windows has not said yet whether '{distribution}' is installed: this PC "
                     "is busy or WSL is starting. NanoMuck keeps asking; try again in a moment."
                 ),
             )
-        installed = self.distribution.casefold() in {name.casefold() for name in names}
+        installed = distribution.casefold() in {name.casefold() for name in names}
         return RuntimeStatus(
             type="wsl",
             status="available" if installed else "not_configured",
@@ -164,7 +301,7 @@ class WslRuntime(Runtime):
                 "The Linux environment is ready."
                 if installed
                 else (
-                    f"Managed WSL2 distribution '{self.distribution}' is not installed. "
+                    f"Managed WSL2 distribution '{distribution}' is not installed. "
                     "Open Runtime Setup to install it at a location you choose."
                 )
             ),
@@ -178,7 +315,24 @@ class WslRuntime(Runtime):
         if _distributions.lists(self.distribution):
             awake.used(self.distribution)
 
+    @_questions.runs
     async def _capture(self, command: list[str], limit: float | None = None) -> tuple[int, str]:
+        try:
+            if not await asyncio.wait_for(
+                    first_question.awake(
+                        lambda: self._question(["true"], asyncio.subprocess.DEVNULL)),
+                    limit):
+                return -1, ""
+        except TimeoutError:
+            return -1, ""
+        process = await self._question(command, asyncio.subprocess.PIPE)
+        _open[id(process)] = process
+        try:
+            return await self._answer(process, limit)
+        finally:
+            _open.pop(id(process), None)
+
+    async def _question(self, command: list[str], output: int) -> asyncio.subprocess.Process:
         process = await asyncio.create_subprocess_exec(
             "wsl.exe",
             "--distribution",
@@ -187,13 +341,20 @@ class WslRuntime(Runtime):
             "siliconbench",
             "--exec",
             *command,
-            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+            stdin=asyncio.subprocess.DEVNULL, stdout=output,
             stderr=asyncio.subprocess.STDOUT,
             **background_process_kwargs(),
         )
+        ends_with_service(process.pid)
+        return process
+
+    async def _answer(self, process: asyncio.subprocess.Process,
+                      limit: float | None) -> tuple[int, str]:
+        asked = monotonic()
         if limit is None:
             # As in 0.5.0-beta.1: no limit, and a caller that stops waiting leaves the command
-            # running (a first `nix develop` can then finish and the next check is quick).
+            # running (a first `nix develop` can then finish and the next check is quick), as long
+            # as this service lives.
             output, _ = await process.communicate()
         else:
             try:
@@ -205,12 +366,13 @@ class WslRuntime(Runtime):
                     raise
                 await process.wait()
                 return -1, ""
+        first_question.answered(asked)
         if process.returncode == 0:
             self._worked()
         return process.returncode or 0, _decode_windows_output(output).strip()
 
     async def tool_version(self, executable: str) -> str | None:
-        if self.status().status != "available":
+        if (await asyncio.to_thread(self.status)).status != "available":
             return None
         command = read_only_probe(wrapper_version_command(executable))
         # With the offline reads the Linux side stops itself at PROBE_TIME_LIMIT; the margin
@@ -220,7 +382,7 @@ class WslRuntime(Runtime):
         return _version_line(output) if returncode == 0 else None
 
     async def tool_is_there(self, executable: str) -> bool | None:
-        status = self.status().status
+        status = (await asyncio.to_thread(self.status)).status
         if status != "available":
             return None if status == "unknown" else False
         returncode, output = await self._capture(["sh", "-c", IS_THERE, "nanomuck", executable], 15)

@@ -34,6 +34,8 @@ if (Test-Path $ProjectsDir) { throw "-ProjectsDir must be a new folder: $Project
 New-Item -ItemType Directory -Path $ProjectsDir | Out-Null
 
 $health = Api GET "/api/v1/health"
+# This answer comes at once. In the first seconds the service does not know yet which runtime this PC has: "unknown" is not "missing".
+for ($wait = 0; $health.runtime.status -eq "unknown" -and $wait -lt 60; $wait++) { Start-Sleep 1; $health = Api GET "/api/v1/health" }
 Check ($health.status -eq "ok") "daemon healthy ($($health.daemon) $($health.version), revision $($health.revision), API v$($health.apiVersion))"
 Note "     runtime: $($health.runtime.type) / $($health.runtime.status)"
 if ($ExpectVersion) { Check ($health.version -eq $ExpectVersion) "daemon version is $ExpectVersion" }

@@ -15,7 +15,7 @@ const WORDS: Record<string, string> = {
   "lint": "tools.lint", "check the code": "tools.lint", "mistakes": "tools.lint",
   "cantilever": "tools.microfabrication", "nanowires": "tools.microfabrication", "coating": "tools.microfabrication", "electron beam": "tools.microfabrication",
   "mask": "tools.microfabrication", "litho": "tools.microfabrication", "calculator": "tools.microfabrication",
-  "power": "tools.run-review", "area": "tools.run-review", "slack": "tools.run-review", "frequency": "tools.sdc", "clock speed": "tools.sdc",
+  "power": "tools.run-review", "area": "tools.run-review", "slack": "tools.timing", "frequency": "tools.sdc", "clock speed": "tools.sdc",
   "gds": "view.pipeline-open", "submit": "tools.tinytapeout", "tape out": "tools.tinytapeout", "floorplan": "tools.chip",
   "play": "run.primary", "dark mode": "view.theme", "colour": "view.theme", "license": "help.about", "update": "tools.updates", "delete": "file.trash", "zip": "file.import-bundle",
 };

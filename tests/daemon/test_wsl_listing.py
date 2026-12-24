@@ -4,6 +4,7 @@ No wsl.exe is started: its answers are given by the tests."""
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
 import threading
 import time
@@ -11,9 +12,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
+from nanomuckd import app as service
 from nanomuckd.models import RuntimeSetupRequest
 from nanomuckd.runtime import WslSetupManager, wsl
+from nanomuckd.runtime.suite import SuiteRuntime
 from nanomuckd.runtime.wsl import DistributionList, WslRuntime
+from nanomuckd.toolchain import ToolchainService
 
 
 def answers(monkeypatch: pytest.MonkeyPatch, run) -> list[float]:  # noqa: ANN001
@@ -137,3 +142,153 @@ def test_repair_works_on_the_environment_of_the_earlier_name(
     assert plan.distributionName == "SiliconBench"
     assert not any("--install" in command and "--name" in command for command in plan.commands)
     assert plan.commands[-1][:3] == ["wsl.exe", "--distribution", "SiliconBench"]
+
+
+# ------------------------------------------------------------------ the first answer to a window
+
+
+class SlowWindows:
+    """A Windows that lists its Linux environments only when the test lets it."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+        self.names, self.release = names, threading.Event()
+        self.list = DistributionList(patience=20, fresh=0)
+        answers(monkeypatch, self._answer)
+        monkeypatch.setattr(wsl, "_distributions", self.list)
+
+    def _answer(self) -> SimpleNamespace:
+        self.release.wait(30)
+        return listed(*self.names)
+
+    def answer(self) -> None:
+        pending = self.list._pending
+        self.release.set()
+        assert pending is None or pending.wait(5)
+
+
+@pytest.fixture
+def linux(monkeypatch: pytest.MonkeyPatch) -> WslRuntime:
+    service.build_revision()            # asks git once, which is not what these tests slow down
+    runtime = WslRuntime("NanoMuck")
+    monkeypatch.setattr(service.runtime, "delegate", runtime)
+    return runtime
+
+
+def health(client: TestClient) -> tuple[str, str]:
+    started = time.monotonic()
+    answer = client.get("/api/v1/health")
+    assert time.monotonic() - started < 2, "the window waits for this answer"
+    assert answer.status_code == 200
+    runtime = answer.json()["runtime"]
+    return runtime["status"], runtime["detail"]
+
+
+def test_health_answers_at_once_and_says_what_is_not_known_yet(
+        monkeypatch: pytest.MonkeyPatch, linux: WslRuntime) -> None:
+    windows = SlowWindows(monkeypatch, "NanoMuck")
+    client = TestClient(service.app)
+    status, detail = health(client)
+    assert status == "unknown"          # not "available" and not "not_configured"
+    assert "has not said yet" in detail and "not installed" not in detail
+    windows.answer()
+    assert health(client)[0] == "available"
+
+
+def test_health_keeps_the_last_answer_while_windows_is_asked_again(
+        monkeypatch: pytest.MonkeyPatch, linux: WslRuntime) -> None:
+    windows = SlowWindows(monkeypatch, "NanoMuck")
+    client = TestClient(service.app)
+    health(client)
+    windows.answer()
+    windows.release.clear()
+    windows.names = ()                  # somebody takes the environment away
+    assert health(client)[0] == "available"
+    windows.answer()
+    assert health(client)[0] == "not_configured"
+
+
+def test_a_run_still_waits_for_the_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the window gets the last known state: a run that starts in the first second must not be
+    refused because Windows has not answered yet."""
+    windows = SlowWindows(monkeypatch, "NanoMuck")
+    runtime = SuiteRuntime(WslRuntime("NanoMuck"))
+    assert runtime.known_status().status == "unknown"
+    threading.Timer(0.3, windows.release.set).start()
+    assert runtime.status().status == "available"
+
+
+def test_a_window_is_told_when_the_answer_comes(
+        monkeypatch: pytest.MonkeyPatch, linux: WslRuntime) -> None:
+    """It asks for the health of the service at this message, so it does not go on showing that
+    nothing is known."""
+    windows = SlowWindows(monkeypatch, "NanoMuck")
+    with (TestClient(service.app) as client,
+          client.websocket_connect("/ws/v1/events") as window):
+        assert window.receive_json()["type"] == "connection.ready"
+        assert health(client)[0] == "unknown"
+        windows.answer()
+        again = window.receive_json()
+        assert (again["type"], again["payload"]["daemon"]) == ("connection.ready", "nanomuckd")
+        assert health(client)[0] == "available"
+    windows.answer()
+
+
+def test_a_window_asks_again_when_the_first_question_had_no_answer(
+        monkeypatch: pytest.MonkeyPatch, linux: WslRuntime) -> None:
+    """Otherwise it would go on saying "Checking runtime" until somebody asks for the tools."""
+    windows = SlowWindows(monkeypatch, "NanoMuck")
+    tries = []
+
+    def late() -> SimpleNamespace:
+        tries.append(1)
+        if len(tries) == 1:
+            windows.release.wait(30)
+            raise subprocess.TimeoutExpired("wsl.exe", 30)
+        return listed("NanoMuck")
+
+    answers(monkeypatch, late)
+    with (TestClient(service.app) as client,
+          client.websocket_connect("/ws/v1/events") as window):
+        assert window.receive_json()["type"] == "connection.ready"
+        assert health(client)[0] == "unknown"
+        windows.release.set()
+        assert window.receive_json()["type"] == "connection.ready"
+        assert health(client)[0] in {"unknown", "available"}     # this asks Windows once more
+        assert window.receive_json()["type"] == "connection.ready"
+        assert health(client)[0] == "available" and len(tries) >= 2
+
+
+async def test_the_service_answers_others_while_linux_is_asked(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Measured on a PC with little free memory: Windows needed up to a second to start one
+    wsl.exe, on the event loop, and the ten questions about the tools held every other request for
+    ten seconds."""
+    answers(monkeypatch, lambda: time.sleep(0.5) or listed("NanoMuck"))
+    monkeypatch.setattr(wsl, "_distributions", DistributionList(patience=5))
+
+    class Answered:
+        pid, returncode = 0, 0
+
+        async def communicate(self) -> tuple[bytes, None]:
+            return b"Tool 1.0", None
+
+    async def start(*_: str, **__: object) -> Answered:
+        time.sleep(0.2)                 # CreateProcess: nothing else runs on this loop
+        return Answered()
+
+    monkeypatch.setattr(wsl.asyncio, "create_subprocess_exec", start)
+    longest, last, done = 0.0, time.monotonic(), False
+
+    async def others() -> None:
+        nonlocal longest, last
+        while not done:
+            await asyncio.sleep(0.01)
+            now = time.monotonic()
+            longest, last = max(longest, now - last), now
+
+    waiting = asyncio.create_task(others())
+    status = await ToolchainService(WslRuntime("NanoMuck")).status()
+    done = True
+    await waiting
+    assert status.runtime.status == "available" and all(tool.available for tool in status.tools)
+    assert longest < 0.15

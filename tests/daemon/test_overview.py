@@ -14,6 +14,7 @@ from nanomuckd.freshness import settings_digest
 from nanomuckd.models import Job
 from nanomuckd.overview import CHECK_HINTS, _result
 from nanomuckd.projects import ProjectService
+from nanomuckd.start_checks import start_question
 from nanomuckd.targets.tt_export import ExportError, export_repository
 
 
@@ -334,6 +335,7 @@ def test_a_damaged_reason_never_stops_a_project_from_opening(tmp_path: Path, det
 
 
 LOOP = "%Warning-UNOPTFLAT: src/counter.sv:10:14: Circular combinational logic: 'carry'"
+RAN = [["iverilog", "tb/counter_tb.sv"], ["vvp", "-N", "simulation.vvp"]]   # what the lines follow
 
 
 def test_warnings_of_a_passed_simulation_are_listed(tmp_path: Path) -> None:
@@ -341,28 +343,76 @@ def test_warnings_of_a_passed_simulation_are_listed(tmp_path: Path) -> None:
     found, result = _seen(tmp_path, id="sim-x", kind="simulation", status="succeeded", logs=[
         LOOP, "                        : ... In instance counter_tb.dut", LOOP,
         "%Warning-WIDTH: tb/counter_tb.sv:7:3: Operator ASSIGN expects 8 bits",
-        "%Warning: golden.hex:0: $readmem file not found",
-        "ERROR: tb/counter_tb.sv:9: printed by a test that goes on",
-        *(f"cycle {number}" for number in range(3000))])
+        "%Warning: golden.hex:0: $readmem file not found", "$ vvp -N simulation.vvp",
+        *(f"cycle {number}" for number in range(3000)), "PASS: 9 checks"], commands=RAN)
     assert [(item["severity"], item["message"], item["file"], item["line"], item["action"])
             for item in found] == [
-        ("warning", "printed by a test that goes on", "tb/counter_tb.sv", 9, "open.file"),
         ("warning", "Circular combinational logic: 'carry'", "src/counter.sv", 10, "open.file"),
         ("warning", "Operator ASSIGN expects 8 bits", "tb/counter_tb.sv", 7, "open.file")]
-    assert result["state"] in {"passed", "stale"}  # stale: this record holds no settings
-    assert result["detail"].startswith("RTL simulation passed. The test printed 1 error line and "
-                                       "went on. 2 warnings: see Problems.")
+    assert (result["state"], result["checked"]) == ("passed", True)
+    assert result["detail"].startswith("RTL simulation passed. 2 warnings: see Problems.")
 
 
-def test_an_error_line_of_a_test_that_went_on_is_named(tmp_path: Path) -> None:
-    """Icarus ends with 0 after $error: such a run read "passed" and nothing else."""
+def test_an_error_line_of_a_test_that_went_on_is_a_failure(tmp_path: Path) -> None:
+    """Icarus ends with 0 after $error or a failed assert, where Verilator stops the same test:
+    such a run read "passed"."""
     found, result = _seen(tmp_path, id="sim-x", kind="simulation", status="succeeded", logs=[
-        "ERROR: tb/counter_tb.sv:12: expected 5 got 4",
-        "ERROR: tb/counter_tb.sv:13: expected 6 got 4"])
-    assert [(item["severity"], item["message"], item["line"]) for item in found] == [
-        ("warning", "expected 5 got 4", 12), ("warning", "expected 6 got 4", 13)]
-    assert result["detail"].startswith("RTL simulation passed. The test printed 2 error lines and "
-                                       "went on: see Problems.")
+        LOOP, "$ vvp -N simulation.vvp", "ERROR: tb/counter_tb.sv:12: expected 5 got 4",
+        "ERROR: tb/counter_tb.sv:13: expected 6 got 4"], commands=RAN)
+    assert [(item["severity"], item["kind"], item["message"], item["line"]) for item in found] == [
+        ("error", "broken", "expected 5 got 4", 12), ("error", "broken", "expected 6 got 4", 13),
+        ("warning", "warning", "Circular combinational logic: 'carry'", 10)]
+    assert (result["state"], result["status"]) == ("failed", "succeeded")
+    assert result["detail"] == ("The test says that it failed: ERROR: tb/counter_tb.sv:12: "
+                                "expected 5 got 4.")
+
+
+def test_a_test_that_prints_fail_is_failed_everywhere(tmp_path: Path) -> None:
+    """The simulator ended with 0, so the row was green and Problems was empty."""
+    found, result = _seen(
+        tmp_path, id="sim-x", kind="simulation", status="succeeded", commands=RAN, logs=[
+            "$ vvp -N simulation.vvp", "FAIL: address 00", "FAIL: 2 errors", "PASS: end"])
+    said = "The test says that it failed: FAIL: address 00."
+    assert (result["state"], result["detail"]) == ("failed", said)
+    [problem] = found
+    assert (problem["severity"], problem["kind"], problem["scope"], problem["message"]) == (
+        "error", "broken", "current", said)
+    assert problem["action"] == "run.log" and "Run output" in problem["hint"]
+    path, projects = str(next(tmp_path.glob("*/*.nanomuck"))), ProjectService()
+    [run] = _overview(TestClient(app), path)["runs"]
+    assert (run["state"], run["status"], run["short"]) == (
+        "failed", "succeeded", "The test says that it failed")
+    [asked] = [one for one in start_question(projects.open(path), projects, "asic_flow")
+               if one["id"] == "test"]           # the question before a chip build
+    assert asked["message"] == f"The newest simulation failed: {said}"
+
+
+def test_a_failed_test_of_older_files_is_a_note(tmp_path: Path) -> None:
+    [problem], result = _seen(
+        tmp_path, id="sim-x", kind="simulation", status="succeeded", commands=RAN,
+        inputFingerprint={"src/counter.sv": "x"}, logs=[
+            "$ vvp -N simulation.vvp", "FAIL: 2 errors"])
+    assert (problem["severity"], problem["scope"]) == ("info", "historical")
+    assert (result["state"], result["underlying"]) == ("stale", "failed")
+
+
+def test_a_test_that_said_nothing_is_finished(tmp_path: Path) -> None:
+    logs = [LOOP, "$ vvp -N simulation.vvp", "count is 5"]
+    found, result = _seen(tmp_path, id="sim-x", kind="simulation", status="succeeded",
+                          commands=RAN, logs=logs)
+    assert (result["state"], result["checked"]) == ("passed", True)   # its bench has a $fatal
+    assert result["detail"].startswith("RTL simulation passed. 1 warning: see Problems.")
+    (tmp_path / "ring").mkdir()
+    client, project = _project(tmp_path / "ring", "chip-padframe")    # its bench only runs
+    _record(Path(project["root"]), "sim-x", "simulation", "succeeded", "2026-10-11T00:00:00Z",
+            commands=RAN, logs=logs, benchId="counter_tb", **_today(project, "simulation"))
+    body = _overview(client, project["descriptorPath"])
+    result = next(item for item in body["results"] if item["kind"] == "simulation")
+    assert (result["state"], result["checked"]) == ("passed", False)
+    assert result["detail"].startswith("Finished. The test did not say whether it passed. Let it ")
+    assert "see Problems" not in result["detail"] and "$fatal" in result["detail"]
+    assert [(item["severity"], item["file"]) for item in body["problems"]
+            if item.get("job") == "sim-x"] == [("warning", "src/counter.sv")]    # no error
 
 
 def test_a_passed_simulation_without_a_warning_says_nothing_more(tmp_path: Path) -> None:
@@ -538,7 +588,9 @@ def test_lint_warnings_stand_in_problems_with_their_line(tmp_path: Path) -> None
         ("warning", "src/counter.sv", line, "open.file", "Signal is not used") for line in (3, 9)]
     (tmp_path / "old").mkdir()
     found, result, _run = _lint(tmp_path / "old", 3, current=False)
-    assert result["state"] == "stale" and found == []  # said about other files
+    # Said about other files: a note that marks no line, until the lint runs again.
+    assert result["state"] == "stale"
+    assert [(item["severity"], item["scope"]) for item in found] == [("info", "historical")]
 
 
 def test_an_accepted_build_counts_its_checks(tmp_path: Path) -> None:
@@ -1204,6 +1256,59 @@ def test_a_missing_file_that_came_back_makes_the_failed_run_old(
     (root / "src" / "more.sv").write_text("module more; endmodule\n", encoding="utf-8")
     again = simulation()
     assert (again["state"], again["staleReason"]) == ("stale", "the missing file is there again")
+
+
+def test_a_memory_file_that_is_still_missing_is_not_back(tmp_path: Path) -> None:
+    """The reason names the source that asks for the file, with its line. That one is always there,
+    so the run was called old and Problems had no error."""
+    said = ("The data file programm.hex was not found, so the memory stayed empty and the test "
+            "proves nothing.")
+    [problem], result = _seen(
+        tmp_path, id="sim-x", kind="simulation", status="failed", error=said,
+        logs=["%Warning: programm.hex:0: $readmem file not found"], errorDetails=_details(
+            message=said, file="src/counter.sv", line=4, action="settings.design",
+            hint="Put it into the project."))
+    assert (result["state"], result.get("staleReason")) == ("failed", None)
+    assert (problem["severity"], problem["scope"], problem["message"], problem["action"]) == (
+        "error", "current", said, "settings.design")
+
+
+@pytest.mark.parametrize("action", [None, "settings.design"])
+def test_the_reason_of_a_run_stands_before_what_followed_from_it(tmp_path: Path, action) -> None:
+    """A memory stayed empty, so the test ended with $fatal. Problems had only the $fatal, with the
+    advice to compare values that no data had made."""
+    said = ("The data file programm.hex was not found, so the memory stayed empty and the test "
+            "proves nothing.")
+    whole = f"src/counter.sv, line 4: {said} (Simulation failed with exit code 134)"
+    hint = "Is the name in this line right?"
+    found, result = _seen(
+        tmp_path, id="sim-x", kind="simulation", status="failed", error=whole, logs=[
+            "%Warning: programm.hex:0: $readmem file not found", "FAIL: no answer in time",
+            "[2000] %Fatal: counter_tb.sv:22: Assertion failed in TOP.counter_tb: no answer",
+            "%Error: tb/counter_tb.sv:22: Verilog $stop", "Aborting..."],
+        errorDetails=_details(message=whole, file="src/counter.sv", line=4, hint=hint,
+                              action=action))
+    first, second = found
+    assert (first["message"], first["file"], first["line"], first["hint"]) == (
+        said, "src/counter.sv", 4, hint)
+    assert first["cause"] and first["severity"] == "error"
+    assert first["action"] == (action or "open.file")
+    assert (second["message"], second["file"], second["line"]) == (
+        "no answer", "tb/counter_tb.sv", 22)
+    assert not second.get("hint") and "cause" not in second
+    assert result["state"] == "failed" and said in result["detail"]
+
+
+def test_a_reason_that_a_line_of_the_simulator_has_already_is_listed_once(tmp_path: Path) -> None:
+    [problem] = _problems(
+        tmp_path, id="sim-x", kind="simulation", status="failed",
+        error="tb/counter_tb.sv, line 22: got 4. (Simulation failed with exit code 134)", logs=[
+            "[2000] %Fatal: counter_tb.sv:22: Assertion failed in TOP.counter_tb: got 4",
+            "%Error: tb/counter_tb.sv:22: Verilog $stop"],
+        errorDetails=_details(message="tb/counter_tb.sv, line 22: got 4. (Simulation failed with "
+                              "exit code 134)", file="tb/counter_tb.sv", line=22))
+    assert problem["message"] == "got 4" and "Compare the values" in problem["hint"]
+    assert "cause" not in problem
 
 
 def test_an_empty_drawing_is_named(tmp_path: Path) -> None:

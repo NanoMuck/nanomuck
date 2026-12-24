@@ -1,9 +1,12 @@
 import type { ChipPin, ChipPort, ChipSection, ChipSide, ChipSupplyKind } from "../types";
 
-/** Pad and corner widths from the installed sky130_ef_io LEF (µm). */
+/** Sizes from the installed sky130_ef_io LEF (µm): how wide a pad is, how far it reaches into the chip, and the corner cell. */
 export const PAD_WIDTH = { gpio: 80, analog: 75, supply: 75 } as const;
+const PAD_DEPTH = { gpio: 210.965, analog: 200, supply: 197.965 } as const;
 export const CORNER = 200;
-export const RING_DEPTH = 210.965;
+export const CORNER_HEIGHT = 204;
+/** Free space (µm) that two pads keep at a corner, a cautious choice: CORNER_SPACE in daemon/nanomuckd/chip/planner.py. */
+const CORNER_SPACE = 3;
 export const SIDES: ChipSide[] = ["south", "east", "north", "west"];
 export const STANDARD_SUPPLIES: { name: string; kind: ChipSupplyKind; side: ChipSide }[] = [
   { name: "vccd", kind: "vccd", side: "east" }, { name: "vssd", kind: "vssd", side: "east" },
@@ -26,16 +29,42 @@ export function sideUsage(chip: ChipSection): Record<ChipSide, number> {
   return usage;
 }
 
-/** Smallest square die (50 µm steps, at least 1000 µm) whose sides fit every pad between corners. */
 /** Pad-ring outer edge to die edge: the 6 µm seal-ring band (default on) plus spacing. */
 export const SEAL_RING_BAND = 6;
 export const ringEdge = (chip: Pick<ChipSection, "edgeSpacing" | "sealRing">) => (chip.sealRing === false ? 0 : SEAL_RING_BAND) + (chip.edgeSpacing ?? 0);
 
+/** The first square chip with room for every pad, also at the corners, in steps of 10 µm from 1000 µm on. No lower limit: the gap between the pads grows by whole micrometres, and each time the room at the corners falls back, so a larger chip can be too small again. */
 export function requiredDie(chip: Pick<ChipSection, "pins" | "supplies" | "edgeSpacing" | "sealRing">): number {
-  const usage = sideUsage({ dieArea: [0, 0, 0, 0], ...chip } as ChipSection);
-  const longest = Math.max(...SIDES.map((side) => usage[side]));
-  const needed = longest + 2 * CORNER + 2 * ringEdge(chip) + 40;
-  return Math.max(1000, Math.ceil(needed / 50) * 50);
+  let size = 1000;
+  while (size < 20000 && tooSmall({ ...chip, dieArea: [0, 0, size, size] } as ChipSection)) size += 10;
+  return size;
+}
+
+/** The same pads with the load of the four sides made even: a pad moves only from the fullest side to the emptiest. Supply pads stay. */
+export function spreadPads(chip: ChipSection): ChipSection {
+  const pins = [...chip.pins];
+  for (;;) {
+    const usage = sideUsage({ ...chip, pins });
+    const fullest = SIDES.reduce((one, other) => usage[other] > usage[one] ? other : one), emptiest = SIDES.reduce((one, other) => usage[other] < usage[one] ? other : one);
+    const index = pins.map((pin) => pin.side === fullest && usage[fullest] > usage[emptiest] + pinWidth(pin)).lastIndexOf(true);
+    if (index < 0) return { ...chip, pins };
+    pins[index] = { ...pins[index], side: emptiest };
+  }
+}
+
+/** The free length of a side between its two corner cells. */
+export function betweenCorners(chip: Pick<ChipSection, "dieArea" | "edgeSpacing" | "sealRing">, side: ChipSide): number {
+  const [x0, y0, x1, y1] = chip.dieArea;
+  return (side === "south" || side === "north" ? x1 - x0 - 2 * CORNER : y1 - y0 - 2 * CORNER_HEIGHT) - 2 * ringEdge(chip);
+}
+
+/** Whether a side has more pads than room, or two pads stand closer than CORNER_SPACE at a corner. The service says which (planner.py). */
+export function tooSmall(chip: ChipSection): boolean {
+  const usage = sideUsage(chip);
+  if (SIDES.some((side) => usage[side] > betweenCorners(chip, side))) return true;
+  const boxes = padLayout(chip), flat = boxes.filter((box) => box.side === "south" || box.side === "north"), upright = boxes.filter((box) => box.side === "west" || box.side === "east");
+  // The free space beside or above each other. A typed size can end between two steps of a float: the third decimal decides, as in the service.
+  return flat.some((one) => upright.some((other) => Math.round(1000 * Math.max(one.x - other.x - other.w, other.x - one.x - one.w, one.y - other.y - other.h, other.y - one.y - one.h)) / 1000 < CORNER_SPACE));
 }
 
 const identifier = (bit: string) => bit.replace(/\[(\d+)\]/, "$1").replace(/[^A-Za-z0-9_]/g, "_");
@@ -63,28 +92,25 @@ export function autoPlan(ports: Record<string, ChipPort>, top = "chip_top", cloc
 
 export interface PadBox { name: string; kind: string; side: ChipSide; x: number; y: number; w: number; h: number }
 
-/** Pad rectangles laid out like LibreLane's pad_cfg.tcl (even spacing between corners). */
+/** The pads where LibreLane's pad_cfg.tcl puts them: whole micrometres between the pads, and what is left over at the two ends. */
 export function padLayout(chip: ChipSection): PadBox[] {
   const [x0, y0, x1, y1] = chip.dieArea;
   const edge = ringEdge(chip);
   const boxes: PadBox[] = [];
   for (const side of SIDES) {
     const items = [
-      ...chip.pins.filter((pin) => pin.side === side).map((pin) => ({ name: pin.name, kind: pin.kind, width: pinWidth(pin) })),
-      ...chip.supplies.filter((supply) => supply.side === side).map((supply) => ({ name: supply.name, kind: supply.kind, width: PAD_WIDTH.supply })),
+      ...chip.pins.filter((pin) => pin.side === side).map((pin) => ({ name: pin.name, kind: pin.kind as string, width: pinWidth(pin), depth: PAD_DEPTH[pin.kind === "analog" ? "analog" : "gpio"] as number })),
+      ...chip.supplies.filter((supply) => supply.side === side).map((supply) => ({ name: supply.name, kind: supply.kind as string, width: PAD_WIDTH.supply as number, depth: PAD_DEPTH.supply as number })),
     ];
-    const horizontal = side === "south" || side === "north";
-    const span = (horizontal ? x1 - x0 : y1 - y0) - 2 * edge - 2 * CORNER;
-    const used = items.reduce((sum, item) => sum + item.width, 0);
-    const gap = Math.max(0, (span - used) / (items.length + 1));
-    let position = edge + CORNER + gap;
-    for (const item of items) {
-      const along = position;
-      if (side === "south") boxes.push({ name: item.name, kind: item.kind, side, x: x0 + along, y: y0 + edge, w: item.width, h: RING_DEPTH });
-      if (side === "north") boxes.push({ name: item.name, kind: item.kind, side, x: x0 + along, y: y1 - edge - RING_DEPTH, w: item.width, h: RING_DEPTH });
-      if (side === "west") boxes.push({ name: item.name, kind: item.kind, side, x: x0 + edge, y: y0 + along, w: RING_DEPTH, h: item.width });
-      if (side === "east") boxes.push({ name: item.name, kind: item.kind, side, x: x1 - edge - RING_DEPTH, y: y0 + along, w: RING_DEPTH, h: item.width });
-      position += item.width + gap;
+    const left = Math.max(0, betweenCorners(chip, side) - items.reduce((sum, item) => sum + item.width, 0));
+    const gap = Math.floor(left / (items.length + 1));
+    let along = edge + (side === "south" || side === "north" ? CORNER : CORNER_HEIGHT) + Math.floor((left - gap * (items.length - 1)) / 2);
+    for (const { name, kind, width, depth } of items) {
+      if (side === "south") boxes.push({ name, kind, side, x: x0 + along, y: y0 + edge, w: width, h: depth });
+      if (side === "north") boxes.push({ name, kind, side, x: x0 + along, y: y1 - edge - depth, w: width, h: depth });
+      if (side === "west") boxes.push({ name, kind, side, x: x0 + edge, y: y0 + along, w: depth, h: width });
+      if (side === "east") boxes.push({ name, kind, side, x: x1 - edge - depth, y: y0 + along, w: depth, h: width });
+      along += width + gap;
     }
   }
   return boxes;

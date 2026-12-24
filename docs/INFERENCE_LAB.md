@@ -333,7 +333,10 @@ the job. Processes a script moves into another session are not covered by the ki
   equals the core area `asic.coreAreaUm2`); `asic.standardCellAreaUm2` is the area of the standard cells
   alone, when the run recorded it. `asic.checks` counts the check results recorded with the build.
 * **Accepted with no checks is not verified.** A build marked accepted but with zero recorded check results
-  reads `not_performed` in the summary's `verified` rows and "review" on the lab's step card.
+  reads `not_performed` in the summary's `verified` rows and "Finished, not judged" on the lab's step card.
+* **Only a build of the whole chip counts as the ASIC build.** A timing check before the layout, a run up to
+  one step, the build of one block and a trial of an experiment are left out: they neither stand in for a
+  build nor hide the one before them.
 * **A failed simulation names its first mismatch** (vector, field, expected and actual, as the bench printed
   them, shortened); "0 mismatches of 0 vectors" is not "verified".
 

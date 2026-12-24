@@ -1,0 +1,9 @@
+.project-repair { display: flex; flex-direction: column; gap: var(--sp-2); }
+.project-repair p { margin: 0; overflow-wrap: anywhere; }
+/* The numbers have the font, the line height and the room above of the text beside them, and follow its height and its scrolling. */
+.project-repair-text { display: grid; grid-template-columns: auto minmax(0, 1fr); font-family: var(--font-mono); font-size: var(--fs-body); line-height: 1.5; }
+.project-repair-text > div { height: 0; min-height: 100%; box-sizing: border-box; overflow: hidden; padding: var(--sp-2) 0 32px; border: 1px solid var(--border-control); border-right: 0; border-radius: var(--r-box) 0 0 var(--r-box); background: var(--panel-2); color: var(--muted); text-align: right; user-select: none; }
+.project-repair-text span { display: block; min-width: 3ch; padding: 0 var(--sp-2); }
+.project-repair-text .wrong { background: var(--danger-bg); color: var(--danger); font-weight: 700; }
+.project-repair-text textarea { width: 100%; box-sizing: border-box; padding: var(--sp-2); border: 1px solid var(--border-control); border-radius: 0 var(--r-box) var(--r-box) 0; background: var(--bg); color: var(--text); font: inherit; resize: vertical; tab-size: 4; }
+.project-repair-text textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }

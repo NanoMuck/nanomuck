@@ -128,12 +128,13 @@ export function statusProblems(foreign: string): { problems: string[]; seen: num
     const word = chip.hasAttribute("data-compact") ? chip.getAttribute("aria-label") : (chip as HTMLElement).innerText;
     if (icon !== status || !letters(word)) problems.push(`chip without its icon or word: ${describe(chip)} ${status}`);
   }
-  const words: Record<string, string> = { passed: "Passed", "needs-review": "Needs review", failed: "Failed", running: "Running", "not-run": "Not run", "out-of-date": "Out of date" };
+  // The words of src/ide/stages.ts and resultWords.ts: one colour can stand for several of them, but never without one.
+  const words: Record<string, string[]> = { passed: ["Passed"], "needs-review": ["Needs review", "Warnings", "Limits not met", "Not accepted", "Only in part"], failed: ["Failed"], running: ["Running"], "not-run": ["Not run"], "out-of-date": ["Out of date"] };
   for (const stage of Array.from(document.querySelectorAll("button.stage")).filter(shown)) {
     const mark = stage.getAttribute("data-mark") ?? "none";
     if (mark === "none") continue;
     seen++;
-    if (!stage.querySelector(".ui-chip[data-compact] svg") || !stage.getAttribute("aria-label")?.toLowerCase().includes(words[mark]!.toLowerCase()))
+    if (!stage.querySelector(".ui-chip[data-compact] svg") || !words[mark]!.some(word => stage.getAttribute("aria-label")?.toLowerCase().includes(word.toLowerCase())))
       problems.push(`stage mark without icon or word: ${stage.getAttribute("data-testid")} ${mark} "${stage.getAttribute("aria-label")}"`);
   }
   return { problems, seen };

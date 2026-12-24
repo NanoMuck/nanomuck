@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noteWrite } from "../api/written";
 import { closeDoc, useDocRequest } from "../ide/docs";
 import { unsavedWork } from "../ide/unsaved";
+import { answerStart, startQuestion } from "../ide/startQuestion";
 import { InferenceLab, type Props } from "./InferenceLab";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -92,6 +93,8 @@ class FakeDaemon {
   holds = new Map<Kind, boolean>();
   /** The daemon announces a finished job a moment before its record is on disk: this many summary reads still show the state from before the job ended. */
   lag = 0;
+  /** What the overview says about the newest simulation: the test can print FAIL while the simulator ends well. */
+  bench: Json = {};
   private lagging = 0;
   private before: Json | null = null;
   private counter = 0;
@@ -281,6 +284,7 @@ class FakeDaemon {
       if (this.lagging > 0 && this.before) { this.lagging--; return this.reply(this.before); }
       return this.reply(this.summaryResponse());
     }
+    if (method === "GET" && path === "/api/v1/projects/overview") return this.reply({ runs: [], problems: [], results: this.simulation ? [{ kind: "simulation", label: "RTL simulation", state: this.simulation.status === "succeeded" ? "passed" : "failed", checked: true, detail: "", job: this.simulation.jobId, ...this.bench }] : [] });
     if (method === "GET" && path === "/api/v1/health") return this.reply({ status: "ok", daemon: "nanomuckd", version: "test", apiVersion: 1, uptimeSeconds: 1, runtime: this.runtime });
     if (method === "POST" && path === "/api/v1/inference/apply") {
       if (this.applyFailure) return this.reply({ detail: this.applyFailure }, 400);
@@ -678,6 +682,27 @@ describe("run steps", () => {
     expect(card("Bit-exact result").textContent).toContain("Verified bit-exact");
   });
 
+  it("a test that printed FAIL is no passed step, although the simulator ended well", async () => {
+    daemon.stage = "mac"; daemon.defines = {};
+    daemon.bench = { state: "failed", detail: "The test says that it failed: FAIL: got 3." };
+    await mount({}, false);
+    await click(button("Run steps 2 and 3 in order"));
+    await waitFor(() => expect(host.querySelector('[role="alert"].il-notice')?.textContent).toContain("Simulate (Verilator) did not succeed, so the steps after it were not run."));
+    expect(daemon.starts()).toEqual(["simulations"]);
+    expect(badge(step("simulate"))).toBe("Failed");
+    expect(host.textContent).toContain("The test says that it failed: FAIL: got 3.");
+    expect(host.textContent).not.toContain("Bench passed");
+  });
+  it("a test that did not say whether it passed only finished", async () => {
+    daemon.stage = "mac"; daemon.defines = {};
+    daemon.simulation = { jobId: "sim-1", status: "succeeded", stale: false, staleReason: null, paramsMatch: null, result: null, error: null, completedAt: "2026-11-23T10:00:00Z" };
+    daemon.bench = { checked: false };
+    await mount({}, false);
+    await waitFor(() => expect(badge(step("simulate"))).toBe("Finished"));
+    expect(host.textContent).not.toContain("Bench passed");
+    expect(host.textContent).not.toContain("the self-checking bench passed");
+  });
+
   it("stops the ordered run at the first failing step and says so", async () => {
     daemon.outcomes.simulation = "failed";
     await mount();
@@ -1042,6 +1067,37 @@ describe("parameter sweep", () => {
     expect(daemon.defines.SB_LANES).toBe("4");
   });
 
+  /** The service asks before every simulation until it hears "anyway". */
+  const askEveryTime = () => {
+    const answer = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => String(url).endsWith("/api/v1/simulations") && !JSON.parse(String(init?.body)).anyway
+      ? new Response(JSON.stringify({ detail: { code: "ask_before_start", points: [{ id: "double", message: "alu stands in two files." }] } }), { status: 409 }) : answer(url, init));
+  };
+  it("asks once before the whole series, not before every set", async () => {
+    await mount();
+    await addLaneSets("1, 2");
+    askEveryTime();
+    await click(sweepButton());
+    await confirmScript();
+    await waitFor(() => expect(startQuestion()).not.toBeNull());
+    await act(async () => answerStart(true));
+    await waitFor(() => expect(host.textContent).toContain("Sweep finished: 2 of 2 sets ran"), 8000);
+    expect(startQuestion()).toBeNull();
+    expect(daemon.starts().filter(item => item === "simulations")).toHaveLength(2);
+  });
+  it("Cancel in that question ends the series like its own Cancel, and the applied parameters come back", async () => {
+    await mount();
+    await addLaneSets("1, 2");
+    askEveryTime();
+    await click(sweepButton());
+    await confirmScript();
+    await waitFor(() => expect(startQuestion()).not.toBeNull());
+    await act(async () => answerStart(false));
+    await waitFor(() => expect(host.textContent).toContain("Sweep cancelled: 0 of 2 sets ran; the applied parameters were restored."), 8000);
+    expect(startQuestion()).toBeNull();
+    expect(daemon.starts().filter(item => item === "simulations")).toHaveLength(0);
+  });
+
   it("keeps a failing set in the table with its reason and goes on with the next", async () => {
     await mount();
     await addLaneSets("2, 4");
@@ -1055,6 +1111,17 @@ describe("parameter sweep", () => {
     expect(rows[0].textContent).toContain("3 of 44");                                   // mismatches of its own simulation
     expect(rows[0].textContent).toContain("1,200");                                     // the Yosys run still happened
     expect(daemon.starts().filter(item => item === "synth:generic")).toHaveLength(2);
+  });
+
+  it("a set whose test printed FAIL has failed", async () => {
+    await mount();
+    await addLaneSets("2");
+    daemon.bench = { state: "failed", detail: "The test says that it failed: FAIL: got 3." };
+    await click(sweepButton());
+    await confirmScript();
+    await waitFor(() => expect(host.textContent).toContain("Sweep finished: 1 of 1 sets ran"), 8000);
+    expect(sweepRows().map(row => row.getAttribute("data-state"))).toEqual(["failed"]);
+    expect(sweepRows()[0].textContent).toContain("Simulation failed: The test says that it failed: FAIL: got 3.");
   });
 
   it("can be cancelled: the running job is cancelled, the rest are not run and the applied parameters come back", async () => {

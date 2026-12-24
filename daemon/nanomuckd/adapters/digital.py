@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from pathlib import Path
 
 from nanomuckd import counterexample, proof_reason
+from nanomuckd.adapters.formal import Proof
 from nanomuckd.adapters.verilator import SimulationFailed, failed
 from nanomuckd.blocks import check_sources, frame_notes, missing_files
 from nanomuckd.digital import constraints_draft, structural_review
-from nanomuckd.hdl import compiler_options, yosys_path
+from nanomuckd.failures import with_syntax_hint
+from nanomuckd.hdl import compiler_options, used_unlisted, yosys_path
 from nanomuckd.models import JobArtifact, ToolStatus
 from nanomuckd.projects import ProjectError
 from nanomuckd.run_verdict import report_items
+from nanomuckd.start_checks import CANDIDATE, DESIGN, PROOF, REFERENCE, before_start
 
 
 def quote(path):
@@ -75,57 +79,24 @@ class DigitalAdapter:
                 raise SimulationFailed("No digital sources configured")
             return " ".join(paths)
 
+        async def ready(names, at, top, tool="yosys"):
+            """The module at the top and the files that the code names, before Yosys starts."""
+            wrong = await asyncio.to_thread(
+                before_start, project, self.projects, names, tool, at, top)
+            if wrong:
+                raise failed("Nothing was started", wrong)
+
         options = " ".join(plain_option(item) for item in compiler_options(design))
         whole_design = None  # the design with its blocks, when this check reads it
         relative = output.relative_to(root).as_posix()
-        dump, wave = output / "rules.txt", output / "counterexample.vcd"
         netlist = f"{relative}/structural.json"
         if self.mode == "formal":
             config = settings.get("formal")
             if not config:
                 raise SimulationFailed("Configure digitalVerification.formal sources/top/depth")
-            depth = config["depth"]
-            induction = config.get("mode", "bounded") == "induction"
-            clock_conversion = "clk2fflogic" if config.get("multiclock") else "async2sync"
-            capabilities = []
-
-            async def capability_log(line):
-                capabilities.append(line)
-
-            capability_command = ["yosys", "-Q", "-T", "-p", "help chformal"]
-            await on_stage("capabilities", capability_command)
-            capability_result = await self.runtime.run(
-                capability_command, root, capability_log, cancel)
-            if capability_result.cancelled:
-                return []
-            if capability_result.returncode:
-                raise SimulationFailed("Could not determine Yosys formal capabilities")
-            lower = "chformal -lower\n" if "-lower" in "\n".join(capabilities) else ""
-            # A rule in a clocked block can only be lowered when its clock has become logic, and it
-            # is judged one step after its clock edge: one step more, else the last edge is not
-            # checked, and with a depth of 1 nothing is.
-            steps = f"-seq {depth + 1} "
-            script = (
-                f"read_verilog -formal -sv {options} {sources(config['sources'])}\n"
-                f"hierarchy -check -top {config['top']}\n"
-                f"prep -top {config['top']} -flatten\n"
-                f"{clock_conversion}\n{lower}"
-                "select -assert-min 1 t:$assert\nselect *\n"
-                "dffunmap\nopt_clean\n"
-                f"tee -q -o {quote(relative + '/' + dump.name)} dump t:$assert x:*\n"
-                "select -set rules t:$assert %x:+[A,EN] t:$assert %d\n"
-                f"sat {steps}-set-def-inputs -set-assumes -show-ports -timeout 60\n"
-                # With induction, -seq would leave the first steps unchecked.
-                f"sat {'' if induction else steps}-set-def-inputs -set-assumes -prove-asserts "
-                + (f"-tempinduct -maxsteps {depth} " if induction else "")
-                + "-verify -timeout 60 -show-ports -show-public -show @rules -dump_vcd "
-                f"{quote(relative + '/' + wave.name)}\n"
-            )
-            scope = (
-                "Temporal induction under declared harness assumptions"
-                if induction
-                else f"Bounded assertions through {depth} logical steps; not an unbounded proof"
-            )
+            proven = sources(config["sources"])
+            await ready(config["sources"], PROOF, config["top"], "proof")
+            read_command = f"read_verilog -formal -sv {options} {proven}"
         elif self.mode == "equivalence":
             config = settings.get("equivalence")
             if not config:
@@ -134,13 +105,17 @@ class DigitalAdapter:
                 )
             models = config.get("cellModels", [])
             if "candidateSources" in config:
-                candidate = sources(models + config["candidateSources"])
+                compared = models + config["candidateSources"]
             else:
                 whole_design = check_sources(
                     project.root, project.descriptor, "yosys", models=models)
-                candidate = sources(whole_design.files)
+                compared = whole_design.files
+            candidate, reference = sources(compared), sources(config["referenceSources"])
+            await ready(config["referenceSources"], REFERENCE, config["referenceTop"])
+            await ready(compared, CANDIDATE if "candidateTop" in config else DESIGN,
+                        config.get("candidateTop", design["top"]))
             script = (
-                f"read_verilog -sv {options} {sources(config['referenceSources'])}\n"
+                f"read_verilog -sv {options} {reference}\n"
                 f"prep -top {config['referenceTop']} -flatten\n"
                 f"rename {config['referenceTop']} gold\n"
                 "design -stash reference\n"
@@ -159,51 +134,60 @@ class DigitalAdapter:
             )
         else:
             whole_design = check_sources(project.root, project.descriptor, "yosys")
+            files = sources(whole_design.files)
+            await ready(whole_design.files, DESIGN, design["top"])
             script = (
-                f"read_verilog -sv {options} {sources(whole_design.files)}\n"
+                f"read_verilog -sv {options} {files}\n"
                 f"prep -top {design['top']} -flatten\nwrite_json {quote(netlist)}\n"
             )
             scope = "Structural clock/reset review" if self.mode == "cdc" else "Draft constraints"
         own_blocks = whole_design.own_blocks if whole_design else []
-        for note in frame_notes(whole_design) if whole_design else []:
+        for note in [*(frame_notes(whole_design) if whole_design else []),
+                     *await asyncio.to_thread(used_unlisted, project, self.projects, read)]:
             await on_log(f"[nanomuck] {note}")
-        script_path = output / "check.ys"
-        self.projects._atomic_write(script_path, script)
-        command = ["yosys", "-Q", "-T", "-s", script_path.relative_to(root).as_posix()]
-        await on_stage(self.mode, command)
-        log_lines = []
+        if self.mode == "formal":
+            proof = Proof(self.runtime, root, output, self.projects._atomic_write, cancel,
+                          on_stage, on_log)
+            outcome = await proof.run(config, read_command, read)
+            if outcome is None:
+                return []
+            log_lines, reason, returncode = proof.log, outcome.reason, outcome.report["exitCode"]
+            validated, scope = reason is None, outcome.report["scope"]
+        else:
+            script_path = output / "check.ys"
+            self.projects._atomic_write(script_path, script)
+            command = ["yosys", "-Q", "-T", "-s", script_path.relative_to(root).as_posix()]
+            await on_stage(self.mode, command)
+            log_lines = []
 
-        async def capture(line):
-            log_lines.append(line)
-            await on_log(line)
+            async def capture(line):
+                log_lines.append(line)
+                await on_log(line)
 
-        result = await self.runtime.run(command, root, capture, cancel)
-        if result.cancelled:
-            return []
-        native_log = "\n".join(log_lines)
-        self.projects._atomic_write(output / "native.log", native_log)
-        said = {name: file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
-                for name, file in (("dump", dump), ("wave", wave))}
+            result = await self.runtime.run(command, root, capture, cancel)
+            if result.cancelled:
+                return []
+            returncode = result.returncode
+            validated = returncode == 0
+            if self.mode == "equivalence":
+                validated = validated and any(
+                    "Equivalence successfully proven!" in line for line in log_lines)
+                reason = proof_reason.of_equivalence(log_lines, read)
+            else:
+                reason = proof_reason.tool_error(log_lines, read)
+        self.projects._atomic_write(output / "native.log", "\n".join(log_lines))
+        wave = output / "counterexample.vcd"
         as_written = wave.with_name("counterexample.raw.vcd")
-        if said["wave"]:
-            self.projects._atomic_write(as_written, said["wave"])
-            self.projects._atomic_write(wave, counterexample.readable(**said))
+        if wave.is_file():
+            found = wave.read_text(encoding="utf-8", errors="replace")
+            dump = (output / "rules.txt").read_text(encoding="utf-8", errors="replace")
+            self.projects._atomic_write(as_written, found)
+            self.projects._atomic_write(wave, counterexample.readable(found, dump))
             await on_log(f"[nanomuck] {relative}/{as_written.name} is the counterexample as Yosys "
                          "wrote it.")
-        validated = result.returncode == 0
-        if self.mode == "formal":
-            validated = validated and "SAT solving finished - model found:" in native_log
-            proof_marker = (
-                "Induction step proven: SUCCESS!"
-                if induction
-                else "SAT proof finished - no model found: SUCCESS!"
-            )
-            validated = validated and proof_marker in native_log
-        elif self.mode == "equivalence":
-            validated = validated and "Equivalence successfully proven!" in native_log
         report = {
             "scope": scope,
-            "exitCode": result.returncode,
+            "exitCode": returncode,
             "toolVersion": await self.runtime.tool_version("yosys"),
             "status": "completed" if validated else "failed",
             "readyForTapeout": False,
@@ -211,20 +195,11 @@ class DigitalAdapter:
         if own_blocks:
             report["ownBlocks"] = own_blocks
         if self.mode == "formal":
-            report.update(
-                {
-                    "depth": depth,
-                    "mode": "induction" if induction else "bounded",
-                    "passed": validated,
-                    "assumptionsSatisfiable": "SAT solving finished - model found:" in native_log,
-                    "assumptions": "Harness $assume cells; arbitrary initial register state",
-                    "clockModel": "Logical Yosys SAT steps, not multi-clock physical time",
-                }
-            )
+            report.update(outcome.report, passed=validated)
         elif self.mode == "equivalence":
             report["passed"] = validated
             report["clockModel"] = "Yosys async2sync sampling semantics; not recovery/removal proof"
-        elif result.returncode == 0:
+        elif returncode == 0:
             module = json.loads((root / netlist).read_text())["modules"][design["top"]]
             if self.mode == "cdc":
                 report.update(structural_review(module, settings.get("cdc")))
@@ -233,11 +208,11 @@ class DigitalAdapter:
                         name for name, cell in module.get("cells", {}).items()
                         if cell["type"] in own_blocks]
             else:
-                review, sdc = constraints_draft(
-                    module,
-                    project.descriptor.get("asic", {}).get("clock"),
-                    settings.get("constraints"),
-                )
+                asic = project.descriptor.get("asic") or {}
+                review, sdc = constraints_draft(module, asic.get("clock"),
+                                                settings.get("constraints"), design["top"],
+                                                asic.get("pdk"), asic.get("scl"),
+                                                asic.get("overrides"))
                 report.update(review)
                 self.projects._atomic_write(output / "constraints-draft.sdc", sdc)
             report["items"] = report_items(self.mode, report)
@@ -256,15 +231,11 @@ class DigitalAdapter:
             for p in sorted(output.iterdir())
             if p.suffix in {".json", ".ys", ".sdc", ".vcd", ".log"}
             and p.name not in {"job.json", as_written.name}
+            and not p.name.startswith(("steps-", "reach-"))
         ]
         if not validated:
             job.artifacts = artifacts
-            if self.mode == "formal":
-                reason = proof_reason.of_formal(
-                    log_lines, read, top=config["top"], depth=depth, induction=induction, **said)
-            elif self.mode == "equivalence":
-                reason = proof_reason.of_equivalence(log_lines, read)
-            else:
-                reason = proof_reason.tool_error(log_lines, read)
-            raise failed(f"Native {self.mode} failed or was unproven; see tool log", reason)
+            raise failed("" if reason else "Not checked, because the tool ended without an "
+                         "answer. Its log names the last step",
+                         with_syntax_hint(root, reason))
         return artifacts

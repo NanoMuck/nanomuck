@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import types
 from pathlib import Path
 
@@ -121,7 +122,7 @@ async def test_a_caller_that_stops_waiting_ends_the_probe_only_with_the_offline_
         async def communicate():
             await asyncio.sleep(10)
 
-        return types.SimpleNamespace(communicate=communicate, returncode=None,
+        return types.SimpleNamespace(pid=0, communicate=communicate, returncode=None,
                                      kill=lambda: killed.append(command))
 
     monkeypatch.setattr(wsl.asyncio, "create_subprocess_exec", start)  # wsl.exe is never started
@@ -130,6 +131,10 @@ async def test_a_caller_that_stops_waiting_ends_the_probe_only_with_the_offline_
                         lambda: RuntimeStatus(type="wsl", status="available", detail=""))
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(runtime.tool_version("librelane"), 0.05)
+    # The questions to Linux run on a loop of their own: that one ends the probe a moment later.
+    limit = time.monotonic() + (5 if reads else 0.3)
+    while not killed and time.monotonic() < limit:
+        await asyncio.sleep(0.01)
     assert bool(killed) == bool(reads)
 
 
@@ -140,7 +145,7 @@ def native_runtime(monkeypatch, started: list, *, answer: bytes, returncode: int
         async def communicate():
             return answer, b""
 
-        return types.SimpleNamespace(communicate=communicate, returncode=returncode)
+        return types.SimpleNamespace(pid=0, communicate=communicate, returncode=returncode)
 
     monkeypatch.setattr(linux.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(linux.asyncio, "create_subprocess_exec", start)

@@ -96,6 +96,8 @@ export const TAUGHT: Readonly<Record<string, Taught>> = {
   "run.layout-c": { step: "layout.parasitic" },
   "run.layout-rc": { step: "layout.parasitic" },
   "run.asic": { step: "build.start" },
+  "run.timing": { page: "asicFlow", says: "**Check the timing before layout**" },
+  "tools.timing": { page: "asicFlow", says: "**Show the timing paths**" },
   "run.steps": { step: "build.steps" },
   "run.experiments": { step: "results.experiments" },
   "run.options": { page: "workspace", says: "**Run options**" },

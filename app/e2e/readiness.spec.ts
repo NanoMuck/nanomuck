@@ -5,7 +5,7 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { runCommand } from "./support";
+import { knownRuntime, runCommand } from "./support";
 
 // INS-1, setup readiness in the real UI against real daemons. Two services are started here, each
 // with a fresh profile (its own LOCALAPPDATA, so no setup record and no settings):
@@ -71,8 +71,8 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(async () => {
   if (process.platform === "win32") blocked = await startDaemon(BLOCKED_PORT, { NANOMUCK_WSL_DISTRO: "NanoMuck-e2e-not-installed" });
   real = await startDaemon(REAL_PORT, {});
-  const health = await (await fetch(`${real.url}/api/v1/health`)).json() as { runtime: { status: string } };
-  realRuntime = health.runtime.status === "available";
+  const { url } = real;
+  realRuntime = (await knownRuntime(async () => (await fetch(`${url}/api/v1/health`)).json()))?.status === "available";
 });
 test.afterAll(() => {
   stopDaemon(blocked);

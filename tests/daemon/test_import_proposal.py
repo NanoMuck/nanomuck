@@ -102,6 +102,55 @@ def test_what_cannot_be_decided_is_said(tmp_path):
         "The design has more than one clock: clk2, clk. clk2 is filled in."]
 
 
+def test_every_test_of_the_same_name_is_looked_at(tmp_path):
+    """As in PicoRV32: many files have a module testbench. The form took the first one that it read
+    for the only one, and said of the board hx8kdemo that it has no test."""
+    for name, text in {
+        "soc/core.v": "module core(input clk);\nendmodule\n",
+        "soc/board.v": "module board(input clk);\n  core c(.clk(clk));\nendmodule\n",
+        "soc/other.v": "module other(input clk);\n  core c(.clk(clk));\nendmodule\n",
+        "soc/board_tb.v": "module testbench;\n  reg clk;\n  board b(.clk(clk));\nendmodule\n",
+        "soc/other_tb.v": "module testbench;\n  reg clk;\n  other o(.clk(clk));\nendmodule\n",
+        "a_first_tb.v": "module testbench;\n  reg clk;\n  core c(.clk(clk));\nendmodule\n",
+    }.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    found = propose(str(tmp_path))
+    assert found["notes"] == []  # each one belongs to another circuit; none was left out
+    assert [(top["top"], top["testbenches"], top["testbenchTop"], top["notes"])
+            for top in found["tops"]] == [
+        ("board", ["soc/board_tb.v"], "testbench", []),
+        ("other", ["soc/other_tb.v"], "testbench", [])]
+
+
+def test_a_test_with_the_name_of_another_file_is_not_called_the_one_that_was_taken(tmp_path):
+    write(tmp_path, {"a_tb.v": "module testbench; top t(); endmodule\n",
+                     "proof.v": "module testbench(input clk); part p(); endmodule\n",
+                     "top.v": "module top(input clk); part p(); endmodule\n",
+                     "part.v": "module part; endmodule\n"})
+    assert propose(str(tmp_path))["notes"] == [
+        "More than one file has the module testbench: a_tb.v, proof.v."]
+
+
+def test_two_tests_of_the_same_name_for_one_circuit_are_told_apart(tmp_path):
+    """The one that uses the circuit itself goes first, then the one beside it."""
+    top = "module top(input clk);\n  part p(.clk(clk));\nendmodule\n"
+    bench = "module testbench;\n  reg clk;\n  {} u(.clk(clk));\nendmodule\n"
+    for name, text in {"rtl/top.v": top, "rtl/part.v": "module part(input clk);\nendmodule\n",
+                       "rtl/wrap_tb.v": bench.format("wrap"), "sim/run_tb.v": bench.format("top"),
+                       "rtl/quick_tb.v": bench.format("top"),
+                       "sim/wrap.v": "module wrap(input clk);\n  top t(.clk(clk));\nendmodule\n",
+                       }.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    found = propose(str(tmp_path))["tops"][0]
+    assert (found["top"], found["testbenches"], found["testbenchTop"]) == (
+        "top", ["rtl/quick_tb.v"], "testbench")
+    assert found["notes"] == [
+        "More than one testbench uses top: testbench (rtl/quick_tb.v), testbench (sim/run_tb.v), "
+        "testbench (rtl/wrap_tb.v). testbench (rtl/quick_tb.v) is filled in."]
+
+
 NO_TEST = "No testbench was found: the simulation has nothing that checks the design."
 ALU = "module alu(input a, output b); endmodule\n"
 COUNTER = ("module counter(input clk, output reg [3:0] q);\n"

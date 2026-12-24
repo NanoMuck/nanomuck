@@ -1,0 +1,3 @@
+[5] %Error: error.sv:5: Assertion failed in TOP.error_tb: R1 is 9, expected 10
+%Error: error.sv:5: Verilog $stop
+Aborting...

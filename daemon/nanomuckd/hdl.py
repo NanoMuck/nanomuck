@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import shutil
 from pathlib import Path, PurePosixPath
@@ -10,6 +11,12 @@ from pathlib import Path, PurePosixPath
 from nanomuckd.projects import ProjectError
 
 INCLUDE = re.compile(r'`include\s+"([^"\n]+)"')
+# A data file that the code reads by a fixed name: the contents of a memory, and a file that it
+# opens only to read.
+NAMED_DATA = re.compile(r'\$readmem[hb]\s*\(\s*"(?P<memory>[^"\n]+)"'
+                        r'|\$fopen\s*\(\s*"(?P<opened>[^"\n]+)"\s*,\s*"rb?"\s*\)')
+MEMORY_BY_PARAMETER = re.compile(r"\$readmem[hb]\s*\(\s*([A-Za-z_]\w*)\s*,")
+COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 
 
 def include_target(project, projects, name, include):
@@ -50,7 +57,7 @@ def included_files(project, projects, names):
                                                                        errors="replace")
         except (OSError, ProjectError):
             continue
-        for include in INCLUDE.findall(re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)):
+        for include in INCLUDE.findall(COMMENT.sub("", text)):
             try:
                 target = include_target(project, projects, name, include)
             except (OSError, ProjectError):
@@ -61,7 +68,54 @@ def included_files(project, projects, names):
     return found
 
 
+def data_names(text):
+    """The data files that a source without its comments reads: by a fixed name, or by a parameter
+    of this source with its own value. Who uses the module can give the parameter another one."""
+    names = [data["memory"] or data["opened"] for data in NAMED_DATA.finditer(text)]
+    for parameter in dict.fromkeys(MEMORY_BY_PARAMETER.findall(text)):
+        if own := re.search(rf'\b(?:parameter|localparam)\b[^;]*?\b{parameter}\s*=\s*"([^"\n]+)"',
+                            text):
+            names.append(own[1])
+    return names
+
+
+def plain_name(name):
+    """The name of a data file without a "./" in front, which says nothing."""
+    return re.sub(r"^(?:\./)+", "", name)
+
+
+def is_written(file, name):
+    """Whether a source can mean this file with ``name``: its path in the project, or only its bare
+    name, under which a simulation finds a listed file too."""
+    return file == name or "/" not in name and PurePosixPath(file).name == name
+
+
+def called_data(project, projects, source, name):
+    """The project file that this source reads by the fixed name ``name``, without being on the
+    project's list: one that the simulators, a proof and the chip build all find in the same place.
+
+    Yosys looks from the project folder and then beside the source, so that order counts. None for
+    a file on the list, and for a name that not every tool reads in the same way: one that leads
+    out of these folders, or one with other capitals than the file, which only Windows finds."""
+    name = plain_name(name)
+    if "\\" in name or ":" in name or ".." in name.split("/") or any(
+            is_written(file, name) for file in data_files(project)):
+        return None
+    for file in dict.fromkeys((name, posixpath.join(posixpath.dirname(posix_path(source)), name))):
+        try:
+            target = projects._inside_root(project.root, file)
+            if target.is_file():
+                same = target.relative_to(Path(project.root).resolve()).as_posix() == file
+                return file if same else None
+        except (OSError, ValueError):
+            return None
+    return None
+
+
 def dependencies(project, projects, seeds):
+    """Every project file that these files need, and what of it is not there: they themselves, the
+    list of dependencies, the header folders, what they include, and the data files that they read
+    by a fixed name. So a run's copy, its fingerprint and an export all hold the same files."""
     design = project.descriptor.get("design", {})
     directories = design.get("includeDirs", [])
     paths = set(seeds) | set(design.get("dependencies", []))
@@ -88,7 +142,10 @@ def dependencies(project, projects, seeds):
         if not source.is_file() or source.suffix.lower() not in {".v", ".sv", ".vh", ".svh"}:
             continue
         text = source.read_text(encoding="utf-8", errors="replace")
-        text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+        text = COMMENT.sub("", text)
+        for data in data_names(text):
+            if called := called_data(project, projects, name, data):
+                paths.add(called)
         for include in INCLUDE.findall(text):
             relative = include_target(project, projects, name, include)
             if relative is None:
@@ -115,8 +172,40 @@ def yosys_path(path):
     return f'"{path}"'
 
 
-def compiler_options(design):
-    return [*(f"-I{directory}" for directory in design.get("includeDirs", [])),
+def beside_folders(project, projects, names) -> list[str]:
+    """The folders on no list in which one of these files includes a file that lies beside it.
+    Yosys looks beside a file by itself, Verilator and Icarus only in the folders they are told. A
+    folder stays out when a file of the same name would then come from the wrong one."""
+    root = Path(project.root)
+    folders = [posix_path(folder) for folder in
+               project.descriptor.get("design", {}).get("includeDirs", [])]
+    asked = {}
+    for name in sorted(set(names) | included_files(project, projects, names)):
+        try:
+            text = projects._inside_root(project.root, name).read_text(encoding="utf-8",
+                                                                       errors="replace")
+            for include in INCLUDE.findall(COMMENT.sub("", text)):
+                if target := include_target(project, projects, name, include):
+                    asked[posixpath.dirname(name) or ".", include] = (root / target).resolve()
+        except (OSError, ProjectError):
+            continue
+
+    def first(include, among):
+        return next((file.resolve() for folder in among
+                     if (file := root / folder / include).is_file()), None)
+
+    found = []
+    for folder, include in asked:
+        among = [*folders, *found]
+        if first(include, among) is None and folder not in among and all(
+                first(other, [*among, folder]) in {None, meant}
+                for (_, other), meant in asked.items()):
+            found.append(folder)
+    return found
+
+
+def compiler_options(design, more_folders=()):
+    return [*(f"-I{directory}" for directory in [*design.get("includeDirs", []), *more_folders]),
             *(f"-D{name}={value}" for name, value in sorted(design.get("defines", {}).items()))]
 
 
@@ -133,30 +222,77 @@ def data_files(project) -> list[str]:
             if PurePosixPath(name).suffix.lower() not in HDL_FILES]
 
 
-def stage_data_files(project, projects, run_dir: Path) -> list[str]:
-    """Copy the data files of the design to where a simulation starts, once under their path in the
-    project and once under their bare name: ``$readmemh("tb/golden.hex")`` and
-    ``$readmemh("golden.hex")`` both find them. Returns what a person should know about it."""
-    files = {name: path for name in data_files(project)
+def unlisted_data(project, projects, sources) -> dict[str, set[str]]:
+    """The data files that these sources, and what they include, read by a fixed name and that no
+    list names: each such name with the files it means. A name in two folders can mean two."""
+    found: dict[str, set[str]] = {}
+    for source in dependencies(project, projects, sources)[0]:
+        path = projects._inside_root(project.root, source)
+        if path.suffix.lower() not in HDL_FILES or not path.is_file():
+            continue
+        text = COMMENT.sub("", path.read_text(encoding="utf-8", errors="replace"))
+        for name in map(plain_name, data_names(text)):
+            if file := called_data(project, projects, source, name):
+                found.setdefault(name, set()).add(file)
+    return found
+
+
+def unlisted_note(names) -> str:
+    """What the log of a run says about the data files that it uses and that no list names."""
+    several = len(names) > 1
+    return (f"{', '.join(names)} {'are' if several else 'is'} not on the project's list of files. "
+            f"The code reads {'them' if several else 'it'} by name, so this run uses "
+            f"{'them' if several else 'it'}.")
+
+
+def used_unlisted(project, projects, sources) -> list[str]:
+    """``unlisted_note`` for a run that reads the project itself or a copy of its files."""
+    called = unlisted_data(project, projects, sources)
+    return [unlisted_note(sorted(set().union(*called.values())))] if called else []
+
+
+def run_places(project, projects) -> tuple[dict[str, Path] | None, list[str]]:
+    """Where a simulation finds the data files of the design, from the folder that it starts in:
+    each under its path in the project and under its bare name, so ``$readmemh("tb/golden.hex")``
+    and ``$readmemh("golden.hex")`` both find it, and a file that no list names also as the code
+    writes it. None when they are too many to copy. Beside it what a person should know."""
+    design = project.descriptor.get("design", {})
+    called = unlisted_data(project, projects, [*design.get("sources", []),
+                                               *design.get("testbenches", [])])
+    unlisted = sorted({file for files in called.values() for file in files})
+    files = {name: path for name in [*data_files(project), *unlisted]
              if (path := projects._inside_root(project.root, name)).is_file()}
     size = sum(path.stat().st_size for path in files.values())
     if len(files) > STAGED_FILES or size > STAGED_BYTES:
-        return [f"The project lists {len(files)} files as dependencies, {size // 2**20} MB "
-                f"together. More than {STAGED_FILES} files or {STAGED_BYTES // 2**20} MB are not "
-                "copied to the test: it has to name them with a path from the folder of the run."]
-    bare: dict[str, list[str]] = {}
+        return None, [f"The project has {len(files)} files with data, {size // 2**20} MB together. "
+                      f"More than {STAGED_FILES} files or {STAGED_BYTES // 2**20} MB are not "
+                      "copied to the test: it has to name them with a path from the folder of the "
+                      "run."]
+    # Which one of two files with the same name a test means, nobody can tell.
+    asked: dict[str, set[str]] = {}
     for name in files:
         if not RUN_FILES.match(name):
-            bare.setdefault(PurePosixPath(name).name, []).append(name)
-    # Which one of two files with the same name a test means, nobody can tell.
-    once = {name: files[paths[0]] for name, paths in bare.items() if len(paths) == 1}
-    for places in (files, once):
-        for place, source in places.items():
-            target = run_dir / place
-            if RUN_FILES.match(place) or target.exists():
-                continue
+            asked.setdefault(PurePosixPath(name).name, set()).add(name)
+    for name, meant in called.items():
+        asked.setdefault(name, set()).update(meant)
+    once = {name: files[file] for name, (file, *more) in asked.items() if not more}
+    places = {place: source for place, source in (once | files).items()
+              if not RUN_FILES.match(place)}
+    used = [name for name in unlisted if name in places]
+    return places, [
+        *([unlisted_note(used)] if used else []),
+        *(f"The name {name} belongs to more than one file: {', '.join(sorted(paths))}. A test "
+          "finds each of them under this path, and none under the bare name."
+          for name, paths in sorted(asked.items()) if len(paths) > 1)]
+
+
+def stage_data_files(project, projects, run_dir: Path) -> list[str]:
+    """Copies the data files of the design to where a simulation starts (``run_places``). Returns
+    what a person should know about it."""
+    places, notes = run_places(project, projects)
+    for place, source in (places or {}).items():
+        target = run_dir / place
+        if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
-    return [f"The name {name} belongs to more than one file: {', '.join(paths)}. A test finds each "
-            "of them under this path, and none under the bare name."
-            for name, paths in sorted(bare.items()) if len(paths) > 1]
+    return notes

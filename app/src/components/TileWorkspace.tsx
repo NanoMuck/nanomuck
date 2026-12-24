@@ -535,7 +535,9 @@ export function TileWorkspace({ children, storageKey, legacyKey, preset = DEFAUL
     const region = regionOf(api, panel.group);
     showRegion(region);
     used.current.set(id, Date.now());
-    panel.api.setActive();
+    // The dock takes the page of a panel out and puts it in again each time the panel is made active, also when it stands in front already:
+    // the cursor would leave its field, and the page would go back to its top.
+    (panel.group.activePanel === panel ? panel.group.api : panel.api).setActive();
     applyPlan();
     if (!passive) {
       if (latest.current[id]?.viewer) window.requestAnimationFrame(() => fitViewer(api, id));

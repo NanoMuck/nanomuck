@@ -8,8 +8,57 @@ export interface StarterFile { kind: StarterKind; path: string; enabled: boolean
 /** The chip process of a new project, with the cell library its ASIC build uses. */
 export interface StarterNode { id: PdkNode; scl: string }
 export const DEFAULT_NODE: StarterNode = { id: "sky130A", scl: "sky130_fd_sc_hd" };
+/**
+ * What LibreLane's own timing file sets for each process beside the limits that are the same for all: how long an edge may take, how much one
+ * output may charge, the gate that drives an input, and the load of an output. A process that is not here gets general values. The numbers are
+ * those of KITS in daemon/nanomuckd/constraints.py; tests/starter-timing-cases.json holds both to it.
+ */
+const KIT_LIMITS: Readonly<Record<string, { edgeNs?: number; chargePf?: number; driver: string; loadPf: number }>> = {
+  "sky130A sky130_fd_sc_hd": { edgeNs: 0.75, chargePf: 0.2, driver: "sky130_fd_sc_hd__inv_2 -pin Y", loadPf: 0.033442 },
+  "ihp-sg13g2 sg13g2_stdcell": { driver: "sg13g2_buf_4 -pin X", loadPf: 0.006 },
+  "ihp-sg13cmos5l sg13cmos5l_stdcell": { driver: "sg13cmos5l_buf_4 -pin X", loadPf: 0.006 },
+};
+/** The timing file of the small counter. It takes the place of LibreLane's own, so what is not in it is not checked. */
+function starterSdc(period: number, node: StarterNode): string {
+  const kit = KIT_LIMITS[`${node.id} ${node.scl}`], outside = Number((period * 0.2).toPrecision(4));
+  return [
+    "# Timing rules: what the circuit may expect from the world outside. The numbers are assumptions;",
+    "# for a real chip, use the timing of the parts around it. This file takes the place of the one that",
+    ...kit ? ["# the chip tools bring. The limits below are the same as there, so keep them."]
+      : ["# the chip tools bring. The margins and the limit for the inputs are the same as there, so keep them.", "# The edge of the inputs and the load are general values."],
+    "",
+    `# The clock: one edge every ${period} ns. The edge may come 0.25 ns early or late, and it takes 0.15 ns.`,
+    `create_clock -name clk -period ${period} [get_ports clk]`,
+    "set_clock_uncertainty 0.25 [get_clocks clk]",
+    "set_clock_transition 0.15 [get_clocks clk]",
+    "# Safety margin: every delay may be 5 % shorter or 5 % longer than calculated.",
+    "set_timing_derate -early 0.95",
+    "set_timing_derate -late 1.05",
+    "# One output may drive at most 10 inputs.",
+    "set_max_fanout 10 [current_design]",
+    ...kit?.edgeNs ? [`# An edge may take at most ${kit.edgeNs} ns: a slow edge makes the gate behind it late.`, `set_max_transition ${kit.edgeNs} [current_design]`] : [],
+    ...kit?.chargePf ? [`# One output may charge at most ${kit.chargePf} pF: the wire and all inputs on it together.`, `set_max_capacitance ${kit.chargePf} [current_design]`] : [],
+    `# The inputs change ${outside} ns after the clock edge, and the next chip needs the output ${outside} ns before its own.`,
+    "# Write every input here except the clock.",
+    `set_input_delay ${outside} -clock clk [get_ports {rst_n enable}]`,
+    `set_output_delay ${outside} -clock clk [all_outputs]`,
+    ...kit ? [`# What drives each input: a gate of ${node.id}. In another process it has another name.`, `set_driving_cell -lib_cell ${kit.driver} [all_inputs]`]
+      : ["# How long the edge of an input takes.", "set_input_transition 0.15 [all_inputs -no_clocks]"],
+    "# What each output has to charge. A pad or a board needs more.",
+    `set_load ${kit?.loadPf ?? 0.033} [all_outputs]`,
+    "",
+  ].join("\n");
+}
 /** The size of the starting chip in micrometres. Without one the build makes it as small as its cells, and then the power lines do not fit. */
 const STARTER_DIE: Partial<Record<PdkNode, [number, number, number, number]>> = { sky130A: [0, 0, 100, 100], "ihp-sg13g2": [0, 0, 100, 100], "ihp-sg13cmos5l": [0, 0, 100, 100] };
+const OTHER_DIE: [number, number, number, number] = [0, 0, 150, 150];
+/** The settings without the size of the starting chip, for a design that is another one now: the build chooses then. Any other size is a choice of the person and stays. */
+export function withoutStarterSize<T extends { asic?: unknown }>(settings: T): T {
+  const asic = settings.asic as { dieArea?: unknown } | undefined;
+  if (![OTHER_DIE, ...Object.values(STARTER_DIE)].some(size => JSON.stringify(size) === JSON.stringify(asic?.dieArea))) return settings;
+  const { dieArea: _, ...rest } = asic!;
+  return { ...settings, asic: rest };
+}
 export interface StarterOptions { top: string; clockNs: number; physical: boolean; files: StarterFile[]; node?: StarterNode; /** The process kit of `node` is on this computer. */ nodeInstalled?: boolean }
 /** `opens`: the window in which the work on such a project begins. */
 export interface StarterPlan { files: { path: string; content: string; kind?: StarterKind }[]; settings: Partial<ProjectInfo["descriptor"]>; opens?: "microfabrication" }
@@ -27,7 +76,8 @@ export const FILE_TYPES: { kind: StarterKind; label: string; path: string; exten
   { kind: "testbench", label: "SystemVerilog testbench", path: "tb/top_tb.sv", extensions: [".sv"] },
   { kind: "sdc", label: "ASIC timing constraints (SDC)", path: "constraints/top.sdc", extensions: [".sdc"] },
   { kind: "xdc", label: "FPGA constraints (XDC; manual board configuration)", path: "constraints/board.xdc", extensions: [".xdc"] },
-  { kind: "spice", label: "SPICE simulation netlist", path: "analog/top.cir", extensions: [".cir", ".spice", ".sp", ".spi"] },
+  { kind: "spice", label: "SPICE simulation netlist", path: "analog/top_rc.cir", // not the name of the drawing: this one runs, and it is an RC example
+    extensions: [".cir", ".spice", ".sp", ".spi"] },
   { kind: "schematic", label: "Xschem schematic (blank drawing)", path: "schematic/top.sch", extensions: [".sch"] },
   { kind: "layout", label: "Magic layout (blank cell)", path: "layout/top.mag", extensions: [".mag"] },
   { kind: "reference", label: "Circuit the drawing is compared with", path: "reference/top.spice", extensions: [".spice", ".cir", ".sp", ".spi"] },
@@ -70,7 +120,7 @@ const besideName = (top: string) => `${top}_verilog`;
 const bothDesigns = (files: StarterFile[]) => files.filter(file => file.enabled && (file.kind === "rtl" || file.kind === "verilog")).length === 2;
 /** Where a starting file goes: it has the name of its module, circuit or cell. Lint reports a module in a file of another name. */
 const starterPath = (kind: StarterKind, top: string, both = false) =>
-  FILE_TYPES.find(type => type.kind === kind)!.path.replace(/\btop(?=(_tb)?\.)/, () => kind === "verilog" && both ? besideName(top) : top);
+  FILE_TYPES.find(type => type.kind === kind)!.path.replace(/\btop(?=(_tb|_rc)?\.)/, () => kind === "verilog" && both ? besideName(top) : top);
 /** The files after the module got another name, or after a kind of file was chosen or left out. A path that the person wrote stays. */
 export const renameStarter = (files: StarterFile[], from: string, to = from): StarterFile[] =>
   files.map(file => [false, true].some(both => file.path === starterPath(file.kind, from, both)) ? { ...file, path: starterPath(file.kind, to, bothDesigns(files)) } : file);
@@ -110,7 +160,6 @@ export function buildStarter(options: StarterOptions): StarterPlan {
   const unsafe = paths.has("cmake") && (["c", "cpp", "cHeader"] as const).find(kind => /[$;\[\]]/.test(paths.get(kind) ?? ""));
   if (unsafe) throw new StarterError(unsafe, "CMake source/header paths must not contain $, semicolons or brackets.");
   const top = options.top, period = options.clockNs, node = options.node ?? DEFAULT_NODE;
-  const ns = (value: number) => Number(value.toPrecision(4));
   const shellPath = (path: string) => `'${path.replaceAll("'", `'"'"'`)}'`;
   const softwareKinds: StarterKind[] = ["python", "c", "cpp", "cHeader", "assembly", "linker", "cmake"];
   const softwareFiles = [...paths].filter(([kind]) => softwareKinds.includes(kind));
@@ -128,7 +177,7 @@ export function buildStarter(options: StarterOptions): StarterPlan {
     verilog: `// Editable starter. When SV is also selected, this is a separate reusable block.\nmodule ${paths.has("rtl") ? besideName(top) : top}(input clk, rst_n, enable, output reg [3:0] count);\nalways @(posedge clk)\n  if (!rst_n) count <= 4'd0; else if (enable) count <= count + 4'd1;\nendmodule\n`,
     rtl: `// A small example to start from: it counts clock edges while enable is 1. Replace it with your design.\nmodule ${top}(input logic clk, rst_n, enable, output logic [3:0] count);\nalways_ff @(posedge clk)\n  if (!rst_n) count <= 4'd0; else if (enable) count <= count + 4'd1;\nendmodule\n`,
     testbench: `\`timescale 1ns/1ps\nmodule ${top}_tb;\nlogic clk=0, rst_n=0, enable=0; wire [3:0] count;\n${top} dut(.*);\nalways #(${period}/2.0) clk=~clk;\ninitial begin\n  $dumpfile("${top}.vcd"); $dumpvars(0, ${top}_tb);\n  repeat(2) @(negedge clk);\n  if(count !== 0) $fatal(1,"reset failed");\n  rst_n=1; enable=1; repeat(3) @(negedge clk);\n  if(count !== 3) $fatal(1,"count failed: got %0d", count);\n  enable=0; @(negedge clk);\n  if(count !== 3) $fatal(1,"hold failed");\n  $display("PASS: starter reset, count and hold"); $finish;\nend\nendmodule\n`,
-    sdc: `# Timing rules: what the circuit may expect from the world outside. The numbers are assumptions;\n# for a real chip, use the timing of the parts around it.\n\n# The clock: one edge every ${period} ns. The edge may come ${ns(Math.min(0.25, period * 0.025))} ns early or late.\ncreate_clock -name clk -period ${period} [get_ports clk]\nset_clock_uncertainty ${ns(Math.min(0.25, period * 0.025))} [get_clocks clk]\n# Safety margin: every delay may be 5 % shorter or 5 % longer than calculated.\nset_timing_derate -early 0.95\nset_timing_derate -late 1.05\n# One output may drive at most 10 inputs.\nset_max_fanout 10 [current_design]\n# The inputs change ${ns(period * 0.2)} ns after the clock edge, and the next chip needs the output ${ns(period * 0.2)} ns before its own.\n# Write every input here except the clock.\nset_input_delay ${ns(period * 0.2)} -clock clk [get_ports {rst_n enable}]\nset_output_delay ${ns(period * 0.2)} -clock clk [all_outputs]\n`,
+    sdc: starterSdc(period, node),
     xdc: "# Board-specific starter. Add approved pins, IOSTANDARD and clocks from your board documentation.\n# Not automatically consumed by the ASIC flow.\n",
     spice: "* Generic RC learning starter; no transistor PDK is required\nVin in 0 PULSE(0 1 0 1u 1u 5m 10m)\nR1 in out 1k\nC1 out 0 1u\n.end\n",
     schematic: "v {xschem version=3.4.6 file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}\n",
@@ -149,7 +198,7 @@ export function buildStarter(options: StarterOptions): StarterPlan {
   if (spice) settings.analog = { engine: "ngspice", ...(drawn ? { pdk: node.id, corner: "tt" as const } : {}), netlist: spice, analysis: { type: "transient", step: "50u", stop: "30m", signals: ["v(in)", "v(out)"] } };
   // The check of a drawing needs a circuit to compare it with. An empty one never passes, so nothing looks finished too early.
   if (drawing && reference) settings.layout = { engine: "magic", source: drawing, cell, pdk: node.id, reference: { spice: reference, cell } };
-  if (options.physical && rtl) settings.asic = { flow: "librelane", pdk: node.id, scl: node.scl, clock: { port: "clk", periodNs: period }, dieArea: STARTER_DIE[node.id] ?? [0, 0, 150, 150], ...(paths.has("sdc") ? { sdc: paths.get("sdc") } : {}) };
+  if (options.physical && rtl) settings.asic = { flow: "librelane", pdk: node.id, scl: node.scl, clock: { port: "clk", periodNs: period }, dieArea: STARTER_DIE[node.id] ?? [...OTHER_DIE], ...(paths.has("sdc") ? { sdc: paths.get("sdc") } : {}) };
   if (paths.has("process")) settings.microfabrication = { profile: paths.get("process")! };
   return { files: [...paths].map(([kind, path]) => ({ kind, path, content: content[kind] })), settings, ...(paths.has("process") ? { opens: "microfabrication" as const } : {}) };
 }

@@ -107,6 +107,15 @@ class Runtime(ABC):
     def status(self) -> RuntimeStatus:
         """Return availability without invoking any EDA tool."""
 
+    def known_status(self) -> RuntimeStatus:
+        """The last known ``status``, at once: only to show it. What starts a run asks ``status``,
+        which waits for an answer."""
+        return self.status()
+
+    def on_change(self, changed: Callable[[], None]) -> None:
+        """``changed`` is called, in any thread, when ``known_status`` has become another one."""
+        del changed   # a runtime that is asked anew each time has nothing to tell
+
     @abstractmethod
     async def tool_version(self, executable: str) -> str | None:
         """Return a version string when an executable is available."""

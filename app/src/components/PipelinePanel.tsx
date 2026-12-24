@@ -1,5 +1,6 @@
 import { askToStop, lasted } from "../ide/askToStop";
 import { whenTitle } from "../ide/dates";
+import { notStarted } from "../ide/startQuestion";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleHelp, CircleMinus, CircleSlash, CircleStop, CircleX,
@@ -13,7 +14,7 @@ import {
   CHECK_STATUS_LABEL, EXTERNAL_STATUS_LABEL, OUTCOME_LABEL, PIPELINE_POLL_MS, RECORD_STATUS_LABEL,
   RECORD_STATUS_DETAIL, RECORD_STATUS_NOTE, STATE_LABEL, STATE_MEANING, STATE_MEANING_MORE, STATE_ORDER, STEP_STATE_LABEL, STOP_AFTER_OPTIONS,
   checkCountSummary, checkTone, countsFrom, describeOutcome, describeRun, displayStages, effectiveStatus, firstFailure, formatBytes, formatMetric, runProgress,
-  formatSeconds, formatWhen, hasNoRun, isLive, messageLines, orderedOutcomes, orderedTools, partialRun, plainDetail,
+  formatSeconds, formatWhen, hasNoRun, isLive, messageLines, orderedOutcomes, orderedTools, partialRun, plainDetail, timedDetail,
   recordTone, roleLabel, runSeconds, runningStage, shortHash, stageSeconds, staleReason, stateCounts,
   splitQuoted, stateTone, stepTone, stopAfterLabel,
   type ExternalRecord, type OutcomeState, type PipelineManifest, type PipelineOutcome, type PipelineRecord,
@@ -237,7 +238,7 @@ function StageItem({ stage, open, onToggle, toggleRef, ...handlers }: {
           <Chip tone={stateTone(stage.state)} state={stage.state}>{STATE_LABEL[stage.state] ?? stage.state}</Chip>
           {seconds !== null && <span className="pl-stage-time">{formatSeconds(seconds)}</span>}
         </span>
-        {!open && stage.detail && <span className="pl-stage-detail">{clampWords(stage.detail).line}</span>}
+        {!open && stage.detail && <span className="pl-stage-detail">{clampWords(timedDetail(stage)).line}</span>}
         <span className="pl-stage-chev" aria-hidden="true">{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
       </button>
       {open && <StageBody id={bodyId} stage={stage} {...handlers} />}
@@ -256,7 +257,7 @@ function OutcomeCard({ outcome, children }: { outcome: PipelineOutcome; children
       <header className="pl-outcome-head">
         <h4 id={headingId}>{outcome.label}</h4>
         <Chip tone={stateTone(outcome.state)} state={outcome.state}>
-          {OUTCOME_LABEL[outcome.state] ?? outcome.state}
+          {outcome.missed && outcome.state === "review" ? "Completed, needs review" : OUTCOME_LABEL[outcome.state] ?? outcome.state}
         </Chip>
       </header>
       <p className="pl-outcome-detail"><Clamp text={detail.head} label="More about this result" docs="rtlToGds" /></p>
@@ -687,7 +688,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
       if (previous === manifest.id) void load(manifest.id, false);
       else setSelected(manifest.id);
     } catch (reason) {
-      setActionError({ what: "Could not start the run.", message: messageOf(reason) });
+      if (!notStarted(reason)) setActionError({ what: "Could not start the run.", message: messageOf(reason) });
     } finally {
       setStarting(false);
     }
@@ -917,8 +918,9 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
             {record.stale && (
               <div className="pl-banner" data-tone="warn">
                 <History size={15} aria-hidden="true" />
-                <p><strong>Out of date ({record.stale}).</strong> This record describes an earlier state of the project, not
-                  the files and settings you have now. Run again to refresh it.</p>
+                {record.status === "running" ? <p>You changed the {/settings/.test(record.stale) ? "settings" : "files"} after this build began.</p>
+                  : <p><strong>Out of date ({record.stale}).</strong> This record describes an earlier state of the project, not
+                    the files and settings you have now. Run again to refresh it.</p>}
               </div>
             )}
             {partial.partial && (

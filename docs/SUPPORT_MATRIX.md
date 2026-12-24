@@ -1,6 +1,6 @@
 # Support matrix
 
-Date 2026-12-15, updated 2026-12-19. Source: version 0.5.0-rc.8, the release candidate for Windows. This is checklist item QUAL-2 (and INS-5) of the
+Date 2026-12-15, updated 2026-12-19. Source: version 0.5.0-rc.9, the release candidate for Windows. This is checklist item QUAL-2 (and INS-5) of the
 [LTS release checklist](LTS_RELEASE_CHECKLIST.md). On 2026-12-15 the rows were compared with the code of 0.5.0-rc.1. On 2026-12-19 the rows about
 process nodes, chip builds, circuits, layouts, samples and microfabrication were brought up to date with the runs of that day (one
 developer PC, from source, without the window; [what was run on each process](PDKS.md#evidence)). The other rows were not checked again. No

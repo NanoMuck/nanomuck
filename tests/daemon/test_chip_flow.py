@@ -286,9 +286,14 @@ async def test_unexpected_magic_errors_fail_the_chip_build(tmp_path: Path, pdk: 
     assert "unexpected error" in job.error and job.errorDetails.category == "drc"
 
 
-async def test_invalid_chip_plan_fails_before_librelane(tmp_path: Path, pdk: None) -> None:
+@pytest.mark.parametrize(("wrong", "said"), [
+    ({"supplies": SUPPLIES[:2]}, "Chip plan: "),
+    ({"dieArea": [0, 0, 500, 500]}, "large enough for these pads: type it in Chip & pads, or "),
+])
+async def test_invalid_chip_plan_fails_before_librelane(
+        tmp_path: Path, pdk: None, wrong: dict, said: str) -> None:
     runtime = ChipRuntime()
-    CHIP_BAD = {**CHIP, "supplies": SUPPLIES[:2]}
+    CHIP_BAD = {**CHIP, **wrong}
     projects = ProjectService()
     project = projects.create(str(tmp_path), "Bad", "counter")
     descriptor = json.loads(json.dumps(project.descriptor))
@@ -302,7 +307,11 @@ async def test_invalid_chip_plan_fails_before_librelane(tmp_path: Path, pdk: Non
         if current.status not in {"queued", "running"}:
             break
         await asyncio.sleep(0.01)
-    assert current.status == "failed" and "Chip plan:" in current.error
+    assert current.status == "failed" and current.error.startswith("Chip plan: ")
+    assert said in current.error
+    # The window opens where the plan is made: from the build, and from its row in Problems.
+    assert current.errorDetails.message == current.error
+    assert current.errorDetails.action == "tools.chip"
     assert not any(c[0] == "librelane" for c in runtime.commands)
 
 

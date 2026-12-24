@@ -125,6 +125,8 @@ describe("an own project becomes a tile", () => {
     expect(field(host, "Title").value).toBe("Counter");
     await choose(field(host, "Tile size"), "1x2");
     await typeText(field(host, "Author"), "Ada");
+    await typeText(field(host, "Clock (MHz)"), "40 ns");
+    expect(host.querySelector(".ui-field-said")!.textContent).toBe("40 ns = 25 MHz");
     await typeText(field(host, "Clock (MHz)"), "12,5");
     await make(host);
     expect(save).toHaveBeenCalledTimes(1);

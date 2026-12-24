@@ -3,12 +3,12 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { autoPlan, padLayout, pinNameProblem, portBits, requiredDie, sideUsage } from "../chip/plan";
+import { autoPlan, padLayout, pinNameProblem, portBits, requiredDie, sideUsage, spreadPads, tooSmall } from "../chip/plan";
 import type { ChipPlanResult, ProjectInfo } from "../types";
 import { click, typeText } from "../ui/testing";
 import { ChipPlanner } from "./ChipPlanner";
 
-vi.mock("../api/client", () => ({ api: { chipCorePorts: vi.fn(), chipPlan: vi.fn(), saveSettings: vi.fn() } }));
+vi.mock("../api/client", () => ({ api: { chipCorePorts: vi.fn(), chipPlan: vi.fn(), saveSettings: vi.fn(), fileOperation: vi.fn(), writeFile: vi.fn() } }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const ports = { clk: { direction: "input" as const, width: 1 }, rst_n: { direction: "input" as const, width: 1 }, count: { direction: "output" as const, width: 4 } };
@@ -20,6 +20,9 @@ const project: ProjectInfo = { root: "demo", descriptorPath: "demo/c.sbproj", de
   schemaVersion: 1, name: "C", design: { top: "counter", sources: ["src/counter.sv"], testbenches: [] },
   asic: { flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 } },
 } };
+
+// The CPU of a customer: 34 signals and 6 supply pads. The plan said 1350 µm and "valid", and the build stopped where the pads clk and sys_rst met.
+const cpu = { clk: { direction: "input" as const, width: 1 }, sys_rst: { direction: "input" as const, width: 1 }, din: { direction: "input" as const, width: 16 }, dout: { direction: "output" as const, width: 16 } };
 
 describe("chip plan helpers", () => {
   it("auto-assigns every core bit, standard supplies and a fitting die", () => {
@@ -39,6 +42,39 @@ describe("chip plan helpers", () => {
     expect(padLayout(plan)).toHaveLength(12);
     const south = padLayout(plan).filter((box) => box.side === "south");
     expect(south.every((box) => box.x >= 200 && box.x + box.w <= plan.dieArea[2] - 200)).toBe(true);
+  });
+
+  it("plans a chip whose pads do not meet at a corner", () => {
+    const plan = autoPlan(cpu);
+    expect(plan.pins.length + plan.supplies.length).toBe(40);
+    expect(tooSmall({ ...plan, dieArea: [0, 0, 1350, 1350] })).toBe(true);
+    expect(plan.dieArea).toEqual([0, 0, 1360, 1360]);
+    expect(tooSmall(plan)).toBe(false);
+    expect(tooSmall({ ...plan, dieArea: [0, 0, 1359, 1359] })).toBe(true);
+    // Where the chip tool put them in that build: 5 µm beside the corner cell of 204 µm, behind the 6 µm of the seal ring.
+    const built = padLayout({ ...plan, dieArea: [0, 0, 1350, 1350] });
+    expect(built.find((box) => box.name === "sys_rst")).toMatchObject({ x: 6, y: 215, w: 210.965 });
+    expect(built.find((box) => box.name === "vssa")).toMatchObject({ w: 197.965 });
+  });
+
+  // The gap between the pads grows by whole micrometres, and each time the room at the corners falls back. The same list stands in tests/daemon/test_chip_planner.py: service and window say the same.
+  it("refuses the sizes that the service refuses, also above one that fits", () => {
+    const plan = autoPlan(cpu), run = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+    const refused = run(1351, 1511).filter((size) => tooSmall({ ...plan, dieArea: [0, 0, size, size] }));
+    expect(refused).toEqual([...run(1351, 1359), ...run(1362, 1369), ...run(1374, 1379), ...run(1386, 1389), 1398, 1399]);
+    for (const [width, height, small] of [[1360, 1350, true], [1360, 1360, false], [1350, 1360, false], [900, 2400, true], [1290, 2400, false], [2400, 1200, true], [2400, 1290, false], [1350.5, 1350, true]] as const) expect(tooSmall({ ...plan, dieArea: [0, 0, width, height] })).toBe(small);
+  });
+
+  it("spreads the pads for a smaller chip and moves as few as possible", () => {
+    const plan = autoPlan(cpu), spread = spreadPads(plan);
+    const moved = spread.pins.filter((pin, index) => pin.side !== plan.pins[index].side);
+    expect(moved.map((pin) => pin.side)).toEqual(["north", "north"]);
+    expect(spread.pins.map((pin) => pin.name)).toEqual(plan.pins.map((pin) => pin.name));
+    expect(spread.supplies).toEqual(plan.supplies);
+    const usage = Object.values(sideUsage(spread));
+    expect(Math.max(...usage) - Math.min(...usage)).toBeLessThanOrEqual(80);
+    expect(requiredDie(spread)).toBe(1320);
+    expect(spreadPads(spread)).toEqual(spread);
   });
 
   it("takes the names that the project file takes", () => {
@@ -272,6 +308,96 @@ describe("Chip planner", () => {
     await click(button("Fit die to pads"));
     expect(field("Die X min").value).toBe("0");
     expect(document.querySelector(".chip-side .ui-problem")!.textContent).toBe("");
+  });
+
+  it("promises no more about a size than what is true: smaller ones can fit too, and larger ones can fail", async () => {
+    await open();
+    await click(button("Fit die to pads"));
+    const sizes = () => document.querySelector(".chip-sizes")!;
+    expect(field("Die X max").value).toBe("1000");
+    expect(document.querySelector(".chip-size-verdict")!.textContent).toBe("1000 by 1000 µm is large enough for these pads.");
+    expect(sizes().innerHTML).not.toContain("smallest"); // the chip of this project has one pad: 900 µm are enough
+    expect(button("Fit die to pads").title).toBe("A square chip with room for every pad on the side where it is now: the first size that fits, in steps of 10 µm from 1000 µm on.");
+    await typeText(field("Die X max"), "1500");
+    expect(sizes().textContent).toContain("Or type your own size: a larger chip leaves more room for the design and costs more. Each size is checked at once, because a larger one can be too tight at the corners again.");
+  });
+
+  const BUSY_PLAN = { top: "chip_top", die: [0, 0, 1000, 1000], coreArea: [241, 241, 759, 759], ringDepth: 210.965, sideUsage: {} as never, warnings: [], clockPort: "clk_pad", ties: {}, pads: [] };
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
+  /** The planner with this plan, in a window that keeps what is saved. `gone`: what "Make the clocks equal" does to the project. */
+  async function page(chip: object, asic: object = {}, gone?: (held: ProjectInfo) => ProjectInfo) {
+    vi.mocked(api.chipCorePorts).mockResolvedValue({ top: "counter", ports, ...reference });
+    const now = { project: { ...project, descriptor: { ...project.descriptor, asic: { ...project.descriptor.asic, ...asic }, chip } } as unknown as ProjectInfo };
+    function Window() {
+      const [held, hold] = useState(now.project); now.project = held;
+      return <ChipPlanner project={held} beforeSave={async () => undefined} saveProject={async (_, descriptor) => { now.project = { ...held, descriptor }; return now.project; }} onSaved={async (next) => hold(next)} onBuild={vi.fn()} onClose={vi.fn()} onEqual={async () => { if (gone) hold(now.project = gone(now.project)); }} />;
+    }
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    await act(async () => { root!.render(<Window />); });
+    await settle();
+    return now;
+  }
+
+  it("says below the size fields whether the pads fit, and the red box names the size of its button", async () => {
+    const plan = autoPlan(cpu), fault = "Only 1 µm stay free between the pads clk and vssa at the bottom left corner, and NanoMuck keeps 5 µm there.";
+    vi.mocked(api.chipPlan).mockImplementation(async (_path, chip) => chip?.dieArea[2] === 1375 ? { valid: false, ...reference, fault, size: [1375, 1375], error: `${fault} 1380 by 1380 µm is large enough for these pads: type it in Chip & pads, or press Fit die to pads there.` } : { valid: true, error: null, ...reference, plan: BUSY_PLAN });
+    await page({ ...plan, dieArea: [0, 0, 1375, 1375] });
+    const verdict = () => document.querySelector<HTMLElement>(".chip-size-verdict")!, box = () => document.querySelector(".chip-validation")!;
+    expect([verdict().textContent, verdict().dataset.fits]).toEqual(["1375 by 1375 µm is too small for these pads.", "false"]);
+    expect(field("Die X max").closest("fieldset")).toBe(verdict().closest("fieldset"));
+    expect(box().textContent).toContain(`${fault} Press Fit die to pads (1360 µm) or type another size.`);
+    expect(box().textContent).not.toMatch(/1380|in Chip & pads|pads there/);
+    const fit = [...box().querySelectorAll("button")].find((item) => item.textContent!.startsWith("Fit die"))!;
+    await click(fit);
+    // The box with the pressed button is gone: the cursor goes to the size, and the verdict beside it is right at once.
+    expect(document.activeElement).toBe(field("Die X max"));
+    expect([verdict().textContent, verdict().dataset.fits]).toEqual(["1360 by 1360 µm is large enough for these pads.", "true"]);
+    expect(box().textContent).not.toContain("Not buildable yet"); // that was about the old size
+    await settle();
+    expect(box().textContent).toContain("Plan is valid");
+    await typeText(field("Die X max"), "abc");
+    expect(document.querySelector(".chip-size-verdict")).toBeNull(); // the field says what is wrong with it
+  });
+
+  it("says who makes the seal ring and the metal fill, and what is switched off", async () => {
+    vi.mocked(api.chipPlan).mockResolvedValue({ valid: true, error: null, ...reference, plan: BUSY_PLAN });
+    await page(autoPlan(ports));
+    const said = () => document.querySelector(".chip-side > .muted")!.textContent!;
+    expect(said()).toContain("NanoMuck makes the seal ring and the metal fill with the generators of the PDK, and the checks run after them.");
+    expect(said()).not.toContain("skipped");
+    await act(async () => root!.unmount()); document.body.innerHTML = "";
+    await page({ ...autoPlan(ports), metalFill: false });
+    expect(said()).toContain("NanoMuck makes the seal ring with the generator of the PDK, and the checks run after it. The metal fill is switched off in the project settings.");
+    await act(async () => root!.unmount()); document.body.innerHTML = "";
+    await page({ ...autoPlan(ports), sealRing: false, metalFill: false });
+    expect(said()).toContain("The seal ring and the metal fill are switched off in the project settings.");
+  });
+
+  it("looks at the plan again when the timing file for the pads is written, and says which clock the chip has", async () => {
+    const made = { from: "constraints/cpu.sdc", path: "constraints/chip_top.sdc", text: "create_clock\n", left: [], outside: false, periodNs: 10 };
+    let now = { project }, fileNs = 10;
+    const note = `${made.from} names clk. The pins of the chip have other names: clk_pad. So the build does not use this file.`;
+    vi.mocked(api.chipPlan).mockImplementation(async () => { const { asic } = now.project.descriptor; return { valid: true, error: null, ...reference, ...(asic!.sdc === made.path
+      ? { plan: BUSY_PLAN, timingFile: null, clock: { periodNs: fileNs, source: "sdc" as const, file: made.path, line: 1 } }
+      : { plan: { ...BUSY_PLAN, warnings: [note] }, timingFile: made, clock: { periodNs: asic!.clock.periodNs, source: "settings" as const, file: null, line: null } }) }; });
+    // "Make the clocks equal" changes the file here: the project stays the same object, and only another look finds the new clock.
+    now = await page(autoPlan(ports), { sdc: made.from, clock: { port: "clk", periodNs: 20 } }, (held) => { fileNs = 20; return held; });
+    await typeText(field("Die X max"), "1500"); await click(button("Save chip plan")); await settle();
+    expect(document.querySelector(".chip-body > p[role=status]")!.textContent).toContain("Chip plan saved.");
+    expect(document.querySelector(".chip-validation")!.textContent).toContain(note);
+    await click(button(`Write ${made.path} and use it`));
+    expect(now.project.descriptor.asic!.sdc).toBe(made.path);
+    expect(document.querySelector(".chip-body > p[role=status]")).toBeNull(); // it said that the build does not use the old file
+    await settle();
+    expect(document.querySelector(".chip-validation")!.textContent).not.toContain(note);
+    expect(button("Write ")).toBeUndefined();
+    const said = document.querySelector<HTMLElement>(".chip-timing-done")!;
+    expect(said.textContent).toContain("constraints/chip_top.sdc is the timing file now. The chip gets the clock of this file: 10 ns.");
+    expect(said.contains(document.activeElement)).toBe(true);
+    expect(said.textContent).toContain("The settings say 20 ns.");
+    await click(button("Make the clocks equal")); await settle();
+    expect(said.textContent).toBe("constraints/chip_top.sdc is the timing file now. The chip gets the clock of this file: 20 ns.");
   });
 
   it("Fit die leaves a refused load where it stands, and the plan is not saved with the old one", async () => {

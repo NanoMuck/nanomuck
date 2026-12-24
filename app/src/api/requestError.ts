@@ -42,8 +42,14 @@ export class RequestError extends Error {
 /** A save that was refused because the file holds newer text than the one it would replace. */
 export const fileChanged = (reason: unknown): boolean => reason instanceof RequestError && (reason.body as { detail?: { code?: unknown } } | null)?.detail?.code === "file_changed";
 
+/** New timing constraints that were refused because a timing file is there: that file, and why it was left alone. */
+export function timingFileInTheWay(reason: unknown): { file: string; message: string } | null {
+  const detail = reason instanceof RequestError ? (reason.body as { detail?: { code?: unknown; file?: unknown } } | null)?.detail : null;
+  return detail?.code === "timing_file_in_the_way" && typeof detail.file === "string" ? { file: detail.file, message: (reason as RequestError).message } : null;
+}
+
 /** A full build that was refused because one of the same chip is running or waits in line: that build, and since when it runs. */
 export function alreadyBuilding(reason: unknown): { job: string; startedAt: string | null; waits: boolean } | null {
-  const detail = reason instanceof RequestError ? (reason.body as { detail?: { code?: unknown; job?: unknown; startedAt?: unknown; status?: unknown } } | null)?.detail : null;
+  const detail = reason instanceof RequestError ? (reason.body as { detail?: { code?: unknown; job?: unknown; startedAt?: unknown; /** "starting": asked for a moment ago, so its job can still be unknown. */ status?: unknown } } | null)?.detail : null;
   return detail?.code === "already_building" && typeof detail.job === "string" ? { job: detail.job, startedAt: typeof detail.startedAt === "string" ? detail.startedAt : null, waits: detail.status === "queued" } : null;
 }

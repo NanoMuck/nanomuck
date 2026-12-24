@@ -10,6 +10,8 @@ import threading
 import time
 import uuid
 from collections.abc import Collection
+from datetime import UTC, datetime
+from itertools import count
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -26,7 +28,7 @@ from nanomuckd.projects.parent_folder import (
     not_usable,
     parent_folder,
 )
-from nanomuckd.projects.plain_errors import json_fault
+from nanomuckd.projects.plain_errors import json_fault, unreadable
 from nanomuckd.projects.project_file import OLD_ENDING, PROJECT_ENDING, is_project_file
 from nanomuckd.projects.refusal import refusal
 from nanomuckd.projects.templates import KEEPS_OLD_ENDING, TEMPLATES
@@ -34,6 +36,8 @@ from nanomuckd.resource_files import shipped_file
 
 WINDOWS_MAX_PATH = 260  # MAX_PATH, including the terminating NUL
 IS_WINDOWS = os.name == "nt"
+# The settings as they were last read and were good, one record for each project file.
+LAST_GOOD = Path(".wafersmith", "last-good")
 
 
 def project_path_length(root: Path, name: str, template: Path) -> int:
@@ -79,6 +83,7 @@ class ProjectService:
         schema_path = shipped_file("project.schema.json", "schemas/project.schema.json")
         self._validator = Draft202012Validator(json.loads(schema_path.read_text(encoding="utf-8")))
         self._settings_lock = threading.Lock()
+        self._last_good: dict[Path, str] = {}
 
     def settings_schema(self) -> dict[str, Any]:
         return self._validator.schema
@@ -91,10 +96,7 @@ class ProjectService:
                 raise ProjectError("Project settings changed on disk. Reload before applying.")
             self._validate(descriptor)
             self._check_limits(descriptor)
-            self._atomic_write(
-                Path(current.descriptorPath), json.dumps(descriptor, indent=2) + "\n"
-            )
-            return self.open(current.descriptorPath)
+            return self._save(current.descriptorPath, descriptor)
 
     @staticmethod
     def _safe_relative(path: str) -> Path:
@@ -138,9 +140,10 @@ class ProjectService:
         area = descriptor.get("asic", {}).get("dieArea")
         if area and (area[2] <= area[0] or area[3] <= area[1]):
             raise ProjectError("Die area must have positive width and height")
-        for budget in verification.get("constraints", {}).get("ioDelays", {}).values():
+        for port, budget in verification.get("constraints", {}).get("ioDelays", {}).items():
             if budget["minNs"] > budget["maxNs"]:
-                raise ProjectError("I/O delay minimum exceeds maximum")
+                raise ProjectError(f"The times outside the chip for {port}: min is larger than "
+                                   "max.")
         if "analog" in descriptor:
             if descriptor["analog"].get("netlist"):
                 self._safe_relative(descriptor["analog"]["netlist"])
@@ -299,19 +302,76 @@ class ProjectService:
         if not is_project_file(path) or not path.is_file():
             raise ProjectError("Choose a NanoMuck project: a file that ends in .nanomuck, or in "
                                ".sbproj from an older version.")
-        try:
-            descriptor = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError) as error:
-            raise ProjectError(f"Cannot read project descriptor: {error}") from error
-        self._validate(descriptor)
+        _, descriptor = self._settings_in(path)
         return ProjectInfo(root=str(path.parent), descriptorPath=str(path), descriptor=descriptor)
+
+    def _settings_in(self, path: Path) -> tuple[str, dict]:
+        """The text of a project file and its settings, when both are good."""
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+            descriptor = json.loads(text)
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            raise ProjectError(unreadable(path.name, error)) from error
+        self._validate(descriptor)
+        return text, descriptor
+
+    def keep_good(self, project: ProjectInfo) -> None:
+        """Copy the settings that a run begins with. Opening never does: a project that is only
+        looked at stays as it is."""
+        path = Path(project.descriptorPath)
+        try:
+            text, _ = self._settings_in(path)
+        except ProjectError:
+            return
+        self._keep_last_good(path, text)
+
+    def _keep_last_good(self, path: Path, text: str) -> None:
+        """Copy good settings into the state folder, for the day when another program damages the
+        project file: the window offers them then. Only where something is written anyway, for a
+        saved change or a run. A copy that cannot be written stops nothing."""
+        name = LAST_GOOD / f"{path.name}.json"
+        if ".wafersmith" in path.parts or (self._last_good.get(path) == text
+                                           and (path.parent / name).is_file()):
+            return
+        try:
+            target = self._inside_root(str(path.parent), name.as_posix())
+            target.parent.mkdir(parents=True, exist_ok=True)
+            self._atomic_write(target, json.dumps({
+                "savedAt": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "text": text}))
+        except (ProjectError, OSError):
+            return
+        self._last_good[path] = text
+
+    def _keep_damaged(self, target: Path) -> None:
+        """A project file that cannot be opened stays beside the project, under a name that is not
+        one of a project, before other settings take its place."""
+        try:
+            self._settings_in(target)
+        except ProjectError:
+            damaged = target.read_bytes()
+        else:
+            return
+        for number in count(1):
+            other = f"{target.stem} damaged{f' {number}' if number > 1 else ''}.txt"
+            try:
+                with target.with_name(other).open("xb") as handle:
+                    handle.write(damaged)
+                return
+            except FileExistsError:
+                continue
 
     def replace_descriptor(self, project: ProjectInfo, descriptor: dict) -> ProjectInfo:
         """Validate and write a changed descriptor (used for records such as waivers that do
         not go through the settings editor)."""
         self._validate(descriptor)
-        self._atomic_write(Path(project.descriptorPath), json.dumps(descriptor, indent=2) + "\n")
-        return self.open(project.descriptorPath)
+        return self._save(project.descriptorPath, descriptor)
+
+    def _save(self, path: str, descriptor: dict) -> ProjectInfo:
+        text = json.dumps(descriptor, indent=2) + "\n"
+        self._atomic_write(Path(path), text)
+        saved = self.open(path)
+        self._keep_last_good(Path(saved.descriptorPath), text)
+        return saved
 
     def input_fingerprint(self, project: ProjectInfo) -> Fingerprint:
         """The digest of every file that a run of this project can read. ``groups`` says which part
@@ -517,7 +577,11 @@ class ProjectService:
                     f"{path} was changed by another program or window after it was read here. "
                     "Nothing was written.")
             target.parent.mkdir(parents=True, exist_ok=True)
+            if expected is None and is_project_file(target) and target.is_file():
+                self._keep_damaged(target)
             self._atomic_write(target, self._with_its_line_ends(target, content))
+            if is_project_file(target):
+                self._keep_last_good(target, content.removeprefix("\ufeff"))
 
     @staticmethod
     def _with_its_line_ends(target: Path, content: str) -> str:

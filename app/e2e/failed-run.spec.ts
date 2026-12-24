@@ -57,7 +57,7 @@ test("a simulation that fails seconds after its start is told as failed everywhe
   await row.getByRole("button", { name: "Open log" }).click();
   await expect(run(page).getByText(TOLD).first()).toBeVisible();
   await row.getByRole("button", { name: "Outputs" }).click();
-  await expect(page.getByText("This run wrote no files.")).toBeVisible();
+  await expect(page.getByText("This run has no files to show.")).toBeVisible();
 });
 
 test("what the RTL simulator said opens from the Analog and the Layout view too", async ({ page }) => {

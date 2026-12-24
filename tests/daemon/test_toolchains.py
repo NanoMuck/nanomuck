@@ -1715,7 +1715,8 @@ class FakeSimulations:
         return SimpleNamespace(id="sim-111111111111")
 
     async def wait(self, job_id):
-        return SimpleNamespace(id=job_id, status="succeeded")
+        return SimpleNamespace(id=job_id, status="succeeded",
+                               model_dump=lambda mode: {"id": job_id, "kind": "simulation"})
 
     async def cancel(self, job_id):
         return None

@@ -1177,6 +1177,31 @@ def test_an_accepted_build_with_no_check_behind_it_is_not_verified(at_stage3):
     assert row["status"] == "not_performed" and "no check result is recorded" in row["detail"]
 
 
+def test_a_run_that_makes_no_chip_is_not_the_build_of_the_lab(at_stage3):
+    """"Check the timing" is a build that ends after the gates. Alone it was shown as an accepted
+    build, and after an accepted one it took the place of it. The same goes for one block and for a
+    trial of an experiment."""
+    projects, info, root = at_stage3
+    lab = require_lab(projects, info)
+    check = {"run_options": {"toStep": "OpenROAD.STAPrePNR"}}
+    asic_run(projects, info, root, "asic-check", created=2, **check)
+    result = summary(projects, info, lab)
+    assert result["asic"] is None and result["resources"] == []
+    assert rows_of(result)["asic"]["detail"] == ("No LibreLane run has been recorded for this "
+                                                 "project.")
+    asic_run(projects, info, root, evidence={"accepted": True, "policy": "p",
+                                             "checks": [ROUTE_DRC]})
+    for status in ("succeeded", "failed", "running"):
+        for index in range(30):   # more of them than records that are looked at
+            fabricate(projects, info, f"asic-check{index}", "asic_flow", created=3 + index,
+                      status=status, **check)
+        fabricate(projects, info, "asic-block", "asic_flow", created=40, status=status,
+                  run_options={"block": "qmac"})
+        result = summary(projects, info, lab)
+        assert (result["asic"]["jobId"], result["asic"]["accepted"]) == ("asic-aaa", True), status
+        assert rows_of(result)["asic"]["status"] == "verified"
+
+
 def test_a_stale_or_unaccepted_asic_run_is_not_verified(at_stage3):
     projects, info, root = at_stage3
     asic_run(projects, info, root, status="failed", error="Build not accepted: setup",

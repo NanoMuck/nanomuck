@@ -1,6 +1,6 @@
 [package]
 name = "nanomuck"
-version = "0.5.0-rc.8"
+version = "0.5.0-rc.9"
 description = "Open-source hardware design workbench"
 authors = ["NanoMuck contributors"]
 edition = "2021"

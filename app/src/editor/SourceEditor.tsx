@@ -20,6 +20,11 @@ export function revertModel(path: string, saved: string) {
   if (model && !model.isAttachedToEditor()) model.setValue(saved);
 }
 
+/** Begins a new Undo history for a file on screen whose text another program changed: a step back would show the text from before. */
+export function newUndo(path: string, text: string) {
+  loaded?.editor.getModel(loaded.Uri.parse(modelUri(path)))?.setValue(text);
+}
+
 /** A kept model is shown again only when it holds the text to show, from this showing of the project. */
 function dropStale(monaco: Monaco, path: string, load: number, text: string) {
   const model = monaco.editor.getModel(monaco.Uri.parse(modelUri(path)));

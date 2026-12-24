@@ -2,23 +2,28 @@
 
 A tool that ended well may still have found something: three warnings, a limit that belongs to
 another analysis, a crossing of two clocks. ``verdict`` reads the report beside ``job.json`` once
-and answers for the overview, the run list and every window. It imports nothing of the service:
-guide, overview and pipeline all use it.
+and answers for the overview, the run list and every window. It imports only ``bench_words``,
+``clock_net`` and ``proof_words``, which import nothing of the service: guide, overview and
+pipeline all use it.
 
 ``checked`` is False when the run ended well and nothing was compared with anything: such a run is
-finished, not passed.
+finished, not passed. A simulator ends well, too, when the test itself prints that it failed: such
+a run has the status "succeeded" and the state "failed".
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from functools import lru_cache
+from functools import lru_cache, wraps
 from pathlib import Path
 from typing import Any
+
+from nanomuckd import bench_words, proof_words
+from nanomuckd.clock_net import WHY, and_so_on, bridged, memories_said, shown_said
 
 MAX_REPORT_BYTES = 2 * 1024 * 1024
 MAX_FINDINGS = 50
@@ -44,7 +49,8 @@ class Finding:
 
 @dataclass(frozen=True)
 class Verdict:
-    """``state`` is "passed" or "review"; ``short`` are a few words for a row of a list."""
+    """``state`` is "passed", "review" or, for a simulation whose test says so, "failed";
+    ``short`` are a few words for a row of a list."""
 
     state: str
     detail: str
@@ -104,9 +110,25 @@ def current_run(jobs: Iterable[dict[str, Any]], *,
         (job for job in jobs if job.get("status") == "cancelled"), key=started, default=None)
 
 
-def verdict(job: dict[str, Any], root: Path) -> Verdict | None:
+def _with_remarks(judge: Callable[..., Verdict | None]) -> Callable[..., Verdict | None]:
+    """What was open when the run began (start_checks.remarks) belongs to its result. A module that
+    stands in two files: the run took one of them, so it is not plainly passed."""
+    @wraps(judge)
+    def judged(job: dict[str, Any], root: Path, tests: Collection[str] = ()) -> Verdict | None:
+        said, open_ = judge(job, root, tests), job.get("remarks") or []
+        if said is None or not open_:
+            return said
+        double = said.state == "passed" and any(one.get("id") == "double" for one in open_)
+        return replace(said, state="review" if double else said.state, detail=" ".join(
+            [said.detail, *(one.get("text", "") for one in open_)]))
+    return judged
+
+
+@_with_remarks
+def verdict(job: dict[str, Any], root: Path, tests: Collection[str] = ()) -> Verdict | None:
     """The result of a run that succeeded, from its report. None: no report is made for this kind,
-    so its status says all there is."""
+    so its status says all there is. ``tests`` are the project's test files (``bench_files``): a
+    check of a simulation can stand in a model beside its test bench."""
     kind, mode = str(job.get("kind")), check_mode(job)
     if kind == "microfabrication":
         return _mask_file(job.get("ruleResults"))
@@ -118,21 +140,22 @@ def verdict(job: dict[str, Any], root: Path) -> Verdict | None:
         found = path.stat()
     except OSError:
         found = None
+    words = _test_words(job, Path(root), tests) if kind == "simulation" else ()
     if found is None:
         # A simulation without limits writes none, and one from before this report had none.
         return _without_limits() if name == "checks.json" else (
-            None if kind == "simulation" else NO_REPORT)
+            NO_REPORT if kind != "simulation" else _simulation({}, *words) if words else None)
     if found.st_size > MAX_REPORT_BYTES:
         return replace(NO_REPORT, detail="The report of this run is too long to read, so its "
                                          "result is not known.")
-    return _judged(mode or kind, str(path), found.st_mtime_ns, found.st_size)
+    return _judged(mode or kind, str(path), found.st_mtime_ns, found.st_size, words)
 
 
 @lru_cache(maxsize=512)
-def _judged(kind: str, path: str, _changed: int, _size: int) -> Verdict:
+def _judged(kind: str, path: str, _changed: int, _size: int, words: tuple = ()) -> Verdict:
     try:
         report = json.loads(Path(path).read_text(encoding="utf-8"))
-        return JUDGES[kind](report)
+        return JUDGES[kind](report, *words)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         return replace(NO_REPORT, detail="The report of this run cannot be read, so its result is "
                                          "not known.", short="Report not readable")
@@ -241,12 +264,79 @@ def _samples(report: dict) -> Verdict:
                    counts={"samples": samples, "passed": inside}, short=said)
 
 
-def _simulation(report: dict) -> Verdict:
-    said = ["RTL simulation passed."]
+HOW_TO_SAY = ('Let it call $fatal(1, "what is wrong") when a value is wrong, and print PASS at the '
+              "end.")
+
+
+def bench_files(descriptor: dict[str, Any]) -> tuple[str, ...]:
+    """The test files on the project's list, for ``verdict``."""
+    return tuple(str(name).replace("\\", "/").removeprefix("./")
+                 for name in (descriptor.get("design") or {}).get("testbenches") or [])
+
+
+@lru_cache(maxsize=8)
+def _record(path: str, _changed: int, _size: int) -> dict[str, Any]:
+    try:
+        saved = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        saved = None
+    return saved if isinstance(saved, dict) else {}
+
+
+_SPOKEN: dict[tuple, tuple] = {}   # a finished run says the same at every look, and logs are long
+
+
+def _test_words(job: dict[str, Any], root: Path, tests: Collection[str]) -> tuple:
+    """What the test said of itself, for ``_simulation``. Empty: its lines are not known."""
+    if not job.get("logs"):  # the pipeline keeps the records without them
+        path = root / ".wafersmith" / "runs" / str(job.get("id")) / "job.json"
+        try:
+            found = path.stat()
+        except OSError:
+            return ()
+        job = _record(str(path), found.st_mtime_ns, found.st_size)
+    if not (logs := job.get("logs")):
+        return ()
+    key = (str(root), job.get("id"), job.get("completedAt"), len(logs), logs[-1])
+    if (known := _SPOKEN.get(key)) is None:
+        if len(_SPOKEN) >= 512:
+            _SPOKEN.clear()
+        lines = bench_words.printed(job)
+        known = _SPOKEN[key] = () if lines is None else (bench_words.said(lines),)
+    if not known:
+        return ()
+    said, = known
+    return (said, said is not None or bench_words.can_stop(root, job, tests),
+            len(logs) >= bench_words.LINES_KEPT)
+
+
+def _simulation(report: dict, said: bench_words.Said | None = None, stops: bool | None = True,
+                cut: bool = False) -> Verdict:
+    """``stops``: a silent test could have stopped the simulator, which ended without an error."""
+    notes = [str(note) for note in report.get("frames") or []]
+    line = said.line[:200] if said else ""
+    if said and said.state == "failed":
+        end = "" if line.endswith((".", "!", "?")) else "."
+        text = f"The test says that it failed: {line}{end}"
+        return Verdict("failed", " ".join([text, *notes]), findings=(Finding(
+            "error", text, hint="Open Run output and read what the test printed before this line."),
+            ), short="The test says that it failed")
+    if cut:
+        notes.append(f"The log is long: only its last {bench_words.LINES_KEPT} lines were read.")
+    if said and said.state == "unsure":
+        then = f' and then "{said.later[:200]}"' if said.later else ""
+        return Verdict("passed", " ".join([
+            f'Finished. The test printed "{line}"{then}. NanoMuck cannot tell from this whether it '
+            f"passed. {HOW_TO_SAY}", *notes]), checked=False, short="Result not clear")
+    if not said and not stops:
+        return Verdict("passed", " ".join([
+            "Finished. The test did not say whether it passed.",
+            *([] if stops is None else [HOW_TO_SAY]), *notes]),
+            checked=False, short="The test did not say")
+    good = ["RTL simulation passed."]
     if last := str(report.get("lastLine") or "").strip():
-        said.append(f"Last line of the test: {last}{'' if last.endswith(('.', '!', '?')) else '.'}")
-    said += [str(note) for note in report.get("frames") or []]
-    return Verdict("passed", " ".join(said))
+        good.append(f"Last line of the test: {last}{'' if last.endswith(('.', '!', '?')) else '.'}")
+    return Verdict("passed", " ".join([*good, *notes]))
 
 
 def _proof(report: dict, good: str) -> Verdict:
@@ -255,30 +345,124 @@ def _proof(report: dict, good: str) -> Verdict:
     return Verdict("passed", good + _not_inside(report))
 
 
+def _rules(report: dict) -> Verdict:
+    if report["passed"] is not True or not isinstance(report.get("rules"), list):
+        return _proof(report, "The formal check passed.")  # an earlier version names no rules
+    said = proof_words.judged(report)
+    return Verdict(**{**said, "findings": tuple(Finding(**item) for item in said["findings"])})
+
+
 def _not_inside(report: dict) -> str:
     own = report.get("ownBlocks") or []
     return f" {', '.join(own)}: not looked inside." if own else ""
 
 
-INPUT_CLOCKS = "Project settings, Digital verification, cdc, inputDomains"
+INPUT_CLOCKS = "Project settings, Digital verification, Clock of each input"
 
 
 def _open_resets(report: dict) -> list[dict]:
-    """The asynchronous resets that no pair of registers brings to the clock, each once."""
+    """The asynchronous resets that do not end in step with the clock of their register, each once.
+    A report of an earlier version says only which pairs of registers bring a reset to a clock."""
     released = [item["releaseBits"] for item in report.get("resetSynchronizerCandidates") or []]
     stages = {item[stage] for item in report.get("resetSynchronizerCandidates") or []
               for stage in ("firstStage", "secondStage")}
     found: dict[tuple, dict] = {}
     for item in report.get("resets") or []:
-        if (item["kind"] == "ARST" and item["cell"] not in stages
-                and item["bits"] not in released):
-            found.setdefault(tuple(item["bits"]), item)
+        if item["kind"] != "SRST" and not item.get(
+                "inStep", item["cell"] in stages or item["bits"] in released):
+            # A net without a name is said by its register, which can have two of them.
+            net = [item["register"]] if item.get("register") and not item.get("reset") else (
+                item["bits"])
+            own_words = item["ends"] if item.get("ends") in {"clock", "logic"} else None
+            found.setdefault((*net, own_words), item)
     return list(found.values())
 
 
-def _unknown_cells(report: dict) -> list[str]:
-    return sorted(set(report.get("unsupportedCells") or [])
-                  - set(report.get("ownBlockInstances") or []))
+def _reset_point(item: dict) -> Finding:
+    file, line = _source(item.get("source"))
+    name = (f"The reset {item['reset']}" if item.get("reset") else
+            f"The reset of the register {item.get('register', item['cell'])}")
+    clock = f"the clock {item['clock']}" if item.get("clock") else "its clock"
+    said, todo = {
+        "clock": (f"{name} comes from another clock and works on a register of {clock}.",
+                  f"Bring its end to {clock} with two registers in a row that work with {clock}."),
+        "logic": (f"{name} is made by logic, and logic can switch for a moment while its inputs "
+                  "change. That resets, too.", "Let a register give the reset."),
+    }.get(item.get("ends"), (
+        f"{name} ends at any time, not in step with the clock.",
+        "Bring its end to the clock with two registers in a row, or make sure that the clock "
+        "stands still while it ends."))
+    return Finding("warning", said, file, line, "reset", todo)
+
+
+def _unknown_cells(report: dict) -> list[dict]:
+    """What the review cannot read, each once: the words of a memory can be latches of one name."""
+    own = report.get("ownBlockInstances") or []
+    named = {item["cell"]: item for item in report.get("notRead") or []}
+    cells = sorted(set(report.get("unsupportedCells") or []) - set(own))
+    found = [{**named.get(cell, {}), "name": named.get(cell, {}).get("name", cell)}
+             for cell in cells]
+    return list({(item["name"], item.get("file"), item.get("line")): item
+                 for item in found}.values())
+
+
+def _cell_point(item: dict) -> Finding:
+    """One thing that the review cannot read. Reports of earlier versions have only its name."""
+    name = item["name"]
+    said = {
+        "latch": (f"{name} is a latch. It has no clock, so the review cannot say when it changes.",
+                  "Often it is an accident: an if without else. Give it a value in every case, or "
+                  "write it in a block with a clock."),
+        "memory": (f"The memory {name} is written without a clock, so the review cannot say when "
+                   "its contents change.", "Write it in a block with a clock."),
+    }.get(item.get("kind"), (
+        f"The review cannot read {name}, so nothing is known about the clocks in it.",
+        "Check by hand which clock its signals belong to." if item.get("kind") else
+        "This run is from an earlier version. Run it again: the review reads memories now."))
+    return Finding("warning", said[0], item.get("file"), item.get("line"), "cell", said[1])
+
+
+def _memory_point(item: dict) -> Finding:
+    """A memory that is written with one clock and read with another: right only in a FIFO or when
+    it stands still, and the structure does not tell."""
+    links = item.get("synchronised") or []
+    both = len({link["to"] for link in links}) > 1
+    plain = [link["signal"] for link in links if link["bits"] > 1 and not link["gray"]]
+    writers = item["writeClocks"]
+    said = (f"The memory {item['memory']} is written with the clock{'s' * (len(writers) > 1)} "
+            + and_so_on(writers)
+            + (f" and read with the clock {item['readClock']}." if item["readClock"] else "."))
+    if plain:
+        todo = (f"Send {and_so_on(plain)} over in Gray code. Then check that a word is read only "
+                "after it was written.")
+    elif both:
+        todo = ("You have to judge this one. It is right when a word is read only after it was "
+                "written: check the signals for full and empty.")
+    else:
+        todo = ("This is right only when the memory stands still while it is read. Else use a FIFO "
+                "that sends both pointers over in Gray code, each through two registers in a row.")
+    bridge = bridged(item)
+    return Finding("warning", f"{said} {bridge[0].upper()}{bridge[1:]}.", item.get("file"),
+                   item.get("line"), "memory", todo)
+
+
+def _crossing_hint(item: dict) -> str:
+    bits = item.get("bits") or 1
+    if item.get("shownBy"):
+        return f"{shown_said(item['signal'], item['second'], item['shownBy'])}."
+    if not item.get("synchronizerCandidate"):
+        why = WHY[item["why"]][1].format(item.get("signal") or "it") if item.get("why") else ""
+        return (f"{why} Take one bit over with two registers in a row, several bits with a "
+                "handshake or a FIFO.").lstrip()
+    if bits == 1:
+        return ("Two registers in a row take it over. Check that it is one single bit, not a part "
+                "of a number.")
+    if item.get("gray"):
+        return (f"Two registers in a row take its {bits} bits over, and they are in Gray code. "
+                "Check that the number behind it moves by one step at a time.")
+    return (f"Two registers in a row take its {bits} bits over, and no Gray code was found. The "
+            "bits can arrive one clock apart: when they are one number, a wrong one can be read. "
+            "Then use Gray code or a handshake.")
 
 
 def _source(place: Any) -> tuple[str | None, int | None]:
@@ -303,20 +487,9 @@ def _review_points(report: dict) -> list[Finding]:
                 "A signal goes from one clock to another"
                 + (f", at the register {item['cell']}." if item.get("cell") else "."))
         points.append(Finding(
-            "warning", said, file, line, "crossing",
-            "Two registers in a row take it over. Check that it is one single bit, not a part of "
-            "a number." if item.get("synchronizerCandidate") else
-            "Take one bit over with two registers in a row, several bits with a handshake or a "
-            "FIFO."))
-    for item in _open_resets(report):
-        file, line = _source(item.get("source"))
-        points.append(Finding(
-            "warning", f"The reset {item['reset']} ends at any time, not in step with the clock."
-            if item.get("reset") else
-            f"The reset of the register {item['cell']} ends at any time, not in step with the "
-            "clock.", file, line, "reset",
-            "Bring its end to the clock with two registers in a row, or make sure that the clock "
-            "stands still while it ends."))
+            "warning", said, file, line, "crossing", _crossing_hint(item)))
+    points += [_memory_point(item) for item in report.get("memoryCrossings") or []]
+    points += [_reset_point(item) for item in _open_resets(report)]
     for text in report.get("configurationFindings") or []:
         unknown = re.fullmatch(r"Unknown clock domain (\S+) for (\S+)", text)
         wrong = re.fullmatch(r"Domain declaration is not an input: (\S+)", text)
@@ -325,23 +498,37 @@ def _review_points(report: dict) -> list[Finding]:
             "of the design." if unknown else f"The settings give {wrong[1]} a clock, and it is no "
             "input of the design." if wrong else text, code="setting",
             hint=f"Correct it in {INPUT_CLOCKS}."))
-    points += [Finding("warning", f"The review cannot read {name}, so nothing is known about the "
-                       "clocks in it.", code="cell",
-                       hint="Check by hand which clock its signals belong to.")
-               for name in _unknown_cells(report)]
+    points += [_cell_point(item) for item in _unknown_cells(report)]
     points += [Finding("warning", f"{item['register']} has a start value and no "
                        f"{'sure reset' if item.get('maybe') else 'reset'}. A chip does not load "
                        "start values.", item.get("file"), item.get("line"),
                        "start-value", "Set the value in the reset.")
                for item in report.get("startValues") or []]
+    if bare := report.get("withoutReset"):
+        one = len(bare) == 1
+        points.append(Finding(
+            "warning", f"{and_so_on([item['register'] for item in bare])} "
+            f"{'has' if one else 'have'} no reset, and other registers have one. After power-up "
+            f"{'it' if one else 'they'} can have any value, and nothing sets "
+            f"{'it' if one else 'them'}.", bare[0].get("file"), bare[0].get("line"), "no-reset",
+            f"Give {'it' if one else 'them'} a value in the reset. It may stay so when every value "
+            "is right to begin with, as in a counter that only makes a light blink."))
     resets = {item.get("reset") for item in report.get("resets") or []}
     if inputs := [name for name in report.get("unclassifiedInputs") or [] if name not in resets]:
+        clock = next(iter((report.get("proposedInputDomains") or {}).values()), None)
         points.append(Finding(
             "info", f"No clock is named for {_count(len(inputs), 'input')}: {_some(inputs)}. The "
             f"review cannot say if {'it changes' if len(inputs) == 1 else 'they change'} in step "
             "with the clock.", code="input",
-            hint=f"Name it in {INPUT_CLOCKS}: the clock port, or async for a button or a "
+            hint=f"This design has one clock. Choose {clock} for each input that changes in step "
+                 f"with it, and async for a button or a switch: {INPUT_CLOCKS}." if clock else
+                 f"Name it in {INPUT_CLOCKS}: the clock port, or async for a button or a "
                  "switch."))
+    if said := memories_said(report):
+        points.append(Finding("info", f"{said}.", code="memory"))
+    if own := report.get("ownBlocks"):
+        points.append(Finding("info", f"The review did not look inside {and_so_on(own)}: only the "
+                              "pins are known.", code="block"))
     return points
 
 
@@ -364,15 +551,15 @@ def _draft_points(report: dict) -> list[Finding]:
             points.append(Finding(
                 "warning", f"The delay for {text.rpartition(': ')[2]} is left out: it is no plain "
                 "input or output of the design.", code="delay",
-                hint="Correct it in Project settings, Digital verification, constraints, "
-                     "ioDelays."))
+                hint="Remove it in Project settings, Digital verification, Times outside the "
+                     "chip."))
         elif text.startswith("No delay budget declared for "):
             open_ports.append(text.removeprefix("No delay budget declared for "))
     if open_ports:
         points.append(Finding(
             "info", f"No delay is set for {_count(len(open_ports), 'pin')}: {_some(open_ports)}.",
-            code="delay", hint="Say in Project settings, Digital verification, constraints, "
-            "ioDelays how much time the parts around the chip need, or write it into the draft."))
+            code="delay", hint="Say in Project settings, Digital verification, Times outside the "
+            "chip, how much time the parts around the chip need."))
     return points
 
 
@@ -387,7 +574,8 @@ def report_items(mode: str, report: dict) -> list[dict[str, Any]]:
     points, name = ((_review_points(report), "Clock and reset review") if mode == "cdc"
                     else (_draft_points(report), "Draft constraints"))
     return [{"severity": item.severity, "text": item.message, "file": item.file,
-             "line": item.line, "todo": item.hint} for item in _cut(points, name)]
+             "line": item.line, "todo": item.hint, "code": item.code}
+            for item in _cut(points, name)]
 
 
 def _crossings(report: dict) -> Verdict:
@@ -397,14 +585,20 @@ def _crossings(report: dict) -> Verdict:
              (len(_unknown_cells(report)), "cell the review cannot read",
               "cells the review cannot read"),
              (len(report.get("startValues") or []), "start value without a reset",
-              "start values without a reset")]
+              "start values without a reset"),
+             (len(report.get("withoutReset") or []), "register without a reset",
+              "registers without a reset"),
+             (len(report.get("memoryCrossings") or []), "memory between two clocks",
+              "memories between two clocks")]
     beside = _not_inside(report)
     counts = {"crossings": parts[0][0], "resets": parts[1][0], "settings": parts[2][0],
-              "unknownCells": parts[3][0], "startValues": parts[4][0]}
+              "unknownCells": parts[3][0], "startValues": parts[4][0],
+              "withoutReset": parts[5][0], "memories": parts[6][0]}
     named = [_count(*part) for part in parts if part[0]]
     if not named:
-        return Verdict("passed", "Clock and reset review: nothing found. It reads the structure "
-                       f"and is no proof.{beside}", counts=counts, short="Nothing found")
+        looked = f" {said}." if (said := memories_said(report)) else ""
+        return Verdict("passed", f"Clock and reset review: nothing found.{looked} It reads the "
+                       f"structure and is no proof.{beside}", counts=counts, short="Nothing found")
     said = " and ".join([", ".join(named[:-1]), named[-1]] if len(named) > 1 else named)
     points = [item for item in _review_points(report) if item.severity == "warning"]
     if not isinstance(report.get("items"), list):  # it names cells of the netlist, not signals
@@ -425,7 +619,7 @@ def _draft(report: dict) -> Verdict:
 JUDGES = {
     "rtl_lint": _lint, "monte_carlo": _samples, "simulation": _simulation,
     **dict.fromkeys(("analog_simulation", "post_layout_simulation", "rc_transient"), _limits),
-    "formal": lambda report: _proof(report, "The formal check passed."),
+    "formal": _rules,
     "equivalence": lambda report: _proof(report, "Both circuits do the same."),
     "cdc": _crossings, "constraints": _draft,
 }

@@ -44,6 +44,7 @@ LOOK_SECONDS = 5.0
 LOOKS = 3                  # so many looks in a row without a program, a window and work
 SOCKET_SECONDS = 2.0       # the connection of a window that has just closed needs a moment
 STOP_SECONDS = 660.0       # a cancelled chip build brings its finished steps into the project first
+ANSWER_SECONDS = 20.0      # a stop waits so long for Linux to answer a run that only starts
 END_SECONDS = 20.0         # then the process ends hard, whatever still holds it
 
 State = Literal["ending", "stopping", "finishing", "in_use", "not_ours"]
@@ -234,10 +235,13 @@ async def stop_all(
     managers: Callable[[], Iterable[Manager]],
     installs: Iterable[Any] = (),
     limit: float = STOP_SECONDS,
+    end_questions: Callable[[], Any] = lambda: None,
+    patience: float = ANSWER_SECONDS,
 ) -> None:
     """Cancel what runs now and wait until it has ended. Pipelines and experiments first: they
     would otherwise start their next job. A tool installation is never stopped. What a window
-    starts after this moment is not touched."""
+    starts after this moment is not touched. A run that is only starting still asks Linux for its
+    tools; when Linux hangs, no answer comes, so after ``patience`` its questions are ended."""
     keep = [item for item in installs if item is not None]
 
     async def ask(cancel: Awaitable[Any], what: str) -> None:
@@ -271,8 +275,13 @@ async def stop_all(
         if job_id in asked:
             await ask(manager.cancel(job_id), job_id)
     until = time.monotonic() + limit
+    ran = time.monotonic()
     while time.monotonic() < until:
         now = jobs()
+        if any(job_id not in getattr(manager, "_starting", ()) for job_id, manager in now.items()):
+            ran = time.monotonic()         # a real run: it brings its finished steps in first
+        elif time.monotonic() - ran > patience:
+            end_questions()                # again and again: a start asks one after the other
         # The job an experiment was creating while it was cancelled.
         for record in records:
             for job_id in {item.jobId for item in record.candidates if item.jobId in now} - asked:

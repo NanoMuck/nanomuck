@@ -12,7 +12,14 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from nanomuckd import project_trust
 from nanomuckd.declared_files import existing, inside, places
 from nanomuckd.design_hierarchy import module_names
-from nanomuckd.hdl import data_files, dependencies, posix_path
+from nanomuckd.hdl import (
+    called_data,
+    data_files,
+    dependencies,
+    is_written,
+    plain_name,
+    posix_path,
+)
 from nanomuckd.projects import ProjectError
 from nanomuckd.projects.project_file import ENDINGS, PROJECT_ENDING
 
@@ -258,12 +265,9 @@ def memory_file(project, projects, name, source, built):
     A simulation gets the listed files under their path in the project and under their bare name
     (hdl.stage_data_files). The chip build, for a source that is ``built`` into the chip, gets them
     only under their path: Yosys reads the name from the project folder and then from the folder of
-    the source."""
-    name = re.sub(r"^(?:\./)+", "", name)
+    the source. A file in one of these two places needs no list (hdl.called_data)."""
+    name = plain_name(name)
     folder, last = posixpath.dirname(source), name.replace("\\", "/").rpartition("/")[2]
-
-    def written(file):
-        return file == name or "/" not in name and PurePosixPath(file).name == name
 
     def built_from(file):
         return not built or file in {name, posixpath.join(folder, name)}
@@ -273,13 +277,15 @@ def memory_file(project, projects, name, source, built):
                 f'its folder, for example "{files[0]}".', None)
 
     listed = data_files(project)
-    fits = [name] if name in listed else [file for file in listed if written(file)]
+    fits = [name] if name in listed else [file for file in listed if is_written(file, name)]
     if len(fits) > 1:
         return one_of(fits)
     if fits:   # a listed file that is gone is said once
         return None if built_from(fits[0]) or not (Path(project.root) / fits[0]).is_file() else (
             f"A simulation finds {name}, the chip build does not: it lies in "
             f"{posixpath.dirname(fits[0])}/. Move it beside {source}.", None)
+    if called_data(project, projects, source, name):
+        return None
     beside = (Path(project.root) / source).parent
     found = next(filter(None, (inside(project, file) for file in places(project, name, beside))),
                  None)
@@ -302,13 +308,12 @@ def memory_file(project, projects, name, source, built):
             near = posixpath.dirname(same[0]) == folder
             return (f'The project has {same[0]}. Write "{last if near else same[0]}" in place of '
                     f"{name}.", None if same[0] in listed else same[0])
-    if written(found) and not built_from(found):
+    if is_written(found, name) and built:
         return (f"The data file {name} lies in {posixpath.dirname(found)}/, and the chip build "
-                f"does not look there. Move it beside {source}, then put it on the project's "
-                "list.", None)
-    if written(found):
-        return (f"The data file {found} is in the project folder, but not on the project's list, "
-                "so a simulation does not find it. Add it to the list.", found)
+                f"does not look there. Move it beside {source}.", None)
+    if is_written(found, name):
+        return (f"The data file {name} lies in {posixpath.dirname(found)}/. A simulation finds it "
+                "there only when it is on the project's list. Add it to the list.", found)
     return (f'Not every tool finds "{name}". Write "{found}" there, the path from the project '
             "folder.", None if found in listed else found)
 

@@ -16,7 +16,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import test_ihp_toolchain
 from nanomuckd.adapters.verilator import default_timescale
-from nanomuckd.experiments.parameters import ASIC_PARAMETERS, caution
+from nanomuckd.experiments.parameters import ASIC_PARAMETERS, applicability
 from nanomuckd.projects import ProjectService
 from nanomuckd.targets.tt_export import export_repository
 from test_tt_carry import _accepted_build, _ready
@@ -243,9 +243,9 @@ def test_an_experiment_with_the_clock_really_changes_the_clock() -> None:
     """A fixed period in the timing file would win over every variant."""
     projects = ProjectService()
     clock = next(spec for spec in ASIC_PARAMETERS if spec.id == "asic.clock.periodNs")
-    for name, warned in (("build-experiment", False), ("counter", True)):
+    for name, works in (("build-experiment", True), ("counter", False)):
         project = projects.open(str(folder(name) / f"{name}.sbproj"))
-        assert bool(caution(clock, project.descriptor, projects, project.root)) is warned
+        assert applicability(clock, project.descriptor, project)[0] is works
 
 
 def test_the_queue_has_no_array_and_its_proof_is_complete() -> None:

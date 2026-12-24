@@ -1,5 +1,6 @@
 """One answer per report: what a run that ended well really says."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -232,3 +233,96 @@ def test_a_review_of_an_earlier_version_is_one_point_that_asks_for_a_new_run(tmp
     assert (point.severity, point.message, point.hint, point.file) == (
         "warning", "Clock and reset review: 1 crossing and 1 reset to look at. This run is from an "
         "earlier version.", "Run it again to see where.", None)
+
+
+# ------------------------------------------------------------------- what a test says of itself
+
+HOW = 'Let it call $fatal(1, "what is wrong") when a value is wrong, and print PASS at the end.'
+
+
+def simulated(root: Path, printed: list[str], bench: str = "$display(1);", *, name: str = "sim-1",
+              command: str = "vvp -N simulation.vvp", **more) -> dict:
+    """The record of a test that ended with 0, with the report that the simulator run writes."""
+    (root / "tb").mkdir(parents=True, exist_ok=True)
+    text = f"module tb;\ninitial begin\n{bench}\n$finish;\nend\nendmodule\n".encode()
+    (root / "tb" / "tb.sv").write_bytes(text)
+    job = saved(root, "simulation-report.json", "simulation", name,
+                {"lastLine": printed[-1] if printed else "", "frames": []})
+    job |= {"benchId": "tb", "commands": [["iverilog", "tb/tb.sv"], command.split()],
+            "inputFingerprint": {"tb/tb.sv": hashlib.sha256(text).hexdigest()},
+            "logs": ["$ iverilog tb/tb.sv", f"$ {command}", *printed], **more}
+    (root / ".wafersmith" / "runs" / name / "job.json").write_text(json.dumps(job),
+                                                                   encoding="utf-8")
+    return job
+
+
+@pytest.mark.parametrize(("printed", "line"), [
+    (["check 1", "FAIL: 153 errors"], "FAIL: 153 errors."),
+    (["FAIL: address 00 ack_error 0", "PASS: end"], "FAIL: address 00 ack_error 0."),
+    (["Test failed"], "Test failed."),
+    (["ERROR: got 3!"], "ERROR: got 3!"),
+])
+def test_a_test_that_says_it_failed_has_not_passed(tmp_path, printed, line):
+    """It ended with 0, and was green with "Last line of the test: FAIL: 153 errors"."""
+    said = verdict(simulated(tmp_path, printed, "$fatal(1);"), tmp_path)
+    assert (said.state, said.checked) == ("failed", True)
+    assert said.detail == f"The test says that it failed: {line}"
+    assert said.short == "The test says that it failed"
+    (point,) = said.findings
+    assert (point.severity, point.message) == ("error", said.detail) and "Run output" in point.hint
+
+
+@pytest.mark.parametrize("printed", [[], ["x = 1", "error=0"]])
+def test_a_test_that_compares_nothing_is_finished_and_not_passed(tmp_path, printed):
+    said = verdict(simulated(tmp_path, printed), tmp_path)
+    assert (said.state, said.checked, said.findings) == ("passed", False, ())
+    assert said.detail == f"Finished. The test did not say whether it passed. {HOW}"
+    assert said.short == "The test did not say"
+
+
+def test_a_silent_test_that_could_have_stopped_the_simulator_has_passed(tmp_path):
+    """The simulator ended with 0, so no $fatal was reached: this is no guess from words."""
+    said = verdict(simulated(tmp_path, ["x = 1"], "if (x) $fatal(1);"), tmp_path)
+    assert (said.state, said.checked) == ("passed", True)
+    assert said.detail == "RTL simulation passed. Last line of the test: x = 1."
+    # Its test is another one now, so what it could do then is not known.
+    job = simulated(tmp_path, ["x = 1"], "if (x) $fatal(1);")
+    (tmp_path / "tb" / "tb.sv").write_text("module tb; endmodule", encoding="utf-8")
+    said = verdict(job, tmp_path)
+    assert (said.checked, said.detail) == (
+        False, "Finished. The test did not say whether it passed.")
+
+
+def test_what_cannot_be_judged_is_neither_red_nor_green(tmp_path):
+    said = verdict(simulated(tmp_path, ["11 of 12 tests passed"], "$fatal(1);"), tmp_path)
+    assert (said.state, said.checked, said.short) == ("passed", False, "Result not clear")
+    assert said.detail == ('Finished. The test printed "11 of 12 tests passed". NanoMuck cannot '
+                           f"tell from this whether it passed. {HOW}")
+    said = verdict(simulated(tmp_path, ["ERROR: got 3", "PASS"]), tmp_path)
+    assert said.checked is False and said.state == "passed"
+    assert said.detail == ('Finished. The test printed "ERROR: got 3" and then "PASS". NanoMuck '
+                           f"cannot tell from this whether it passed. {HOW}")
+
+
+def test_a_test_that_says_it_passed_keeps_its_words(tmp_path):
+    said = verdict(simulated(tmp_path, ["PASS: 20 checks", "bye"]), tmp_path)
+    assert (said.state, said.checked, said.findings) == ("passed", True, ())
+    assert said.detail == "RTL simulation passed. Last line of the test: bye."
+
+
+def test_a_record_without_its_log_is_read_from_the_folder(tmp_path):
+    """The pipeline keeps the records without their logs."""
+    job = simulated(tmp_path, ["FAIL: 2 errors"])
+    del job["logs"]
+    assert verdict(job, tmp_path).state == "failed"
+    # A run from before the report has its log, too.
+    (tmp_path / ".wafersmith" / "runs" / "sim-1" / "simulation-report.json").unlink()
+    assert verdict(job, tmp_path).state == "failed"
+
+
+def test_a_long_log_says_how_much_of_it_was_read(tmp_path):
+    job = simulated(tmp_path, ["x = 1"] * 4999 + ["PASS"])
+    job["logs"] = job["logs"][-5000:]
+    said = verdict(job, tmp_path)
+    assert said.state == "passed" and said.detail.endswith(
+        "The log is long: only its last 5000 lines were read.")

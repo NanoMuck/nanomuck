@@ -69,6 +69,55 @@ describe("run output panel", () => {
     expect(card().querySelector("p")!.textContent).toBe("1 of 2 limits failed.");
   });
 
+  it("a test that printed FAIL is red, although the simulator ended well", async () => {
+    const done = job("sim-1", "succeeded", { logs: ["compiling", "FAIL: got 3", "- finish"] });
+    const recorded = { kind: "simulation", label: "RTL simulation", state: "failed", status: "succeeded", checked: true, job: "sim-1", detail: "The test says that it failed: FAIL: got 3." } as ProjectResult;
+    const card = () => host().querySelector(".simulation-result")!, word = () => host().querySelector(".job-status")!.textContent;
+    await render({ job: done }); // the report is not read yet: nobody says that it passed or failed
+    expect([word(), card().className, card().querySelector("strong")!.textContent]).toEqual(["Finished", "simulation-result finished", "Simulation finished"]);
+    await render({ job: done, recorded });
+    expect([word(), card().className, card().querySelector("strong")!.textContent]).toEqual(["Failed", "simulation-result failed", "The test failed"]);
+    expect(card().querySelector("p")!.textContent).toBe("The test says that it failed: FAIL: got 3.");
+    expect(card().textContent).not.toContain("a finished run is not");
+    expect(host().querySelector<HTMLDetailsElement>(".simulation-technical")!.open, "what the test printed is on the screen").toBe(true);
+    await render({ job: done, recorded: { ...recorded, state: "passed", checked: false, detail: "Finished. The test did not say whether it passed." } });
+    expect([word(), card().className]).toEqual(["Finished", "simulation-result finished"]);
+    expect(card().querySelector("p")!.textContent).toBe("Finished. The test did not say whether it passed.");
+  });
+
+  it("what was open when the run began stands with it, and only once", async () => {
+    const text = "The module alu stands in rtl/alu.v and rtl/alu_new.v with different text. This run used rtl/alu.v.", count = () => host().textContent!.split(text).length - 1;
+    const remarks = [{ id: "double", text }];
+    await render({ job: job("sim-1", "running", { remarks }) });
+    expect(count()).toBe(1);
+    await render({ job: job("sim-1", "succeeded", { remarks }), recorded: { kind: "simulation", label: "", state: "review", job: "sim-1", detail: `RTL simulation passed. ${text}` } as ProjectResult });
+    expect(count()).toBe(1);
+    await render({ job: job("sim-1", "succeeded") });
+    expect(count()).toBe(0);
+  });
+
+  it("says how much a run has written, and from 1 GB on offers to stop it", async () => {
+    const onStop = vi.fn(), notice = () => host().querySelector<HTMLElement>('[role="alert"]');
+    await render({ onStop, job: job("sim-1", "running", { writtenBytes: 12 * 2 ** 20 }) });
+    expect(host().querySelector(".ro-run-head small")!.textContent).toContain("12.0 MB written");
+    expect(notice()).toBeNull();
+    await render({ onStop, job: job("sim-1", "running", { writtenBytes: 2.1 * 2 ** 30 }) });
+    expect(notice()!.textContent).toContain("This run is large: 2.1 GB. Look if the test reaches $finish.");
+    expect(host().querySelector(".ro-body")!.firstElementChild, "in sight in a low panel, too").toBe(notice());
+    await act(async () => notice()!.querySelector("button")!.click());
+    expect(onStop).toHaveBeenCalledTimes(1);
+    await render({ onStop, job: job("sim-1", "succeeded", { writtenBytes: 2.1 * 2 ** 30 }) });
+    expect(notice()).toBeNull();
+  });
+
+  it("the files of a stopped run can be opened, with their size and their folder", async () => {
+    await render({ job: job("sim-1", "cancelled", { artifacts: [{ name: "counter.vcd", path: ".wafersmith/runs/sim-1/counter.vcd", mediaType: "application/vnd.vcd", bytes: 116 * 2 ** 20 }] }) });
+    expect(button("Open waveform (counter.vcd, 116.0 MB)")).toBeTruthy();
+    expect(host().querySelector(".simulation-result")!.textContent).toContain("What it wrote until then is kept in .wafersmith/runs/sim-1.");
+    await render({ job: job("sim-2", "cancelled", { artifacts: [] }) });
+    expect(host().querySelector(".simulation-result")!.textContent).not.toContain("is kept in");
+  });
+
   it("says it is checking the tool instead of calling it unavailable, and does not block the run on a question nothing has answered", async () => {
     await render({ tool: null });
     expect(host().querySelector('[role="status"]')!.textContent).toContain("Checking Verilator…");
@@ -210,7 +259,7 @@ describe("run output panel", () => {
     const run = failed({ message: "src/dice.sv, line 12: Cannot find file containing module: 'debounce'.", file: "src/dice.sv", line: 12 });
     const hint = "The module debounce is in src/debounce.sv, which the project does not use yet. Add it and run again.";
     const found = { job: run.id, hint, useFile: "src/debounce.sv" };
-    await render({ onPlace, onUseFile, findings: [{ ...found, job: "sim-0", useFile: "src/other.sv" }, found], job: run });
+    await render({ onPlace, onUseFile, findings: [{ ...found, job: "sim-0", useFile: "src/other.sv" }, { ...found, job: "lint-9", seen: [{ job: "lint-9", label: "RTL lint" }, { job: run.id, label: "RTL simulation" }] }], job: run });
     expect(box().at(-1)).toBe(hint);
     expect([...host().querySelectorAll(".simulation-result button")].map(item => item.textContent)).toEqual(["Use src/debounce.sv", "Open src/dice.sv, line 12"]);
     await act(async () => { button("Use src/debounce.sv").click(); });
@@ -220,6 +269,17 @@ describe("run output panel", () => {
     expect(onUseFile).toHaveBeenLastCalledWith("src/debounce.sv", "design");
     await render({ onPlace, onUseFile, findings: [{ job: run.id, hint: null }], job: run });
     expect(button(/^Use /)).toBeUndefined();
+  });
+
+  it("offers the module that can stand at the top of the run", async () => {
+    const onUseTop = vi.fn(), message = "No file of the simulation has the module cpu_tb. tb/cpu_test.sv has small_cpu_tb.";
+    const run = failed({ message, action: "settings.simulation" }), offer = { job: run.id, hint: "Take small_cpu_tb as the top module, or change the name in the file.", useTop: { at: "simulation.top", names: ["small_cpu_tb"] } };
+    await render({ onUseTop, onSettings: vi.fn(), findings: [offer], job: run });
+    expect([...host().querySelectorAll(".simulation-result button")].map(item => item.textContent)).toEqual(["Use small_cpu_tb as top", "Open these settings"]);
+    await act(async () => { button("Use small_cpu_tb as top").click(); });
+    expect(onUseTop).toHaveBeenCalledWith("simulation.top", "small_cpu_tb");
+    await render({ onUseTop, findings: [{ job: run.id, hint: null }], job: run }); // the settings are right again
+    expect(button(/as top$/)).toBeUndefined();
   });
 
   it("keeps the tool's first error in the box when the reason is not known", async () => {

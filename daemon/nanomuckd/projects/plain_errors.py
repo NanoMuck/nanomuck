@@ -65,3 +65,15 @@ def json_fault(error: json.JSONDecodeError) -> str:
         before = error.doc[:error.pos].rstrip()
         line = before.count("\n") + 1
     return f"line {line}: {JSON_FAULTS.get(error.msg, error.msg)}"
+
+
+def unreadable(name: str, error: Exception) -> str:
+    """Why a project file cannot be opened. The window finds the place by the words "Line N"
+    (app/src/ide/projectRepair.ts)."""
+    if isinstance(error, json.JSONDecodeError):
+        why = json_fault(error) if error.doc.strip() else "it is empty"
+    elif isinstance(error, UnicodeError):
+        why = "it is not a text in UTF-8: save it as UTF-8 in the program that wrote it"
+    else:
+        why = str(error)
+    return f"The project file {name} cannot be read. {why[:1].upper()}{why[1:]}."

@@ -10,17 +10,18 @@ import { openFindings } from "../ide/nextStep";
 import { RunFailureAction } from "../wave/integration/FailureAction";
 import type { WaveFocusRequest } from "../wave/model/types";
 import { runChip } from "../ide/runChip";
+import { findingWord } from "../ide/resultWords";
+import { LoopSteps } from "./LoopSteps";
 import { Info } from "lucide-react";
 import { Chip, EmptyState } from "../ui";
 import "./problems.css";
 
 export type DockTab = "problems" | "runs";
-const SEVERITY_FILTERS: [Problem["severity"], string][] = [["error", "Errors"], ["warning", "Review"], ["info", "Info"]];
-/** The finding's state in the fixed status words: icon, colour and word. A note is not a status, so it is not a status chip. */
-function SeverityMark({ severity }: { severity: Problem["severity"] }) {
-  if (severity === "error") return <Chip status="failed" />;
-  if (severity === "warning") return <Chip status="needs-review" />;
-  return <span className="problem-note"><Info size={12} aria-hidden="true" />Info</span>;
+const SEVERITY_FILTERS: [Problem["severity"], string][] = [["error", "Errors"], ["warning", "To look at"], ["info", "Info"]];
+/** What the finding is: icon, colour and one word. A note is not a status, so it is not a status chip. */
+function SeverityMark({ problem }: { problem: Problem }) {
+  const word = findingWord(problem);
+  return word ? <Chip {...word} /> : <span className="problem-note"><Info size={12} aria-hidden="true" />Info</span>;
 }
 const SOURCES: Problem["source"][] = ["design", "target", "simulation", "build", "results", "runtime"];
 const sourceWord = (source: Problem["source"]) => source === "build" ? "Chip build" : source;
@@ -132,7 +133,7 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
           : reading ? <EmptyState title="Reading the project" line="Its saved results are not read yet." /> : unread ? <EmptyState title="The saved results could not be read." line={unread} />
           : <EmptyState title="No known problems." line="Findings of runs and checks appear here." />) :
         <ul className="problem-list">{visible.map((problem) => <li key={problem.id} className={`problem sev-${problem.severity}`}>
-          <span className="problem-status"><SeverityMark severity={problem.severity} /></span>
+          <span className="problem-status"><SeverityMark problem={problem} /></span>
           <div className="problem-text">
             <button className="problem-main" onClick={() => onAction(problem)} title="Go to where this comes from">
               <span className="problem-message">{problem.message}</span>
@@ -140,7 +141,10 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
               <span className="problem-source">{problem.source}</span>
             </button>
             {problem.runName && !namesRun(problem) && <span className="problem-hint" title={runTitle(problem.runName, problem.job)}>Run: {shortRunName(problem.runName)}</span>}
+            {problem.seen && problem.seen.length > 1 && <span className="problem-hint">Also found by: {problem.seen.slice(1).map(run => run.label).join(", ")}</span>}
             {problem.hint && problem.severity !== "info" && <span className="problem-hint">Next: {problem.hint}</span>}
+            {problem.hint && problem.scope === "historical" && problem.source !== "build" && <span className="problem-hint">{problem.hint}</span>}
+            {problem.loop && <LoopSteps steps={problem.loop} onOpen={(file, line) => onAction({ ...problem, action: "open.file", file, line })} />}
             {problem.waiver && <span className="problem-waived">accepted by {problem.waiver.author}: {problem.waiver.reason}</span>}
           </div>
           <div className="problem-actions">

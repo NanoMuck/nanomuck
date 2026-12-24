@@ -23,6 +23,7 @@ import json
 import math
 import operator
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
@@ -32,6 +33,7 @@ from jsonschema import Draft202012Validator
 
 from nanomuckd.build_evidence import _corners, timed_slack
 from nanomuckd.freshness import staleness
+from nanomuckd.guide import chip_build
 from nanomuckd.job_records import read_record, readable
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
@@ -581,13 +583,16 @@ def names_folder(recorded: Any, root: Path) -> bool:
         return False
 
 
-def recorded_jobs(root: Path, prefix: str, kind: str, limit: int = 24) -> list[dict]:
+def recorded_jobs(root: Path, prefix: str, kind: str, limit: int = 24,
+                  wanted: Callable[[dict], bool] | None = None) -> list[dict]:
     """Saved job records of one manager (``<prefix>-*``) written for this project folder, newest
     first. Reads job.json only (without its logs, see job_records.py).
 
     A record must name this folder as its ``projectRoot``, as the pipeline record and the job
     manager require: a ``.wafersmith/runs`` tree that came with a copied or shared project
-    describes runs that never happened here, and used to be shown as verified results."""
+    describes runs that never happened here, and used to be shown as verified results.
+
+    ``wanted`` leaves records out before they are counted, so that they never hide an older one."""
     runs = root / ".wafersmith" / "runs"
     try:
         directories = [item for item in runs.glob(f"{prefix}-*") if (item / "job.json").is_file()]
@@ -595,11 +600,14 @@ def recorded_jobs(root: Path, prefix: str, kind: str, limit: int = 24) -> list[d
     except OSError:
         return []
     records = []
-    for directory in directories[:limit]:
+    for directory in directories if wanted else directories[:limit]:
+        if len(records) == limit:
+            break
         record = read_record(directory / "job.json")
         if (record is not None and record.get("kind") == kind
                 and record.get("id") == directory.name and JOB_ID.fullmatch(directory.name)
-                and names_folder(record.get("projectRoot"), root) and readable(record)):
+                and names_folder(record.get("projectRoot"), root) and readable(record)
+                and (wanted is None or wanted(record))):
             records.append(record)
     return sorted(records, key=lambda item: str(item.get("createdAt") or ""), reverse=True)
 
@@ -858,7 +866,9 @@ def summary(projects: ProjectService, project: ProjectInfo, lab: Lab,
             "error": chosen.get("error")})
 
     asic = None
-    record, status, interrupted = pick_latest(recorded_jobs(root, "asic", "asic_flow"), live_ids)
+    # A timing check before the layout, one block and a trial of an experiment are no build of it.
+    record, status, interrupted = pick_latest(
+        recorded_jobs(root, "asic", "asic_flow", wanted=chip_build), live_ids)
     if record is not None:
         metrics = record.get("metrics") or {}
         evidence = record.get("buildEvidence")

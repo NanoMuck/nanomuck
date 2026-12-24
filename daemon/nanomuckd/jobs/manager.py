@@ -16,6 +16,7 @@ from nanomuckd.models import EventEnvelope, FlowError, Job, ProjectInfo
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime.base import RuntimeUnavailable
 from nanomuckd.runtime.suite import project_suite
+from nanomuckd.start_checks import remarks
 
 # What is said of a saved record that reads queued or running and that nobody is executing.
 UNOWNED_STAGE = "owner_unavailable"
@@ -120,8 +121,10 @@ class JobManager:
             settingsDigest=settings_digest(project.descriptor, self.job_kind),
             benchId=bench_id(project.descriptor, self.job_kind),
             experiment=experiment,
+            remarks=await asyncio.to_thread(remarks, project, self.projects, self.job_kind),
         )
         cancel = self._cancel[job.id]
+        self.projects.keep_good(project)
         self._jobs[job.id] = job
         await self._save(job)
         await self._emit("job.created", job)

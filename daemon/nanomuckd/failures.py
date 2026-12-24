@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection, Iterable, Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 from nanomuckd import sim_events
+from nanomuckd.operator_hint import missing_operator
 
 DIAGNOSTIC = re.compile(
     r"^%(Error|Warning|Fatal)(?:-([A-Z0-9_]+))?: "
@@ -25,8 +26,9 @@ DIAGNOSTIC = re.compile(
 )
 # Verilator puts the time in front of what a test reports: "[55000] %Fatal: ...".
 TIME = re.compile(r"^\[[^\]]*\]\s*(?=%)")
-# How Verilator begins the words of a $fatal or $error; the rest is what the testbench says.
-ASSERTION_HEAD = re.compile(r"^Assertion failed in (?:[^:\s]|::)+:\s+(?=\S)")
+# How Verilator begins the words of a $fatal or $error; the rest is what the testbench says,
+# if it says anything.
+ASSERTION_HEAD = re.compile(r"^Assertion failed in (?:[^:\s]|::)+(?::\s+(?=\S)|:?\s*$)")
 SOURCE_FILES = {".v", ".sv", ".vh", ".svh"}
 # Icarus while it compiles ("src/a.sv:3: error: ...", for a syntax error and an include file without
 # that word, and some without a place), and a $warning of the test ("WARNING: tb/a.sv:3: ...").
@@ -35,6 +37,22 @@ ICARUS = re.compile(
     r"(?:(?P<kind>error|sorry|internal error|warning): )?(?P<said>.+)$")
 WITHOUT_KIND = ("syntax error", "Include file ")
 STOPS = {"Verilog $stop", "$stop called"}
+STOP_SAID = "The test bench ended this run itself, with $stop"
+# Whether its checks passed is not known: a test can print "FAILED" and go on.
+STOP_HINT = ("Is this the end of the test? Write $finish instead, because $stop always counts as a "
+             "failure. Does it stand behind a check? Then that check failed. No $error or $fatal "
+             "stands before it in the log, but a check that only prints is not counted.")
+REPORT_HINT = ("The test bench reports this itself, with {}. Compare the values at this moment "
+               "with what you expect.")
+# Under a warning about a loop Verilator lists the way around: a signal, the logic that reads it,
+# the signal that this logic sets, and so on ("  src/a.v:438:1:      Example path: ALWAYS").
+LOOP_STEP = re.compile(r"^\s+(?:(\S.*?):(\d{1,9}):(?:\d{1,9}:)?\s+)?Example path: (\S+)\s*$")
+LOOP_LOGIC = re.compile(r"(?:ALWAYS|ASSIGN|INITIAL|COVER|ACTIVE)[A-Z]*$")
+MAX_LOOP = 60
+LOOP_HINT = ("Each signal on this way is made from the one before, so in the end it is made from "
+             "itself, and no clock is between. Break the way at one step: take the old value from "
+             "a register (always @(posedge clk) with <=). When only different bits of one signal "
+             "are meant, split it into two signals.")
 # How a tool says that it ends; the reason stands before.
 ENDINGS = re.compile(r"Exiting due to |Cannot continue|Command Failed |make .* exited with \d+$")
 # A memory that stayed empty is more than a warning; the simulators judge it by themselves.
@@ -58,6 +76,12 @@ class Reason:
     hint: str | None = None
     action: str | None = None
     severity: str = "error"  # or "warning"
+    category: str | None = None  # of ``Job.errorDetails``; None: the caller names it
+    # More about the same finding, which does not make it another one: the rule of the tool, the
+    # column, and the steps of a loop.
+    code: str | None = field(default=None, compare=False)
+    column: int | None = field(default=None, compare=False)
+    loop: tuple[dict[str, Any], ...] = field(default=(), compare=False)
 
 
 def sentence(reason: Reason | None, ended: str = "") -> str:
@@ -81,9 +105,15 @@ def details(error: Exception | str, *, stage: str, tool: str, category: str = "r
             log: str | None = None) -> dict[str, Any]:
     """The fields of ``Job.errorDetails`` for this failure."""
     reason = getattr(error, "reason", None) or Reason("")
-    return {"stage": stage, "tool": tool, "category": category, "message": str(error),
-            "rawLogReference": log, "file": reason.file, "line": reason.line,
-            "hint": reason.hint, "action": reason.action}
+    return {"stage": stage, "tool": tool, "category": reason.category or category,
+            "message": str(error), "rawLogReference": log, "file": reason.file,
+            "line": reason.line, "hint": reason.hint, "action": reason.action}
+
+
+def said_alone(reason: Reason) -> str:
+    """The words of ``sentence`` without the place and without how the tool ended."""
+    said = reason.message.removeprefix(f"{reason.file}, line {reason.line}: ")
+    return re.sub(r" \([^()]* code -?\d+\)$", "", said)
 
 
 def recorded(job: dict[str, Any]) -> Reason:
@@ -132,10 +162,18 @@ def _icarus(row: str) -> dict[str, Any] | None:
 
 
 def _reported(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
-    """Each line in which a simulator reports something, in the form of ``parse_diagnostics``."""
+    """Each line in which a simulator reports something, in the form of ``parse_diagnostics``.
+    ``task``: what the test bench called for it. ``way``: the steps of a loop, which follow it."""
+    last: dict[str, Any] = {}
     for row in (row for entry in lines for row in entry.splitlines() if ":" in row):
-        if found := parse_diagnostics([TIME.sub("", row)]):
-            yield {**found[0], "message": found[0]["message"].strip() or row.strip()}
+        if step := LOOP_STEP.match(row):
+            last.setdefault("way", []).append(step.groups())
+        elif found := parse_diagnostics([TIME.sub("", row)]):
+            last = {**found[0], "message": found[0]["message"].strip() or row.strip()}
+            if last["severity"] == "error" and ASSERTION_HEAD.match(last["message"]):
+                fatal = TIME.sub("", row).startswith("%Fatal")
+                last["task"] = "$fatal" if fatal else "$error or an assert"
+            yield last
         elif item := _icarus(row):
             yield item
         elif report := sim_events._report(row):  # noqa: SLF001 - Icarus in a run
@@ -143,7 +181,8 @@ def _reported(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
             if said.endswith(f": {report.file}:{report.line}"):  # a $fatal or $error without words
                 said = f"${said.partition(':')[0].lower()} called"
             yield {"severity": "error", "code": None, "path": report.file, "line": report.line,
-                   "column": None, "message": said}
+                   "column": None, "message": said, "task": None if said in STOPS else
+                   "$fatal" if report.aborts else "$error or an assert"}
 
 
 def _short(said: str) -> str:
@@ -169,6 +208,27 @@ def _project_file(printed: str | None, names: Collection[str]) -> str | None:
     return path if PurePosixPath(path).suffix in SOURCE_FILES else None
 
 
+def _loop(way: list[tuple[str | None, str | None, str]],
+          names: Collection[str]) -> tuple[dict[str, Any], ...]:
+    """The way of a loop in steps for the window: each with the file and line it leads to."""
+    if len(way) > 1 and way[0][2] == way[-1][2]:
+        way = way[:-1]  # the first signal once more
+    signals = [None if LOOP_LOGIC.match(name) else name.rpartition(".")[2] for _, _, name in way]
+    steps: list[dict[str, Any]] = []
+    for at, ((path, line, _), signal) in enumerate(zip(way, signals, strict=True)):
+        before, behind = (next((name for name in row if name), None)
+                          for row in (signals[:at][::-1], signals[at + 1:] + signals))
+        made = "itself" if before == behind else before
+        file = _project_file(path, names)
+        steps.append({"file": file, "line": int(line) if file and line else None,
+                      "text": signal or (f"Here {behind} is made from {made}." if made and behind
+                                         else "Here is logic of the loop.")})
+    if (more := len(steps) - MAX_LOOP) > 0:
+        said = f"{more} more step{'s stand' if more > 1 else ' stands'} in the log of the run."
+        steps[MAX_LOOP:] = [{"file": None, "line": None, "text": said}]
+    return tuple(steps)
+
+
 def diagnostics(lines: Iterable[str], names: Collection[str]) -> list[Reason]:
     """The errors and warnings that name a place in the project, in their order and each once.
     ``names`` are the files of the run."""
@@ -188,7 +248,13 @@ def diagnostics(lines: Iterable[str], names: Collection[str]) -> list[Reason]:
         if (file, line) not in places:
             # The line "Verilog $stop" of the same place has the folder; else a file of the run.
             places[file, line] = _with_folder(_with_folder(file, beside[line]), names)
-        found[Reason(_short(said), places[file, line], line, severity=item["severity"])] = None
+        task, loop = item.get("task"), _loop(item.get("way") or [], names)
+        hint = (STOP_HINT if said in STOPS else REPORT_HINT.format(task) if task else
+                LOOP_HINT if loop else None)
+        said = STOP_SAID if said in STOPS else said or f"{(task or '').partition(' ')[0]} called"
+        reason = Reason(_short(said), places[file, line], line, hint, severity=item["severity"],
+                        code=item["code"], column=item["column"], loop=loop)
+        found[reason] = None
     return list(found)
 
 
@@ -272,7 +338,8 @@ def semicolon_hint(reason: Reason, text: str) -> str | None:
 
 
 def with_syntax_hint(root: Path, reason: Reason | None) -> Reason | None:
-    """A syntax error with the hint on a taken word or a missing ``;``, from its file as it is now.
+    """A syntax error with the hint on a taken word, or on an operator or a ``;`` that is missing,
+    from its file as it is now.
     So only for a run that has just read it."""
     if reason is None or reason.hint or not reason.file:
         return reason
@@ -280,7 +347,9 @@ def with_syntax_hint(root: Path, reason: Reason | None) -> Reason | None:
         text = (root / reason.file).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return reason
-    return replace(reason, hint=reserved_hint(reason, text) or semicolon_hint(reason, text))
+    return replace(reason, hint=reserved_hint(reason, text)
+                   or missing_operator(reason.message, text, reason.line, reason.column,
+                                       LANGUAGE_WORDS) or semicolon_hint(reason, text))
 
 
 def first_error(lines: Iterable[str], names: Collection[str], *,
@@ -306,12 +375,13 @@ def first_error(lines: Iterable[str], names: Collection[str], *,
 # OpenSTA.
 BUILD_ERROR = re.compile(
     r"^(?:(?P<path>(?:[A-Za-z]:)?[^:]+):(?P<line>\d{1,9}): )?ERROR: (?P<said>.+)$"
-    r"|^\[ERROR(?: [A-Z]+-\d+)?\] (?P<coded>.+)$|^Error: (?P<plain>.+)$")
+    r"|^\[ERROR(?: [A-Z]+-\d+)?\] (?P<coded>.+)$|^Error(?: \d+)?: (?P<plain>.+)$")
 # Says only which script stopped; the reason stands in a line before.
 BUILD_ENDINGS = re.compile(r"Error: \S+\.tcl, \d+ [A-Z]+-\d+\s*$"
                            r"|ERROR: TCL (?:interpreter|command) returned an error")
 LINT_PLACE = re.compile(r"^(%Error(?:-[A-Z0-9_]+)?: )(.+?)(:\d{1,9}:)")
 PLACE_INSIDE = re.compile(r"(?P<path>[^\s:$`'\"]+\.s?vh?):(?P<line>\d{1,9})\b")
+SDC_PLACE = re.compile(r"(?P<path>[^\s/]+\.sdc) line (?P<line>\d+), ")   # OpenSTA
 DEPENDENCIES = "Add it in Project settings, RTL inputs, dependencies."
 MORE_ROOM = "Give the chip more area."
 # What the tools say most often, in plain words. Every other sentence stays as the tool wrote it.
@@ -326,6 +396,10 @@ KNOWN_BUILD_ERRORS = tuple((re.compile(pattern), said, hint) for pattern, said, 
      r"[`'](?P<cell>[^`']+)[`'] does not have a port named [`'](?P<port>[^`']+)[`']",
      "The module {name} has no port {port}, but {user} connects one in {cell}.",
      "Compare the names of the ports with the module."),
+    (r"Re-definition of module [`'](?:\$abstract)?\\*(?P<name>[^`'\s]+)[`']",
+     "The module {name} stands in two files. The chip build stops at this.",
+     "Take one of the two files out of the list in Project settings, RTL inputs, sources. The file "
+     "itself stays in the project."),
     (r"[Mm]ultiple conflicting drivers for (?P<name>\S+)",
      "The signal {name} gets its value in two places.", "Set it in one block only."),
     (r"Latch inferred for signal [`'](?P<name>[^`']+)[`'] from always_comb",
@@ -341,6 +415,13 @@ KNOWN_BUILD_ERRORS = tuple((re.compile(pattern), said, hint) for pattern, said, 
      "Lower the placement density, or give the chip more area."),
     (r"Insufficient (?:width|height) \([^)]*\) to add straps",
      "The chip area is too small for the power lines.", MORE_ROOM),
+    (r"-core_area '[^']*' is not a positive float",
+     "The chip is too small: its edge leaves no room for gates.", MORE_ROOM),
+    # set_driving_cell, for example after the process was changed
+    (r"\.sdc line \d+, '(?P<name>[A-Za-z]\w*)' not found",
+     "The timing file names the gate {name}, and the process of this chip has no such gate.",
+     "Search for Create timing constraints (SDC) from ports: it writes a new file for this "
+     "process."),
     (r"std::bad_alloc|Cannot allocate memory|[Oo]ut of memory",
      "The PC did not have enough memory for this step.",
      "Close other programs and build again. If it happens again, set a lower Build thread limit "
@@ -368,6 +449,9 @@ def flow_reason(lines: Iterable[str], names: Collection[str]) -> tuple[Reason, i
         file, line = _staged(match["path"], names), match["line"]
         if not file and (place := PLACE_INSIDE.search(said)):
             file, line = _staged(place["path"], names), place["line"]
+        if not file and (place := SDC_PLACE.match(said)):   # it leaves the folder out
+            same = [name for name in names if name.rpartition("/")[2] == place["path"]]
+            file, line = same[0] if len(same) == 1 else None, place["line"]
         known = next(((found, words, hint) for pattern, words, hint in KNOWN_BUILD_ERRORS
                       if (found := pattern.search(said))), None)
         if known:

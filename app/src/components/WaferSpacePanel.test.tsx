@@ -363,6 +363,14 @@ describe("wafer.space panel", () => {
     expect(button(host, "Add own block").disabled).toBe(true);
   });
 
+  it("says what an accepted chip missed in the cases that are only analysed", async () => {
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, build: { state: "accepted", job: "asic-2", accepted: true, missed: "setup 2.9 ns too late, slew over the limit at 94 pins", timing: { setup: {}, hold: {} } } });
+    const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+    expect(host.textContent).toContain("Build completed. Enforced checks passed; the official precheck has not passed.");
+    expect(host.textContent).toContain("Missed in cases that are only analysed: setup 2.9 ns too late, slew over the limit at 94 pins.");
+    expect(host.textContent).not.toContain("Accepted;");
+  });
+
   it("offers the GDS only after the official precheck passed", async () => {
     vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, build: { state: "ready", job: "asic-2", accepted: true,
       precheck: { id: "ws_precheck", label: "wafer.space official precheck", status: "passed", detail: "All checks clear" },

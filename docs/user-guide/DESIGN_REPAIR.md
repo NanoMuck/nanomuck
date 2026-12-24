@@ -33,11 +33,17 @@ When a source file or a setting changed since a run, a line says that some resul
 
 ## Typical repairs
 
-- **A signal edge is too slow (transition).** Look at the driving cell, the number of receivers and the corner. Split the load or let the flow add buffers.
+- **A signal edge is too slow (transition).** Many pins are often a few wires: the finding names them, and **Show the wires** lists each one with its driving
+  cell, the number of its inputs and the corner. When the repair after routing (`RUN_POST_GRT_DESIGN_REPAIR`) was off, switch it on first. When it was on, the
+  finding says that it did not solve it. When the finding has **Allow more inputs**, press that first
+  ([why](../characterization-and-signoff.md#amplifiers-on-the-slowest-path)) and build again. A wire that is still far over its limit then needs fewer inputs:
+  split the signal in the source, or put a register in between and work it out one clock step earlier. A plain second copy of a register does not help, because the synthesis joins registers that are equal. A slower clock does not help either.
 - **Too much load (capacitance).** Look at the clock tree, the length of the wire and the limit of the cell library.
 - **Repair settings with a large value.** `DESIGN_REPAIR_MAX_SLEW_PCT` and `DESIGN_REPAIR_MAX_CAP_PCT` say how far beyond the limit the first repair
   goes; LibreLane takes 20. With 50 this step used 16 GB of memory on a chip with 73,635 nets and had not ended after 11 minutes. Go up in small steps.
+  `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` and `GRT_DESIGN_REPAIR_MAX_CAP_PCT` are the same for the repair after routing; LibreLane takes 10. A larger margin is a try and no cure.
 - **Clock or reset findings.** Look at the real synchronizer and at how the reset is released. A check of the structure alone does not prove a clock crossing.
+  A memory that is written with one clock and read with another needs a FIFO, or it stands still while it is read.
 - **A memory block does not fit.** Compare the slot of the target with the full size of the block. A finding from an older, smaller slot may be gone.
 
 Do not loosen a limit to make a warning disappear. A good setup time does not clear an electrical finding.

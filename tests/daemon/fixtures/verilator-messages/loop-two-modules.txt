@@ -1,0 +1,8 @@
+%Warning-UNOPTFLAT: loop_top.sv:2:20: Signal unoptimizable: Circular combinational logic: 'loop_top.back'
+    2 |   logic [3:0] sum, back;
+      |                    ^~~~
+                    loop_top.sv:2:20:      Example path: loop_top.back
+                    loop_top.sv:4:19:      Example path: ASSIGNW
+                    loop_top.sv:2:15:      Example path: loop_top.sum
+                    loop_part.sv:7:17:      Example path: ASSIGNW
+                    loop_top.sv:2:20:      Example path: loop_top.back

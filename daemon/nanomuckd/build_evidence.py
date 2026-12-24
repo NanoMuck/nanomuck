@@ -367,6 +367,31 @@ def constraint_findings(report: str) -> list[tuple[int, str, list[str]]] | None:
 Exemption = Callable[[str, str], str | None]
 
 
+def constraint_gaps(reports: list[Path], exempt: Exemption | None = None) -> tuple[
+        dict[str, tuple[int, list[str]]], dict[str, set[str]], Path | None]:
+    """What the checks.rpt of all corners leave without a time: per kind the largest count with its
+    items, the exempted ones per reason, and the first report without a check_setup section."""
+    merged: dict[str, tuple[int, list[str]]] = {}
+    exempted: dict[str, set[str]] = {}
+    for report in reports:
+        findings = constraint_findings(report.read_text(encoding="utf-8", errors="replace"))
+        if findings is None:
+            return merged, exempted, report
+        for count, what, items in findings:
+            if exempt is not None and len(items) == count:
+                reasons = {item: exempt(what, item) for item in items}
+                for item, reason in reasons.items():
+                    if reason:
+                        exempted.setdefault(reason, set()).add(item)
+                items = [item for item, reason in reasons.items() if not reason]
+                count = len(items)
+                if not count:
+                    continue
+            if count > merged.get(what, (0, []))[0]:
+                merged[what] = (count, items)
+    return merged, exempted, None
+
+
 def _constraints(run: Path, resolved: dict, step: Path | None,
                  exempt: Exemption | None = None, unused_sdc: str | None = None) -> BuildCheck:
     """Are the timing results backed by complete constraints?
@@ -388,26 +413,10 @@ def _constraints(run: Path, resolved: dict, step: Path | None,
         return BuildCheck(id="constraints", label=label, status="missing",
                           step=step.name if step else None,
                           detail="No post-route STA checks report was found.")
-    merged: dict[str, tuple[int, list[str]]] = {}
-    exempted: dict[str, set[str]] = {}
-    for report in reports:
-        findings = constraint_findings(report.read_text(encoding="utf-8", errors="replace"))
-        if findings is None:
-            return BuildCheck(id="constraints", label=label, status="missing", step=step.name,
-                              detail=f"{report.parent.name}/checks.rpt has no check_setup "
-                                     "section.")
-        for count, what, items in findings:
-            if exempt is not None and len(items) == count:
-                reasons = {item: exempt(what, item) for item in items}
-                for item, reason in reasons.items():
-                    if reason:
-                        exempted.setdefault(reason, set()).add(item)
-                items = [item for item, reason in reasons.items() if not reason]
-                count = len(items)
-                if not count:
-                    continue
-            if count > merged.get(what, (0, []))[0]:
-                merged[what] = (count, items)
+    merged, exempted, silent = constraint_gaps(reports, exempt)
+    if silent:
+        return BuildCheck(id="constraints", label=label, status="missing", step=step.name,
+                          detail=f"{silent.parent.name}/checks.rpt has no check_setup section.")
     if merged:
         advice = unused or getattr(exempt, "advice", None) or (
             "Constrain them in the project SDC (or declare false paths).")

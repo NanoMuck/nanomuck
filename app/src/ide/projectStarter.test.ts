@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import type { PdkNode } from "../types";
 import { buildStarter, nameLabel, renameStarter, setupFields, starterPreset, StarterError, WORKFLOWS, type StarterOptions } from "./projectStarter";
 
 const options = () => ({ top: "my_design", clockNs: 10, physical: false, files: starterPreset("digital") });
+/** The timing file of a new project in each process. test_starter_timing.py compares the same texts with the file that the service writes. */
+const timing: { pdk: PdkNode; scl: string; clockNs: number; sdc: string[] }[] = JSON.parse(Object.values(import.meta.glob("../../../tests/starter-timing-cases.json", { query: "?raw", import: "default", eager: true }))[0] as string);
 describe("new-project starter plans", () => {
   it("connects renamed host sources and headers to CMake, never to RTL", () => {
     const files = starterPreset("software");
@@ -51,13 +54,13 @@ describe("new-project starter plans", () => {
   });
   it("keeps mixed-signal starters independent and blank drawings unqualified", () => {
     const plan = buildStarter({ ...options(), files: starterPreset("mixed") });
-    expect(plan.settings.analog?.netlist).toBe("analog/my_design.cir");
+    expect(plan.settings.analog?.netlist).toBe("analog/my_design_rc.cir");
     expect(plan.settings.analog?.schematic).toBeUndefined();
     expect(plan.settings.layout).toBeUndefined();
   });
   it("gives a drawing the symbols and models of the chosen process, when its kit is there", () => {
     const node = { id: "gf180mcuD", scl: "gf180mcu_fd_sc_mcu7t5v0" } as const, analog = (more: object) => buildStarter({ ...options(), files: starterPreset("analog"), node, ...more }).settings.analog;
-    expect(analog({ nodeInstalled: true })).toMatchObject({ pdk: "gf180mcuD", corner: "tt", netlist: "analog/my_design.cir" });
+    expect(analog({ nodeInstalled: true })).toMatchObject({ pdk: "gf180mcuD", corner: "tt", netlist: "analog/my_design_rc.cir" });
     expect(analog({ nodeInstalled: false })?.pdk).toBeUndefined(); // the RC example must run without a kit
     expect(analog({ nodeInstalled: true, files: starterPreset("analog").map(file => file.kind === "schematic" ? { ...file, enabled: false } : file) })?.pdk).toBeUndefined();
   });
@@ -127,6 +130,16 @@ describe("new-project starter plans", () => {
     expect(sdc).toContain(`set_input_delay 2 -clock clk [get_ports {${inputs.filter(name => name !== "clk").join(" ")}}]`);
     expect(sdc).toContain("set_output_delay 2 -clock clk [all_outputs]");
   });
+  it.each(timing)("writes the usual limits of the process into the timing file: $pdk at $clockNs ns", ({ pdk, scl, clockNs, sdc }) => {
+    const made = (physical: boolean) => buildStarter({ ...options(), clockNs, physical, node: { id: pdk, scl } }).files.find(file => file.kind === "sdc")!.content.split("\n");
+    expect(made(true)).toEqual(sdc);
+    expect(made(false)).toEqual(sdc);
+  });
+  it("names no gate of a cell library whose limits are not known", () => {
+    const { content } = buildStarter({ ...options(), node: { id: "sky130A", scl: "sky130_fd_sc_hs" } }).files.find(file => file.kind === "sdc")!;
+    expect(content).toContain("\nset_input_transition 0.15 [all_inputs -no_clocks]\n");
+    expect(content).not.toMatch(/set_driving_cell|set_max_transition|set_max_capacitance/);
+  });
   it("rejects duplicate file paths and missing DUT", () => {
     const input = options(); input.files.find(file => file.kind === "testbench")!.path = "SRC/MY_DESIGN.SV";
     expect(() => buildStarter(input)).toThrow("Duplicate");
@@ -141,7 +154,10 @@ describe("new-project starter plans", () => {
   it("gives the typed name to the drawing, its circuit, the schematic and the netlist", () => {
     const paths = (domain: string, name: string) => starterPreset(domain, name).filter(file => file.enabled).map(file => file.path);
     expect(paths("layout", "inv")).toEqual(["layout/inv.mag", "reference/inv.spice", "docs/design.md"]);
-    expect(paths("analog", "bias")).toEqual(["analog/bias.cir", "schematic/bias.sch", "docs/design.md"]);
+    // Run SPICE simulates the netlist, a finished example, and not the empty drawing: with one name for both nobody saw which one ran.
+    expect(paths("analog", "bias")).toEqual(["analog/bias_rc.cir", "schematic/bias.sch", "docs/design.md"]);
+    expect(paths("mixed", "adc")).toEqual(expect.arrayContaining(["analog/adc_rc.cir", "schematic/adc.sch"]));
+    expect(renameStarter(starterPreset("analog", "bias"), "bias", "amp").filter(file => file.enabled).map(file => file.path)).toEqual(["analog/amp_rc.cir", "schematic/amp.sch", "docs/design.md"]);
     expect(renameStarter(starterPreset("layout", "inv"), "inv", "nand2").find(file => file.kind === "layout")!.path).toBe("layout/nand2.mag");
   });
   it("asks for a name and a clock only when a file uses them", () => {

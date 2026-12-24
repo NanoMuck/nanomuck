@@ -4,10 +4,11 @@ import { api } from "../api/client";
 import type { EvidenceSelector, Job, JobArtifact, RunFindings, ProjectOverview } from "../types";
 import { RunReviewExport } from "./RunReviewExport";
 import { RunRecordDetails } from "./CopyCommand";
+import { built } from "../ide/buildWord";
 import { runChoices, runName } from "../ide/runName";
 import { EarlierRunsNote, useEarlierRunCount } from "./EarlierRuns";
 import { checkChip, findingSelector } from "../ide/evidence";
-import { verdictOf } from "../ide/resultWords";
+import { endingOf, verdictOf } from "../ide/resultWords";
 import { runChip } from "../ide/runChip";
 import { FailureAction } from "../wave/integration/FailureAction";
 import type { WaveFocusRequest } from "../wave/model/types";
@@ -52,7 +53,7 @@ export function RunReview({ root, descriptorPath, revision, overview, initialJob
   useEffect(() => { if (initialJob) setSelected(initialJob); }, [initialJob]);
   useEffect(() => { let live = true; setReview(null); setError(""); if (selected) void api.runFindings(selected).then(data => live && setReview(data)).catch(reason => live && setError(String(reason))); return () => { live = false; }; }, [selected, refresh]);
   const job = jobs.find(item => item.id === selected);
-  const wordOf = (item: Job) => runChip({ status: item.status, kind: item.kind, accepted: item.buildEvidence?.accepted, ...verdictOf(overview, item.id) });
+  const wordOf = (item: Job) => runChip({ status: item.status, kind: item.kind, ...built(item), ending: endingOf(item), ...verdictOf(overview, item.id) });
   const said = overview?.results.find(result => result.job === selected)?.detail ?? verdictOf(overview, selected)?.short;
   const limitsPath = job?.artifacts.find(item => item.name === "checks.json")?.path;
   /** Null while the file is read; a failed run has its limits too. */
@@ -82,6 +83,7 @@ export function RunReview({ root, descriptorPath, revision, overview, initialJob
     <PanelTools info="Every run stays selectable, even when a newer build failed or was cancelled. Reviewing never reruns tools." infoLabel="About run review" infoDocs="runReview"><button type="button" onClick={() => setRefresh(value => value + 1)}>Refresh saved evidence</button></PanelTools>
     {!none && <select aria-label="Review run" value={selected} onChange={event => setSelected(event.target.value)}>{runChoices(jobs, runName, item => ` · ${wordOf(item).label}`).map((text, i) => <option key={jobs[i]!.id} value={jobs[i]!.id} title={runName(jobs[i]!)}>{text}</option>)}</select>}
     {job && <details><summary>Internal run ID</summary><code>{job.id}</code></details>}
+    {job?.remarks?.map(({ text }) => <p key={text}>{text}</p>)}
     {job && <RunRecordDetails job={job} onOpen={onOpen} />}
     {job && onOpenFailure && <FailureAction job={job} onOpen={onOpenFailure} />}
     {!none && <nav className="dock-segmented review-sections" aria-label="Review sections">{["checks", "violations", "events", "metrics", "reports"].map(item => <button aria-pressed={section === item} key={item} onClick={() => setSection(item)}>{item} {review && ({ checks: review.checks.length + (limitResults?.checks.length ?? 0), violations: review.markers.length, events: review.events.length, metrics: metrics.length, reports: review.reports.length } as Record<string, number>)[item]}{item === "events" && Boolean(review?.knownMessages?.length) && ` · ${review!.knownMessages!.length} known`}</button>)}</nav>}
@@ -111,7 +113,7 @@ export function RunReview({ root, descriptorPath, revision, overview, initialJob
         </article>)}
         {limitResults?.skipped.filter(matches).map(name => <article key={name}><Chip status="not-run" label="Not checked" /> <strong>{name}</strong><p>This limit belongs to another kind of analysis.</p></article>)}
       </section>}
-      {section === "checks" && <div>{review.checks.filter(matches).map(check => <article key={check.id}><Chip {...checkChip(check.status)} /> <strong>{check.label}</strong><p>{check.detail}</p><small>{check.step} {check.value != null && `· value ${check.value}`}</small></article>)}{!review.checks.length && !limitsPath && <p>This run has no list of checks.{said && ` ${said}`}</p>}</div>}
+      {section === "checks" && <div>{review.checks.filter(matches).map(check => <article key={check.id}><Chip {...checkChip(check.status)} /> <strong>{check.label}</strong><p>{check.detail}</p><small>{check.step} {check.value != null && `· value ${check.value}`}</small></article>)}{!review.checks.length && !limitsPath && <p>This run has no list of checks.{said && ` ${job?.remarks?.reduce((rest, { text }) => rest.replace(text, "").trim(), said) ?? said}`}</p>}</div>}
       {section === "events" && <div>{events.slice(0, 250).map((event, index) => <article key={index}><b>{event.severity} · {event.step} · {howOften(event)}</b><p>{event.message}</p>{event.path && <button onClick={() => open(event.path!.split("/").at(-1)!, event.path!)}>Open source log · line {event.line}</button>}</article>)}{events.length > 250 && <p>Showing 250 of {events.length}. Narrow the search.</p>}{!events.length && <p>No matching warning/error messages in the scanned records. See coverage limits above.</p>}</div>}
       {section === "events" && known.length > 0 && <section aria-label="Messages from the tools that this version knows">
         <h3>Messages from the tools that this version knows ({known.length})</h3>

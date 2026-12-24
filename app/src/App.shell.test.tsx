@@ -11,7 +11,9 @@ import { AREAS, PROJECT_EXAMPLES } from "./templates";
 import lockMismatch from "./ide/fixtures/toolchain-lock-mismatch.json";
 import { saveStage } from "./ide/stages";
 import { savePreferences, loadPreferences } from "./ide/preferences";
+import { countStart, forgetStarts } from "./api/openStarts";
 import { RequestError } from "./api/requestError";
+import { answerAfterQuestion } from "./ide/startQuestion";
 import { unsavedText } from "./ide/unsavedCopy";
 import { GONE_MS } from "./ide/projectFiles";
 import projectSchema from "../../schemas/project.schema.json";
@@ -33,6 +35,8 @@ const h = vi.hoisted(() => {
     /** What the workspace answers; null: the window has no workspace to ask. */ handle: null as null | Record<string, (...args: any[]) => any>,
     // Where the editor was told to put its cursor.
     positions: [] as { lineNumber: number }[],
+    /** The files whose Undo history was begun anew, with the text it begins with. */
+    fresh: [] as [string, string][],
     /** Moves the cursor of the editor on the screen. */
     cursor: (_lineNumber: number) => undefined as void,
     next: null as null | { label: string; command: string; reason: true | string; onNext: () => void; run: (command: string, args?: Record<string, unknown>) => void; notReady: Record<string, string | undefined>; checkTools: () => void },
@@ -58,6 +62,7 @@ vi.mock("@monaco-editor/react", () => ({
     return <div className="monaco-editor"><textarea ref={area} aria-label="Editor text" data-path={path?.replace(/^file:\/\/\//, "").split("/").map(decodeURIComponent).join("/")} value={value} onChange={event => onChange?.(event.target.value)} /></div>;
   },
 }));
+vi.mock("./editor/SourceEditor", async importOriginal => ({ ...(await importOriginal<Record<string, unknown>>()), newUndo: (path: string, text: string) => { h.fresh.push([path, text]); } }));
 vi.mock("./components/TileWorkspace", async () => {
   const React = await import("react");
   function TileWorkspace({ children, preset, storageKey, focusRequest, ref }: any) {
@@ -70,6 +75,7 @@ vi.mock("./components/TileWorkspace", async () => {
   return { TileWorkspace, WorkspaceTile: () => null };
 });
 vi.mock("./components/Dashboard", () => ({
+  resultChip: () => ({ status: "needs-review", label: "Needs review" }),
   Dashboard: ({ next, nextReason, onNext, onAction, notReady, onCheckTools }: any) => { h.next = { label: next.label, command: next.command, reason: nextReason, onNext, run: onAction, notReady, checkTools: onCheckTools }; return <div data-testid="overview">Overview</div>; },
 }));
 vi.mock("./components/OutputViewer", () => ({
@@ -172,6 +178,7 @@ const hold = (name: string, when: (...args: any[]) => boolean = () => true) => {
 };
 
 beforeEach(() => {
+  forgetStarts();
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
   vi.stubGlobal("fetch", () => new Promise(() => undefined));
@@ -180,7 +187,7 @@ beforeEach(() => {
   vi.spyOn(window, "confirm").mockImplementation((async () => false) as never);
   Object.assign(window, { pywebview: { api: { select_path: async () => picked } } });
   localStorage.clear(); picked = null; h.daemon.connection = "connected"; h.daemon.lastEvent = null; h.daemon.runsEnded = 0; h.daemon.endedRuns = {}; h.next = null; h.listeners.length = 0; h.page = 1; h.handed = null;
-  h.mounts.length = 0; h.focus.length = 0; h.positions.length = 0;
+  h.mounts.length = 0; h.fresh.length = 0; h.focus.length = 0; h.positions.length = 0;
   for (const name of Object.keys(h.calls)) delete h.calls[name];
   for (const name of Object.keys(h.impl)) delete h.impl[name];
   service();
@@ -562,6 +569,17 @@ describe("a finished chip build shows its layout first", () => {
     await openOther(); await settle();
     expect(document.body.textContent).toContain("beta");
     expect(h.focus.slice(before)).toEqual([]);
+  });
+  it("a timing check starts by its own command, shows its times, and is never taken for a chip", async () => {
+    await build({ status: "running" });
+    await emit({ type: "job.completed", payload: { job: job("asic-1", { kind: "asic_flow", status: "cancelled" }) } });
+    h.impl.startAsicFlow = async () => jobs["asic-2"] = job("asic-2", { kind: "asic_flow", status: "running", artifacts: [], runOptions: { toStep: "OpenROAD.STAPrePNR" } });
+    await command("run.timing");
+    expect(h.calls.startAsicFlow!.at(-1)![1]).toEqual({ toStep: "OpenROAD.STAPrePNR" });
+    await act(async () => (document.activeElement as HTMLElement | null)?.blur());
+    await emit({ type: "job.completed", payload: { job: job("asic-2", { kind: "asic_flow", stage: "partial", runOptions: { toStep: "OpenROAD.STAPrePNR" }, artifacts: views.slice(0, 1) }) } });
+    expect(h.focus.at(-1)?.id).toBe("characterization");
+    expect(shown()).toEqual([]);
   });
   it("a build that ended while the project was closed says nothing", async () => {
     await build({ status: "succeeded", artifacts: [] });
@@ -1060,6 +1078,34 @@ describe("shell-1: closing with unsaved changes asks", () => {
     expect(h.destroy.mock.calls).toEqual([[work]]);
   });
 
+  const activity = (reasons: unknown[]) => vi.stubGlobal("fetch", async (url: string) => String(url).endsWith("/api/v1/activity") ? { ok: true, json: async () => ({ idle: !reasons.length, checkedAt: null, reasons }) } : new Promise(() => undefined));
+  it("asks about a build that is only starting: Linux still tells which tools there are", async () => {
+    const reasons: unknown[] = []; activity(reasons);
+    Object.assign(window, { __TAURI_INTERNALS__: {} });
+    await start(); await settle(400);
+    let answer = () => {};
+    const sent = countStart({ method: "POST" }, () => new Promise<void>(done => { answer = done; }));
+    reasons.push({ kind: "job", id: "asic-1", summary: "alpha: chip build is starting", projectRoot: A.root, projectName: "alpha", startedAt: null });
+    expect((await requestClose()).preventDefault).toHaveBeenCalled(); await settle();
+    expect(dialog()!.textContent).toContain("alpha: chip build is starting");
+    await click("Cancel");
+    expect(h.destroy).not.toHaveBeenCalled();
+    answer(); await sent; // also in the moment after the answer, when the list of running work is only asked for
+    await requestClose(); await settle();
+    await click("Stop the build and close");
+    expect(h.destroy.mock.calls).toEqual([["stop"]]);
+  });
+
+  it("closes without a question when what was sent starts nothing", async () => {
+    activity([]);
+    Object.assign(window, { __TAURI_INTERNALS__: {} });
+    await start(); await settle(400);
+    void countStart({ method: "POST" }, () => new Promise<void>(() => undefined));
+    await requestClose(); await settle();
+    expect(dialog()).toBeNull();
+    expect(h.destroy.mock.calls).toEqual([["finish"]]);
+  });
+
   it("Ctrl and the mouse wheel make the whole window larger, but not in a browser, which has its own zoom", async () => {
     const turn = () => act(async () => { document.body.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true })); });
     const zoom = () => JSON.parse(localStorage.getItem("nanomuck.preferences.v1") ?? "{}").zoom ?? 100;
@@ -1194,6 +1240,16 @@ describe("what the window waits for", () => {
     expect(sign()).toBe("Starting the simulation. Waiting for Linux.");
     await answer();
     expect(sign()).toBeNull();
+  });
+
+  it("calls a timing check by its name while it starts", async () => {
+    h.impl.openProject = async () => project("alpha", { asic: { flow: "librelane", pdk: "sky130A", scl: "x", clock: { port: "clk", periodNs: 10 } } });
+    await start();
+    const answer = hold("startAsicFlow");
+    await command("run.timing");
+    await settle(120);
+    expect(sign()).toBe("Starting the timing check. Waiting for Linux.");
+    await answer();
   });
 
   it("shows a stopped service in red words, not the green of its last answer", async () => {
@@ -1418,6 +1474,36 @@ describe("shell-3: a run that ends does not take the editor", () => {
     expect(document.querySelector<HTMLElement>('[data-tile="output:sim-1:.wafersmith/runs/sim-1/wave.vcd"]')!.dataset.background).toBeUndefined();
   });
 
+  const says = (patch: object) => { overview = { results: [{ kind: "simulation", label: "RTL simulation", state: "passed", status: "succeeded", checked: true, detail: "", job: "sim-1", ...patch } as never] }; };
+  it("says that the test failed when it printed FAIL, although the simulator ended well, and shows it", async () => {
+    await start();
+    running();
+    await command("run.simulate");
+    editor()!.focus();
+    says({ state: "failed", detail: "The test says that it failed: FAIL: got 3." });
+    await finish(); await settle(30);
+    expect(toast()).toContain("The test says that it failed: FAIL: got 3.");
+    expect(toast()).not.toContain("The run finished");
+    expect(document.querySelector(".toast")!.className).not.toContain("arrival");
+    await click("Open Run output"); await settle(30);
+    const card = document.querySelector('[data-tile="simulation"] .simulation-result')!;
+    expect(card.className).toContain("failed");
+    expect(card.textContent).toContain("FAIL: got 3");
+    // Read again and again, it is said once.
+    await emit({ type: "project.changed", timestamp: "t2", payload: {} }); await settle(30);
+    expect(toast()).toBe("");
+  });
+  it("a test that did not say whether it passed is no failure and no pass in the message", async () => {
+    await start();
+    running();
+    await command("run.simulate");
+    editor()!.focus();
+    says({ checked: false, detail: "Finished. The test did not say whether it passed." });
+    await finish(); await settle(30);
+    expect(toast()).toContain("The run finished. wave.vcd is in a new tab.");
+    expect(toast()).not.toMatch(/passed|failed/i);
+  });
+
   it("brings the waveform to the front without moving the focus when nothing is being typed", async () => {
     await start();
     running();
@@ -1616,6 +1702,37 @@ describe("a file that another program or window changed", () => {
     expect(disk[FILE]).toBe("// one\n// two\n");
   });
 
+  it("is said quietly when it is read again, and Undo begins with the new text", async () => {
+    await start();
+    await type(mine); await save();
+    await back();
+    expect([h.fresh, toast()]).toEqual([[], ""]); // the window's own save is no change by somebody else
+    disk[FILE] = theirs;
+    await back();
+    expect(editor()!.value).toBe(theirs);
+    expect(h.fresh).toEqual([["rtl/counter.v", theirs]]);
+    const said = document.querySelector(".toast")!;
+    expect(said.textContent).toContain("rtl/counter.v was changed outside this window. You see the file as it is now, and Undo starts from here.");
+    expect(said.getAttribute("role")).toBe("status");
+    await type(mine);
+    disk[FILE] = "// again\n";
+    await save();
+    await click("Load the file", dialog()!);
+    expect(h.fresh.at(-1)).toEqual(["rtl/counter.v", "// again\n"]);
+  });
+
+  it("does not take away a message that is on the screen", async () => {
+    await start();
+    h.impl.startSimulation = async () => { throw new Error("Icarus is not installed."); };
+    await command("run.simulate");
+    const before = toast();
+    expect(before).not.toBe("");
+    disk[FILE] = theirs;
+    await back();
+    expect(editor()!.value).toBe(theirs);
+    expect(toast()).toBe(before);
+  });
+
   it("is read again when the window is used again, but never over unsaved text", async () => {
     await start();
     disk[FILE] = theirs;
@@ -1771,6 +1888,95 @@ it("a file that an export saved is said in words, with its folder", async () => 
   expect(toast()).toContain("work.zip could not be saved. Try again.");
 });
 
+describe("a project file that another program damaged", () => {
+  const name = "alpha.sbproj", reason = `The project file ${name} cannot be read. Line 2: a comma is missing.`;
+  const good = '{\n  "name": "alpha",\n  "schemaVersion": 1\n}\n', broken = good.replace(",", "");
+  const refused = (message: string) => new RequestError({ message, status: 400, code: null, body: { detail: message } });
+  const field = () => dialog()?.querySelector<HTMLTextAreaElement>("textarea") ?? null;
+  const put = async (text: string) => { await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field()!, text); field()!.dispatchEvent(new Event("input", { bubbles: true })); }); };
+  beforeEach(() => {
+    const open = h.impl.openProject!, write = h.impl.writeFile!;
+    disk[`${A.root}/${name}`] = broken;
+    h.impl.openProject = async (path: string) => { if (path === A.descriptorPath && disk[`${A.root}/${name}`] !== good) throw refused(reason); return open(path); };
+    // As the service: a text with a mistake is not written, and without a text to expect a damaged file is kept under another name.
+    h.impl.writeFile = async (root: string, path: string, content: string, expected?: string) => {
+      if (path === name && content !== good) throw refused("Not saved. Project file, line 3: a value is missing.");
+      if (path === name && expected === undefined) disk[`${root}/alpha damaged.txt`] = disk[`${root}/${path}`]!;
+      return write(root, path, content, expected);
+    };
+  });
+
+  it("is shown at the start with the line, is checked before it is written, and then opens", async () => {
+    await start();
+    expect(dialog()!.textContent).toContain("alpha did not open");
+    expect(dialog()!.textContent).toContain(reason);
+    expect(toast()).toBe("");
+    expect(field()!.value).toBe(broken);
+    expect(dialog()!.querySelector(".wrong")!.textContent).toBe("2");
+    expect(field()!.selectionStart).toBe(broken.indexOf("\n", 3)); // the end of the second line, where the comma belongs
+    expect(button("Use good settings")).toBeUndefined(); // there is no copy
+    await put("{");
+    await click("Save and open", dialog()!);
+    expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe("Not saved. Project file, line 3: a value is missing.");
+    expect(dialog()!.querySelector(".wrong")).toBeNull(); // the text has no third line
+    expect(disk[`${A.root}/${name}`]).toBe(broken);
+    await put(good);
+    await click("Save and open", dialog()!);
+    expect(h.calls.writeFile!.at(-1)).toEqual([A.root, name, good, broken]);
+    expect([dialog(), document.title]).toEqual([null, "alpha - NanoMuck"]);
+  });
+
+  it("gets its last good settings back, and says where the damaged file is", async () => {
+    disk[`${A.root}/.wafersmith/last-good/${name}.json`] = JSON.stringify({ savedAt: new Date(2026, 11, 22, 20, 14).toISOString(), text: good });
+    await start();
+    expect(dialog()!.textContent).toContain("22 Dec 20:14");
+    await click("Use good settings", dialog()!);
+    expect([dialog(), document.title, disk[`${A.root}/${name}`], disk[`${A.root}/alpha damaged.txt`]]).toEqual([null, "alpha - NanoMuck", good, broken]);
+    expect(toast()).toContain("alpha has its settings of 22 Dec 20:14 again. The damaged file is in the project folder as alpha damaged.txt.");
+  });
+
+  it("is never put back over a file that another program has repaired meanwhile", async () => {
+    disk[`${A.root}/.wafersmith/last-good/${name}.json`] = JSON.stringify({ savedAt: new Date(2026, 11, 22, 20, 14).toISOString(), text: '{ "name": "alpha", "schemaVersion": 1 }' });
+    await start();
+    disk[`${A.root}/${name}`] = good;
+    await click("Use good settings", dialog()!);
+    expect(h.calls.writeFile).toBeUndefined();
+    expect(dialog()!.querySelector('[role="alert"]')!.textContent).toContain("Another program changed the file after it was read here. Nothing was written.");
+    await click("Read it again", dialog()!);
+    expect([dialog(), document.title, disk[`${A.root}/${name}`]]).toEqual([null, "alpha - NanoMuck", good]);
+  });
+
+  it("is offered the same way from the list, from Open project and from Windows, over a project that stays open", async () => {
+    Object.assign(window, { __TAURI_INTERNALS__: {} });
+    disk[`${A.root}/${name}`] = good;
+    await start();
+    await openOther();
+    disk[`${A.root}/${name}`] = broken;
+    for (const open of [() => command("file.recent.0"), () => openOther(A.descriptorPath), async () => { h.handed = A.descriptorPath; await act(async () => h.shellEvents["nanomuck://open-project"]!()); await settle(); }]) {
+      await open();
+      expect(field()!.value).toBe(broken);
+      expect(document.title).toBe("beta - NanoMuck");
+      await click("Cancel", dialog()!);
+      expect(dialog()).toBeNull();
+    }
+    await command("file.recent.0");
+    await click("Remove from list", dialog()!);
+    expect(dialog()).toBeNull();
+    expect(JSON.parse(localStorage.getItem("nanomuck.recentProjects")!).map((item: { name: string }) => item.name)).toEqual(["beta"]);
+  });
+
+  it("is not replaced when it changed once more meanwhile", async () => {
+    await start();
+    disk[`${A.root}/${name}`] = "{ newer";
+    await put(good);
+    await click("Save and open", dialog()!);
+    expect(dialog()!.querySelector('[role="alert"]')!.textContent).toContain("Another program changed the file");
+    expect(disk[`${A.root}/${name}`]).toBe("{ newer");
+    await click("Read it again", dialog()!);
+    expect(field()!.value).toBe("{ newer");
+  });
+});
+
 describe("the same chip is not built twice by accident", () => {
   const chip = () => { h.impl.openProject = async () => project("alpha", { asic: { pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 } } }); };
   const options = () => h.calls.startAsicFlow!.map(call => call[1]);
@@ -1794,6 +2000,29 @@ describe("the same chip is not built twice by accident", () => {
     await click("Start another", dialog()!);
     expect(options()).toEqual([{}, {}, { again: true }]);
     expect(dialog()).toBeNull();
+  });
+
+  it("two quick presses start one build, also when the file has to be saved first", async () => {
+    chip();
+    const builds = async () => jobs["asic-2"] = job("asic-2", { kind: "asic_flow", status: "running" });
+    h.impl.startAsicFlow = builds;
+    await start();
+    const answer = hold("startAsicFlow");
+    await act(async () => { h.next!.run("run.build"); h.next!.run("run.build"); }); await settle();
+    expect(options()).toEqual([{}]);
+    await answer();
+    await emit({ type: "job.updated", timestamp: "t2", payload: { job: { ...jobs["asic-2"]!, status: "failed" } } });
+    await type("// changed\n");
+    h.impl.startAsicFlow = builds;
+    const later = hold("startAsicFlow");
+    await command("run.build");
+    expect(writes()).toHaveLength(1);
+    const waits = () => button("Simulate")!.disabled;
+    expect(waits(), "the buttons wait after the save, too").toBe(true);
+    await command("run.build");
+    expect(options()).toEqual([{}, {}]);
+    await later();
+    expect(waits()).toBe(false);
   });
 
   it("a build that waits in line is not said to run", async () => {
@@ -1841,6 +2070,60 @@ it("the circuit on the screen becomes the one that Run SPICE simulates, and the 
   const saved = h.calls.saveSettings!.at(-1)![1] as { analog: { netlist?: string; schematic?: string } };
   expect(saved.analog.netlist).toBe("analog/new.cir");
   expect(saved.analog.schematic).toBeUndefined();
+});
+
+describe("Run SPICE beside a drawing that is not the circuit of the project", () => {
+  const analog = { engine: "ngspice", netlist: "analog/top_rc.cir", analysis: { type: "transient", step: "1u", stop: "1m", signals: ["V(out)"] } };
+  const sheet = "v {xschem version=3.4.6 file_version=1.2}\nG {}\nK {}\nV {}\nS {}\nE {}\n", drawn = `${sheet}C {devices/res.sym} 0 0 0 0 {name=R1 value=1k}\n`;
+  const spice = () => h.calls.startSpiceSimulation?.length ?? 0;
+  const press = async () => { await key({ key: "F5" }); await settle(); };
+  const again = async () => { await act(async () => root.unmount()); host.remove(); await start(); await command("open.file", { file: "schematic/top.sch" }); };
+  beforeEach(async () => {
+    let settings: Record<string, unknown> = { simulation: undefined, analog };
+    disk[`${A.root}/analog/top_rc.cir`] = "* rc\nR1 out 0 1k\n"; disk[`${A.root}/schematic/top.sch`] = drawn;
+    h.impl.openProject = async () => project("alpha", settings);
+    h.impl.saveSettings = async (_project: unknown, descriptor: Record<string, unknown>) => project("alpha", settings = descriptor);
+    h.impl.startSpiceSimulation = async () => job(`spice-${spice()}`, { kind: "analog_simulation", status: "succeeded" });
+    await start();
+    await command("open.file", { file: "schematic/top.sch" });
+  });
+
+  it("asks which one is meant, and the drawing is the circuit from then on", async () => {
+    await press();
+    expect(dialog()!.textContent).toContain("Simulate the drawing or top_rc.cir?");
+    expect(spice()).toBe(0);
+    await click("Cancel", dialog()!);
+    expect([spice(), h.calls.saveSettings]).toEqual([0, undefined]);
+    await press();
+    await click("Simulate top.sch", dialog()!);
+    expect((h.calls.saveSettings!.at(-1)![1] as { analog: object }).analog).toMatchObject({ schematic: "schematic/top.sch", netlist: "analog/top_rc.cir" });
+    expect(spice()).toBe(1);
+    expect(toast()).toContain("Run SPICE now simulates top.sch.");
+    expect(toast()).toContain("Check the signals in Analysis settings: V(out) is not in this circuit.");
+    await press();
+    expect([dialog(), spice()]).toEqual([null, 2]);
+  });
+
+  it("remembers the answer for the circuit file, also after a new start", async () => {
+    await press();
+    await click("Simulate top_rc.cir", dialog()!);
+    expect([spice(), h.calls.saveSettings]).toEqual([1, undefined]);
+    await press();
+    expect([dialog(), spice()]).toEqual([null, 2]);
+    await again();
+    await press();
+    expect([dialog(), spice()]).toEqual([null, 3]);
+    disk[`${A.root}/schematic/other.sch`] = drawn;
+    await command("open.file", { file: "schematic/other.sch" });
+    await press();
+    await click("Cancel", dialog()!); // another drawing is another question
+  });
+
+  it("does not ask about an empty drawing or a circuit file", async () => {
+    disk[`${A.root}/schematic/empty.sch`] = sheet; disk[`${A.root}/analog/part.cir`] = "* part\n";
+    for (const file of ["schematic/empty.sch", "analog/part.cir"]) { await command("open.file", { file }); await press(); }
+    expect([dialog(), spice()]).toEqual([null, 2]);
+  });
 });
 
 it("a layout file of the project is drawn, not called a binary file", async () => {
@@ -1995,18 +2278,105 @@ it("the inference lab opens in a project with a digital design and says how to g
   expect(document.querySelector('.start-choice button[aria-pressed="true"]')!.textContent).toContain("Examples");
 });
 
+describe("the clock in the settings and in the timing file", () => {
+  const path = "constraints/counter.sdc", file = `${A.root}/${path}`, line = (ns: number) => `create_clock -period ${ns} [get_ports clk]`;
+  let saved: ProjectInfo;
+  const made = (descriptor: object) => project("alpha", descriptor as Record<string, unknown>) as unknown as ProjectInfo;
+  const open = async (settingsNs: number) => {
+    saved = made({ asic: { flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd", sdc: path, clock: { port: "clk", periodNs: settingsNs } } });
+    h.impl.openProject = async () => saved;
+    h.impl.saveSettings = async (_owner: unknown, descriptor: object) => saved = made(descriptor);
+    h.impl.flowStatus = async () => ({ id: "librelane", name: "LibreLane", available: true, detail: "" });
+    h.impl.timingFile = async (_path: string, wanted?: number, text = disk[file]!) => {
+      const fileNs = Number(/-period (\S+)/.exec(text)![1]), now = period(), clock = { periodNs: fileNs, source: "sdc", file: path, line: 1 };
+      return { file: path, used: true, clock, settingsNs: now, two: now === fileNs ? null : { settingsNs: now, fileNs, file: path, line: 1 }, which: "The file counts.", why: null, lineText: line(fileNs), limits: [],
+        change: wanted === undefined ? null : { line: 1, text: text.replace(line(fileNs), line(wanted)), rows: [{ now: line(fileNs), new: line(wanted) }], outside: false } };
+    };
+    await start();
+    disk[file] = `${line(10)}\n`;
+    await command("open.file", { file: path });
+  };
+  const period = () => saved.descriptor.asic!.clock.periodNs;
+  const enter = async (label: string, ns: string) => {
+    const field = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, ns); field.dispatchEvent(new Event("input", { bubbles: true })); });
+  };
+  const apply = async (ns: string) => { await command("panel.go.flow"); await enter("Clock period", ns); await click("Apply constraints"); };
+  it("above the text of the file, and of no other file, stands which clock counts", async () => {
+    await open(12); await settle(90); // the note waits until the typing stops
+    const note = document.querySelector(".timing-file-note")!;
+    expect(note.textContent).toContain("from this file: 10 ns (100 MHz), line 1."); expect(note.nextElementSibling!.className).toBe("editor-wrap");
+    await command("open.file", { file: "rtl/counter.v" });
+    expect(editor()!.value).toContain("alpha counter"); expect(document.querySelector(".timing-file-note")).toBeNull();
+  });
+  it("'Change the clock' at a problem ends in the same question", async () => {
+    const finding = "Setup timing: Worst setup slack -2.897 ns";
+    overview = { ...overview, problems: [{ id: "check-0", source: "build", severity: "error", message: finding, check: "setup", job: "asic-1", scope: "current", action: "open.evidence" }] } as never;
+    h.impl.settingsSchema = async () => projectSchema;
+    await open(10);
+    await command("panel.go.problems"); await settle(30);
+    await click(`Change the clock: ${finding}`); await settle(30);
+    expect(document.activeElement!.getAttribute("aria-label")).toBe("asic.clock.periodNs"); // not at the head of a long section
+    await enter("asic.clock.periodNs", "12.9");
+    await click("Validate & apply", dialog()!); await settle();
+    const question = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1)!;
+    expect(question.textContent).toContain(`${path}, line 1, new: ${line(12.9)}`);
+    await click("Change both", question);
+    expect([disk[file], period()]).toEqual([`${line(12.9)}\n`, 12.9]);
+  });
+  it("registers without a clock: the button beside the timing check does what the one in Problems does", async () => {
+    const timingCheck = { kind: "timing_check", label: "Timing before layout", state: "review", detail: "26 registers have no clock.", job: "asic-2", status: "succeeded", checked: false };
+    overview = { ...overview, timingCheck, problems: [{ id: "timing-gaps", source: "build", severity: "warning", message: "Timing before layout: 26 registers have no clock.", check: "constraints", job: "asic-2", scope: "current", action: "tools.timing" }] } as never;
+    await open(10);
+    await command("open.file", { file: "rtl/counter.v" });
+    await command("panel.go.flow"); await settle(30);
+    const card = document.querySelector<HTMLElement>('.flow-panel section[aria-label="Timing before layout"]')!;
+    await click("Open the constraints file", card); await settle(30);
+    expect(editor()!.value).toBe(`${line(10)}\n`);
+  });
+  it("both change with the text that is not saved yet, and Undo takes both back", async () => {
+    await open(10);
+    await type(`${line(10)}\n# typed\n`);
+    await apply("12");
+    expect(dialog()!.textContent).toContain(`${path}, line 1, new: ${line(12)}`);
+    expect(disk[file]).toBe(`${line(10)}\n`); // nothing is written before the answer
+    await click("Change both", dialog()!);
+    expect([disk[file], period(), editor()!.value]).toEqual([`${line(12)}\n# typed\n`, 12, `${line(12)}\n# typed\n`]);
+    expect(toast()).toContain("The clock is 12 ns in the settings and in constraints/counter.sdc.");
+    await click("Undo", document.querySelector<HTMLElement>(".toast")!);
+    expect([disk[file], period(), editor()!.value]).toEqual([`${line(10)}\n# typed\n`, 10, `${line(10)}\n# typed\n`]);
+  });
+  it("a build with two clocks asks first, and starts after the choice", async () => {
+    await open(12);
+    h.impl.startAsicFlow = async () => jobs["asic-1"] = job("asic-1", { kind: "asic_flow", status: "running", artifacts: [] });
+    await command("run.asic");
+    expect(dialog()!.textContent).toContain("Two different clocks");
+    await click("Cancel", dialog()!);
+    expect(h.calls.startAsicFlow).toBeUndefined();
+    await command("run.asic");
+    await click("Make the clocks equal", dialog()!); await click("Take 12 ns", dialog()!);
+    expect(disk[file]).toBe(`${line(12)}\n`);
+    expect(h.calls.startAsicFlow).toEqual([[A.descriptorPath, {}]]);
+  });
+});
+
 describe("Undo of new timing constraints", () => {
   const path = "constraints/counter.sdc", asic = { flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd" };
-  const made = async () => {
+  const made = async (note = "") => {
     h.impl.openProject = async () => project("alpha", { asic });
     h.impl.flowStatus = async () => ({ id: "librelane", name: "LibreLane", available: true, detail: "" });
-    h.impl.createSdcTemplate = async () => ({ project: project("alpha", { asic: { ...asic, sdc: path } }), path, ports: 2 });
+    h.impl.createSdcTemplate = async () => ({ project: project("alpha", { asic: { ...asic, sdc: path } }), path, ports: 2, note });
     h.impl.saveSettings = async (_owner: unknown, descriptor: Record<string, unknown>) => project("alpha", descriptor);
     h.impl.fileOperation = async (_project: string, action: string) => ({ trashed: ".wafersmith/trash/1/constraints/counter.sdc", path, ...(action === "trash" ? { project: project("alpha", { asic }), left: [] } : {}) });
     await start();
     await command("tools.sdc"); await settle();
     expect(toast()).toContain(`Created ${path}`);
   };
+  it("says at once that a second clock still needs its period", async () => {
+    const note = "rclk is a clock too. NanoMuck does not know its period: write it in the file, in the line create_clock that is prepared there.";
+    await made(note);
+    expect(toast()).toContain(note);
+  });
   it("moves the file to the project trash and takes it out of the settings", async () => {
     await made();
     await click("Undo", document.querySelector<HTMLElement>(".toast")!); await settle();
@@ -2150,6 +2520,19 @@ describe("a failed simulation leads to its cause", () => {
     await settle(30);
     await click(panel === "simulation" ? "Use tb/debounce.sv" : `Use tb/debounce.sv: ${message}`);
     expect((h.calls.saveSettings![0]![1] as ProjectInfo["descriptor"]).design).toMatchObject({ sources: ["rtl/counter.v", "tb/debounce.sv"], testbenches: ["tb/counter_tb.sv"] });
+  });
+
+  it.each([["Run output", "simulation"], ["Problems", "problems"]])("from %s one press makes a module of the project the top of the simulation", async (_, panel) => {
+    const message = "No file of the simulation has the module cpu_tb.";
+    h.impl.openProject = async () => project("alpha", { design: { top: "counter", sources: ["rtl/counter.v"], testbenches: ["tb/counter_tb.sv"] }, simulation: { engine: "verilator", top: "cpu_tb", trace: true } });
+    failed({ message, action: "settings.simulation" }, { message, action: "settings.simulation", useTop: { at: "simulation.top", names: ["counter_tb"] } });
+    h.impl.saveSettings = async (project: ProjectInfo, descriptor: ProjectInfo["descriptor"]) => ({ ...project, descriptor });
+    await start();
+    await command(`panel.go.${panel}`);
+    await settle(30);
+    await click(panel === "simulation" ? "Use counter_tb as top" : `Use counter_tb as top: ${message}`);
+    expect((h.calls.saveSettings![0]![1] as ProjectInfo["descriptor"]).simulation!.top).toBe("counter_tb");
+    expect(toast()).toContain("The simulation starts with counter_tb now. Run again.");
   });
 
   it.each([["Run output", "simulation"], ["Problems", "problems"]])("from %s a model that only the test needs goes to the tests, wherever it lies", async (_, panel) => {
@@ -2436,6 +2819,24 @@ describe("Open failing check", () => {
     } finally { h.handle = null; }
   });
 
+  it("a missing memory file: the line that names it and the reason, not the moment when the test gave up", async () => {
+    const said = "The data file programm.hex was not found, so the memory stayed empty and the test proves nothing.";
+    const cause = { id: "p", source: "simulation", severity: "error", job: "sim-f", file: "constraints/counter.sdc", line: 1, action: "open.file", cause: true, message: said };
+    const run = { stage: "run", tool: "verilator", errorCode: null, category: "runtime", confirmed: true, rawLogReference: null, message: said, file: "constraints/counter.sdc", line: 1 };
+    failed([cause, { id: "q", source: "simulation", severity: "error", job: "sim-f", file: "tb/t.v", line: 24, message: "$fatal called" }]);
+    jobs["sim-f"] = job("sim-f", { status: "failed", errorDetails: run });
+    h.impl.simEvents = async () => ({ time: { value: "200", unit: "ns" }, message: "$fatal called", signals: [] });
+    await start();
+    await press();
+    expect(editor()!.dataset.path).toBe("constraints/counter.sdc");
+    expect(output(), "no waveform of an empty memory").toBeNull();
+    expect(toast()).toContain(said);
+    // A run whose cause is in the settings opens them, and says why as well.
+    jobs["sim-f"] = job("sim-f", { status: "failed", errorDetails: { ...run, action: "settings.design" } });
+    await act(async () => h.next!.onNext()); await settle();
+    expect(dialog()?.textContent).toBeTruthy(); expect(toast()).toContain(said);
+  });
+
   it("a run without files opens Run output, and a missing listed file opens the settings that list it", async () => {
     failed([{ id: "p", source: "simulation", severity: "error", job: "sim-f", message: "bad" }]);
     jobs["sim-f"] = job("sim-f", { status: "failed", artifacts: [] });
@@ -2445,6 +2846,17 @@ describe("Open failing check", () => {
     jobs["sim-f"] = job("sim-f", { status: "failed", artifacts: [], errorDetails: { stage: "compile", tool: "Verilator", errorCode: null, category: "source", confirmed: true, rawLogReference: null, message: "rtl/gone.sv is not there.", action: "settings.design", file: "rtl/gone.sv" } });
     await act(async () => h.next!.onNext()); await settle();
     expect(document.querySelector('[data-testid="settings"], [role="dialog"]')?.textContent).toBeTruthy();
+  });
+
+  it("shows a test that printed FAIL in Run output when it left no waveform", async () => {
+    jobs["sim-f"] = job("sim-f", { artifacts: [{ name: "simulation-report.json", path: ".wafersmith/runs/sim-f/simulation-report.json", mediaType: "application/json" }] });
+    overview = { results: [{ kind: "simulation", label: "RTL simulation", status: "succeeded", state: "failed", checked: true, detail: "The test says that it failed: FAIL: got 3.", job: "sim-f" } as never],
+      problems: [{ id: "p", source: "simulation", severity: "error", job: "sim-f", action: "run.log", message: "RTL simulation: The test says that it failed: FAIL: got 3." }] as never };
+    await start();
+    await press(); await settle(30);
+    expect(output()).toBeNull();
+    expect(h.focus.at(-1)?.id).toBe("simulation");
+    expect(document.querySelector('[data-tile="simulation"] .simulation-result.failed')!.textContent).toContain("The test failed");
   });
 
   it("shows a failed circuit run at its red box, and not the settings or a file of the run", async () => {
@@ -2692,6 +3104,32 @@ describe("desktop window: unsaved text and files are never given up without an a
     expect((h.calls.saveSettings![0]![1] as ProjectInfo["descriptor"]).design!.sources).toEqual(["rtl/counter.v", "rtl/adder.sv"]);
   });
 
+  it("says which module is the top now when an added file brings another one", async () => {
+    h.impl.fileOperation = async (_descriptor: string, _action: string, path: string) => { disk[`${A.root}/${path}`] = ""; return { path }; };
+    h.impl.saveSettings = async (project: ProjectInfo, descriptor: ProjectInfo["descriptor"]) => ({ ...project, descriptor });
+    await start();
+    await act(async () => { document.querySelector<HTMLButtonElement>('[aria-label="Add files"]')!.click(); });
+    const input = dialog()!.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const text = new TextEncoder().encode("module chip(input clk);\n  counter u(.clk(clk));\nendmodule\n"), chip = Object.assign(new File([text], "chip.v"), { arrayBuffer: async () => text.buffer });
+    Object.defineProperty(input, "files", { value: [chip], configurable: true });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
+    await click("Add file", dialog()!); await settle(30);
+    expect((h.calls.saveSettings![0]![1] as ProjectInfo["descriptor"]).design!.top).toBe("chip");
+    expect(toast()).toContain("The top module is chip now, not counter.");
+  });
+
+  it("the design is not called connected while a module above the top is left out", async () => {
+    const answer = { top: "counter", view: "synthesis", tree: null, modules: 2, instances: 1, unused: ["chip"], above: ["chip"], issues: [], warnings: [], problems: [{ severity: "warning", message: "The top module is counter, but chip uses it.", useTop: { at: "design.top", names: ["chip"] } }] };
+    h.impl.designHierarchy = async () => answer;
+    await start(); await settle(30);
+    const mark = () => document.querySelector<HTMLElement>(".status-design")!;
+    expect(mark().textContent).not.toContain("connected");
+    expect(mark().title).toContain("The top module is counter, but chip uses it.");
+    h.impl.designHierarchy = async () => ({ ...answer, unused: [], above: [], problems: [] });
+    await openOther(); await settle(30);
+    expect(mark().textContent).toContain("Design connected");
+  });
+
   it("simulates the circuit in front when the project has no simulation yet, and says what is missing for another file", async () => {
     h.impl.openProject = async () => ({ ...A, descriptor: { schemaVersion: 1, name: "alpha" } });
     h.impl.projectFiles = async () => ({ files: ["schematic/filter.sch", "notes.md"] });
@@ -2738,6 +3176,41 @@ describe("desktop window: unsaved text and files are never given up without an a
     await trashFromTree(first);
     await click("Move to trash", dialog()!); await settle(30);
     expect(editor()?.dataset.path ?? null).not.toBe(first);
+  });
+
+  it("keeps the project on the screen when its only open file goes to the trash", async () => {
+    h.impl.fileOperation = async (_descriptor: string, _action: string, path: string) => { delete disk[`${A.root}/${path}`]; return { trashed: ".wafersmith/trash/x" }; };
+    await start();
+    const only = editor()!.dataset.path!, startPage = () => document.querySelector(".welcome-copy");
+    await trashFromTree(only);
+    await click("Move to trash", dialog()!); await settle(30);
+    expect([editor(), startPage(), document.title]).toEqual([null, null, "alpha - NanoMuck"]);
+    expect(document.querySelector('[data-testid="overview"]')).not.toBeNull();
+    expect(document.querySelector('[data-tile="design"]')).toBeNull(); // the middle says itself that no file is open
+    expect(h.mounts).toHaveLength(1); // the same workspace, not a new one
+    await command("tools.diagnostics");
+    expect(document.querySelector('[data-tile="setup"]')).not.toBeNull(); // a panel of the workspace, not a sheet over the start page
+    await explorer("constraints/counter.sdc");
+    expect(editor()!.value).toBe("# alpha clock\n");
+  });
+
+  it("keeps the project on the screen when its last tab is closed", async () => {
+    await start();
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Close tab design"]')!.click()); await settle();
+    expect([editor(), document.querySelector(".welcome-copy"), document.title]).toEqual([null, null, "alpha - NanoMuck"]);
+    expect(document.querySelector('[data-testid="overview"]')).not.toBeNull();
+    await explorer("rtl/counter.v");
+    expect(editor()!.dataset.path).toBe("rtl/counter.v"); // the same file comes back with one click
+  });
+
+  it("keeps the project on the screen when the open file is gone and closed", async () => {
+    await start();
+    delete disk[`${A.root}/rtl/counter.v`]; const list = h.impl.listFiles!; h.impl.listFiles = async () => [];
+    await act(async () => { window.dispatchEvent(new Event("focus")); }); await act(async () => { await new Promise(resolve => setTimeout(resolve, GONE_MS + 200)); });
+    h.impl.listFiles = list;
+    await click("Close it"); await settle();
+    expect([editor(), document.querySelector(".welcome-copy")]).toEqual([null, null]);
+    expect(document.querySelector('[data-testid="overview"]')).not.toBeNull();
   });
 
   it("moves a file to the trash only after the in-app answer", async () => {
@@ -3122,4 +3595,164 @@ describe("a key that arrives after another file was read, before React would ren
     expect(editor()!.value).toBe("// beta counter\n~");
     expect(writes()).toEqual([]);
   });
+});
+
+describe("the question before a start, in the window", () => {
+  const asic = { flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 }, dieArea: [0, 0, 60, 60] };
+  const design = { top: "counter", sources: ["rtl/counter.v", "rtl/alu.v", "rtl/alu_new.v"], testbenches: [], includeDirs: [], defines: {} };
+  let now: ReturnType<typeof project>;
+  /** The question as the API client opens it, for the build that was just asked for. */
+  const asked = async (point: Record<string, unknown>) => {
+    now = project("alpha", { asic, design });
+    h.impl.openProject = async () => now;
+    h.impl.saveSettings = async (_owner: unknown, descriptor: Record<string, unknown>) => now = project("alpha", descriptor);
+    const send = vi.fn(async () => new Response("{}"));
+    h.impl.startAsicFlow = async (descriptorPath: string) => (await answerAfterQuestion("/api/v1/flows/asic", new Response(JSON.stringify({ detail: { code: "ask_before_start", points: [{ id: "x", message: "Look at this.", ...point }] } }), { status: 409 }),
+      { method: "POST", body: JSON.stringify({ descriptorPath }) }, send, async () => [])).json();
+    await start();
+    await command("run.build");
+    expect(dialog()!.querySelector("h2")!.textContent).toBe("Build the chip?");
+    return send;
+  };
+  const saved = () => (h.calls.saveSettings ?? []).map(call => call[1] as { design: typeof design; asic: typeof asic });
+  const undo = async () => { await click("Undo", document.querySelector<HTMLElement>(".toast")!); await settle(); };
+
+  it("Cancel starts nothing, says nothing, and the buttons are free again", async () => {
+    const send = await asked({});
+    await settle(120);
+    expect(document.querySelector(".toast.busy"), "the window waits for the person, not for Linux").toBeNull();
+    await click("Cancel", dialog()!);
+    expect(dialog()).toBeNull(); expect(toast()).toBe(""); expect(send).not.toHaveBeenCalled();
+    expect(button("Simulate")!.disabled).toBe(false);
+  });
+
+  it.each([
+    ["the top", { useTop: { at: "design.top", names: ["board"] } }, "Use board as top", (next: any) => next.design.top, "board", "The design starts with board now."],
+    ["the size", { useSize: [120, 100] }, "Use 120×100 µm", (next: any) => next.asic.dieArea, [0, 0, 120, 100], "The chip is 120 x 100 µm now."],
+    ["the clock input", { clockPort: { port: "clk", inputs: ["clock"], used: true } }, "Use clock", (next: any) => next.asic.clock, { port: "clock", periodNs: 10 }, "The clock input is clock now."],
+    ["one of two copies", { choose: { module: "alu", files: ["rtl/alu.v", "rtl/alu_new.v"], used: "rtl/alu.v", also: {} } }, "Use rtl/alu_new.v", (next: any) => next.design.sources, ["rtl/counter.v", "rtl/alu_new.v"], "The project uses rtl/alu_new.v for alu now."],
+  ])("an offer changes %s with Undo and starts nothing by itself", async (_, offer, press, read, wanted, words) => {
+    const send = await asked(offer);
+    await click(press, dialog()!); await settle();
+    expect(dialog()).toBeNull();
+    expect(saved()).toHaveLength(1);
+    expect(read(saved()[0])).toEqual(wanted);
+    expect(toast()).toContain(words);
+    expect(send).not.toHaveBeenCalled(); expect(h.calls.startAsicFlow).toHaveLength(1);
+    await undo();
+    expect(saved()).toHaveLength(2);
+    expect(saved()[1]).toEqual({ ...project("alpha", { asic, design }).descriptor });
+    expect(toast()).toContain("The project settings are as they were before.");
+  });
+
+  it("Undo leaves settings alone that were changed since", async () => {
+    await asked({ useSize: [120, 100] });
+    await click("Use 120×100 µm", dialog()!); await settle();
+    const press = button("Undo", document.querySelector<HTMLElement>(".toast")!)!;
+    await openOther(); // another project is on the screen
+    await act(async () => press.click()); await settle();
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("a file that takes other modules with it is asked about first", async () => {
+    await asked({ choose: { module: "alu", files: ["rtl/alu.v", "rtl/alu_new.v"], used: "rtl/alu.v", also: { "rtl/alu_new.v": ["adder"] } } });
+    await click("Use rtl/alu.v", dialog()!); await settle();
+    expect(dialog()!.textContent).toContain("rtl/alu_new.v also holds the module adder. The project does not use it any more then.");
+    await click("Cancel", dialog()!);
+    expect(saved()).toEqual([]);
+  });
+
+  it("the settings open where an offer cannot be carried out by itself", async () => {
+    await asked({ choose: { module: "alu", files: ["rtl/alu.v", "blocks/alu.v"], used: "rtl/alu.v", also: {} } });
+    await click("Use rtl/alu.v", dialog()!); await settle();
+    expect(saved()).toEqual([]);
+    expect(dialog()?.textContent ?? document.body.textContent).toContain("Project settings");
+  });
+});
+
+describe("a timing file that is there already", () => {
+  const path = "constraints/counter.sdc", asic = { flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd" };
+  const answer = async (more: Record<string, unknown>, before: Record<string, unknown> = asic) => {
+    h.impl.openProject = async () => project("alpha", { asic: before });
+    h.impl.flowStatus = async () => ({ id: "librelane", name: "LibreLane", available: true, detail: "" });
+    h.impl.saveSettings = async (_owner: unknown, descriptor: Record<string, unknown>) => project("alpha", descriptor);
+    h.impl.createSdcTemplate = async (_path: string, replace?: boolean) => {
+      if (more.inTheWay && !replace) throw new RequestError({ status: 409, code: null, message: String(more.inTheWay), body: { detail: { code: "timing_file_in_the_way", file: path, fits: null, message: more.inTheWay } } });
+      return { project: project("alpha", { asic: { ...asic, sdc: path } }), path, ports: 2, ...more };
+    };
+    await start();
+    await command("tools.sdc"); await settle();
+  };
+  const undo = async () => { await click("Undo", document.querySelector<HTMLElement>(".toast")!); await settle(); };
+
+  it("one that fits is used, and Undo leaves the file where it is", async () => {
+    const note = `${path} was there already and fits the ports of counter, so it is used as it is.`;
+    await answer({ existing: true, trashed: null, note });
+    expect(toast()).toContain(note);
+    expect(toast()).not.toContain("Created");
+    await undo();
+    expect(h.calls.fileOperation ?? []).toEqual([]);
+    expect((h.calls.saveSettings!.at(-1)![1] as { asic: object }).asic).not.toHaveProperty("sdc");
+    expect(toast()).toContain(`The project does not use ${path} any more.`);
+  });
+
+  it("one that somebody wrote is asked about, and Cancel leaves it", async () => {
+    await answer({ inTheWay: "constraints/counter.sdc is there and names other ports." });
+    expect(dialog()!.textContent).toContain("constraints/counter.sdc is there and names other ports.");
+    await click("Cancel", dialog()!);
+    expect(h.calls.createSdcTemplate!.map(call => call[1] ?? false)).toEqual([false]);
+    expect(toast()).toBe("");
+  });
+
+  it("a clock name that the design does not have is no dead end: it says so and leads to the choice", async () => {
+    overview = { problems: [{ id: "c", source: "design", severity: "warning", action: "settings.asic", message: "The clock of the chip build is called clk, but counter has no pin with this name. Its inputs are clock and rst.", clockPort: { port: "clk", inputs: ["clock", "rst"], used: false } }] as never };
+    h.impl.openProject = async () => project("alpha", { asic });
+    h.impl.createSdcTemplate = async () => { throw new Error("Clock port clk is not a port of counter"); };
+    await start(); await settle(30);
+    await command("tools.sdc"); await settle();
+    expect(toast()).toContain("The clock of the chip build is called clk, but counter has no pin with this name. Its inputs are clock and rst. No timing file was written.");
+    await click("Open Problems", document.querySelector<HTMLElement>(".toast")!);
+    expect(h.focus.at(-1)?.id).toBe("problems");
+    expect([...document.querySelectorAll("button")].map(item => item.textContent)).toContain("Use clock");
+  });
+
+  it("written anew, Undo brings the old file and the old settings back", async () => {
+    const old = ".wafersmith/trash/7/constraints/counter.sdc", mine = "# my own times\n", fresh = disk[`${A.root}/${path}`]!;
+    await answer({ inTheWay: "It is there.", trashed: old, note: "The old file is in the trash of the project now." }, { ...asic, sdc: path });
+    h.impl.fileOperation = async (_project: string, action: string) => {
+      if (action === "trash") { delete disk[`${A.root}/${path}`]; return { trashed: ".wafersmith/trash/8/constraints/counter.sdc", path }; }
+      disk[`${A.root}/${path}`] = mine; return { path };
+    };
+    await click("Write it anew", dialog()!); await settle();
+    expect(h.calls.createSdcTemplate!.map(call => call[1] ?? false)).toEqual([false, true]);
+    expect(toast()).toContain("The old file is in the trash of the project now.");
+    expect(editor()!.value).toBe(fresh);
+    await undo();
+    expect(h.calls.fileOperation!.map(call => call.slice(1, 3))).toEqual([["trash", path], ["restore", old]]);
+    expect(h.calls.saveSettings ?? []).toEqual([]); // the settings named this file before, too
+    expect(toast()).toContain(`${path} is the old file again.`);
+    expect(editor()!.value).toBe(mine);
+  });
+
+  it("a new file that was changed since stays, and the old one waits in the trash", async () => {
+    await answer({ trashed: ".wafersmith/trash/7/constraints/counter.sdc" }, { ...asic, sdc: path });
+    disk[`${A.root}/${path}`] = "# typed after it\n";
+    await undo();
+    expect(h.calls.fileOperation ?? []).toEqual([]);
+    expect(toast()).toContain("was changed since. It stays, and the old file is in the project trash.");
+  });
+});
+
+it("a build that has only just been asked for is found a moment later, and nothing is said to be wrong", async () => {
+  h.impl.openProject = async () => project("alpha", { asic: { pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 } } });
+  h.impl.startAsicFlow = async () => { throw new RequestError({ message: "This chip is being built already.", status: 409, code: null, body: { detail: { code: "already_building", job: "asic-1", startedAt: null, status: "starting" } } }); };
+  await start();
+  await command("run.build");
+  expect(dialog()!.textContent).toContain("The build has just started.");
+  let looks = 0;
+  h.impl.getJob = async (id: string) => { if (++looks < 3) throw new RequestError({ message: `No job ${id}`, status: 404, code: null, body: {} }); return job(id, { kind: "asic_flow", status: "running" }); };
+  await click("Watch it", dialog()!);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 900)); }); await settle();
+  expect(looks).toBeGreaterThanOrEqual(3);
+  expect(toast()).toBe("");
 });

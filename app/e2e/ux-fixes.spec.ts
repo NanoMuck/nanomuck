@@ -71,7 +71,7 @@ test("a failed build: the Journey names the check, and Problems dates the run in
   await failedBuild(page, project);
   await runCommand(page, "Go to Project overview");
   const journey = page.getByRole("region", { name: "Journey" });
-  const row = journey.getByRole("row").filter({ hasText: /ASIC|chip/i }).first();
+  const row = journey.getByRole("row").filter({ hasText: /ASIC|chip/i, hasNotText: "Timing before layout" }).first();
   await expect(row).toContainText("Setup timing", { timeout: 30_000 });
   await runCommand(page, "Go to Problems & run history");
   const dock = page.getByRole("region", { name: "Problems and runs" });

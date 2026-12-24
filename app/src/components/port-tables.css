@@ -1,0 +1,23 @@
+/* The tables of Project settings with one row for each port, and the timing file beside the first one. Semantic tokens only. */
+.project-settings .port-tables .port-side { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); }
+.project-settings .port-tables .port-scroll { flex: 3 1 27rem; min-width: 0; overflow-x: auto; }
+.project-settings .port-tables .port-file { flex: 2 1 17rem; min-width: 0; }
+.project-settings .port-tables table { width: 100%; min-width: 24rem; border-collapse: collapse; }
+.project-settings .port-tables th, .project-settings .port-tables td { padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; text-align: start; vertical-align: top; font-weight: normal; }
+.project-settings .port-tables thead th { color: var(--muted); font-size: var(--fs-caption); }
+.project-settings .port-tables tbody th code { white-space: nowrap; }
+.project-settings .port-tables .port-all > * { padding-top: var(--sp-2); border-bottom: 1px solid var(--border); }
+.project-settings .port-tables .port-note p { margin: 0 0 var(--sp-1); }
+.project-settings .port-tables td input:not([type=checkbox]) { box-sizing: border-box; min-width: 4.5rem; padding: var(--sp-1) var(--sp-2); }
+.project-settings .port-tables td select { width: auto; max-width: 100%; }
+.project-settings .port-tables td button { padding: var(--sp-1) var(--sp-2); }
+.project-settings .port-tables .port-typed { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
+.project-settings .port-tables .port-typed > p { flex: 1 0 100%; margin: 0; }
+.project-settings .port-tables .port-typed > small { flex: 1 0 100%; }
+.project-settings .port-tables .port-typed label { margin: 0; }
+.project-settings .port-tables .port-sdc { flex: 1 1 100%; min-width: 0; margin: 0; }
+.project-settings .port-tables .port-sdc pre { max-height: 22rem; margin: var(--sp-2) 0 0; padding: var(--sp-2); overflow: auto; border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); font-size: var(--fs-caption); white-space: pre; overflow-wrap: normal; }
+.project-settings .port-tables .port-sdc summary + button { margin-top: var(--sp-2); }
+.project-settings .port-tables .port-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.project-settings .die-size { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-1) var(--sp-3); }
+.project-settings .die-size > small { grid-column: 1 / -1; }

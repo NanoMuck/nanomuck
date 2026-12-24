@@ -13,7 +13,13 @@ from nanomuckd.adapters import waveform_checks
 from nanomuckd.adapters.drawn_values import plain_values
 from nanomuckd.adapters.netlist_numbers import refuse_comma
 from nanomuckd.adapters.spice_deck import IgnoredParts, includes_from, with_included
-from nanomuckd.adapters.spice_reason import refuse_unusable, spice_reason
+from nanomuckd.adapters.spice_reason import (
+    drawing_reason,
+    lost_symbols,
+    refuse_unusable,
+    spice_reason,
+)
+from nanomuckd.adapters.spice_times import missed_wave, refuse_times
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.failures import sentence
 from nanomuckd.models import Job, JobArtifact, ProjectInfo, ToolStatus
@@ -126,13 +132,22 @@ class NgSpiceAdapter:
                 schematic.relative_to(root).as_posix(),
             ]
             await on_stage("netlist", netlist_command)
-            result = await self.runtime.run(netlist_command, root, on_log, cancel)
+            said: list[str] = []
+
+            async def heard(line: str) -> None:
+                said.append(line)
+                await on_log(line)
+
+            result = await self.runtime.run(netlist_command, root, heard, cancel)
             if result.cancelled:
                 return []
             if result.returncode != 0:
-                raise SimulationFailed(
-                    f"Xschem netlisting failed with exit code {result.returncode}"
-                )
+                reason = (drawing_reason(said, analog["schematic"])
+                          or lost_symbols(said, analog["schematic"], pdk))
+                raise SimulationFailed(sentence(
+                    reason, f"Xschem netlisting failed with exit code {result.returncode}"), reason)
+            if lost := lost_symbols(said, analog["schematic"], pdk):
+                raise SimulationFailed(sentence(lost), lost)
             netlist = run_dir / f"{schematic.stem}.spice"
             if netlist.is_file():
                 plain, changed = plain_values(netlist.read_text(encoding="utf-8"))
@@ -171,6 +186,10 @@ class NgSpiceAdapter:
         refuse_unusable(circuit_text, circuit_file, drawn=bool(drawing),
                         titled="" if model_header else whole)
         refuse_comma(circuit_text, circuit_file, drawn=bool(drawing))
+        transient = analysis["type"] == "transient"
+        if transient:
+            refuse_times(circuit_text, circuit_file, float_spice(analysis["step"]),
+                         float_spice(analysis["stop"]), drawn=bool(drawing))
         circuit_text = includes_from(project, root / circuit_file, circuit_text,
                                      run_dir if isolated else root)
         source = re.sub(r"(?im)^\s*\.end\s*$", "", circuit_text).rstrip()
@@ -247,8 +266,12 @@ class NgSpiceAdapter:
                       spice_reason(parts.said, circuit_text, circuit_file,
                                    model_header.count("\n"), pdk))
             raise SimulationFailed(sentence(reason, ended), reason)
-        self._convert_wrdata(raw_path, csv_path, exported_signals, axis)
+        points, end = self._convert_wrdata(raw_path, csv_path, exported_signals, axis)
         artifacts = [curves, circuit]
+        if transient and (missed := missed_wave(circuit_text, circuit_file, end, points,
+                                                drawn=bool(drawing))):
+            job.artifacts = artifacts  # for a look, not as an answer
+            raise SimulationFailed(sentence(missed), missed)
         if analysis["type"] == "ac":
             phase_csv = run_dir / "phase.csv"
             self._convert_wrdata(
@@ -315,7 +338,9 @@ class NgSpiceAdapter:
         raise SimulationFailed("Unsupported analog analysis")
 
     @staticmethod
-    def _convert_wrdata(source: Path, target: Path, signals: list[str], axis: str = "time") -> None:
+    def _convert_wrdata(source: Path, target: Path, signals: list[str],
+                        axis: str = "time") -> tuple[int, float]:
+        """Write the curves. Returns how many points they have, and the last one."""
         rows: list[list[float]] = []
         for line in source.read_text(encoding="utf-8", errors="replace").splitlines():
             try:
@@ -334,6 +359,7 @@ class NgSpiceAdapter:
             writer = csv.writer(handle)
             writer.writerow([axis, *signals])
             writer.writerows(rows)
+        return len(rows), rows[-1][0]
 
 
 def float_spice(value: str) -> float:

@@ -8,7 +8,7 @@ import { SETTING_HELP, SETTING_NAME } from "../ide/settingHelp";
 import type { ProjectFile, ProjectInfo } from "../types";
 import { initialSetting, kitNames, kitWarning, portablePathProblem, ProjectSettingsPanel, resolveSetting, settingProblem, unsupportedPattern, type SettingSchema } from "./ProjectSettingsPanel";
 
-vi.mock("../api/client", () => ({ api: { settingsSchema: vi.fn(), openProject: vi.fn(), saveSettings: vi.fn(), readFile: vi.fn(), writeFile: vi.fn() } }));
+vi.mock("../api/client", () => ({ api: { settingsSchema: vi.fn(), openProject: vi.fn(), saveSettings: vi.fn(), readFile: vi.fn(), writeFile: vi.fn(), projectModules: vi.fn(async () => null) } }));
 const project: ProjectInfo = { root: "demo", descriptorPath: "demo/counter.sbproj", descriptor: {
   schemaVersion: 1, name: "Demo", design: { top: "counter", sources: ["src/counter.sv"], testbenches: [] },
   simulation: { engine: "verilator", top: "counter_tb", trace: true },
@@ -36,6 +36,29 @@ const confirmation = (host: HTMLElement) => host.querySelector<HTMLElement>('[ro
 /** The dialog's own question when it is closed with unsaved changes (ui/Modal). */
 const closing = (host: HTMLElement) => host.querySelector<HTMLElement>('[role="group"][aria-label="Unsaved changes"]');
 const period = (host: HTMLElement) => host.querySelector<HTMLInputElement>('[aria-label="asic.clock.periodNs"]')!;
+describe("the size of the starting chip", () => {
+  const sized = (dieArea: number[]) => ({ ...project, descriptor: { ...project.descriptor, asic: { ...project.descriptor.asic!, dieArea } } }) as ProjectInfo;
+  const save = async (opened: ProjectInfo, change: (host: HTMLElement) => void) => {
+    vi.mocked(api.saveSettings).mockImplementation(async (from, descriptor) => ({ ...from, descriptor }));
+    const { host } = await mount(undefined, opened);
+    await act(async () => change(host));
+    await act(async () => button(host, "Validate & apply").click());
+    return { host, sent: vi.mocked(api.saveSettings).mock.calls[0]![1] };
+  };
+  const top = (name: string) => (host: HTMLElement) => edit(host.querySelector<HTMLInputElement>('[aria-label="design.top"]')!, name);
+  it("goes away with the starting circuit, and the answer says so", async () => {
+    const { host, sent } = await save(sized([0, 0, 100, 100]), top("cpu"));
+    expect([sent.design!.top, sent.asic]).toEqual(["cpu", project.descriptor.asic]);
+    expect(host.textContent).toContain("Settings saved. The chip size of the example is gone, because the design is another one now. The build chooses the size.");
+  });
+  it("stays with the same top, and a size that somebody chose stays always", async () => {
+    expect((await save(sized([0, 0, 100, 100]), host => edit(period(host), "30"))).sent.asic!.dieArea).toEqual([0, 0, 100, 100]);
+    vi.clearAllMocks(); document.body.innerHTML = "";
+    const other = await save(sized([0, 0, 300, 300]), top("cpu"));
+    expect(other.sent.asic!.dieArea).toEqual([0, 0, 300, 300]);
+    expect(other.host.textContent).not.toContain("chip size of the example");
+  });
+});
 describe("Project settings", () => {
   it("opens the requested missing prerequisite section without silently configuring it", async () => {
     vi.mocked(api.settingsSchema).mockResolvedValue(schema as unknown as SettingSchema);
@@ -49,6 +72,22 @@ describe("Project settings", () => {
       expect(host.querySelector('[aria-label="monteCarlo.samples"]')).toBeNull();
       expect(api.saveSettings).not.toHaveBeenCalled();
     } finally { await act(async () => root.unmount()); }
+  });
+  it("puts the cursor into the field that a button is about, and never on the button that throws edits away", async () => {
+    vi.mocked(api.settingsSchema).mockResolvedValue(schema as unknown as SettingSchema);
+    vi.mocked(api.openProject).mockResolvedValue(project);
+    const at = async (field?: string, section?: string) => {
+      const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+      const root = createRoot(mountPoint);
+      await act(async () => root.render(<ProjectSettingsPanel project={project} initialSection={section} initialField={field} beforeSave={async () => {}} onSaved={async () => {}} onClose={() => {}} />));
+      const focus = document.activeElement as HTMLElement, seen = { name: focus.getAttribute("aria-label"), text: focus.textContent, tag: focus.tagName, of: focus.closest<HTMLElement>("[data-setting]")?.dataset.setting };
+      await act(async () => root.unmount()); mountPoint.remove();
+      return seen;
+    };
+    expect((await at("asic.clock.periodNs", "asic")).name).toBe("asic.clock.periodNs");
+    expect(await at("asic.tuning.SYNTH_STRATEGY", "asic")).toMatchObject({ tag: "INPUT", of: "asic.tuning" }); // it is not set yet: the box that adds it
+    expect(await at(undefined, "asic")).toMatchObject({ tag: "SUMMARY", text: expect.stringContaining("Digital ASIC build") });
+    expect((await at()).tag).toBe("SUMMARY");
   });
   it("opens the finishing settings of a chip and keeps the rest of the chip as it is", async () => {
     const chip = { dieArea: [0, 0, 2000, 2000], pins: [{ name: "clk", side: "south" }], supplies: [], metalFill: false };
@@ -273,6 +312,24 @@ describe("Project settings", () => {
       expect(document.getElementById(top.getAttribute("aria-describedby")!)!.textContent).toBe("counter is the design itself. A simulation needs a test: write its module here, for example counter_tb.");
       await act(async () => root.unmount());
     });
+    it("offers the modules of the files for the top of the design, the simulation and the proof", async () => {
+      vi.mocked(api.projectModules).mockResolvedValue({ complete: true, included: [], modules: [
+        { name: "counter", file: "src/counter.sv", line: 1, test: false, ports: 3, used: false }, { name: "counter_test", file: "tb/counter_tb.sv", line: 1, test: true, ports: 0, used: false }] });
+      const { host, root } = await mount(vi.fn(), { ...project, descriptor: { ...project.descriptor, design: { ...project.descriptor.design!, testbenches: ["tb/counter_tb.sv"] },
+        digitalVerification: { formal: { sources: ["src/counter.sv"], top: "counter", depth: 8 } } } }, files);
+      const choices = (at: string) => [...host.querySelectorAll<HTMLOptionElement>(`[aria-label="Module for ${at}"] option`)].map(item => item.value).filter(Boolean);
+      expect(["design.top", "simulation.top", "digitalVerification.formal.top"].map(choices)).toEqual([["counter"], ["counter_test", "counter"], ["counter"]]);
+      // The settings name counter_tb, and the file has counter_test: one press corrects it, and it can still be typed.
+      await act(async () => button(host, "Use counter_test").click());
+      const top = host.querySelector<HTMLInputElement>('[aria-label="simulation.top"]')!;
+      expect(top.value).toBe("counter_test");
+      await act(async () => edit(top, "later_tb"));
+      expect(host.textContent).toContain("None of the listed files has a module called later_tb.");
+      vi.mocked(api.saveSettings).mockImplementation(async (opened, descriptor) => ({ ...opened, descriptor }));
+      await act(async () => button(host, "Validate & apply").click()); // a name of a file that is written later is allowed
+      expect((vi.mocked(api.saveSettings).mock.calls[0]![1] as ProjectInfo["descriptor"]).simulation!.top).toBe("later_tb");
+      await act(async () => root.unmount());
+    });
     it("makes no claim without the list", async () => {
       const { host, root } = await mount();
       await act(async () => edit(sources(host), "src/not_there.sv"));
@@ -387,6 +444,22 @@ describe("Project settings", () => {
     await act(async () => edit(host.querySelector<HTMLInputElement>('[aria-label="simulation.top"]')!, "two words"));
     expect(host.querySelector('[aria-label="Fields to correct"] li')!.textContent).toMatch(/^Top module of the test simulation\.top — "two words"/);
     await act(async () => root.unmount());
+  });
+  it("lets the period of a new chip part follow its process, until a person types one", async () => {
+    const { host, root } = await mount(vi.fn(), { ...project, descriptor: { ...project.descriptor, asic: undefined } } as typeof project);
+    const process = (name: string) => act(async () => edit(host.querySelector<HTMLInputElement>('[aria-label="asic.pdk"]')!, name));
+    try {
+      await act(async () => button(host, "Configure Digital ASIC build").click());
+      await process("gf180mcuD"); expect(period(host).value).toBe("25");
+      await process("sky130A"); expect(period(host).value).toBe("10");
+      await act(async () => edit(period(host), "25"));   // typed: the usual one of GF180 as well
+      await process("gf180mcuD"); expect(period(host).value).toBe("25");
+      await process("sky130A"); expect(period(host).value).toBe("25"); // it became 10
+      await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove Digital ASIC build section"]')!.click());
+      await act(async () => button(host, "Configure Digital ASIC build").click()); // a new part, and nobody typed there yet
+      await process("gf180mcuD"); expect(period(host).value).toBe("25");
+      await process("sky130A"); expect(period(host).value).toBe("10");
+    } finally { await act(async () => root.unmount()); }
   });
   it("lists the parts of the project first, and brings a part that is added or removed to the eye", async () => {
     const { host, root } = await mount();

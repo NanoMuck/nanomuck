@@ -1,0 +1,3 @@
+[5] %Fatal: fatalbare.sv:4: Assertion failed in TOP.fatal_tb
+%Error: fatalbare.sv:4: Verilog $stop
+Aborting...

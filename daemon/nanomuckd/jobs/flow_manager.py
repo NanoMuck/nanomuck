@@ -16,7 +16,9 @@ from nanomuckd.jobs.build_slot import BuildSlot
 from nanomuckd.jobs.manager import UNOWNED_STAGE, JobManager, copies, starting
 from nanomuckd.models import EventEnvelope, FlowError, FlowStage, Job, ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.run_names import TIMING_STEP
 from nanomuckd.runtime.suite import project_suite
+from nanomuckd.start_checks import before_build, remarks
 
 ACTIVE = frozenset({"queued", "running"})
 
@@ -76,6 +78,7 @@ class FlowJobManager:
         self._jobs: dict[str, Job] = {}
         self._cancel: dict[str, asyncio.Event] = {}
         self._starting: dict[str, ProjectInfo] = {}
+        self._whole: set[str] = set()   # those of them that are full builds of a chip
         self._rechecking: set[str] = set()
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self.job_kind = "asic_flow"
@@ -93,6 +96,11 @@ class FlowJobManager:
     def load_history(self, project: ProjectInfo) -> None:
         JobManager.load_history(self, project)
 
+    def beginning(self, root: str) -> str | None:
+        """The id of a full build in this folder that was asked for and has no job yet."""
+        return next((job_id for job_id in tuple(self._whole) if job_id not in self._jobs
+                     and self._starting[job_id].root == root), None)
+
     @project_suite
     async def create(
         self,
@@ -102,7 +110,14 @@ class FlowJobManager:
         options: dict | None = None,
     ) -> Job:
         with starting(self, project) as job_id:
-            return await self._create(job_id, project, experiment, options)
+            # Known before the first wait: the tools need a moment to answer, and a second press
+            # in this moment has to see this build.
+            if not (experiment or (options or {}).get("toStep") or (options or {}).get("block")):
+                self._whole.add(job_id)
+            try:
+                return await self._create(job_id, project, experiment, options)
+            finally:
+                self._whole.discard(job_id)
 
     async def _create(self, job_id: str, project: ProjectInfo,
                       experiment: dict[str, str] | None, options: dict | None) -> Job:
@@ -112,7 +127,8 @@ class FlowJobManager:
         if not status.available:
             category = "pdk" if status.toolAvailable else "missing_dependency"
             raise FlowFailed(status.detail, category=category)
-        if wrong := await asyncio.to_thread(wrong_clock, project, self.projects):
+        if wrong := await asyncio.to_thread(self.impossible, project,
+                                            (options or {}).get("toStep")):
             raise ProjectError(wrong)
         environment = (await self.environment.resolve(project, run_kind="asic_flow")
                        if self.environment is not None else None)
@@ -128,6 +144,7 @@ class FlowJobManager:
             settingsDigest=settings_digest(self._input_project(project).descriptor, "asic_flow"),
             experiment=experiment,
             runOptions=options or None,
+            remarks=await asyncio.to_thread(remarks, project, self.projects, "asic_flow"),
             stages=[
                 FlowStage(id=stage_id, label=label) for stage_id, label in self.stage_definitions
             ],
@@ -138,11 +155,19 @@ class FlowJobManager:
             await self.environment.record(
                 Path(job.projectRoot) / ".wafersmith" / "runs" / job.id, environment)
         cancel = self._cancel[job.id]
+        self.projects.keep_good(project)
         self._jobs[job.id] = job
         await self._save(job)
         await self._emit("job.created", job)
         self._tasks[job.id] = asyncio.create_task(self._run(job, project, cancel))
         return job.model_copy(deep=True)
+
+    def impossible(self, project: ProjectInfo, to_step: str | None = None) -> str | None:
+        """Why no tool can make this build, in words, or None. It reads the files only, so a start
+        can ask it before anything else (app.refuse_impossible)."""
+        # The timing check ends before the size of the chip counts.
+        return wrong_clock(project, self.projects) or before_build(
+            self._input_project(project), self.projects, to_step != TIMING_STEP)
 
     def _input_project(self, project: ProjectInfo) -> ProjectInfo:
         view = getattr(self.adapter, "input_project", None)

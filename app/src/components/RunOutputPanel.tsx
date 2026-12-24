@@ -2,12 +2,13 @@ import { runChip } from "../ide/runChip";
 import { verdictOfResult } from "../ide/resultWords";
 import { LAYOUT_RUNS, type LayoutRun } from "../ide/layoutRuns";
 import { formatWhen } from "../ide/dates";
+import { formatBytes } from "../ide/diagnostics";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Activity, AlertTriangle, CheckCircle2, Play, Square } from "lucide-react";
 import { PanelTools } from "./PanelTools";
 import { api } from "../api/client";
 import type { Job, JobArtifact, Problem, ProjectResult, ToolStatus } from "../types";
-import { useFileFix, type FileOffer } from "../ide/problemFixes";
+import { foundBy, useFileFix, useTopFixes, type FileOffer } from "../ide/problemFixes";
 import { circuitOfRun } from "../ide/simulatedCircuit";
 import { RecordedCommands } from "./CopyCommand";
 import { BlockFiles, type BlockFilesAnswer } from "./BlockFiles";
@@ -68,8 +69,11 @@ function toolOfRun(job: Job): string {
   return `with ${version.toLowerCase().includes(name.toLowerCase()) ? version : version && version !== "unknown" ? `${name} ${version}` : name}`;
 }
 
-function titles(domain: RunDomain, layoutRun: LayoutRun, job: Job): [string, string] {
+/** From here on a running simulation is called large, as in its log (daemon run_output.py). */
+const LARGE = 1024 ** 3;
+function titles(domain: RunDomain, layoutRun: LayoutRun, job: Job, refused: boolean): [string, string] {
   const layout = domain === "layout", wave = job.artifacts.some(isWave);
+  if (refused && domain === "digital" && job.status === "succeeded") return ["The test failed", "The simulator itself ended without an error. Read in the log below what the test printed."];
   if (job.status === "succeeded") {
     if (layout && layoutRun === "rc") return ["RC transient finished", "Magic extracted distributed resistors and capacitors; ngspice produced a waveform."];
     if (layout && layoutRun === "transient") return ["C transient finished", "The capacitance-aware circuit produced a waveform."];
@@ -81,7 +85,7 @@ function titles(domain: RunDomain, layoutRun: LayoutRun, job: Job): [string, str
       : "The run completed. Open the waveform to check the behaviour; a finished run is not a passing testbench unless the testbench checks it."];
   }
   if (job.status === "failed") return ["Run needs attention", job.errorDetails?.message || job.error || "The tool reported an error; see the lines below and the log."];
-  if (job.status === "cancelled") return ["Run stopped", "The run was cancelled before it finished."];
+  if (job.status === "cancelled") return ["Run stopped", `The run was cancelled before it finished.${job.artifacts.length ? ` What it wrote until then is kept in .wafersmith/runs/${job.id}.` : ""}`];
   if (layout && layoutRun === "rc") return ["RC transient running", "Extracting distributed RC and simulating the resulting network…"];
   if (layout && layoutRun === "transient") return ["C transient running", "Simulating the capacitance-aware extraction…"];
   if (layout) return ["Layout run in progress", "Running DRC, extracting devices, rendering GDS, and comparing LVS…"];
@@ -92,7 +96,7 @@ function titles(domain: RunDomain, layoutRun: LayoutRun, job: Job): [string, str
  * run of this session or else the last recorded one (marked when it is out of date), its outputs
  * and errors, and the run action with the reason it is unavailable. */
 export function RunOutputPanel({ domain, layoutRun = "verification", toolName, tool, job, recorded, runLabel, runHint, busy, waitsFor,
-  layoutTabs, onRun, onStop, onOpen, onRuntimeSetup, onProjectTools, onResults, onPlace, onSettings, findings, onUseFile, onBlockFiles }: {
+  layoutTabs, onRun, onStop, onOpen, onRuntimeSetup, onProjectTools, onResults, onPlace, onSettings, findings, onUseFile, onUseTop, onBlockFiles }: {
   domain: RunDomain; layoutRun?: LayoutRun; toolName: string;
   /** null while the tool check is still running. */
   tool: ToolStatus | null;
@@ -116,8 +120,10 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
   onSettings?: (section: string) => void;
   /** Makes the files that a chip needs to place this layout as a block. */
   onBlockFiles?: (job: Job, overwrite: boolean) => Promise<BlockFilesAnswer>;
-  /** What Problems says about the runs now: `useFile` is a file of the project that holds a module which the run did not find. */
-  findings?: (Pick<Problem, "job" | "hint"> & FileOffer)[]; /** `useFor`: what needs the file, the design or only a test. */ onUseFile?: (file: string, useFor?: FileOffer["useFor"]) => void;
+  /** What Problems says about the runs now: `useFile` is a file of the project that holds what the run did not find, `useTop` the modules that can stand at the top. */
+  findings?: (Pick<Problem, "job" | "hint" | "seen"> & FileOffer)[]; /** `useFor`: what needs the file, the design or only a test. */ onUseFile?: (file: string, useFor?: FileOffer["useFor"]) => void;
+  /** Writes the top module of the settings (`at`). */
+  onUseTop?: (at: string, name: string) => void;
 }) {
   const [recordedJob, setRecordedJob] = useState<Job | null>(null);
   const [recordedError, setRecordedError] = useState<string | null>(null);
@@ -151,12 +157,15 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
   const look = { passed: "succeeded", failed: "failed" }[word?.status ?? ""] ?? (running ? shown!.status : shown?.status === "cancelled" ? "cancelled" : "finished");
   /** The sentence of the service: how many limits passed, the last line of the test. */
   const said = verdict && shown?.status === "succeeded" ? recorded!.detail.split(" Out of date:")[0] : null;
-  const [title, detail] = shown ? titles(domain, layoutRun, shown) : ["", ""];
+  const refused = look === "failed" && shown?.status === "succeeded";
+  const [title, detail] = shown ? titles(domain, layoutRun, shown, refused) : ["", ""];
+  const remarks = shown?.remarks?.filter(({ text }) => !said?.includes(text)) ?? [];
   const details = shown?.status === "failed" ? shown.errorDetails : null;
   const known = Boolean(details?.file || details?.hint || details?.action) || says(detail, errors[0]);
   const place = repair(details, onPlace, onSettings)
     ?? (domain === "digital" && shown?.status === "succeeded" && onSettings && !shown.artifacts.some(isWave) && untraced(shown) ? { label: "Open the simulation settings", go: () => onSettings("simulation") } : null);
-  const unused = details && onUseFile ? findings?.find(item => item.job === shown?.id && item.useFile) : undefined;
+  const unused = details && onUseFile ? findings?.find(item => foundBy(item, shown?.id) && item.useFile) : undefined;
+  const wrongTop = details && onUseTop ? findings?.find(item => foundBy(item, shown?.id) && item.useTop)?.useTop : undefined;
   const hint = unused?.hint ?? details?.hint;
   const outputs = shown ? orderOutputs(shown.artifacts) : [];
   const circuit = shown && circuitOfRun(shown);
@@ -166,6 +175,8 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
     {job && running && <PanelTools><button type="button" onClick={onStop}><Square size={12} aria-hidden="true" /> Stop</button></PanelTools>}
     {layoutTabs}
     <div className="ro-body" ref={body}>
+      {/* First of all: in a low panel the card of the run is below the edge. */}
+      {job && running && (job.writtenBytes ?? 0) >= LARGE && <div className="ro-actions" role="alert"><strong>This run is large: {formatBytes(job.writtenBytes!)}. Look if the test reaches <code>$finish</code>.</strong><button type="button" onClick={onStop}>Stop</button></div>}
       <div className="ro-tool" role="status">
         <span className={`ro-dot ${missing ? "missing" : tool?.available ? "ready" : "checking"}`} aria-hidden="true" />
         <div><strong>{missing ? `${toolName} unavailable` : tool?.available ? `${toolName} ready` : `Checking ${toolName}…`}</strong>
@@ -184,25 +195,27 @@ export function RunOutputPanel({ domain, layoutRun = "verification", toolName, t
           <strong>{historical ? "Last recorded run" : "This session"}</strong>
           {historical && recorded?.state === "stale" && <span className="ro-stale" title={recorded.staleReason}>Out of date{recorded.staleReason ? `: ${recorded.staleReason}` : ""}</span>}
           {circuit && <span className="ro-muted" title="The circuit that this run simulated">{circuit}</span>}
-          <small>{formatWhen(shown.createdAt)}{duration(shown) ? ` · ${duration(shown)}` : ""}{toolOfRun(shown) && ` · ${toolOfRun(shown)}`}</small>
+          <small>{formatWhen(shown.createdAt)}{duration(shown) ? ` · ${duration(shown)}` : ""}{shown.writtenBytes ? `${duration(shown) ? "," : " ·"} ${formatBytes(shown.writtenBytes)} written` : ""}{toolOfRun(shown) && ` · ${toolOfRun(shown)}`}</small>
         </div>
         <div className={`simulation-result ${look}`}>
           {look === "succeeded" ? <CheckCircle2 size={22} /> : look === "failed" ? <AlertTriangle size={22} /> : <Activity size={22} />}
           {/* What went wrong comes before the exit code: the list below the card can be out of sight. */}
           <div><strong>{title}</strong>{errors.length > 0 && !known && <p className="ro-first-error">{errors[0]}</p>}{said && <p className="ro-reason">{said}</p>}<p className={known ? "ro-reason" : undefined}>{detail}</p>
+            {remarks.map(({ text }) => <p key={text} className="ro-reason">{text}</p>)}
             {hint && <p>{hint}</p>}
-            {(unused || place) && <div className="ro-actions">{unused && <button type="button" title={useFileFix(unused.useFile!).title} onClick={() => onUseFile!(unused.useFile!, unused.useFor)}>{useFileFix(unused.useFile!).label}</button>}
+            {(unused || wrongTop || place) && <div className="ro-actions">{unused && <button type="button" title={useFileFix(unused.useFile!, unused.useFor).title} onClick={() => onUseFile!(unused.useFile!, unused.useFor)}>{useFileFix(unused.useFile!).label}</button>}
+              {wrongTop && useTopFixes(wrongTop).map(fix => fix.kind === "use-top" && <button key={fix.name} type="button" title={fix.title} onClick={() => onUseTop!(fix.at, fix.name)}>{fix.label}</button>)}
               {place && <button type="button" onClick={place.go}>{place.label}</button>}</div>}</div>
         </div>
         {running && <p className="ro-muted">Stage: {shown.stage}</p>}
         {errors.length > (known ? 1 : 0) && <pre className="ro-errors" aria-label="First errors">{errors.join("\n")}</pre>}
         {outputs.length > 0 && <div className="ro-outputs" aria-label="Outputs"><span className="ro-muted">Outputs:</span>
           {outputs.map((artifact, index) => <button key={artifact.path} className={index === 0 ? "ro-primary" : ""} onClick={() => onOpen(shown, artifact)}>
-            {index === 0 && isWave(artifact) ? `Open waveform (${artifact.name})` : artifact.name}</button>)}
+            {index === 0 && isWave(artifact) ? `Open waveform (${[artifact.name, artifact.bytes ? formatBytes(artifact.bytes) : ""].filter(Boolean).join(", ")})` : artifact.name}</button>)}
           {onResults && !running && <button onClick={() => onResults(shown.id)}>Show in Results</button>}</div>}
         {onBlockFiles && domain === "layout" && layoutRun === "verification" && shown.status === "succeeded" && !(historical && recorded?.state === "stale")
           && <BlockFiles key={shown.id} make={overwrite => onBlockFiles(shown, overwrite)} />}
-        <details className="simulation-technical">
+        <details key={refused ? "refused" : "log"} className="simulation-technical" open={refused || undefined}>
           <summary>Technical command and log</summary>
           {/* UX-7: every recorded command exactly as run, quoted for PowerShell or bash, with a copy button */}
           <RecordedCommands commands={shown.commands} />

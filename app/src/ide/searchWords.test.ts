@@ -3,7 +3,7 @@ import { filterCommands } from "../components/CommandPalette";
 import type { Problem, ProjectResult, ResultState } from "../types";
 import { PANELS, paletteEntries, primaryAction, type CommandContext, type CommandState, type PanelId } from "./commands";
 import { LAYOUT_RUNS } from "./layoutRuns";
-import { nextStep, type NextProject } from "./nextStep";
+import { nextStep, TIMING_STEP, type NextProject } from "./nextStep";
 import { OTHER_NAMES, otherNames } from "./searchWords";
 
 const open = Object.fromEntries(PANELS.map(panel => [panel.id, false])) as Record<PanelId, boolean>;
@@ -40,6 +40,12 @@ function buttons(): Map<string, { label: string; command: string; domain: NextPr
     for (const open of domain === "digital" ? ["rtl_lint", ""] : ["layout_verification", "post_layout_simulation", "rc_transient", ""]) // one check left, or none
       if (hasBench && !hasAsic && open !== kinds[domain]) add({ ...base, results: [result(kinds[domain], "passed"), ...(open ? [result(open, "not_run")] : [])] });
     add({ ...base, results: [{ ...result(kinds[domain], "not_run"), empty: "layout/cell.mag" }] });
+    // The way to a first chip with an own circuit (nextStep.way.test.ts): the code, a test, the proofs, the times, the chip.
+    const timed = (extra: Partial<ProjectResult>): NextProject => ({ ...base, hasDesign: true, hasAsic: true, hasBench: true, results: [result(kinds[domain], "passed"), result("asic_flow", "not_run")], timing: { ...result("timing_check", "review"), ...extra } });
+    for (const extra of [{ state: "not_run" as const }, { state: "failed" as const }, { judgedNs: -1 }]) add(timed(extra));
+    for (const more of [[], [result("rtl_lint", "not_run")], [result("rtl_lint", "failed")], [result("digital_verification", "not_run")]]) add({ ...base, hasDesign: true, results: [...(hasBench ? [result(kinds[domain], "passed")] : []), ...more] });
+    add({ ...base, hasDesign: false, results: [] });
+    add(base, [{ id: "r", kind: "asic_flow", status: "running", toStep: TIMING_STEP }]);
     add({ ...base, hasAsic: true, hasBench: false, results: [result("asic_flow", "failed")], problems: [{ ...finding(5), source: "build" as const, severity: "error" as const, job: "asic_flow-1", action: "settings.asic" }] });
     for (const simulated of states) for (const built of states) for (const rtl of ["not_run", "passed"] as const) for (const target of ["none", "tinytapeout", "waferspace", "chip", "microfabrication"])
       for (const problems of [[], [finding(1)], [finding(1), finding(2), finding(3)], [{ ...finding(4), source: "simulation" as const, severity: "error" as const, job: `${kinds[domain]}-1`, file: "gone.sv", action: "settings.design" }]]) for (const check of ["setup", "hold", null]) for (const sdc of [null, "chip.sdc"]) for (const tools of [true, false])

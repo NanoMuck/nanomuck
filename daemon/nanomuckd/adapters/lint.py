@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -13,11 +14,14 @@ from nanomuckd.adapters.verilator import (
 )
 from nanomuckd.blocks import check_sources, frame_notes, missing_files
 from nanomuckd.failures import first_error, parse_diagnostics, with_syntax_hint
-from nanomuckd.hdl import compiler_options
+from nanomuckd.hdl import beside_folders, compiler_options
 from nanomuckd.models import JobArtifact
+from nanomuckd.start_checks import DESIGN, before_start
 
 # Verilator's warnings about every pin of an empty frame, whatever the design does with it.
 FRAME_WARNINGS = {"UNUSED", "UNUSEDSIGNAL", "UNUSEDPARAM", "UNDRIVEN"}
+# A module may have another name than its file: every tool here reads the list of files.
+FILE_NAME = "DECLFILENAME"
 
 
 class RtlLintAdapter(VerilatorAdapter):
@@ -34,9 +38,15 @@ class RtlLintAdapter(VerilatorAdapter):
         if missing:
             raise failed(f"An RTL lint source is missing: {', '.join(missing)}",
                          missing_files(project.descriptor, missing))
+        # The lint reads no contents of memories, so a data file is no reason to stop it.
+        wrong = await asyncio.to_thread(before_start, project, self.projects, sources.files,
+                                        "verilator", DESIGN, design["top"], data=False)
+        if wrong:
+            raise failed("Nothing was started", wrong)
         command = ["verilator", "--lint-only", "--timing", "-Wall", "-Wno-fatal",
                    "--top-module", design["top"],
-                   *compiler_options(design),
+                   *compiler_options(design, beside_folders(project, self.projects,
+                                                            sources.files)),
                    *(p.relative_to(root).as_posix() for p in paths)]
         for note in frame_notes(sources):
             await on_log(f"[nanomuck] {note}")
@@ -45,8 +55,11 @@ class RtlLintAdapter(VerilatorAdapter):
         result = await self.runtime.run(command, root, compiler, cancel)
         if result.cancelled:
             return []
-        diagnostics, of_frames = [], []
+        diagnostics, of_frames, file_names = [], [], []
         for item in parse_diagnostics(compiler.lines):
+            if item["severity"] == "warning" and item["code"] == FILE_NAME:
+                file_names.append(item)
+                continue
             expected = (item["severity"] == "warning" and item["code"] in FRAME_WARNINGS
                         and item["path"] in sources.frames)
             (of_frames if expected else diagnostics).append(item)
@@ -58,6 +71,11 @@ class RtlLintAdapter(VerilatorAdapter):
             "status": "error" if result.returncode else "warnings" if diagnostics else "clean",
             "diagnostics": diagnostics,
         }
+        if file_names:
+            report["fileNames"] = file_names
+            await on_log("[nanomuck] Not counted: a module or package has another name than its "
+                         f"file, which is allowed ({FILE_NAME}, {len(file_names)} "
+                         f"time{'s' * (len(file_names) != 1)}).")
         if of_frames:
             report["blockFrames"] = {"files": sorted({item["path"] for item in of_frames}),
                                      "blocks": sources.own_blocks, "count": len(of_frames)}

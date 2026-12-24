@@ -26,7 +26,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from nanomuckd import freshness, pdks
+from nanomuckd import corner_table, freshness, pdks, repair_advice
 from nanomuckd.adapters.librelane import LibreLaneAdapter
 from nanomuckd.build_evidence import early_timing, stopped_early, timed_slack
 from nanomuckd.constraints import NOT_PINS, unused_timing
@@ -44,8 +44,9 @@ from nanomuckd.models import ProjectInfo
 from nanomuckd.overview import CHECK_HINTS, check_hint
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.readiness import human_duration
-from nanomuckd.run_verdict import current_run
+from nanomuckd.run_verdict import bench_files, current_run, verdict
 from nanomuckd.targets import tinytapeout, wafer_space
+from nanomuckd.timing_file import clock_source
 from nanomuckd.toolchains.record import run_environment
 
 SCHEMA_VERSION = 1
@@ -439,8 +440,9 @@ def read_steps(root: Path, job: dict[str, Any], status: str,
             "seconds": _seconds(_read_text(directory / "runtime.txt", 64)),
             "directory": shown,
             "message": message,
-            "hint": (CHECK_HINTS.get(check or "") if state == "failed"
-                     or (message and state != "cancelled") else None),
+            "hint": (repair_advice.told(
+                root, job, {"id": check}, CHECK_HINTS.get(check or ""))["hint"]
+                if state == "failed" or (message and state != "cancelled") else None),
         }
         if live and completed:
             if len(_LIVE_STEPS) >= _LIVE_STEPS_LIMIT:
@@ -731,8 +733,24 @@ def _flow_stage_times(job: dict[str, Any], stage: str) -> tuple[str | None, str 
     return (min(starts) if starts else None, max(ends) if ends else None)
 
 
-def _simulation_stage(descriptor: dict[str, Any], sim: dict[str, Any] | None,
-                      status: str | None, stale: str | None) -> dict[str, Any]:
+def _simulation_state(descriptor: dict[str, Any], root: Path, sim: dict[str, Any],
+                      status: str | None) -> tuple[str, str]:
+    """The state of a simulation and the words of its test. The simulator ends well, too, when the
+    test prints that it failed or says nothing of a result: such a run is not green."""
+    state = {"succeeded": "passed", "running": "running", "queued": "running",
+             "failed": "failed", "cancelled": "cancelled", "interrupted": "failed"}.get(
+                 status or "", "failed")
+    if state == "passed" and (said := verdict(sim, root, bench_files(descriptor))):
+        if said.state != "passed" or not said.checked:
+            return "failed" if said.state == "failed" else "review", said.detail
+    return state, ""
+
+
+def _simulation_stage(descriptor: dict[str, Any], root: Path, sim: dict[str, Any] | None,
+                      status: str | None, stale: str | None,
+                      newest: dict[str, Any] | None) -> dict[str, Any]:
+    """``newest``: the simulation that counts for the project now, when it is another one than the
+    one that belongs to this build."""
     base: dict[str, Any] = {"id": "simulation", "jobId": sim["id"] if sim else None}
     if sim is None:
         if not descriptor.get("simulation"):
@@ -741,14 +759,19 @@ def _simulation_stage(descriptor: dict[str, Any], sim: dict[str, Any] | None,
                               "before it is built."}
         return {**base, "state": "not_run",
                 "detail": "No simulation of these files has been recorded."}
-    state = {"succeeded": "passed", "running": "running", "queued": "running",
-             "failed": "failed", "cancelled": "cancelled", "interrupted": "failed"}.get(
-                 status or "", "failed")
-    detail = {"passed": "The testbench finished without a failure.",
-              "running": "Simulating.", "cancelled": "Cancelled by you.",
-              "failed": sim.get("error") or "The simulation did not complete."}[state]
+    state, said = _simulation_state(descriptor, root, sim, status)
+    detail = said or {"passed": "The testbench finished without a failure.",
+                      "running": "Simulating.", "cancelled": "Cancelled by you.",
+                      "failed": sim.get("error") or "The simulation did not complete."}[state]
     if status == "interrupted":
         detail = "The daemon stopped during this simulation; its outcome is unknown."
+    if state == "passed" and newest:
+        now = "interrupted" if newest["status"] == "interrupted" else _simulation_state(
+            descriptor, root, newest, newest["status"])[0]
+        detail = "Passed with the files of this build. " + {
+            "passed": "The newest test passed, too.", "running": "A newer test is running.",
+            "review": "The newest test did not say whether it passed.",
+            "interrupted": "The newest test was interrupted."}.get(now, "The newest test failed.")
     return {**base, "state": state, "detail": detail + (f" ({stale}.)" if stale else "")}
 
 
@@ -843,6 +866,12 @@ def _build_outcome(build: dict[str, Any] | None, status: str | None,
         detail = ("Accepted: every required check recorded a passing result"
                   + (f"; {counts['review']} item(s) need your review." if counts.get("review")
                      else "."))
+        if found := corner_table.missed(build):
+            many = counts["review"] != 1
+            detail = ("Build completed: every enforced check recorded a passing result. Missed in "
+                      f"cases that are only analysed: {corner_table.missed_said(found)}. "
+                      f"{counts['review']} item{'s' * many} need{'s' * (not many)} your review.")
+            base["missed"] = True
     else:
         blocking = [c for c in checks if c.get("required") and c.get("status") in
                     {"failed", "missing"}]
@@ -1056,12 +1085,16 @@ def _effective_manifest(manifest: dict[str, Any] | None,
     return manifest
 
 
-def _associated_simulation(jobs: list[dict[str, Any]], build: dict[str, Any]) -> dict | None:
-    """The simulation that counts of exactly the files the build used (none if it never ran)."""
-    wanted = freshness.files_of(build.get("inputFingerprint"))
+def _associated_simulation(jobs: list[dict[str, Any]], build: dict[str, Any],
+                           files_now: dict[str, str]) -> dict | None:
+    """The simulation that counts of exactly the files the build used (none if it never ran), as
+    far as a simulation reads them: the timing file, for example, is not one of them."""
+    def read(job: dict[str, Any]) -> dict[str, str]:
+        return freshness.read_by("simulation", job.get("inputFingerprint"), files_now)
+
+    wanted = read(build)
     return current_run(job for job in jobs if job.get("kind") == "simulation"
-                       and not job.get("experiment")
-                       and freshness.files_of(job.get("inputFingerprint")) == wanted)
+                       and not job.get("experiment") and read(job) == wanted)
 
 
 def overall_status(states: list[str], judged: str, *, build_missing: bool, sim_missing: bool,
@@ -1152,17 +1185,22 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
         sim = by_id.get(manifest.get("simulationJobId") or "")
         build = build or by_id.get(manifest.get("asicJobId") or "")
         link = "pipeline"
+    files_now = projects.input_fingerprint(project)
     if build is not None and sim is None:
-        sim = _associated_simulation(jobs, build)
+        sim = _associated_simulation(jobs, build, files_now)
         link = "fingerprint" if sim is not None else link
     if build is None and manifest is None:
         # Nothing built yet: the simulation that counts, if any, still has a story to tell.
         sim = current_run(job for job in jobs if job.get("kind") == "simulation"
                           and not job.get("experiment"))
 
+    newest_sim = current_run(job for job in jobs if job.get("kind") == "simulation"
+                             and not job.get("experiment")) if build and sim else None
+    if newest_sim:
+        newest_sim = None if newest_sim["id"] == sim["id"] else {
+            **newest_sim, "status": _effective_status(newest_sim, live_job_ids)}
     build_status = _effective_status(build, live_job_ids) if build else None
     sim_status = _effective_status(sim, live_job_ids) if sim else None
-    files_now = projects.input_fingerprint(project)
     build_stale = freshness.staleness(build, descriptor, files_now) if build else None
     sim_stale = freshness.staleness(sim, descriptor, files_now) if sim else None
 
@@ -1183,6 +1221,8 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
              if build else [])
     evidence = (build or {}).get("buildEvidence") or {}
     checks = [_check_view(c) for c in evidence.get("checks", [])]
+    for view in checks:
+        view["hint"] = repair_advice.told(root, build or {}, view, view["hint"])["hint"]
     stage_checks: dict[str, list[dict[str, Any]]] = {stage: [] for stage in STAGE_IDS}
     for raw, view in zip(evidence.get("checks", []), checks, strict=True):
         target = _stage_of_check(raw, steps)
@@ -1204,7 +1244,8 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
                                  "artifacts": [], "artifactsTruncated": 0,
                                  "seconds": None, "startedAt": None, "completedAt": None}
         if stage_id == "simulation":
-            entry.update(_simulation_stage(descriptor, sim, sim_status, sim_stale))
+            entry.update(_simulation_stage(descriptor, root, sim, sim_status, sim_stale,
+                                           newest_sim))
             if sim:
                 entry["startedAt"], entry["completedAt"] = sim.get("startedAt"), sim.get(
                     "completedAt")
@@ -1246,8 +1287,10 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
                 _target_outcome(descriptor, build, build_status),
                 _external_outcome(root, build, gds["sha256"] if gds else None)]
     states = [s["state"] for s in stages]
+    # An older simulation is said at its own stage: it makes no build out of date.
+    head_stale = build_stale if build else sim_stale
     overall = overall_status(states, outcomes[0]["state"], build_missing=build is None,
-                             sim_missing=sim is None, stale=bool(build_stale or sim_stale),
+                             sim_missing=sim is None, stale=bool(head_stale),
                              manifest_status=(manifest or {}).get("status"),
                              cancelled=(build_status if build else sim_status) == "cancelled")
     asic = descriptor.get("asic") or {}
@@ -1263,7 +1306,7 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
         "createdAt": created,
         "completedAt": (build or sim or {}).get("completedAt"),
         "status": overall,
-        "stale": build_stale or sim_stale,
+        "stale": head_stale,
         "jobs": {"simulation": sim["id"] if sim else None,
                  "build": build["id"] if build else None},
         # How the build job ended as far as this daemon knows ("interrupted": its owner is gone).
@@ -1333,12 +1376,13 @@ def _inputs_stage(descriptor: dict[str, Any], build: dict[str, Any] | None,
             f"{sdc} is used only when it names the pins of the chip; see Chip & pads.")
     else:
         state, detail = "passed", f"{len(files)} file(s); constraints {sdc}."
-    clock = asic.get("clock") or {}
+    # The timing file of the project can name another period than the settings, and it counts.
+    period = (clock_source(ProjectInfo(root=str(root), descriptorPath="", descriptor=descriptor))
+              or {}).get("periodNs")
     return {"state": state, "detail": detail, "jobId": (build or {}).get("id"),
             "artifacts": artifacts,
-            "metrics": ([{"key": "clock", "label": f"Clock {clock.get('port')}",
-                          "value": clock["periodNs"], "unit": "ns"}]
-                        if clock.get("periodNs") else []),
+            "metrics": ([{"key": "clock", "label": f"Clock {(asic.get('clock') or {}).get('port')}",
+                          "value": period, "unit": "ns"}] if period else []),
             "checks": checks, **({"stale": stale} if stale else {})}
 
 

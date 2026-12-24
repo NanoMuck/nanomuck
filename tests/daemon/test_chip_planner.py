@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
+from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
+from nanomuckd.chip import planner
 from nanomuckd.chip.lef import parse_lef
 from nanomuckd.chip.planner import (
     DRIVE_MODES,
@@ -12,6 +16,8 @@ from nanomuckd.chip.planner import (
     PAD_CFG_TCL,
     ChipPlanError,
     chip_top_verilog,
+    corner_clash,
+    end_gaps,
     interface_library,
     librelane_config,
     plan_chip,
@@ -176,3 +182,126 @@ def test_inout_and_analog_and_ties() -> None:
 def test_plan_rejects_unsafe_or_incomplete_chips(change: dict, message: str) -> None:
     with pytest.raises(ChipPlanError, match=message):
         plan_chip(chip(**change), "counter", PORTS, LEF)
+
+
+def forty_pads(size: float) -> dict[str, Any]:
+    """The pads that the window plans for a 16 bit CPU: 11 below, 10 right, 8 above, 11 left."""
+    def pin(name: str, signal: str, kind: str, side: str) -> dict[str, Any]:
+        return {"name": name, "kind": kind, "signal": signal, "side": side}
+    return {
+        "top": "chip_top", "dieArea": [0, 0, size, size], "clockPin": "clk",
+        "pins": [pin("clk", "clk", "input", "south"), pin("sys_rst", "sys_rst", "input", "west"),
+                 *(pin(f"din{bit}", f"din[{bit}]", "input", "west" if bit % 2 else "south")
+                   for bit in range(16)),
+                 *(pin(f"dout{bit}", f"dout[{bit}]", "output", "east" if bit % 2 else "north")
+                   for bit in range(16))],
+        "supplies": SUPPLIES,
+    }
+
+
+CPU_PORTS = {"clk": {"direction": "input", "width": 1},
+             "sys_rst": {"direction": "input", "width": 1},
+             "din": {"direction": "input", "width": 16},
+             "dout": {"direction": "output", "width": 16}}
+
+
+def test_two_pads_that_would_overlap_at_a_corner_are_refused_before_the_build() -> None:
+    """A customer's chip: "Plan is valid", and the build stopped at pad_clk/TIE_LO_ESD and
+    pad_sys_rst/TIE_LO_ESD "are touching, but are connected to different nets"."""
+    with pytest.raises(ChipPlanError) as refused:
+        plan_chip(forty_pads(1350), "cpu", CPU_PORTS, LEF)
+    said = str(refused.value)
+    assert "The pads clk_pad and sys_rst_pad would overlap at the bottom left corner" in said
+    assert named(said) == (1360, 1360)
+    assert plan_chip(forty_pads(1360), "cpu", CPU_PORTS, LEF).die == [0, 0, 1360, 1360]
+
+
+def named(said: str) -> tuple[float, float]:
+    """The size that a refused plan names, and that is all it promises: a larger one can fail."""
+    assert "at least" not in said
+    assert "Another size can be too small again, also a larger one" in said
+    found = re.search(r"([\d.]+) by ([\d.]+) µm is large enough for these pads", said)
+    return float(found[1]), float(found[2])  # type: ignore[index]
+
+
+def refusal(width: float, height: float) -> str | None:
+    try:
+        plan_chip({**forty_pads(0), "dieArea": [0, 0, width, height]}, "cpu", CPU_PORTS, LEF)
+    except ChipPlanError as error:
+        return str(error)
+    return None
+
+
+# The gap between the pads grows by whole micrometres, and each time the room at the corners
+# falls back. The same list stands in ChipPlanner.test.tsx: service and window say the same.
+REFUSED = {*range(1360 - 9, 1360), *range(1362, 1370), *range(1374, 1380), *range(1386, 1390), 1398,
+           1399}
+
+
+def test_every_size_that_a_person_can_type_after_the_message_fits_what_it_says() -> None:
+    """1360 is large enough and 1375 is not. The message said "at least 1360"."""
+    assert {size for size in range(1351, 1512) if refusal(size, size)} == REFUSED
+    for size in REFUSED:
+        width, height = named(refusal(size, size) or "")
+        assert width == height > size and refusal(width, height) is None
+
+
+@pytest.mark.parametrize(("width", "height", "enough"), [
+    (1360, 1350, (1360, 1360)), (1350, 1360, None), (1300, 2400, None),
+    (900, 2400, (1290, 2400)), (2400, 1200, (2400, 1290)), (1350.5, 1350, (1350.5, 1360)),
+])
+def test_only_the_side_that_is_too_short_is_made_longer(
+        width: float, height: float, enough: tuple[float, float] | None) -> None:
+    said = refusal(width, height)
+    assert (said and named(said)) == enough
+    assert enough is None or refusal(*enough) is None
+
+
+def test_two_pads_that_stand_too_close_do_not_overlap() -> None:
+    """The size that 0.5.0-rc.8 proposed for 12 inputs and 12 outputs."""
+    pins = [{"name": f"{one}{bit}", "kind": kind, "signal": f"{one}[{bit}]", "side": sides[bit % 2]}
+            for one, kind, sides in (("i", "input", ("south", "west")),
+                                     ("o", "output", ("north", "east"))) for bit in range(12)]
+    ports = {"i": {"direction": "input", "width": 12}, "o": {"direction": "output", "width": 12}}
+    plan = {"top": "chip_top", "dieArea": [0, 0, 1100, 1100], "pins": pins, "supplies": SUPPLIES}
+    with pytest.raises(ChipPlanError) as refused:
+        plan_chip(plan, "core", ports, LEF)
+    said = str(refused.value)
+    assert "overlap" not in said
+    assert said.startswith("Only 0.035 µm stay free between the pads i0_pad and i1_pad at the "
+                           "bottom left corner, and NanoMuck keeps 3 µm there. ")
+    size = named(said)
+    assert plan_chip({**plan, "dieArea": [0, 0, *size]}, "core", ports, LEF).pads
+
+
+def test_pads_that_just_touch_are_said_to_have_no_space_and_not_less(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A float ends a hair under 0, and the message must not say "-0 µm"."""
+    monkeypatch.setattr(planner, "end_gaps", lambda widths, length: (6.965 - 1e-9, 6.965 - 1e-9))
+    said = refusal(1400, 1400) or ""
+    assert said.startswith("Only 0 µm stay free between the pads ")
+
+
+def test_a_chip_that_is_much_too_small_names_a_size_that_is_enough() -> None:
+    said = refusal(900, 900) or ""
+    assert "between the corners" in said
+    assert refusal(*named(said)) is None
+
+
+@pytest.mark.parametrize(("widths", "available", "gaps"), [
+    # As LibreLane printed them for that chip: 5 µm beside the west pads, 33 in the north.
+    ([80.0] * 9 + [75.0] * 2, 930.0, (5, 5)), ([80.0] * 8, 938.0, (33, 34)),
+])
+def test_the_gaps_at_the_corners_are_those_of_the_chip_tool(
+        widths: list[float], available: float, gaps: tuple[float, float]) -> None:
+    assert end_gaps(widths, available) == gaps
+
+
+def test_supply_pads_are_flat_enough_to_stand_beside_the_corner() -> None:
+    """Only the I/O pads are deeper than the corner cell."""
+    plan = plan_chip(forty_pads(1400), "cpu", CPU_PORTS, LEF)
+    supply = [replace(pad, side=side) for side in ("south", "west")
+              for pad in plan.pads if pad.kind in ("vssio", "vssa")]
+    corner = LEF["sky130_ef_io__corner_pad"]
+    tight = [0.0, 0.0, 6 + 2 * corner.width + 150, 6 + 2 * corner.height + 150]
+    assert corner_clash(supply, tight, 0.0, corner, LEF.__getitem__) is None

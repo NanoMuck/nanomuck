@@ -41,9 +41,11 @@ def test_two_flop_synchroniser_passes() -> None:
 
 def test_async_reset_from_an_input_is_reviewed() -> None:
     report = _report("asyncreset")
-    assert report["asyncInputResets"] == ["rst_n"]
+    assert report["resets"] == [{"register": "q", "clock": "clk", "kind": "pin",
+                                 "inputs": ["rst_n"], "from": [], "fromClock": []}]
     status, detail = verdict(report)
-    assert status == "review" and "rst_n" in detail
+    assert status == "review"
+    assert "1 register(s) reset asynchronously straight from input rst_n: q. This" in detail
 
 
 def test_multi_bit_synchronised_crossing_needs_review() -> None:

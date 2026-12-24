@@ -243,12 +243,13 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
     <section className="tt-section"><strong>Latest build</strong>
       {!build || build.state === "none" ? <span>No build yet. A whole-chip build takes about an hour on a laptop, and longer on a slow or busy one.</span> : <>
         <span className={build.state === "ready" || build.state === "accepted" ? "tt-ok" : build.state === "running" ? "" : "tt-bad"}>
-          {build.state === "ready" ? "Accepted, and wafer.space's official precheck passed." :
-            build.state === "accepted" ? "Accepted; the official precheck has not passed." :
+          {build.state === "ready" ? build.missed ? "Build completed. Enforced checks passed, and wafer.space's official precheck passed." : "Accepted, and wafer.space's official precheck passed." :
+            build.state === "accepted" ? build.missed ? "Build completed. Enforced checks passed; the official precheck has not passed." : "Accepted; the official precheck has not passed." :
             build.status === "queued" ? `Build ${build.job} waits for another build. Then it starts by itself.` :
             build.state === "running" ? `Build ${build.job} is running.` :
             build.state === "stale" ? `Out of date: ${build.stale}.` : `Not accepted: ${failed.length > 0 ? `${failed.map((check) => check.label).join(", ")}. The reasons are below.` : build.error ?? "see the checklist"}`}
         </span>
+        {build.missed && <small>Missed in cases that are only analysed: {build.missed}.</small>}
         <small>Job <code>{build.job}</code>{build.createdAt ? ` · ${build.status === "queued" ? "asked for" : "started"} ${formatWhen(build.createdAt)}` : ""} <button onClick={() => build.job && onInspect(build.job)}>Inspect steps</button></small>
         {build.precheck && <span className={build.precheck.status === "passed" ? "tt-ok" : "tt-bad"}>Official precheck: {build.precheck.status} — {build.precheck.detail}</span>}
         {listed.length > 0 && <ul className="tt-checks">{listed.map((check) => <li key={check.id} className={check.status === "review" ? "" : "tt-bad"}><b>{check.label}</b> ({check.status}): {check.detail}</li>)}</ul>}

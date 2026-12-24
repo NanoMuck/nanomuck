@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ProjectInfo } from "../types";
 import { click, mount, typeText } from "../ui/testing";
 import { AddFilesDialog } from "./AddFilesDialog";
@@ -13,9 +13,9 @@ const text = (name: string, content: string | number[]) => {
   return { name, size: bytes.length, arrayBuffer: async () => bytes.buffer } as unknown as File; // the test page's own File cannot be read
 };
 
-async function chosen(files: File[], onAdd = vi.fn(async (added: { path: string }[]): Promise<{ path: string; error?: string }[]> => added.map(({ path }) => ({ path }))), taken = ["rtl/top.v"], asItIs = false) {
+async function chosen(files: File[], onAdd = vi.fn(async (added: { path: string }[]): Promise<{ path: string; error?: string }[]> => added.map(({ path }) => ({ path }))), taken = ["rtl/top.v"], asItIs = false, project = descriptor) {
   const onClose = vi.fn();
-  await mount(<AddFilesDialog descriptor={descriptor} taken={taken} onAdd={onAdd as never} onClose={onClose} asItIs={asItIs} />);
+  await mount(<AddFilesDialog descriptor={project} taken={taken} onAdd={onAdd as never} onClose={onClose} asItIs={asItIs} />);
   const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, "files", { value: files, configurable: true });
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(done => setTimeout(done, 30)); });
@@ -29,6 +29,42 @@ it("adds the files that can go in, although one name exists and one file is no t
   await click(button("Add 2 files"));
   expect(onAdd.mock.calls[0]).toMatchObject([[{ path: "rtl/alu.v" }, { path: "rtl/mac.v" }], true, 2]);
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+describe("the module that the design starts with", () => {
+  const starter = { design: { top: "counter", sources: ["src/counter.sv"], testbenches: ["tb/counter_tb.sv"] }, simulation: { engine: "verilator", top: "counter_tb" }, asic: { flow: "librelane", pdk: "sky130A", scl: "x", clock: { port: "clk", periodNs: 10 }, dieArea: [0, 0, 100, 100] } } as unknown as ProjectInfo["descriptor"];
+  const cpu = text("cpu.v", "module cpu (input a);\nendmodule\n"), bench = text("cpu_tb.sv", "module cpu_tb;\n  cpu dut (.a(a));\nendmodule\n"), chip = text("chip.v", "module chip (input a);\n  counter u (.a(a));\nendmodule\n");
+  const box = () => document.querySelector<HTMLInputElement>('.add-files-top input[type="checkbox"]'), words = () => [...document.querySelectorAll(".add-files-top :is(label, p)")].map(part => part.textContent).join("");
+  const tops = (add: ReturnType<typeof vi.fn>) => (add.mock.calls[0]![0] as { top?: boolean }[]).map(file => file.top);
+  it("is changed when the files say so, and the person sees it and can keep the old one", async () => {
+    const { onAdd } = await chosen([cpu, bench], undefined, [], false, starter);
+    expect(box()!.checked).toBe(true);
+    expect(words()).toBe("Start the design with cpuThe test cpu_tb is for cpu. Now the design starts with counter, and only that is checked and built. The simulation then starts with cpu_tb. The chip size of the example goes away, and the build chooses one.");
+    await click(box()!);
+    expect(words()).toBe("Start the design with cpuThe test cpu_tb is for cpu. Now the design starts with counter, and only that is checked and built.");
+    await click(button("Add 2 files"));
+    expect(tops(onAdd)).toEqual([false, false]);
+  });
+  it("is asked for when the files do not say it", async () => {
+    const { onAdd } = await chosen([cpu], undefined, [], false, starter);
+    expect([box()!.checked, words()]).toEqual([false, "Start the design with cpuTick this if cpu is your whole design. Now the design starts with counter, and only that is checked and built."]);
+    await click(box()!);
+    await click(button("Add file"));
+    expect(tops(onAdd)).toEqual([true]);
+  });
+  it("says that the new module has the old one inside", async () => {
+    await chosen([chip], undefined, [], false, starter);
+    expect([box()!.checked, words()!.startsWith("Start the design with chipchip has counter inside.")]).toEqual([true, true]);
+  });
+  it("is no question for a part that joins a design, nor for files that are only copied", async () => {
+    await chosen([cpu]);
+    expect(box()).toBeNull();
+  });
+  it("is no question for files that are only copied", async () => {
+    await chosen([cpu], undefined, [], false, starter);
+    await click([...document.querySelectorAll("label")].find(label => label.textContent!.startsWith("Use it in the project"))!.querySelector("input")!);
+    expect(box()).toBeNull();
+  });
 });
 
 it("hands a layout over as it is, beside the texts, and stays open while it is copied", async () => {

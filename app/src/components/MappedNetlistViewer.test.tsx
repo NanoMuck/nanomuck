@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { nameOf, textWithInfo } from "../ui/testing";
+import { nameOf, textWithInfo, typeText } from "../ui/testing";
 import { MappedNetlistViewer } from "./MappedNetlistViewer";
 
 vi.mock("@monaco-editor/react", () => ({ default: ({ value }: { value: string }) => createElement("pre", { "data-testid": "verilog" }, value) }));
@@ -67,6 +67,52 @@ it("names its views, its field and the (i) in plain words", async () => {
   expect(host.querySelector("select")!.closest("label")!.firstChild!.textContent!.trim()).toBe("Start at this gate");
   expect([...host.querySelectorAll("button.ui-info")].map(nameOf)).toEqual(["About Start at this gate"]);
   expect(await textWithInfo(host)).not.toMatch(/Native gate view|Mapped Verilog|Native focus|xdot/i);
+});
+
+describe("a chip with very many gates", () => {
+  const many = (count: number) => `module big(clk, q);\n  input clk;\n  output q;\n${Array.from({ length: count }, (_, i) => `  sky130_fd_sc_hd__${i % 50 ? "nand2_1" : "dfxtp_2"} _${i}_ (.A(clk), .Y(n${i}));`).join("\n")}\nendmodule\n`;
+  const field = (host: HTMLElement) => host.querySelector<HTMLInputElement>('[aria-label="Find a gate"]')!, list = (host: HTMLElement) => host.querySelector("select")!;
+  const names = (host: HTMLElement) => [...list(host).options].map(option => option.value).filter(Boolean);
+
+  it("lists at most 100 of them, and says how many there are", async () => {
+    const host = await mount(vi.fn(), many(6000));
+    expect(names(host)).toHaveLength(100);
+    expect(host.textContent).toContain("100 of 6,000 gates. Type a name or a kind to find another one.");
+  });
+  it("finds a gate by its name and by its kind, and starts there", async () => {
+    const open = vi.fn(), host = await mount(open, many(6000));
+    await typeText(field(host), "_5999_");
+    expect(names(host)).toEqual(["_5999_"]);
+    expect(list(host).value).toBe("_5999_");
+    expect(host.textContent).toContain("1 gate found.");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Open native Yosys view")!.click());
+    expect(open).toHaveBeenCalledWith("_5999_");
+    await typeText(field(host), "DFXTP");
+    expect(host.textContent).toContain("100 of 120 gates found. Type more.");
+    expect(names(host).slice(0, 2)).toEqual(["_0_", "_50_"]);
+    await typeText(field(host), "59"); // the name that is meant stands before those that only have it inside
+    expect(names(host)[0]).toBe("_59_");
+    await typeText(field(host), "dffx");
+    expect(host.textContent).toContain("No gate has this in its name or its kind.");
+    expect(list(host).value).toBe("_59_"); // the choice stays, and stays visible
+    await typeText(field(host), "");
+    expect(names(host)).toHaveLength(100);
+  });
+  it("keeps the whole design, and says before it is opened what that means for so many", async () => {
+    const open = vi.fn(), host = await mount(open, many(6000));
+    expect(host.textContent).not.toContain("takes very long");
+    await act(async () => { list(host).value = ""; list(host).dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(host.textContent).toContain("A drawing of all 6,000 gates takes very long, and nobody can read it. Choose one gate instead.");
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Open focused native schematic")!.click());
+    expect(open).toHaveBeenCalledWith(undefined);
+  });
+  it("a small design needs no search and gets no warning", async () => {
+    const host = await mount(vi.fn());
+    expect(field(host)).toBeNull();
+    expect(names(host)).toEqual(["_36_", "_22_"]);
+    await act(async () => { list(host).value = ""; list(host).dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(host.textContent).not.toContain("takes very long");
+  });
 });
 
 describe("the native view's buttons", () => {

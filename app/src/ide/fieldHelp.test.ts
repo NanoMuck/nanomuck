@@ -6,11 +6,12 @@ const sources = import.meta.glob(["../App.tsx", "../components/**/*.tsx", "!../*
 
 /** Labels without an (i), by file: their own words are the whole explanation (a list to tick, a consent, a text that says it in full). */
 const PLAIN: Record<string, number> = {
-  "components/CurveLimits.tsx": 9, // one (i) stands over all rows of a list
+  "components/CurveLimits.tsx": 9, "components/DieSize.tsx": 2, "components/PortTables.tsx": 1, // one (i) stands over all rows of a list
   "components/AddFilesDialog.tsx": 2, "components/BundleImportDialog.tsx": 1, "components/DesignSuitePanel.tsx": 3, "components/DiagnosticsPanel.tsx": 2, "components/DigitalOrientation.tsx": 1, "components/ExperimentsPanel.tsx": 5,
   "components/InferenceLab.tsx": 3, "components/KeyParameters.tsx": 1, "components/LayoutEditor.tsx": 1, "components/LearningExperiment.tsx": 1, "components/LearningWorkbench.tsx": 1, "components/LibreLaneVariables.tsx": 1,
-  "components/NameDialog.tsx": 2, "components/PaletteChoice.tsx": 1, "components/PipelinePanel.tsx": 2, "components/ProjectSettingsPanel.tsx": 3, "components/ProjectSetupWizard.tsx": 1, "components/ReadinessPanel.tsx": 1, "components/ResultsBrowser.tsx": 1, "components/RunReviewExport.tsx": 1,
-  "components/RuntimeSetupPanel.tsx": 3, "components/SharePanel.tsx": 2, "components/SpikeRasterViewer.tsx": 1, "components/StartCard.tsx": 1, "components/StepInspector.tsx": 1, "components/SuiteAdvanced.tsx": 1, "components/TrashDialog.tsx": 1, "components/UpdateSettings.tsx": 1,
+  "components/NameDialog.tsx": 2, "components/PaletteChoice.tsx": 1, "components/PipelinePanel.tsx": 2, "components/ProjectSettingsPanel.tsx": 2, "components/ProjectSetupWizard.tsx": 1, "components/ReadinessPanel.tsx": 1, "components/ResultsBrowser.tsx": 1, "components/RunReviewExport.tsx": 1,
+  "components/RuntimeSetupPanel.tsx": 3, "components/SharePanel.tsx": 2, "components/SpikeRasterViewer.tsx": 1, "components/StartCard.tsx": 1, "components/StepInspector.tsx": 1, "components/TopModuleChoice.tsx": 1, // the list belongs to the field above it, which has the (i)
+  "components/SuiteAdvanced.tsx": 1, "components/TrashDialog.tsx": 1, "components/UpdateSettings.tsx": 1,
   "components/VersionInstallPanel.tsx": 1, "components/PadPicker.tsx": 2, "components/mnt/CalculatorSection.tsx": 1, "components/mnt/SeriesChart.tsx": 1, "components/mnt/DeviceForm.tsx": 1, "components/ChipPlanner.tsx": 1, "components/GdsViewer.tsx": 1,
 };
 

@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 import pytest
-from nanomuckd.adapters.spice_reason import refuse_unusable, spice_reason
+from nanomuckd.adapters.spice_reason import (
+    drawing_reason,
+    lost_symbols,
+    refuse_unusable,
+    spice_reason,
+)
+from nanomuckd.adapters.spice_times import missed_wave, refuse_times
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.failures import Reason
 
@@ -227,3 +233,134 @@ def test_a_circuit_without_a_ground_is_refused_with_the_way_out() -> None:
         with pytest.raises(SimulationFailed, match="has no ground") as refused:
             refuse_unusable(circuit, FILE, drawn=drawn)
         assert way in refused.value.reason.hint
+
+
+FAST = "* t\nVDD vdd 0 1.8\nVin in 0 {}\nR1 in out 1k\nC1 out 0 1p\n.end\n"
+PRESET = (50e-6, 30e-3)  # the step and the stop time of a new analog project
+
+
+@pytest.mark.parametrize(("source", "said", "way"), [
+    ("PULSE(0 1.8 0 1n 1n 5n 10n)",
+     "Vin repeats every 10 ns, so 0 to 30 ms would be 3 million periods. That can take hours and "
+     "needs very much memory.",
+     "Set the stop time to 100n and the step to 100p: that shows 10 periods."),
+    ("dc 0 pulse ( 0 {vdd} 2ns 1n 1n 5n 10ns )",
+     "Vin repeats every 10 ns, so 0 to 30 ms would be 3 million periods. That can take hours and "
+     "needs very much memory.",
+     "Set the stop time to 102n and the step to 102p: that shows 10 periods."),
+    ("SIN(0.9 0.1 2.4G)",
+     "Vin repeats every 416.7 ps, so 0 to 30 ms would be 72 million periods. That can take hours "
+     "and needs very much memory.",
+     "Set the stop time to 4.167n and the step to 4.167p: that shows 10 periods."),
+])
+def test_an_absurd_number_of_periods_is_said_before_the_run(source, said, way) -> None:
+    with pytest.raises(SimulationFailed) as failure:
+        refuse_times(FAST.format(source), FILE, *PRESET)
+    reason = failure.value.reason
+    assert (reason.message, reason.file, reason.line) == (said, FILE, 3)
+    assert reason.hint == way and reason.action == "settings.analog"
+    with pytest.raises(SimulationFailed) as failure:  # the lines of a drawing are seen by nobody
+        refuse_times(FAST.format(f'"{source}"'), "schematic/a.sch", *PRESET, drawn=True)
+    assert (failure.value.reason.message, failure.value.reason.line) == (said, None)
+
+
+@pytest.mark.parametrize("source", [
+    "PULSE(0 1.8 0 0 0 5u 100u)", "PULSE(0 1.8 0 0 0 95u 100u)", "PULSE 0 1.8 0 1n 0 5u 100u"])
+def test_a_pulse_without_edges_is_not_shown_with_a_longer_step(source) -> None:
+    """ngspice takes the step for an edge of 0. Measured: a pulse of 5 us in 100 us had the average
+    of 1.0 V in place of 0.09 V, and one that is on for half the time never reached its 1.8 V."""
+    with pytest.raises(SimulationFailed) as failure:
+        refuse_times(FAST.format(source), FILE, *PRESET)
+    reason = failure.value.reason
+    assert (reason.file, reason.line, reason.action) == (FILE, 3, "settings.analog")
+    assert reason.message == (
+        "Vin has a rise or fall time of 0. ngspice takes the step for it, 50 us, and that is "
+        "longer than the 5 us of its pulse: the curve would be wrong.")
+    assert reason.hint == ("Write both times into PULSE, for example 50n, or set the step to 50n.")
+
+
+@pytest.mark.parametrize(("source", "step", "stop"), [
+    ("PULSE(0 1 0 1u 1u 5m 10m)", *PRESET),  # the sample of a new project
+    ("PULSE(0 1.8 0 1n 1n 5u 100u)", *PRESET),  # ngspice finds edges that have a time
+    ("PULSE(0 1.8 0 1n 1n 100n 200n)", *PRESET),  # 150,000 periods: long, but it comes to its end
+    ("PULSE(0 1 0 0 0 5m 10m)", *PRESET),
+    ("PULSE(0 1.8 0 0 0 5n 10n)", 1e-9, 1e-7),
+    ("PULSE(0 1.8 0 1n 1n 5n 10n 20)", *PRESET),  # 20 pulses, then no more
+    ("PULSE(0 1.8 1n)", *PRESET),  # one step that stays
+    ("PULSE(0 1.8 0 1n 1n 5n)", *PRESET),  # once
+    ("PULSE(0 1.8 0 1n 1n {width} {period})", *PRESET),  # nobody knows it here
+    ("SIN(0 1 100k)", *PRESET),
+    ("SIN(0 1 0)", *PRESET),
+    ("SIN(0 1)", *PRESET),
+    ("PWL(0 0 1n 1.8 2n 0)", *PRESET),
+    ("1.8", *PRESET),
+])
+def test_a_time_that_works_is_not_refused(source, step, stop) -> None:
+    refuse_times(FAST.format(source), FILE, step, stop)
+
+
+def test_a_fast_source_in_a_block_that_nobody_may_use_is_no_reason() -> None:
+    refuse_times("* t\nV1 in 0 1\nR1 in 0 1k\n.subckt clock a\nV1 a 0 PULSE(0 1 0 1p 1p 1n 2n)\n"
+                 ".ends\n", FILE, *PRESET)
+
+
+def test_a_sine_that_the_run_stepped_over_is_no_answer() -> None:
+    """Measured: 0 to 1 ms in steps of 50 us gave a flat line of 60 points, and it succeeded."""
+    text = FAST.format("SIN(0.9 0.9 100MEG)")
+    missed = missed_wave(text, FILE, 1e-3, 60)
+    assert missed.message == ("Vin repeats every 10 ns, but the run has only 60 points from 0 to "
+                              "1 ms: the curve is wrong.")
+    assert missed.hint == "Set the step to 200p. A stop time of 100n shows 10 periods."
+    assert (missed.file, missed.line, missed.action) == (FILE, 3, "settings.analog")
+    assert missed_wave(text, FILE, 1e-3, 60, drawn=True).line is None
+    assert missed_wave(text, FILE, 1e-3, 200_000) is None  # ngspice followed it
+    for source in ("SIN(0 1 100)", "SIN(0 0 100MEG)", "SIN(0 1 100MEG 2m)", "SIN(0 1 100MEG 0 1k)",
+                   "SIN(0 1 {f})", "SIN 0 1", "PULSE(0 1 0 1n 1n 4n 10n)", "AC 1"):
+        assert missed_wave(FAST.format(source), FILE, 1e-3, 60) is None, source
+
+
+def test_a_wire_with_two_names_is_the_reason_not_what_follows_from_it() -> None:
+    lines = ["-----------/work/schematic/adc.sch", "Warning: open net: out",
+             "Error: undriven node: vin", "Error: Net shorted: in - vin"]
+    reason = drawing_reason(lines, "schematic/adc.sch")
+    assert (reason.message, reason.file) == ("One wire has two names: in and vin.",
+                                             "schematic/adc.sch")
+    assert reason.hint == "Remove one of the two labels, or part the wire between them."
+    assert drawing_reason(lines[:3], "schematic/adc.sch") is None
+
+
+def lost(*names: str, pdk: str | None = None) -> Reason | None:
+    # Xschem 3.4.6 says each one three times.
+    return lost_symbols([f"l_s_d(): Symbol not found: {name}" for name in names] * 3,
+                        "schematic/rc.sch", pdk)
+
+
+def test_symbols_that_xschem_did_not_find_are_named_once() -> None:
+    one = lost("parts/my_res.sym", pdk="sky130A")
+    assert one.message == ("Xschem did not find the symbol parts/my_res.sym in schematic/rc.sch. "
+                           "What it stands for is missing in the circuit.")
+    assert (one.file, one.hint) == ("schematic/rc.sch", "Put the symbol file into the project "
+                                    "folder, or take another part.")
+    several = lost("a.sym", "b.sym", "c.sym")
+    assert several.message == ("Xschem did not find 3 symbols of schematic/rc.sch: a.sym, b.sym "
+                               "and c.sym. What they stand for is missing in the circuit.")
+    # A part of a process is only known when the settings name the process.
+    assert several.hint.endswith("A part of a process is only found when Project settings, Analog "
+                                 "simulation, name that process.")
+    many = lost(*(f"p{number}.sym" for number in range(9)))
+    assert "p0.sym, p1.sym, p2.sym, p3.sym, p4.sym and 4 more." in many.message
+
+
+def test_the_folder_of_xschems_own_parts_is_the_cause_without_a_process() -> None:
+    names = ("devices/vsource.sym", "devices/res.sym")
+    assert lost(*names).hint == ("Without a process, Xschem finds its own parts by the short name. "
+                                 "Write vsource.sym and not devices/vsource.sym in the source of "
+                                 "the drawing.")
+    assert "short name" not in lost(*names, pdk="sky130A").hint
+    assert "short name" not in lost(*names, "mine.sym").hint
+
+
+def test_a_symbol_that_brings_nothing_into_the_circuit_is_not_missed() -> None:
+    assert lost("title.sym", "devices/launcher.sym", "noconn.sym") is None
+    assert "2 symbols" not in lost("title.sym", "res.sym").message
+    assert lost_symbols(["Symbol found: res.sym"], "x.sch", None) is None

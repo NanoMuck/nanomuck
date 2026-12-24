@@ -194,6 +194,31 @@ class ProjectSettingsRequest(BaseModel):
     descriptor: dict[str, Any]
 
 
+class PortTimingRequest(BaseModel):
+    descriptorPath: str
+    #: The settings as they stand in the window; without them the saved ones count.
+    descriptor: dict[str, Any] | None = None
+
+
+class TimingFileRequest(BaseModel):
+    descriptorPath: str
+    #: The timing file as it stands in the editor; without it the saved one counts.
+    text: str | None = Field(default=None, max_length=5_000_000)
+    #: The clock period that the person wants now.
+    periodNs: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+
+
+class NewTimingFileRequest(BaseModel):
+    descriptorPath: str
+    #: The timing file that is there goes to the trash of the project.
+    replace: bool = False
+
+
+class PortTimingFileRequest(ProjectSettingsRequest):
+    #: Another text in the timing file goes to the trash of the project.
+    replace: bool = False
+
+
 class ProjectOpenRequest(BaseModel):
     descriptorPath: str
 
@@ -243,6 +268,8 @@ class JobArtifact(BaseModel):
     name: str
     path: str
     mediaType: str
+    # Of the waveforms of a simulation, when it ended. Any other record stays as it was.
+    bytes: int | None = Field(default=None, exclude_if=lambda size: size is None)
 
 
 class FlowStage(BaseModel):
@@ -272,6 +299,10 @@ class FlowError(BaseModel):
         "runtime",
         "pdk",
         "unknown",
+        # The three ways in which a proof can end without its result (proof_reason.py).
+        "rule_broken",
+        "not_decided",
+        "not_checked",
     ] = "unknown"
     confirmed: bool = True
     rawLogReference: str | None = None
@@ -349,7 +380,13 @@ class Job(BaseModel):
     # The testbench a simulation ran: the viewer keeps a saved view per bench (benches may share
     # file names).
     benchId: str | None = None
+    # What was open when it began and belongs to its result: a module that stands in two files, or
+    # parts of the design that it does not have. Each has an "id" and a "text". Left out when
+    # there is none, so any other record stays as it was.
+    remarks: list[dict[str, str]] = Field(default_factory=list, exclude_if=lambda said: not said)
     logs: list[str] = Field(default_factory=list)
+    # What a simulation has written into its folder so far; it grows while the test runs.
+    writtenBytes: int | None = None
     artifacts: list[JobArtifact] = Field(default_factory=list)
     stages: list[FlowStage] = Field(default_factory=list)
     metrics: FlowMetrics | None = None
@@ -399,6 +436,8 @@ class EarlierRunList(BaseModel):
 class SimulationStartRequest(BaseModel):
     descriptorPath: str
     engine: Literal["verilator", "iverilog"] = "verilator"
+    # The person has read the question before the start (start_checks.start_question).
+    anyway: bool = False
 
 
 class AsicFlowStartRequest(BaseModel):
@@ -409,6 +448,8 @@ class AsicFlowStartRequest(BaseModel):
     block: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_$]*$", max_length=80)
     # Start a full build although one of this chip is running.
     again: bool = False
+    # The person has read the question before the start (start_checks.start_question).
+    anyway: bool = False
 
 
 class OverrideValidationRequest(BaseModel):

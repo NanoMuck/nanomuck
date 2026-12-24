@@ -28,7 +28,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
 
-from nanomuckd import pipeline
+from nanomuckd import pipeline, repair_advice
 from nanomuckd.build_evidence import (
     SPECS,
     _corners,
@@ -572,12 +572,14 @@ def evidence(job: Job, check: str | None = None, step: str | None = None) -> dic
                           _step_directory(finding.step) if finding.step else None, under,
                           kind if kind in TIMING_REPORT else None)
         own = run / _step_directory(finding.step) if finding.step else None
-        if (line["confidence"] == "none" and own and _inside(own, run, directory=True)
+        # Without a step it is flow.log: the logs of this step lie one folder deeper.
+        if ((line["confidence"] == "none" or not located.step and finding.kind == "step")
+                and own and _inside(own, run, directory=True)
                 and (found := _error_line(run, own, job.inputFingerprint,
                                           located.path if located.step else None))):
             path, scanned, stopped, number = found
             if path != located.path:
-                step = path.parent.name
+                step = path.relative_to(run).parts[0]
                 located = Located(path, step, TOOLS.get(step.split("-", 2)[1]))
                 size = path.stat().st_size
             line = {"number": number, "text": scanned[number - 1].strip()[:300],
@@ -611,7 +613,9 @@ def evidence(job: Job, check: str | None = None, step: str | None = None) -> dic
         "tool": message_by, "message": message, "messageNote": note,
         "hint": (stopped.hint if stopped and stopped.hint
                  else finding.step.get("hint") if finding.step
-                 else pipeline.check_hint(finding.check.model_dump()) if finding.check else None),
+                 else repair_advice.told(
+                     root, {"id": job.id}, found, pipeline.check_hint(found))["hint"]
+                 if (found := finding.check and finding.check.model_dump()) else None),
         "report": report, "line": line, "source": source,
         "constraint": _clock(job, root) if run_ok else None,
         "constraintRelevant": stage in {"timing", "inputs"} or (

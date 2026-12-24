@@ -93,10 +93,11 @@ The names of layers and nets in this section (met4, met5, `VPWR`) are those of S
 
 6. **Export repository.** This is allowed only when the latest Tiny Tapeout build:
    * matches the current design files and build settings (fresh);
-   * is a complete build, not a partial debug run;
    * was accepted;
 
-   and the project details are complete. Datasheet text can change without a rebuild.
+   and the project details are complete. Datasheet text can change without a rebuild. Only a build of the whole
+   tile counts here: a timing check before the layout (or another run up to one step) and a trial of an
+   experiment neither replace the accepted build nor hide it.
    Each export writes `ttsky26d-<id>.export.json`, which records:
    * the build it came from;
    * a digest of the settings, datasheet and test it used;

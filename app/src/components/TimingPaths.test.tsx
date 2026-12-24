@@ -2,7 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TimingPaths, slackWords, type Timing } from "./TimingPaths";
+import { slackWords } from "./CornerTable";
+import { TimingPaths, type Timing } from "./TimingPaths";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -95,4 +96,80 @@ it("names a report that was too large to read, and works with a service that sen
   expect(text()).not.toContain("Slowest path");
   await show({ reports: [], truncated: false });
   expect(text()).toContain("No timing paths found. Run Build ASIC first");
+});
+
+const early = (over: Partial<NonNullable<Timing["build"]>> = {}): NonNullable<Timing["check"]> => {
+  const { reports, worst, truncated } = answer();
+  return { reports, truncated, cut: [], worst: { setup: { ...worst!.setup!, slackNs: -6.948 }, hold: { ...worst!.hold!, slackNs: -0.12 } }, build: { id: "asic-10", createdAt: "2026-12-23T10:00:00Z", status: "succeeded", current: true, accepted: null, newest: true, final: false, phase: "pre", ...over } };
+};
+const slowCase = { corner: "nom_ss_100C_1v60", words: "hot and slow, 100 °C, 1.6 V", slackNs: -2.897, periodNs: 10, needsNs: 12.9, needsMHz: 77, strategy: null, clock: { periodNs: 10, source: "settings" as const, file: null, line: null } };
+
+it("shows the paths of a check before the layout, and what is not in them", async () => {
+  await show({ reports: [], truncated: false, cut: [], build: null, worst: { setup: null, hold: null }, check: early() });
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Timing paths before layout");
+  expect(text()).toContain("Slowest path before layout: rst_n to _1536_. 6.95 ns too late");
+  expect(text()).toContain("These times are an estimate and do not replace a build. The wires are not in them yet");
+  expect(text()).toContain("A fastest path that is too early is usual here");
+  expect(text()).not.toContain("No timing paths found");
+  await show({ reports: [], truncated: false, cut: [], build: null, worst: { setup: null, hold: null }, check: early({ current: false, changed: "files" }) });
+  expect(text()).toContain("The sources changed since this timing check. Check the timing again to see the new times.");
+  await show({ reports: [], truncated: false, check: early({ phase: "post" }) });
+  expect(text()).toContain("Timing of a part of a build");
+  expect(text()).not.toContain("The wires are not in them yet");
+});
+
+it("says first that the newest check has no times, and folds the older ones with their date", async () => {
+  const none = { reports: [], truncated: false, cut: [], build: null, worst: { setup: null, hold: null } };
+  await show({ ...none, check: early({ newest: false, current: false, changed: "settings" }) });
+  expect(text()).toContain("The newest timing check has no times. It timed no path, or it did not finish.");
+  expect(text()).toContain("Is the clock in the settings, or in the timing file, an input of your design?");
+  const old = [...document.querySelectorAll("details")].find(one => one.querySelector("summary")!.textContent!.startsWith("Times of an older check"))!;
+  expect(old.open).toBe(false);
+  expect(old.querySelector("summary time")).not.toBeNull();
+  expect(old.textContent).toContain("Slowest path before layout: rst_n to _1536_");
+  expect(old.textContent).toContain("The settings changed since this timing check.");
+  expect(text()).not.toContain("Check the timing again");
+  expect(text().indexOf("The newest timing check has no times")).toBeLessThan(text().indexOf("Slowest path before layout"));
+  // The times of the newest check stand open, as before.
+  await show({ ...none, check: early() });
+  expect(text()).not.toContain("has no times");
+  expect([...document.querySelectorAll("summary")].some(one => one.textContent!.startsWith("Times of an older check"))).toBe(false);
+});
+
+it("never puts an estimate in the place of a build of the same state", async () => {
+  const order = () => ["Slowest path of the last build:", "Slowest path before layout:"].map(words => text().indexOf(words));
+  await show(answer({ check: early() }));
+  let [build, check] = order();
+  expect(build).toBeGreaterThan(-1); expect(check).toBeGreaterThan(build!);
+  await show(answer({ build: { ...answer().build!, current: false, changed: "files" }, check: early() }));
+  [build, check] = order();
+  expect(check).toBeGreaterThan(-1); expect(build).toBeGreaterThan(check!); // the build is about an older design, and still there
+});
+
+it("names the ways out when the accepted chip is too slow in one case", async () => {
+  const worst = answer().worst!;
+  await show(answer({ slow: slowCase, worst: { ...worst, setup: { ...worst.setup!, slackNs: -2.897 } } }));
+  expect(text()).toContain("The chip is too slow in one case: hot and slow");
+  expect(text()).not.toContain("its rules do not judge every case that was timed"); // said once
+  await act(async () => buttons("Show slowest path")[0]!.click());
+  expect(onSource).toHaveBeenCalledWith(`${step}/nom_slow_1p08V_125C/max.rpt`, 7);
+});
+
+it("the ways out stand directly below the slowest path, before the table of the cases and the list of wires", async () => {
+  const worst = answer().worst!, none = { count: 0, value: null, limit: null, slack: null, pin: null, enforced: null };
+  const corners: Timing["corners"] = { rows: [{ corner: "nom_ss_100C_1v60", unconstrained: null, setup: { slackNs: -2.897, noPath: false, enforced: false }, hold: { slackNs: 0.1, noPath: false, enforced: true }, slew: none, cap: none, fanout: none }], fanoutLimit: null, unconstrained: null, endsKnown: false, pads: [] };
+  const wires: Timing["wires"] = { build: "asic-9", state: "read", total: 0, unknown: 0, wires: [], advice: null, repairs: [], before: null };
+  await show(answer({ slow: slowCase, corners, wires, worst: { ...worst, setup: { ...worst.setup!, slackNs: -2.897 } } }));
+  const at = [".slow-corner", ".corner-table", ".wire-loads"].map(name => document.querySelector(name)!);
+  expect(at.every(Boolean)).toBe(true);
+  for (const later of at.slice(1)) expect(at[0]!.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(text().indexOf("Slowest path of the last build")).toBeLessThan(text().indexOf("The chip is too slow in one case"));
+});
+
+it("hidden names of columns stay inside the scrolling box, so that the page is not longer than its text", async () => {
+  // jsdom lays nothing out: a hidden name (position: absolute) without a positioned box around it made the panel outside scroll into nothing.
+  // @ts-ignore Node built-ins have no types here.
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync("src/components/engineering-panels.css", "utf8") as string;
+  expect(css).toMatch(/^\.eng-body \{ position: relative;[^}]*overflow: auto; \}/m);
 });

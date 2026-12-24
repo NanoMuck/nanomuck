@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
+from pathlib import PurePosixPath
 
 from nanomuckd import pdks
 from nanomuckd.adapters.spice_deck import (
@@ -278,6 +279,48 @@ def _no_ground(text: str) -> bool:
         if not depth:
             top |= here
     return bool(top) and not used & GROUND
+
+
+def drawing_reason(lines: Iterable[str], file: str) -> Reason | None:
+    """Why Xschem could not read a drawing. The cause comes after what follows from it: a wire with
+    the names in and vin is first "undriven node: vin", and only then "Net shorted: in - vin"."""
+    for line in lines:
+        if found := re.search(r"Net shorted: (\S+) - (\S+)", line):
+            return Reason(f"One wire has two names: {found[1]} and {found[2]}.", file,
+                          hint="Remove one of the two labels, or part the wire between them.")
+    return None
+
+
+# Symbols of Xschem that write no part and no name into a circuit: without them it is the same.
+ONLY_DRAWN = {"title", "title-2", "title-3", "launcher", "noconn", "lab_show", "ngspice_probe",
+              "ngspice_get_value", "ngspice_get_expr", "device_param_probe"}
+
+
+def lost_symbols(lines: Iterable[str], file: str, pdk: str | None) -> Reason | None:
+    """The symbols of a drawing that Xschem did not find. It leaves them out and ends as if all was
+    well: the netlist is empty, or it is another circuit."""
+    names = [found[1] for line in lines
+             if (found := re.search(r"Symbol not found: (.+\S)", line))]
+    names = [name for name in dict.fromkeys(names)
+             if PurePosixPath(name).stem.lower() not in ONLY_DRAWN]
+    if not names:
+        return None
+    if len(names) == 1:
+        what = f"the symbol {names[0]} in {file}. What it stands for is"
+    else:
+        shown, more = names[:5], len(names) - 5
+        last = f"{more} more" if more > 0 else shown.pop()
+        what = (f"{len(names)} symbols of {file}: {', '.join(shown)} and {last}. "
+                "What they stand for is")
+    if not pdk and all(name.startswith("devices/") for name in names):
+        hint = ("Without a process, Xschem finds its own parts by the short name. Write "
+                f"{PurePosixPath(names[0]).name} and not {names[0]} in the source of the drawing.")
+    else:
+        hint = "Put the symbol file into the project folder, or take another part."
+        if not pdk:
+            hint += (" A part of a process is only found when Project settings, Analog "
+                     "simulation, name that process.")
+    return Reason(f"Xschem did not find {what} missing in the circuit.", file, hint=hint)
 
 
 def refuse_unusable(text: str, file: str, *, drawn: bool = False, titled: str = "") -> None:

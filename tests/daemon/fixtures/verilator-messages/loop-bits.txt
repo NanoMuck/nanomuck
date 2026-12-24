@@ -1,0 +1,6 @@
+%Warning-UNOPTFLAT: bits.sv:2:15: Signal unoptimizable: Circular combinational logic: 'bits.chain'
+    2 |   logic [3:0] chain;
+      |               ^~~~~
+                    bits.sv:2:15:      Example path: bits.chain
+                    bits.sv:1:26:      Example path: ASSIGNW
+                    bits.sv:2:15:      Example path: bits.chain

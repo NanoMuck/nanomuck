@@ -7,10 +7,13 @@
  */
 import type { LayoutRun } from "./layoutRuns";
 import type { Problem, ProjectResult, ProjectRun, ResultState, RunEvidence } from "../types";
+import { slackSize } from "./clockPeriod";
+import { foundBy } from "./problemFixes";
 
 export type NextState =
   | "no-project" | "reading" | "unread" | "set-up-tools" | "reconnecting" | "offline" | "watching"
   | "not-simulated" | "simulation-failed" | "simulated-no-build" | "build-failed" | "edit-constraint" | "inputs-changed"
+  | "set-up-part" | "add-files" | "check-timing" | "timing-late"
   | "review-findings" | "choose-target" | "prepare-target" | "check-open" | "all-passed" | "up-to-date" | "nothing-to-run";
 
 /** The Journey row an answer belongs to: a result kind, the fabrication target, or none (setting up, nothing to point at). */
@@ -20,6 +23,7 @@ export const TARGET_ROW = "target";
 export interface NextArgs {
   job?: string; check?: string | null; file?: string | null; line?: number | null; source?: Problem["source"];
   /** The run of the layout page that is opened. */ layoutRun?: LayoutRun;
+  /** The part of the project settings that is opened. */ section?: "simulation" | "asic";
   /** The list of problems shows `openFindings` of this `job` only: as many as the button said. */ open?: boolean;
 }
 
@@ -51,6 +55,10 @@ export interface NextProject {
   /** The project defines a simulation (digital, analog or layout bench). */
   hasBench: boolean;
   hasAsic: boolean;
+  /** The project names a circuit in Verilog. False: there is nothing yet that could be simulated or built. */
+  hasDesign?: boolean;
+  /** The line "Timing before layout" of the overview; none for a flow without that step and from an older service. */
+  timing?: ProjectResult | null;
   /** The project's own constraint file (project-relative), if it declares one. */
   sdc?: string | null;
   /** The fabrication target the project chose ("none" when it chose none) and the action the project guide suggests for it. */
@@ -67,6 +75,10 @@ export interface NextProject {
   runs?: readonly Pick<ProjectRun, "id" | "kind" | "status" | "experiment" | "block" | "partial">[];
 }
 
+/** The line of the Journey for the times before the layout (daemon/nanomuckd/timing_check.py), and the step that a run for it ends with. */
+export const TIMING_ROW = "timing_check";
+export const TIMING_STEP = "OpenROAD.STAPrePNR";
+
 export interface NextSetup {
   /** The NanoMuck service answers. */
   connected: boolean;
@@ -79,7 +91,7 @@ export interface NextSetup {
   builder: boolean | null;
 }
 
-type Runs = readonly Pick<ProjectRun, "id" | "kind" | "status" | "experiment">[];
+type Runs = readonly Pick<ProjectRun, "id" | "kind" | "status" | "experiment" | "toStep">[];
 
 /** The run of the project's domain that the primary button starts, and the result kind it records. */
 export const DOMAIN_RUN: Record<NextProject["domain"], { kind: string; label: string; noun: string }> = {
@@ -119,7 +131,9 @@ function watch(runs: Runs): NextStep | null {
   const base = { state: "watching" as const, starts: false };
   // Neither panel shows an experiment's candidate runs: those are watched in the run history.
   const own = active.filter(run => !run.experiment);
-  if (own.some(run => run.kind === "asic_flow")) return { ...base, label: "Watch build", detail: "A build is running.", command: "panel.go.pipeline", row: "asic_flow" };
+  const builds = own.filter(run => run.kind === "asic_flow");
+  if (builds.length && builds.every(run => run.toStep === TIMING_STEP)) return { ...base, label: "Watch timing check", detail: "The times before the layout are being worked out.", command: "panel.go.pipeline", row: TIMING_ROW };
+  if (builds.length) return { ...base, label: "Watch build", detail: "A build is running.", command: "panel.go.pipeline", row: "asic_flow" };
   const simulation = own.find(run => SIMULATION_KINDS.includes(run.kind));
   if (simulation) return { ...base, label: simulation.kind === "layout_verification" ? "Watch layout check" : "Watch simulation", detail: `A ${simulationNoun(simulation.kind)} is running.`, command: "panel.go.simulation", row: simulation.kind };
   return { ...base, label: "Watch run", detail: "A run is in progress.", command: "view.runs", row: (own[0] ?? active[0]).kind };
@@ -145,6 +159,50 @@ const DRAWN: readonly OpenCheck[] = [
 ];
 const OPEN_CHECKS: Record<NextProject["domain"], readonly OpenCheck[]> = { digital: [LINT], analog: DRAWN, layout: DRAWN };
 
+/** "hot and slow" of "hot and slow, 100 °C, 1.6 V". */
+const caseName = (words: string | undefined) => words?.split(",")[0];
+
+/**
+ * What comes between the simulation and the first build of a digital chip, the quickest first: the code, the proofs that the project
+ * asks for, and the times before the layout. A step that was cancelled is left out: the person decided. After the first build none of
+ * them stands in the way of a change; the build itself says more than they do.
+ */
+function beforeFirstBuild(project: NextProject, results: readonly ProjectResult[]): NextStep | null {
+  const lint = results.find(result => result.kind === LINT.kind), open = (state: ResultState, status?: string) => status !== "cancelled" && (state === "not_run" || state === "stale");
+  const failing = (label: string, row: string): NextStep => ({ state: "review-findings", label: "Open failing check", detail: `${label} failed.`, command: "view.problems", args: { source: "simulation" }, starts: false, row });
+  if (lint && open(lint.state, lint.status)) return { state: "check-open", label: LINT.label, detail: lint.state === "stale" ? "The inputs changed since this check." : LINT.detail, command: LINT.command, starts: false, row: LINT.kind };
+  if (lint && effectiveState(lint) === "failed") return failing("The check of the code", LINT.kind);
+  if (!project.hasBench && project.hasDesign) return { state: "set-up-part", label: "Set up a test", detail: "No test yet. Name the file that tests your design.", command: "project.settings", args: { section: "simulation" }, starts: false, row: DOMAIN_RUN.digital.kind };
+  const proofs = results.find(result => result.kind === "digital_verification");
+  for (const part of proofs?.parts ?? (proofs ? [{ ...proofs, mode: undefined }] : [])) {
+    if (part.state === "failed" && part.status !== "cancelled") return failing(part.label, proofs!.kind);
+    if (open(part.state, part.status)) return { state: "check-open", label: "Open the proofs", detail: `${part.label}: ${part.state === "stale" ? "the inputs changed since then." : "not run yet."}`, command: "tools.characterization", args: { check: part.mode }, starts: false, row: proofs!.kind };
+  }
+  return null;
+}
+
+/** The times before the layout: seconds that can save the hour of a build. */
+function beforeLayout(timing: ProjectResult | null | undefined): NextStep | null {
+  if (!timing || timing.status === "cancelled") return null;
+  const row = { starts: false, row: TIMING_ROW };
+  if (timing.state === "not_run" || timing.state === "stale") return { ...row, state: "check-timing", label: "Check the timing", starts: true, command: "run.timing",
+    detail: timing.state === "stale" ? "The inputs changed since the last timing check." : "Is the circuit fast enough? This takes seconds, a build much longer." };
+  if (timing.state === "failed") return { ...row, state: "build-failed", label: "Open evidence", detail: "The timing check failed.", command: "run.evidence", args: { job: timing.job } };
+  const look = { ...row, state: "timing-late" as const, label: "Look at the times", command: "tools.timing" };
+  if (timing.state === "review" && timing.untimed) return { ...look, detail: timing.untimed };
+  // Times without a judged one: the setting names a case that comes only after the layout. The build says it.
+  if (timing.state !== "review" || (timing.judgedNs ?? (typeof timing.worstNs === "number" ? 0 : -1)) >= 0) return null;
+  return { ...look, detail: typeof timing.judgedNs === "number" ? `Probably too slow: ${slackSize(timing.judgedNs)} late${timing.periodNs ? ` at ${timing.periodNs} ns` : ""}.` : "No path was found: does the clock have the right name?" };
+}
+/** A chip build reads the digital files only. True as well for a project whose analog block has a layout and a place in the chip. */
+const DIGITAL_ONLY = "Builds the digital part. An analog circuit needs its own layout first.";
+/** What the button for the first build may say about the estimate. It never calls it passed. */
+function estimate(timing: ProjectResult | null | undefined): string | null {
+  if (!timing || timing.status === "cancelled" || typeof timing.worstNs !== "number") return null;
+  const much = slackSize(timing.worstNs);
+  return timing.worstNs < 0 ? `Worst case ${timing.routed ? "with its wires" : "before layout"}: ${much} too slow. A build decides.` : `${much} to spare${timing.routed ? " with its wires" : ", but without the wires"}. A build decides.`;
+}
+
 /** The flow's answer from the saved evidence, before asking whether the tools it needs are there. */
 function fromEvidence(project: NextProject, results: readonly ProjectResult[]): NextStep {
   const run = DOMAIN_RUN[project.domain];
@@ -158,10 +216,10 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
   if (open) return { ...watch([{ id: open.job ?? "", kind: open.kind, status: "running" }])!, detail: `The last ${open === build ? "build" : simulationNoun(open.kind)} has not reported its result yet.` };
   if (simulated === "failed" && simulation) {
     // A cause in the settings has no file. A failed circuit run is shown in Run output (failurePlace.ts).
-    const cause = project.problems.find(problem => problem.source === "simulation" && problem.severity === "error" && problem.job === simulation.job && (problem.file || problem.action?.startsWith("settings.")));
+    const cause = project.problems.find(problem => problem.source === "simulation" && problem.severity === "error" && foundBy(problem, simulation.job) && (problem.file || problem.action?.startsWith("settings.")));
     const located = cause?.file ? cause : undefined, setting = run.kind !== "analog_simulation" && cause?.action?.startsWith("settings.");
     // The command opens the waveform at the failure time when the run has one, else the located line, else the run's output.
-    return { state: "simulation-failed", label: "Open failing check", detail: `The last ${run.noun} failed.`, ...(!setting ? {} : cause!.action === "settings.design" ? { label: "Open the list of files", detail: "A listed file is missing." } : { label: "Open these settings" }), starts: false, row: run.kind, command: "run.failure",
+    return { state: "simulation-failed", label: "Open failing check", detail: cause?.cause || setting && cause!.action === "settings.design" ? cause!.message : `The last ${run.noun} failed.`, ...(!setting ? {} : { label: cause!.action === "settings.design" ? "Open the list of files" : "Open these settings" }), starts: false, row: run.kind, command: "run.failure",
       args: { job: simulation.job, ...(located ? { file: located.file, line: located.line ?? 1 } : {}) } };
   }
   if (built === "failed" && build) {
@@ -189,6 +247,9 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
     return { state: "not-simulated", label: run.label, detail: simulated === "stale" ? `The inputs changed since the last ${run.noun}.` : `No ${run.noun} is recorded yet.`,
       command: "run.primary", starts: true, row: run.kind };
   }
+  const digitalFirst = project.domain === "digital" && built === "not_run" && build?.status !== "cancelled";
+  const first = digitalFirst ? beforeFirstBuild(project, results) : null;
+  if (first && (project.hasAsic || project.hasDesign)) return first;
   // The chip is built from the RTL. In the Analog or Layout view the run that passed was another one, so the RTL is asked for by itself.
   const rtl = project.domain === "digital" ? undefined : results.find(result => result.kind === DOMAIN_RUN.digital.kind);
   const digital = effectiveState(rtl);
@@ -200,8 +261,11 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
   if (built === "stale") {
     return { state: "inputs-changed", label: "Re-run build", detail: "The inputs changed since the last build.", command: "run.asic", starts: true, row: "asic_flow" };
   }
+  const timed = digitalFirst && project.hasAsic ? beforeLayout(project.timing) : null;
+  if (timed) return timed;
   if (project.hasAsic && built === "not_run") {
-    return { state: "simulated-no-build", label: "Build chip", detail: build?.status === "cancelled" ? "The last build was cancelled." : project.hasBench ? `The ${simulationNoun(run.kind)} ${simulation?.checked === false ? "finished" : "passed"}. No build is recorded.` : "No build is recorded yet.",
+    const guess = digitalFirst ? estimate(project.timing) : null, late = guess !== null && (project.timing?.worstNs ?? 0) < 0;
+    return { state: "simulated-no-build", label: "Build chip", detail: build?.status === "cancelled" ? "The last build was cancelled." : !late && results.some(result => result.kind === DOMAIN_RUN.analog.kind) ? DIGITAL_ONLY : guess ? guess : project.hasBench ? `The ${simulationNoun(run.kind)} ${simulation?.checked === false ? "finished" : "passed"}. No build is recorded.` : "No build is recorded yet.",
       command: "run.asic", starts: true, row: "asic_flow" };
   }
   const findings = openFindings(project.problems, build?.job);
@@ -209,7 +273,8 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
     const source = findings.some(problem => problem.source === "build") ? "build" : findings[0]?.source ?? "build";
     const count = findings.length;
     return { state: "review-findings", label: count === 0 ? "Review findings" : `Review ${count} finding${count === 1 ? "" : "s"}`,
-      detail: count === 0 ? (built === "review" ? build : simulation)?.detail || "The build has items to review." : "Nothing else is next until these are reviewed.",
+      detail: built === "review" && build?.slow && !project.problems.some(problem => problem.job === build.job && problem.check === "setup" && problem.waiver) ? `Too slow when ${caseName(build.slow.words)}: ${slackSize(build.slow.slackNs)} late${build.slow.periodNs ? ` at ${build.slow.periodNs} ns` : ""}.`
+        : count === 0 ? (built === "review" ? build : simulation)?.detail || "The build has items to review." : "Nothing else is next until these are reviewed.",
       command: "view.problems", args: count === 0 ? { source } : { open: true, job: build?.job }, starts: false, row: source === "build" && build ? "asic_flow" : run.kind };
   }
   // A check beside the simulation that failed and was not run again: a change of the files alone repairs nothing.
@@ -224,8 +289,10 @@ function fromEvidence(project: NextProject, results: readonly ProjectResult[]): 
     return { state: "choose-target", label: "Choose a fabrication target", detail: "The build passed and nothing waits for review.",
       command: project.targetAction || "tools.tinytapeout", starts: false, row: TARGET_ROW };
   }
+  if (project.domain === "digital" && project.hasDesign && !project.hasAsic) return { state: "set-up-part", label: "Set up the chip build", detail: "Choose the process and the clock of your chip.", command: "project.settings", args: { section: "asic" }, starts: false, row: "asic_flow" };
   // No testbench and no ASIC flow: no run exists that could have passed.
   if (!project.hasBench && !project.hasAsic) {
+    if (project.hasDesign === false && project.target !== "microfabrication") return { state: "add-files", label: "Add your files", detail: "The project has no circuit yet.", command: "file.add-files", starts: false, row: null };
     return project.target === "microfabrication"
       ? { state: "up-to-date", ...TARGET_COMMANDS.microfabrication, detail: "Continue with the process design.", starts: false, row: null }
       : { state: "nothing-to-run", label: "Open project settings", detail: "No simulation or chip build is set up yet.", command: "project.settings", starts: false, row: null };
@@ -257,7 +324,7 @@ export function nextStep(project: NextProject | null, runs: Runs, setup: NextSet
     return { state: "reading", label: "Reading the project", detail: "Reading the saved results.", command: "run.primary", starts: false, row: null, waits: "The project is still being read." };
   }
   const answer = fromEvidence(project, project.results);
-  if (answer.starts && answer.command === "run.asic" && setup.builder === false) return setUp("The build tools are not ready.", answer.row);
+  if (answer.starts && (answer.command === "run.asic" || answer.command === "run.timing") && setup.builder === false) return setUp("The build tools are not ready.", answer.row);
   if (answer.starts && answer.command === "run.primary" && setup.simulator === false) {
     const issue = setup.simulatorIssue, missing = setUp("The simulator is not ready.", answer.row);
     if (issue?.state === "other_version" || issue?.state === "off") return { ...missing, label: "Choose the tools", detail: issue.detail, command: "tools.suite" };

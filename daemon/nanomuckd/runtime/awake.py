@@ -6,7 +6,7 @@ So one small program, ``cat`` with an open input, stays in it while a window is 
 used in the last ten minutes. Then it goes, because an awake Linux keeps its memory.
 
 It never wakes Linux by itself: it starts only right after a call that worked. It ends when its
-input closes, so it cannot outlive this service, and ``wsl --shutdown`` ends it like any other
+input closes, and with this service in any case, and ``wsl --shutdown`` ends it like any other
 program. It is no work: nothing waits for it, and no question names it.
 """
 
@@ -21,6 +21,7 @@ from contextvars import ContextVar
 from typing import Any
 
 from nanomuckd.runtime.base import background_process_kwargs
+from nanomuckd.runtime.with_service import ends_with_service
 
 IDLE_SECONDS = 600.0       # after the last use
 GONE_SECONDS = 30.0        # after the last window; one that is loaded again is back before
@@ -44,10 +45,12 @@ def repeated_question(by_itself: bool = True) -> Iterator[None]:
 
 
 def hold_linux(distribution: str) -> subprocess.Popen[bytes]:
-    return subprocess.Popen(
+    process = subprocess.Popen(
         ["wsl.exe", "--distribution", distribution, "--user", "siliconbench", "--exec", "cat"],
         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         **background_process_kwargs())
+    ends_with_service(process.pid)
+    return process
 
 
 class Awake:

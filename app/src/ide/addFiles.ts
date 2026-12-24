@@ -1,6 +1,6 @@
-import type { ProjectInfo } from "../types";
+import type { Problem, ProjectInfo } from "../types";
 import { hdlNameProblem, withEnding } from "./fileNames";
-import { FILE_TYPES, type StarterKind } from "./projectStarter";
+import { FILE_TYPES, withoutStarterSize, type StarterKind } from "./projectStarter";
 import { isDrawing } from "./simulatedCircuit";
 
 type Descriptor = ProjectInfo["descriptor"];
@@ -66,11 +66,20 @@ export function newFilePath(type: NewFileType, typed: string, folder: string): s
   return ended.includes("/") || !folder ? ended : `${folder}/${ended}`;
 }
 
-/** The name of the first module in a Verilog text. */
-export const moduleIn = (text: string): string | undefined =>
-  /^[ \t]*module\s+(?:automatic\s+)?([A-Za-z_][A-Za-z0-9_$]*)/m.exec(text.replace(/\/\*[\s\S]*?\*\//g, ""))?.[1];
+const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+/** Whether a Verilog text without comments puts the module `name` into another one. */
+const puts = (plain: string, name: string) => new RegExp(`(?:^|;)[ \\t]*${name.replaceAll("$", "\\$")}\\s*(?:#\\s*\\(|[A-Za-z_][\\w$]*\\s*(?:\\[[^\\]]*\\]\\s*)?\\()`, "m").test(plain);
+/** The modules of a Verilog text without comments. One without ports is a test, whatever its file is called. */
+const modulesOf = (plain: string) => [...plain.matchAll(/^[ \t]*module\s+(?:automatic\s+)?([A-Za-z_][A-Za-z0-9_$]*)([^;]*)/gm)].map(([, name, head]) => ({ name: name!, ports: /\(\s*[^)\s]/.test(head!.replace(/#\s*\([\s\S]*?\)\s*(?=\(|$)/, "")) }));
+/** The module at the top of a Verilog text: the first one that no other module there has inside. For a test, one that has no ports. */
+export function moduleIn(text: string, test = false): string | undefined {
+  const plain = withoutComments(text);
+  const names = modulesOf(plain);
+  const tops = names.filter(({ name }) => !puts(plain, name));
+  return ((test && tops.find(top => !top.ports)) || tops[0] || names[0])?.name;
+}
 const stem = (path: string) => path.split("/").at(-1)!.replace(/\.[^.]*$/, "");
-/** The name of a file as a module name: lint reports a module whose file has another one. */
+/** The name of a file as a module name, so that both are found together. Another name is allowed. */
 const moduleName = (path: string) => { const name = stem(path).replace(/[^A-Za-z0-9_]/g, "_"); return /^[A-Za-z_]/.test(name) ? name : `m_${name}`; };
 
 /** Why the module of a new circuit file cannot be named after it, or null. */
@@ -96,29 +105,55 @@ export function newFileText(kind: StarterKind | undefined, path: string, descrip
 }
 
 /** `replace`: the project has a file at this place, and the person wants this one there. */
-export interface AddedFile { path: string; kind?: StarterKind; text: string; /** The file as it is, in place of a text. */ data?: Blob; replace?: boolean }
+export interface AddedFile { path: string; kind?: StarterKind; text: string; /** The file as it is, in place of a text. */ data?: Blob; replace?: boolean;
+  /** What the person said about newTop: true takes it, false keeps the present one. Left out: only what the texts themselves say. */ top?: boolean }
 /** Kinds that the project settings have a place for. The first circuit of a project is what its simulation runs; another one is chosen above the file. */
 export const isListed = (kind: StarterKind | undefined, descriptor?: Descriptor) => kind === "rtl" || kind === "verilog" || kind === "testbench" || kind === "header" || kind === "sdc"
   || Boolean(descriptor && !descriptor.analog && (kind === "schematic" || kind === "spice"));
 /** What the first circuit of a project is simulated with: 30 ms, and the two names that most first circuits have. */
 const FIRST_ANALYSIS = { type: "transient" as const, step: "50u", stop: "30m", signals: ["v(in)", "v(out)"] };
 
+/** The module that the design would start with after these files, and why. `test`: the added test that is for it. */
+export interface NewTop { top: string; test?: string; because: "holds" | "tested" | "unknown" }
+/**
+ * Whether the added files bring another module for the top of a design. `holds`: it has the present one inside. In a project that has one
+ * circuit and its test, as the example of a new project is, an own circuit comes beside it: `tested` when a test for it came too, and
+ * `unknown` when only the person knows. Null: they are parts of the design, or there is no design yet.
+ */
+export function newTop(descriptor: Descriptor, files: AddedFile[]): NewTop | null {
+  const { design, simulation } = descriptor;
+  if (!design) return null;
+  const modules = files.filter(file => file.kind === "rtl" || file.kind === "verilog").flatMap(file => withoutComments(file.text).split(/^(?=[ \t]*module\s)/m)).flatMap(body => modulesOf(body).filter(one => one.ports).map(({ name }) => ({ name, body })));
+  const tests = files.filter(file => file.kind === "testbench").map(file => ({ name: moduleIn(file.text, true), body: withoutComments(file.text) }));
+  const testOf = (name: string) => { const test = tests.find(one => one.name && puts(one.body, name))?.name; return test ? { test } : {}; };
+  const above = (name: string, seen: string[] = []): string => { const holder = modules.find(one => !seen.includes(one.name) && one.name !== name && puts(one.body, name))?.name; return holder ? above(holder, [...seen, name]) : name; };
+  const holder = above(design.top);
+  if (holder !== design.top) return { top: holder, ...testOf(holder), because: "holds" };
+  const alone = design.sources.length === 1 && stem(design.sources[0]!) === design.top && design.testbenches?.length === 1 && simulation?.top === `${design.top}_tb`;
+  if (!alone || modules.some(one => one.name === design.top)) return null;
+  const tops = modules.map(one => one.name).filter(name => above(name) === name), tested = tops.find(name => testOf(name).test);
+  return tested ? { top: tested, ...testOf(tested), because: "tested" } : tops[0] ? { top: tops[0], because: "unknown" } : null;
+}
+
 /**
  * The project settings with the new files in them, or null when nothing changes. A first design file also says what the top module
- * is, a first testbench says how the simulation starts, and a first circuit gets an analysis. Settings that are there already stay as they are.
+ * is, a first testbench says how the simulation starts, and a first circuit gets an analysis. Settings that are there already stay as they
+ * are, except the module at the top (see newTop).
  */
 export function withFiles(descriptor: Descriptor, files: AddedFile[]): Descriptor | null {
   const next = structuredClone(descriptor), before = JSON.stringify(descriptor);
   const has = (path: string) => [...next.design?.sources ?? [], ...next.design?.testbenches ?? []].includes(path);
+  const created: string[] = [];
   const order = (file: AddedFile) => file.kind === "testbench" || file.kind === "header" ? 1 : 0; // a project without a design gets it first
   for (const { path, kind, text } of [...files].sort((a, b) => order(a) - order(b))) {
     if (kind === "rtl" || kind === "verilog") {
       const top = moduleIn(text);
+      if (!descriptor.design) created.push(text);
       if (next.design) { if (!has(path)) next.design.sources.push(path); }
       else if (top) next.design = { top, sources: [path], testbenches: [] };
     } else if (kind === "testbench" && next.design && !has(path)) {
       next.design.testbenches.push(path);
-      const top = moduleIn(text);
+      const top = moduleIn(text, true);
       if (!next.simulation && top) next.simulation = { engine: "verilator", top, trace: true };
     } else if (kind === "header" && next.design) {
       const folder = folderOf(path) || ".";
@@ -126,15 +161,28 @@ export function withFiles(descriptor: Descriptor, files: AddedFile[]): Descripto
     } else if (kind === "sdc" && next.asic && !next.asic.sdc) next.asic.sdc = path;
     else if (!next.analog && (kind === "schematic" ? isDrawing(path) : kind === "spice")) next.analog = { engine: "ngspice", ...(kind === "schematic" ? { schematic: path } : { netlist: path }), analysis: structuredClone(FIRST_ANALYSIS) };
   }
-  return JSON.stringify(next) === before ? null : next;
+  if (next.design && created.length > 1) next.design.top = moduleIn(created.join("\n")) ?? next.design.top; // of all the files together
+  const found = files.some(file => file.top === false) ? null : newTop(descriptor, files);
+  if (!next.design || !found || found.because === "unknown" && !files.some(file => file.top)) return JSON.stringify(next) === before ? null : next;
+  next.design.top = found.top;
+  if (found.test && next.simulation) next.simulation.top = found.test;
+  return withoutStarterSize(next);
 }
 
 /**
  * The project settings with a file that lies in the project already, or null when they name it. `useFor` is the word of the service: a
  * file that only a test needs never becomes part of the chip, wherever it lies, and one that the design needs always does (`true` says
- * that too). Without the word the folder decides: a file beside the tests, and not beside the design, is for the tests.
+ * that too); a data file, an include folder and a file of the proof have lists of their own. Without the word the folder decides: a file
+ * beside the tests, and not beside the design, is for the tests.
  */
-export function withUsedFile(descriptor: Descriptor, path: string, useFor?: "design" | "test" | boolean): Descriptor | null {
+export function withUsedFile(descriptor: Descriptor, path: string, useFor?: Problem["useFor"] | boolean): Descriptor | null {
+  if (useFor === "data" || useFor === "headers" || useFor === "proof") {
+    const next = structuredClone(descriptor), proof = next.digitalVerification?.formal;
+    const list = useFor === "proof" ? proof?.sources : next.design && (useFor === "data" ? next.design.dependencies ??= [] : next.design.includeDirs ??= []);
+    if (!list || list.includes(path)) return null;
+    list.push(path);
+    return next;
+  }
   const beside = (paths: string[] = []) => paths.some(other => folderOf(other) === folderOf(path));
   const { sources, testbenches } = descriptor.design ?? {};
   const test = useFor === "test" || !useFor && beside(testbenches) && !beside(sources);

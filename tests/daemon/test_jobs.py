@@ -320,21 +320,26 @@ class DataRuntime(FakeRuntime):
         return f"%Warning: {name}:0: $readmem file not found"
 
 
-async def data_run(tmp_path: Path, runtime: Runtime, adapter=VerilatorAdapter, **design):
+# The name is known only while the test runs, so nothing can be said before it.
+LATE = 'string f = "golden.hex"; initial $readmemh(f, m);'
+
+
+async def data_run(tmp_path: Path, runtime: Runtime, adapter=VerilatorAdapter,
+                   call='initial $readmemh("golden.hex", m);', **design):
     projects = ProjectService()
     project = projects.create(str(tmp_path), "Data", "counter")
     root = Path(project.root)
     (root / "tb" / "golden.hex").write_text("0f\n")
     bench = root / "tb" / "counter_tb.sv"
     bench.write_text(bench.read_text() + '// data\nmodule d; reg [7:0] m [0:0];\n'
-                     'initial $readmemh("golden.hex", m); endmodule\n')
+                     f'{call} endmodule\n')
     project.descriptor["design"].update(design)
     manager = JobManager(adapter(runtime, projects), EventHub(), projects)
     return await manager.wait((await manager.create_simulation(project)).id), root
 
 
 async def test_a_missing_data_file_fails_the_run_and_is_named(tmp_path: Path) -> None:
-    job, root = await data_run(tmp_path, DataRuntime("golden.hex"))
+    job, root = await data_run(tmp_path, DataRuntime("golden.hex"), call=LATE)
     assert job.status == "failed"
     assert "The data file golden.hex was not found, so the memory stayed empty and the test " \
         "proves nothing." in job.error
@@ -352,6 +357,28 @@ async def test_a_missing_data_file_is_the_reason_of_a_failed_test_too(tmp_path: 
     assert "(Simulation failed with exit code 1)" in job.error
     assert job.errorDetails.hint == (
         "Put it into the project and add it in Project settings, RTL inputs, dependencies.")
+    assert job.errorDetails.action == "settings.design" and job.errorDetails.line is None
+
+
+async def test_a_data_file_that_is_nowhere_leads_to_the_line_with_its_name(tmp_path: Path) -> None:
+    """The name can be written wrong: the list of files in the settings does not show that."""
+    job, _root = await data_run(tmp_path, DataRuntime("weights.mem", returncode=1),
+                                call=LATE.replace("golden.hex", "weights.mem"))
+    assert job.errorDetails.file == "tb/counter_tb.sv" and job.errorDetails.line
+    assert job.errorDetails.action is None
+    assert job.errorDetails.hint == (
+        "Is the name in this line right? If it is, put the file into the project and add it in "
+        "Project settings, RTL inputs, dependencies.")
+
+
+async def test_a_data_file_that_no_list_names_is_used_and_the_log_says_so(tmp_path: Path) -> None:
+    runtime = DataRuntime("golden.hex", "tb/golden.hex")
+    job, root = await data_run(tmp_path, runtime)
+    assert job.status == "succeeded", job.error
+    assert runtime.found["golden.hex"] == (root / "tb" / "golden.hex").read_bytes()
+    assert any("tb/golden.hex is not on the project's list of files. The code reads it by name, "
+               "so this run uses it." in line for line in job.logs)
+    assert "tb/golden.hex" in job.inputFingerprint   # a change of it makes the result old
 
 
 async def test_a_declared_data_file_is_found_under_both_names(tmp_path: Path) -> None:

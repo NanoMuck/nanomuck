@@ -136,14 +136,16 @@ def strip_comments(text: str) -> str:
 
 
 def preprocess(text: str, defines: set[str],
-               include: Callable[[str | None], None] | None = None) -> str:
+               include: Callable[[str | None, int], None] | None = None,
+               keep: Callable[[str], str] | None = None) -> str:
     """Apply conditional compilation. Inactive lines become empty lines; `define/`undef
     update the define set (shared across files, in source order, as tools do).
 
     ``include`` gets the file of every active `include where it stands, None for one that a macro
-    names."""
+    names, and the number of its line. ``keep`` gets every other active line and
+    gives what stays of it."""
     lines, stack = [], []  # stack entries: (active, any_branch_taken, parent_active)
-    for line in strip_comments(text).split("\n"):
+    for number, line in enumerate(strip_comments(text).split("\n"), 1):
         stripped = line.strip()
         active = all(entry[0] for entry in stack)
         word = re.match(r"`(ifdef|ifndef|elsif|else|endif|define|undef)\b\s*(\w*)", stripped)
@@ -173,8 +175,8 @@ def preprocess(text: str, defines: set[str],
                                   r"|endcelldefine)\b", stripped)
         if include and active and directive_only and directive_only[1] == "include":
             named = re.match(r'`include\s+"([^"]+)"', stripped)
-            include(named[1] if named else None)
-        lines.append(line if active and not directive_only else "")
+            include(named[1] if named else None, number)
+        lines.append((keep(line) if keep else line) if active and not directive_only else "")
     return "\n".join(lines)
 
 
@@ -240,16 +242,21 @@ def _ports_from_header(tokens: list[Token]) -> tuple[list[Port], list[str]]:
                                                                "signed", "unsigned"}]
         if not words:
             continue
-        if words[0].text in DIRECTIONS:
-            direction, width = words[0].text, ""
-            words = words[1:]
-        ranges = [i for i, token in enumerate(words) if token.text == "["]
-        if ranges and ranges[0] == 0:
-            end = _balanced(words, 0)
-            width, words = _text(words[:end]), words[end:]
-        name = next((token.text for token in words if token.kind == "id"), None)
-        if not name:
+        own = words[0].text in DIRECTIONS
+        if own:
+            direction, words = words[0].text, words[1:]
+        depth, at = 0, None   # the name stands last, also behind a type: "input bus_t [1:0] data"
+        for index, token in enumerate(words):
+            if token.text == "=" and depth == 0:
+                break
+            depth += (token.text in "([{") - (token.text in ")]}")
+            if token.kind == "id" and depth == 0:
+                at = index
+        if at is None:
             continue
+        name = words[at].text
+        if own or at:   # else it is as wide as the port before it: "input [3:0] a, b"
+            width = _text([token for token in words[:at] if token.text != "bit"])
         if direction:
             ports.append(Port(name, direction, width))
         else:
@@ -331,10 +338,14 @@ def _units(tokens: list[Token], file: str) -> list[Module]:
 
 
 def parse(text: str, file: str, defines: set[str],
-          include: Callable[[str | None], None] | None = None,
+          include: Callable[[str | None, int], None] | None = None,
           units: list[Module] | None = None) -> list[Module]:
     """The modules of a text. ``units`` also gets what it defines beside them (UNITS)."""
-    tokens = tokenize(preprocess(text, defines, include))
+    return modules_of(tokenize(preprocess(text, defines, include)), file, units)
+
+
+def modules_of(tokens: list[Token], file: str, units: list[Module] | None = None) -> list[Module]:
+    """The same for a text that is taken apart already."""
     if units is not None:
         units += _units(tokens, file)
     words = {token.text for token in tokens}
@@ -486,6 +497,157 @@ def _which_define(project: ProjectInfo, names: Collection[str], files: Iterable[
     return found
 
 
+def in_two_files(root: str | Path, files: Iterable[str], defines: Collection[str],
+                 ) -> dict[str, list[str]]:
+    """The modules that several of these files hold with a different text, each with its files in
+    the order of the list. Verilator takes the first one without a word that anybody reads, Icarus
+    Verilog and Yosys stop. The names are read first: nearly always no name comes twice."""
+    names: dict[str, list[str]] = {}
+    listed = [name for name in dict.fromkeys(map(posix_path, files))
+              if Path(name).suffix.lower() in HDL_FILES]
+    for name in listed:
+        path = Path(root) / name
+        try:
+            state = path.stat()
+            for module in _named_modules(path, state.st_mtime_ns, state.st_size):
+                names.setdefault(module, []).append(name)
+        except OSError:
+            continue
+    several = {module: held for module, held in names.items() if len(held) > 1}
+    if not several:
+        return {}
+    known, texts = set(defines), {}
+    for name in listed:   # in their order: an include guard keeps a second one out
+        if any(name in held for held in several.values()):
+            texts[name] = module_texts((Path(root) / name).read_text(
+                encoding="utf-8", errors="replace"), known)
+    found = {}
+    for module, held in several.items():
+        real = [name for name in held if module in texts[name]]
+        if len({texts[name][module] for name in real}) > 1:
+            found[module] = real
+    return found
+
+
+def module_texts(text: str, defines: set[str]) -> dict[str, str]:
+    """Each module of a text as a tool sees it: no comments, and every space the same."""
+    active, found = preprocess(text, defines), {}
+    for match in MODULE.finditer(active):
+        end = re.compile(r"\bendmodule\b").search(active, match.end())
+        found.setdefault(match[1], " ".join(
+            active[match.start():end.start() if end else None].split()))
+    return found
+
+
+def two_files_said(module: str, files: list[str]) -> str:
+    return (f"The module {module} stands in {', '.join(files[:-1])} and {files[-1]}, and the "
+            f"{'two' if len(files) == 2 else 'texts'} are different.")
+
+
+def choice(root: str | Path, module: str, files: list[str]) -> dict[str, Any]:
+    """What the window needs to let a person choose one of the files: which one counts now, and
+    which other modules would go with each of the others."""
+    also = {}
+    for name in files:
+        try:
+            text = (Path(root) / name).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if more := sorted(module_texts(text, set()).keys() - {module}):
+            also[name] = more
+    return {"module": module, "files": files, "used": files[0], "also": also}
+
+
+def below(modules: dict[str, Module], top: str) -> set[str]:
+    """The module ``top`` and every one that it places."""
+    reached, waiting = set(), [top]
+    while waiting:
+        name = waiting.pop()
+        if name in modules and name not in reached:
+            reached.add(name)
+            waiting += [one.module for one in modules[name].instances]
+    return reached
+
+
+def holders(modules: dict[str, Module], core: str) -> list[str]:
+    """The modules at the top of those that place the design top ``core``, directly or further
+    down. A module without a pin is a test, not a chip."""
+    users: dict[str, set[str]] = {}
+    for module in modules.values():
+        for one in module.instances if module.ports else ():
+            users.setdefault(one.module, set()).add(module.name)
+    return sorted(name for name in _above(users, core) if not users.get(name))
+
+
+def _above(users: dict[str, set[str]], core: str) -> set[str]:
+    found, waiting = set(), [core]
+    while waiting:
+        for name in users.get(waiting.pop(), set()) - found - {core}:
+            found.add(name)
+            waiting.append(name)
+    return found
+
+
+@dataclass(frozen=True)
+class WrongTop:
+    """The settings name a part of the design as its top."""
+
+    top: str
+    real: list[str]      # what can be meant
+    left: list[str]      # what is not below the top of the settings
+    message: str
+    file: str
+    line: int
+
+    @property
+    def use_top(self) -> dict[str, Any]:
+        return {"at": "design.top", "names": self.real}
+
+
+def _and(names: list[str], most: int = 4) -> str:
+    if len(names) > most:
+        return f"{', '.join(names[:most])} and {len(names) - most} more"
+    return f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
+
+
+def not_part(names: list[str]) -> str:
+    return f"{_and(names)} {'are' if len(names) > 1 else 'is'} not part of"
+
+
+def wrong_top(project: ProjectInfo, projects: ProjectService,
+              modules: dict[str, Module] | None = None) -> WrongTop | None:
+    """Whether another module of the design places its top, or the test is for another module and
+    never reaches the top. A module that only nobody uses is ordinary. ``modules``: the index of
+    the build, when the caller has it."""
+    descriptor = project.descriptor
+    core = str((descriptor.get("design") or {}).get("top") or "")
+    if modules is None:
+        modules = index_project(project, projects, "synthesis")[0]
+    if core not in modules:
+        return None
+    inside = below(modules, core)
+    if len(inside) == len(modules):
+        return None
+    test = ""
+    real = holders(modules, core)
+    if not real and (test := _test_top(descriptor, "simulation")):
+        tested = index_project(project, projects, "simulation")[0]
+        reached = below(tested, test)
+        if core in reached or core not in tested:
+            return None
+        used = {one.module for name in reached - modules.keys() for one in tested[name].instances}
+        real = sorted(name for name in used & modules.keys() - inside if modules[name].ports)
+    if not real:
+        return None
+    left = sorted(set().union(*(below(modules, name) for name in real)) - inside)
+    first = modules[real[0]]
+    why = (f"The test {test} tests {_and(real)}, but the top of the design is {core}." if test else
+           f"The top of the design is {core}, but {_and(real)} ({first.file}) "
+           f"{'uses' if len(real) == 1 else 'use'} it.")
+    return WrongTop(core, real, left, f"{why} Only {core} and what is below it gets into the chip. "
+                    f"{not_part(left)} it.", first.file, first.line)
+
+
 def _declared_hdl(design: dict) -> list[str]:
     """The Verilog files on the list of dependencies: an `include reads them, no tool gets them."""
     return [name for name in map(posix_path, design.get("dependencies") or [])
@@ -592,7 +754,7 @@ def index_project(project: ProjectInfo, projects: ProjectService,
 
     def read(relative: str, text: str, inside: tuple[str, ...]) -> None:
         """Takes the modules of a text into the index, first those of the files it includes."""
-        def include(name: str | None) -> None:
+        def include(name: str | None, _line: int) -> None:
             nonlocal by_macro
             if name is None:
                 by_macro = True
@@ -623,7 +785,7 @@ def index_project(project: ProjectInfo, projects: ProjectService,
                     "in with `include" if posix_path(relative) in listed else
                     f"Module {module.name} is defined twice: {relative} comes in with `include "
                     "more than once")
-            modules[module.name] = module
+            modules.setdefault(module.name, module)   # Verilator takes the first one, too
 
     for relative in [*sources, *tests]:
         try:
@@ -655,19 +817,24 @@ def index_project(project: ProjectInfo, projects: ProjectService,
     return modules, {**{unit.name: unit for unit in units}, **frames}, warnings
 
 
-def wrong_clock(project: ProjectInfo, projects: ProjectService) -> str | None:
-    """What to say when the clock of the chip build is no pin of the design: the tools then time
-    nothing, and say so only at the end of a build. None when it fits or cannot be known: a
-    project whose timing file, pad plan or target names the clock, and a design without
-    registers, which has no clock."""
+def _clock_that_is_no_pin(project: ProjectInfo, projects: ProjectService,
+                          modules: dict[str, Module] | None = None,
+                          ) -> tuple[Module, list[str]] | None:
+    """The top and the words in the name of the clock that are none of its pins. LibreLane takes
+    several clocks with a space between them."""
     descriptor = project.descriptor
     design, asic = descriptor.get("design") or {}, descriptor.get("asic") or {}
-    port = str((asic.get("clock") or {}).get("port") or "")
-    if (not PIN_NAME.fullmatch(port) or asic.get("sdc") or descriptor.get("chip")
+    words = str((asic.get("clock") or {}).get("port") or "").split()
+    if (not words or not all(map(PIN_NAME.fullmatch, words)) or descriptor.get("chip")
             or descriptor.get("target")):
         return None
-    top = index_project(project, projects, "synthesis")[0].get(str(design.get("top")))
-    if top is None or not top.ports or any(one.name == port for one in top.ports):
+    if modules is None:
+        modules = index_project(project, projects, "synthesis")[0]
+    top = modules.get(str(design.get("top")))
+    if top is None or not top.ports:
+        return None
+    lost = [word for word in words if all(one.name != word for one in top.ports)]
+    if not lost:
         return None
     root = Path(project.root)
     for relative in design.get("sources") or []:
@@ -678,13 +845,58 @@ def wrong_clock(project: ProjectInfo, projects: ProjectService) -> str | None:
         if EDGE.search(strip_comments(text)):
             break
     else:
+        return None   # a design without registers has no clock
+    return top, lost
+
+
+CLOCK_PLACE = "Correct the name in Project settings, Digital ASIC build, clock, port."
+
+
+def _no_pin_said(port: str, top: Module, lost: list[str]) -> str:
+    pins = _one_bit_inputs(top)
+    which = (f" Its inputs are {', '.join(pins[:-1])} and {pins[-1]}." if 1 < len(pins) < 9
+             else f" Its only input is {pins[0]}." if len(pins) == 1 else "")
+    name = f"no pin {lost[0]}" if 0 < len(lost) < len(port.split()) else "no pin with this name"
+    return f"The clock of the chip build is called {port}, but {top.name} has {name}.{which}"
+
+
+def _one_bit_inputs(top: Module) -> list[str]:
+    return [one.name for one in top.ports if one.direction == "input" and not one.range]
+
+
+def wrong_clock(project: ProjectInfo, projects: ProjectService) -> str | None:
+    """What to say when the clock of the chip build is no pin of the design: the tools then time
+    nothing, and say so only at the end of a build. None when it fits or cannot be known: a
+    project whose timing file, pad plan or target names the clock, and a design without
+    registers, which has no clock."""
+    asic = project.descriptor.get("asic") or {}
+    port = str((asic.get("clock") or {}).get("port") or "")
+    if asic.get("sdc") or not (found := _clock_that_is_no_pin(project, projects)):
         return None
-    pins = [one.name for one in top.ports if one.direction == "input" and not one.range]
-    which = (f"Its inputs are {', '.join(pins[:-1])} and {pins[-1]}." if 1 < len(pins) < 9
-             else f"Its only input is {pins[0]}." if len(pins) == 1 else "")
-    return (f"The clock of the chip build is called {port}, but {top.name} has no pin with this "
-            f"name. {which} Correct the name in Project settings, Digital ASIC build, clock, "
-            "port.").replace("  ", " ")
+    top, lost = found
+    # LibreLane's own timing file takes the first one.
+    return f"{_no_pin_said(port, top, lost)} {CLOCK_PLACE}" if lost[0] == port.split()[0] else None
+
+
+def clock_point(project: ProjectInfo, projects: ProjectService,
+                modules: dict[str, Module] | None = None) -> dict[str, Any] | None:
+    """The same for Problems, also beside a timing file. ``used`` in "clockPort" says whether the
+    build takes this name: a file that names the clock itself works without it. ``modules``: the
+    index of the build, when the caller has it."""
+    from nanomuckd import timing_file
+
+    asic = project.descriptor.get("asic") or {}
+    port, file = str((asic.get("clock") or {}).get("port") or ""), asic.get("sdc")
+    if not (found := _clock_that_is_no_pin(project, projects, modules)):
+        return None
+    top, lost = found
+    used = not file or "CLOCK_PORT" in timing_file.code_of(timing_file.read(project) or "")
+    return {"severity": "error" if not file and lost[0] == port.split()[0] else "warning",
+            "message": _no_pin_said(port, top, lost), "action": "settings.asic",
+            "hint": CLOCK_PLACE if used else
+            f"The times of this build come from {file}, which names the clock itself. "
+            f"{CLOCK_PLACE}",
+            "clockPort": {"port": port, "inputs": _one_bit_inputs(top), "used": used}}
 
 
 def _macro_kind(name: str, macros: set[str]) -> str:
@@ -797,6 +1009,12 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
     no_top = "" if tree else (f"The top of the test {top} "
                               f"{place(top, 'not defined in the test files')}") if test else (
         f"The design top {top or '(unset)'} {place(top, 'not defined in the sources')}")
+    # Which modules there are, and the one to take, when the module is in no other file.
+    way_out: dict[str, Any] = {}
+    if no_top and top not in unlisted and top not in elsewhere:
+        from nanomuckd.start_checks import DESIGN, TEST, top_problem
+
+        way_out = top_problem(modules.values(), TEST if test else DESIGN, top, core)
     if no_top:
         warnings.append(no_top)
     nowhere = "not defined in any source"
@@ -868,15 +1086,34 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
                 seen.add(name)
                 below += [instance.module for instance in modules[name].instances]
     unused = sorted(name for name in modules if name not in seen)
+    # The settings name a part of the design as its top, or another design than the test.
+    wrong = wrong_top(project, projects, modules) if tree and not test and unused else None
+    above = wrong.left if wrong else []
+    if wrong:
+        problems.append({"severity": "warning", "message": wrong.message, "file": wrong.file,
+                         "line": wrong.line, "useTop": wrong.use_top})
     problems += [{"severity": "info", "message": f"Module {name} is defined but never "
                   f"instantiated from {top}", "file": modules[name].file,
-                  "line": modules[name].line} for name in unused if tree]
-    problems += [{"severity": "warning", "message": warning,
-                  **(use(top) if warning == no_top else {})} for warning in warnings]
+                  "line": modules[name].line} for name in unused if tree and name not in above]
+    double = {f"Module {name} is defined in ": (name, files) for name, files in in_two_files(
+        project.root, [*(design.get("sources") or []),
+                       *(design.get("testbenches") or [] if test else [])],
+        _defines(design, view)).items()} if warnings else {}
+
+    def told(warning: str) -> dict[str, Any]:
+        if warning == no_top:   # without its top no run starts
+            return {"severity": "error", "message": warning, **use(top), **way_out}
+        name, files = next((held for start, held in double.items() if warning.startswith(start)),
+                           ("", []))
+        return {"severity": "warning", "message": warning} | ({
+            "message": f"{two_files_said(name, files)} The first one counts: {files[0]}.",
+            "file": files[0], "choose": choice(project.root, name, files)} if name else {})
+
+    problems += map(told, warnings)
     # Every module's definition, for editor navigation (go to definition, hover ports).
     definitions = {name: {"file": module.file, "line": module.line,
                           "ports": [port.__dict__ for port in module.ports]}
                    for name, module in known.items() if module.kind == "module"}
     return {"top": top, "view": view, "tree": tree, "modules": len(modules), "instances": count,
-            "unused": unused, "issues": issues, "warnings": warnings, "problems": problems,
-            "definitions": definitions}
+            "unused": unused, "above": above, "issues": issues, "warnings": warnings,
+            "problems": problems, "definitions": definitions}

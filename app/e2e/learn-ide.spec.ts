@@ -55,10 +55,14 @@ async function project(page: Page, name: string, template = "counter"): Promise<
 }
 /** Opens the window with this project, as a restart does. Set once and not in an init script, so that a later reload keeps what the window remembers. */
 async function open(page: Page, made: Project) {
-  await page.goto("/");
-  await page.evaluate((path: string) => localStorage.setItem("nanomuck.lastProject", path), made.descriptorPath);
-  await page.reload();
-  await expect(page.getByTestId("project-switcher")).toBeVisible({ timeout: 30_000 });
+  const name = made.descriptorPath.split(/[\\/]/).pop()!.replace(/\.\w+$/, "");
+  // The first page may still be opening its own project and write that one down after this one: then once more.
+  await expect(async () => {
+    await page.goto("/");
+    await page.evaluate((path: string) => localStorage.setItem("nanomuck.lastProject", path), made.descriptorPath);
+    await page.reload();
+    await expect(page.getByRole("button", { name: `Project: ${name}`, exact: true })).toBeVisible({ timeout: 20_000 });
+  }).toPass({ timeout: 70_000 });
   await expect(page.getByTestId("journey-next-row")).toBeVisible({ timeout: 30_000 });
 }
 let recorded = 0;

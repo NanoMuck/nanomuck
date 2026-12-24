@@ -1,6 +1,7 @@
 import { FilePlus2 } from "lucide-react";
-import { useRef, useState } from "react";
-import { NEW_FILE_GROUPS, NEW_FILE_TYPES, folderFor, isListed, kindOfFile, moduleNameProblem, newFilePath, newFileText, readText, rowState, type AddedFile, type PickedRow } from "../ide/addFiles";
+import { useMemo, useRef, useState } from "react";
+import { NEW_FILE_GROUPS, NEW_FILE_TYPES, folderFor, isListed, kindOfFile, moduleNameProblem, newFilePath, newFileText, newTop, readText, rowState, type AddedFile, type PickedRow } from "../ide/addFiles";
+import { withoutStarterSize } from "../ide/projectStarter";
 import type { ProjectInfo } from "../types";
 import { Modal } from "../ui";
 import { Help } from "./FieldHelp";
@@ -23,6 +24,10 @@ export function AddFilesDialog({ descriptor, taken, onAdd, onClose, asItIs = fal
   const rows = picked.map(row => ({ row, ...rowState(row, picked, taken, validateRelativePath) }));
   const files: AddedFile[] = picked.length ? rows.filter(item => item.goes).map(({ row }) => ({ path: row.path, kind: row.kind, text: row.text, data: row.data, replace: row.replace })) : path ? [{ path, kind: type.kind, text: newFileText(type.kind, path, descriptor) }] : [];
   const listed = files.some(file => isListed(file.kind, descriptor)) || (!files.length && isListed(type.kind, descriptor));
+  // Another module for the top of the design is a question here, also when the files answer it: nobody saw that the example was still the one that was built.
+  const going = files.map(file => file.path).join("\n"), brought = useMemo(() => newTop(descriptor, files), [descriptor, picked, going]);
+  const found = list && listed ? brought : null, [said, setSaid] = useState<{ top: string; yes: boolean } | null>(null);
+  const takes = found !== null && (said?.top === found.top ? said.yes : found.because !== "unknown");
   const pick = async (chosenFiles: File[]) => {
     const read = await Promise.all(chosenFiles.map(async (file): Promise<PickedRow> => {
       const kind = kindOfFile(file.name), folder = folderFor(kind, descriptor), result = await readText(file, asItIs);
@@ -38,7 +43,7 @@ export function AddFilesDialog({ descriptor, taken, onAdd, onClose, asItIs = fal
     if (wrong.length) { setProblems(wrong); return; }
     setBusy(true); setProblems([]);
     try {
-      const failed = (await onAdd(files, list && listed, picked.length ? picked.length - files.length : 0)).filter(item => item.error);
+      const failed = (await onAdd(found ? files.map(file => ({ ...file, top: takes })) : files, list && listed, picked.length ? picked.length - files.length : 0)).filter(item => item.error);
       if (!failed.length) { onClose(); return; }
       setProblems(failed.map(item => `${item.path}: ${item.error}`));
       setPicked(before => before.filter(row => !files.some(file => file.path === row.path) || failed.some(item => item.path === row.path)));
@@ -72,6 +77,8 @@ export function AddFilesDialog({ descriptor, taken, onAdd, onClose, asItIs = fal
         <p className="add-files-place" role="status">{path ? <>Makes <code>{path}</code></> : "Type a name; the ending and the folder are added for you."}</p>
       </>}
       {listed && <Help id="add.list" row><label className="setting-enable"><input type="checkbox" checked={list} onChange={event => setList(event.target.checked)} />Use it in the project (simulation and build)</label></Help>}
+      {found && <div className="add-files-top"><Help id="add.top" row><label className="setting-enable"><input type="checkbox" checked={takes} onChange={event => setSaid({ top: found.top, yes: event.target.checked })} />Start the design with {found.top}</label></Help>
+        <p>{found.because === "holds" ? `${found.top} has ${descriptor.design!.top} inside.` : found.because === "tested" ? `The test ${found.test} is for ${found.top}.` : `Tick this if ${found.top} is your whole design.`} Now the design starts with {descriptor.design!.top}, and only that is checked and built.{takes && found.test && descriptor.simulation && ` The simulation then starts with ${found.test}.`}{takes && withoutStarterSize(descriptor) !== descriptor && " The chip size of the example goes away, and the build chooses one."}</p></div>}
       {problems.length > 0 && <div role="alert" className="runtime-error">{problems.map(text => <p key={text}>{text}</p>)}</div>}
       <button type="submit" hidden />
     </form>

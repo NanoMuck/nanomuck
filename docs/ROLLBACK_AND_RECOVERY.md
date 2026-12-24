@@ -181,7 +181,7 @@ when you open NanoMuck. **Not built:** setup that goes on without a click.
 What the source guarantees (evidence class S):
 
 * **Opening never rewrites a project file or a lock.** Writes happen on an explicit Save, Apply or Pin, through a
-  temporary file that replaces the old one (`daemon/nanomuckd/projects/service.py:497-520`). When another program or window has
+  temporary file that replaces the old one (`daemon/nanomuckd/projects/service.py:600-627`). When another program or window has
   changed the file since it was read, the editor asks first, and a settings form refuses the save once
   ([T-48](TROUBLESHOOTING.md#t-48-project-settings-changed-on-disk)).
 * **A simulation or an ASIC build copies its inputs into `.wafersmith/runs/<job>/` and works there**; it does

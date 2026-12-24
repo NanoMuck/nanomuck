@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from nanomuckd import pdks
 from nanomuckd.projects import ProjectService
+from nanomuckd.run_verdict import bench_files, verdict
 from nanomuckd.targets import tinytapeout, wafer_space
 
 TIME_UNITS = {
@@ -381,6 +382,10 @@ def signal_defaults(projects, project, jobs: list, job: str | None = None,
         wave = next((file for file in one.artifacts if file.path.lower().endswith(".vcd")
                      and artifact in (None, file.path)), None)
         if wave is None or job not in (None, one.id):
+            continue
+        said = None if job else verdict(one.model_dump(mode="json"), Path(project.root),
+                                        bench_files(project.descriptor))
+        if said and said.state == "failed":  # the test printed FAIL: only when it is asked for
             continue
         answer["run"] = {"job": one.id, "artifactPath": wave.path, "name": wave.name}
         try:

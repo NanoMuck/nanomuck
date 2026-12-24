@@ -128,7 +128,9 @@ async def said_by(check: str, projects: ProjectService, project: ProjectInfo,
     job = Job(id="check-1", kind="rtl_lint", projectRoot=project.root, projectName="p")
     with contextlib.suppress(SimulationFailed):
         await adapter.run(job, project, asyncio.Event(), nothing, on_log)
-    script = Path(project.root) / ".wafersmith/runs/check-1/check.ys"
+    # A proof reads the design with a script of its own.
+    script = (Path(project.root) / ".wafersmith/runs/check-1"
+              / ("read.ys" if check == "formal" else "check.ys"))
     return " ".join(runtime.command) if native else script.read_text("utf-8"), log
 
 
@@ -386,7 +388,7 @@ async def test_a_formal_check_reads_its_own_files_only(tmp_path: Path) -> None:
     projects, project = own_block(tmp_path)
     (Path(project.root) / "layout/vref.v").unlink()
     project.descriptor["digitalVerification"] = {
-        "formal": {"top": "h", "depth": 4, "sources": ["tb/vref_model.v"]}}
+        "formal": {"top": "vref", "depth": 4, "sources": ["tb/vref_model.v"]}}
 
     class Yosys(Recorder):
         async def run(self, command, folder, output, cancel) -> ProcessResult:  # noqa: ANN001
@@ -398,7 +400,7 @@ async def test_a_formal_check_reads_its_own_files_only(tmp_path: Path) -> None:
 
 async def test_a_cell_model_of_the_equivalence_check_wins_over_the_frame(tmp_path: Path) -> None:
     projects, project = own_block(tmp_path)
-    settings = {"referenceTop": "gold", "referenceSources": ["tb/vref_model.v"]}
+    settings = {"referenceTop": "vref", "referenceSources": ["tb/vref_model.v"]}
     project.descriptor["digitalVerification"] = {"equivalence": settings}
 
     async def candidate() -> str:

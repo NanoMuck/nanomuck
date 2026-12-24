@@ -11,7 +11,9 @@ Every choice here maps to a real PDK cell or LibreLane variable:
 
 from __future__ import annotations
 
+import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -112,7 +114,11 @@ GPIO_SUPPLIES = ("vccd", "vssd", "vddio", "vssio", "vdda", "vssa")
 
 
 class ChipPlanError(ValueError):
-    pass
+    """``fault`` and ``size``: what is wrong with a chip that is too small and what is large enough.
+    The message says both for the log of a build. Chip & pads shows them beside its own fields."""
+
+    fault: str | None = None
+    size: tuple[float, float] | None = None
 
 
 @dataclass
@@ -168,6 +174,109 @@ def _bit(signal: str, ports: dict[str, dict[str, Any]]) -> tuple[str, int, str]:
         raise ChipPlanError(f"{signal} is outside {match[1]}[{width - 1}:0]")
     key = match[1] if width == 1 else f"{match[1]}[{index}]"
     return key, width, port["direction"]
+
+
+# The four corners: the side that runs along x, which end of its row is there, and the same for
+# the side that runs along y. A row begins at the left or at the bottom.
+CORNERS = (("bottom left", "south", 0, "west", 0), ("bottom right", "south", 1, "east", 0),
+           ("top left", "north", 0, "west", 1), ("top right", "north", 1, "east", 1))
+# Free space (µm) that two pads keep at a corner, beside or above each other. A whole chip with
+# 3.035 µm there was built on 23 December 2026 (trial chip20ns) and passed every layout check: DRC,
+# LVS, antenna, density and the rails of the pad ring. Less was not tried, so 3 is a cautious choice
+# and not a limit that was measured.
+CORNER_SPACE = 3.0
+
+
+def _between_corners(side: str, die: list[float], edge: float, corner: LefMacro) -> float:
+    if side in {"south", "north"}:
+        return die[2] - die[0] - 2 * edge - 2 * corner.width
+    return die[3] - die[1] - 2 * edge - 2 * corner.height
+
+
+def end_gaps(widths: list[float], available: float) -> tuple[float, float]:
+    """The free space before the first and behind the last pad of a side, as LibreLane's
+    pad_cfg.tcl leaves it: whole micrometres between the pads, and what is left over at the ends."""
+    left = available - sum(widths)
+    between = math.floor(left / (len(widths) + 1))
+    first = math.floor((left - between * (len(widths) - 1)) / 2)
+    return first, left - between * (len(widths) - 1) - first
+
+
+def corner_clash(pads: list[PlannedPad], die: list[float], edge: float, corner: LefMacro,
+                 master: Callable[[str], LefMacro],
+                 ) -> tuple[str, PlannedPad, PlannedPad, float] | None:
+    """The corner where the last pads of two sides stand closer than CORNER_SPACE, with the two pads
+    and the free space between them, beside or above each other: below 0 they overlap.
+
+    An I/O pad is 211 µm deep and the corner cell 200 by 204 µm, so a pad right beside the corner
+    stands in the way of the first pad of the other side. OpenROAD stops the build there only when
+    two pins of the pads happen to touch."""
+    rows = {side: [pad for pad in pads if pad.side == side] for side in SIDES}
+    gaps = {side: end_gaps([pad.width for pad in row], _between_corners(side, die, edge, corner))
+            for side, row in rows.items()}
+    found = []
+    for where, flat, flat_end, upright, upright_end in CORNERS:
+        if not rows[flat] or not rows[upright]:
+            continue
+        one, other = rows[flat][-flat_end], rows[upright][-upright_end]
+        # A typed size can end between two steps of a float: the third decimal decides, and "+ 0.0"
+        # makes a plain 0 of -0.0.
+        beside = corner.width + gaps[flat][flat_end] - master(other.master).height
+        above = corner.height + gaps[upright][upright_end] - master(one.master).height
+        free = round(max(beside, above), 3) + 0.0
+        if free < CORNER_SPACE:
+            found.append((where, one, other, free))
+    return min(found, key=lambda clash: clash[3], default=None)
+
+
+def _um(value: float) -> str:
+    return f"{round(value, 3):.10g}"
+
+
+def _too_small(fault: str, pads: list[PlannedPad], die: list[float], edge: float,
+               corner: LefMacro, master: Callable[[str], LefMacro]) -> ChipPlanError:
+    """``fault``, and what to do about it with a size that is large enough.
+
+    The size is no lower limit. The gap between the pads grows by whole micrometres, and each time
+    the free space at the corners falls back, so a larger chip can be refused again. The size goes
+    up in steps of 10 µm, as the window does. A square chip stays square. Of another one the
+    shorter side grows first, and a side that is long enough stays as it is."""
+    def fits(width: float, height: float) -> bool:
+        size = [die[0], die[1], die[0] + width, die[1] + height]
+        return (all(sum(pad.width for pad in pads if pad.side == side)
+                    <= _between_corners(side, size, edge, corner) for side in SIDES)
+                and not corner_clash(pads, size, edge, corner, master))
+
+    def grown(length: float, sides: tuple[str, str], cell: float, steps: int) -> float:
+        """``length`` with room for its two rows of pads, and so many steps longer."""
+        least = 2 * (edge + cell) + max(
+            sum(pad.width for pad in pads if pad.side == side) for side in sides)
+        if length >= least:
+            return length if not steps else 10 * (math.floor(length / 10) + steps)
+        return 10 * (math.ceil(least / 10) + steps)
+
+    now = round(die[2] - die[0], 3), round(die[3] - die[1], 3)
+
+    def size(across: int, up: int) -> tuple[float, float]:
+        return (grown(now[0], ("south", "north"), corner.width, across),
+                grown(now[1], ("west", "east"), corner.height, up))
+
+    square, wide = now[0] == now[1], now[0] > now[1]
+    for steps in range(2000):
+        for more in range(1 if square else steps + 1):
+            width, height = size(steps, steps) if square else size(
+                more, steps - more) if wide else size(steps - more, more)
+            if square:
+                width = height = max(width, height)
+            if fits(width, height):
+                error = ChipPlanError(
+                    f"{fault} {_um(width)} by {_um(height)} µm is large enough for these pads: "
+                    "type it in Chip & pads, or press Fit die to pads there. Another size can be "
+                    "too small again, also a larger one. Moving pads to a side with more room "
+                    "helps, too.")
+                error.fault, error.size = fault, (round(width, 3), round(height, 3))
+                return error
+    return ChipPlanError(f"{fault} Enlarge the die, or move pads to a side with more room.")
 
 
 def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, Any]],
@@ -300,16 +409,21 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
     edge = ring_edge(chip)
     side_usage = {}
     for side in SIDES:
-        span = (die[2] - die[0] if side in {"south", "north"} else die[3] - die[1])
-        corner_extent = corner.width if side in {"south", "north"} else corner.height
-        available = span - 2 * edge - 2 * corner_extent
+        available = _between_corners(side, die, edge, corner)
         used = sum(pad.width for pad in pads if pad.side == side)
         side_usage[side] = {"available": round(available, 3), "used": round(used, 3)}
         if used > available:
-            raise ChipPlanError(
+            raise _too_small(
                 f"{side} side needs {used:.1f} µm of pads but only {available:.1f} µm is free "
-                "between the corners; enlarge the die or move pads"
-            )
+                "between the corners.", pads, die, edge, corner, master)
+    if clash := corner_clash(pads, die, edge, corner, master):
+        where, first, second, free = clash
+        both = f"the pads {first.port or first.instance} and {second.port or second.instance}"
+        raise _too_small(
+            f"T{both[1:]} would overlap at the {where} corner: a pad reaches further into the "
+            "chip than the corner cell does." if free < 0 else
+            f"Only {_um(free)} µm stay free between {both} at the {where} corner, and NanoMuck "
+            f"keeps {_um(CORNER_SPACE)} µm there.", pads, die, edge, corner, master)
     core_area = [float(value) for value in chip.get("coreArea") or []]
     margin = edge + ring_depth
     if not core_area:

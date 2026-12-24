@@ -1,10 +1,11 @@
-import { CircleAlert } from "lucide-react";
-import { Fragment, useEffect, useId, useMemo, useState } from "react";
+import { CircleAlert, CircleCheck } from "lucide-react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import { autoPlan, clockCarrier, CORNER, padLayout, pinNameProblem, portBits, requiredDie, SIDES, sideUsage, STANDARD_SUPPLIES } from "../chip/plan";
+import { autoPlan, betweenCorners, clockCarrier, CORNER, CORNER_HEIGHT, padLayout, pinNameProblem, portBits, requiredDie, SIDES, sideUsage, spreadPads, STANDARD_SUPPLIES, tooSmall } from "../chip/plan";
 import { needsTrust } from "../ide/projectTrust";
 import type { ChipDriveMode, ChipPin, ChipPlanResult, ChipPort, ChipReference, ChipSection, ChipSide, ChipSupplyKind, ProjectInfo } from "../types";
 import { Modal, NumberInput, ProblemLine, useNumberProblems } from "../ui";
+import { ChipTimingOffer } from "./ChipTimingOffer";
 import { Help, HelpMark } from "./FieldHelp";
 import "./chip-planner.css";
 
@@ -22,7 +23,7 @@ export function ChipPadPreview({ chip }: { chip: ChipSection }) {
   return <svg className="chip-preview" viewBox={`${x0 - 10} ${-(y1 + 10)} ${width + 20} ${height + 20}`} role="img" aria-label="Pad ring preview">
     <g transform="scale(1,-1)">
       <rect x={x0} y={y0} width={width} height={height} className="chip-die" />
-      {[[x0, y0], [x1 - CORNER, y0], [x0, y1 - 204], [x1 - CORNER, y1 - 204]].map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width={CORNER} height={204} className="chip-corner" />)}
+      {[[x0, y0], [x1 - CORNER, y0], [x0, y1 - CORNER_HEIGHT], [x1 - CORNER, y1 - CORNER_HEIGHT]].map(([x, y]) => <rect key={`${x}-${y}`} x={x} y={y} width={CORNER} height={CORNER_HEIGHT} className="chip-corner" />)}
       {core && <rect x={core[0]} y={core[1]} width={core[2] - core[0]} height={core[3] - core[1]} className="chip-core" />}
       {boxes.map((box) => <rect key={box.name} x={box.x} y={box.y} width={box.w} height={box.h} fill={KIND_COLOR[box.kind] ?? "#888"} className="chip-pad"><title>{`${box.name} (${box.kind}, ${box.side})`}</title></rect>)}
     </g>
@@ -35,12 +36,32 @@ export function ChipPadPreview({ chip }: { chip: ChipSection }) {
   </svg>;
 }
 
+/** The sizes that NanoMuck can work out: one for the sides that the pads have now, and a smaller one with the pads spread over all four. The fields beside it take any other size. */
+function SizeChoices({ chip, onChange }: { chip: ChipSection; onChange: (chip: ChipSection) => void }) {
+  const { size, spread, spreadSize, moved } = useMemo(() => {
+    const spread = spreadPads(chip);
+    return { size: requiredDie(chip), spread, spreadSize: requiredDie(spread), moved: spread.pins.filter((pin, index) => pin.side !== chip.pins[index].side) };
+  }, [chip]);
+  const is = (wanted: number) => chip.dieArea.join() === [0, 0, wanted, wanted].join();
+  const sized = (plan: ChipSection, wanted: number): ChipSection => ({ ...plan, dieArea: [0, 0, wanted, wanted] });
+  return <div className="chip-sizes" role="group" aria-label="Chip size">
+    <button aria-pressed={is(size)} title="A square chip with room for every pad on the side where it is now: the first size that fits, in steps of 10 µm from 1000 µm on." onClick={() => onChange(sized(chip, size))}>Fit die to pads ({size} µm)</button>
+    {spreadSize < size && <button title={`Moves ${moved.map((pin) => `${pin.name} to ${pin.side}`).join(", ")}. The other pads stay on their side.`} onClick={() => onChange(sized(spread, spreadSize))}>Spread pads evenly ({spreadSize} µm)</button>}
+    <small>Or type your own size: a larger chip leaves more room for the design and costs more. Each size is checked at once, because a larger one can be too tight at the corners again.</small>
+  </div>;
+}
+
+/** What the finishing of the chip does (chip/finishing.py); both parts can be switched off. */
+const finishing = ({ sealRing, metalFill }: ChipSection) => sealRing !== false && metalFill !== false ? "NanoMuck makes the seal ring and the metal fill with the generators of the PDK, and the checks run after them."
+  : sealRing !== false ? "NanoMuck makes the seal ring with the generator of the PDK, and the checks run after it. The metal fill is switched off in the project settings."
+  : metalFill !== false ? "NanoMuck makes the metal fill with the generator of the PDK, and the checks run after it. The seal ring is switched off in the project settings." : "The seal ring and the metal fill are switched off in the project settings.";
+
 /** The row under a pad whose name is wrong: the sentence needs the whole width of the table. */
 const NameProblem = ({ id, text }: { id: string; text: string }) => <tr className="chip-name-problem"><td colSpan={5}><span id={id} className="ui-field-error"><CircleAlert size={14} aria-hidden="true" /><span>{text}</span></span></td></tr>;
 
-export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild, onOpenTarget, onClose }: {
+export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild, onOpenTarget, onEqual, onClose }: {
   project: ProjectInfo; beforeSave: () => Promise<void>; saveProject: typeof api.saveSettings; onSaved: (project: ProjectInfo) => Promise<void>; onBuild: () => void;
-  /** Opens the page of the round the project is made for. */ onOpenTarget?: () => void; onClose: () => void;
+  /** Opens the page of the round the project is made for. */ onOpenTarget?: () => void; /** Asks which clock the chip shall have when the settings and the timing file name two. */ onEqual?: () => Promise<void>; onClose: () => void;
 }) {
   const [ports, setPorts] = useState<Record<string, ChipPort> | null>(null);
   const [reference, setReference] = useState<ChipReference | null>(null);
@@ -88,15 +109,27 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
     } catch (reason) { if (!needsTrust(reason)) { setWaits(false); setError(message(reason)); } }
   };
 
-  const key = JSON.stringify(draft);
+  const key = JSON.stringify(draft), asic = project.descriptor.asic, sdc = asic?.sdc;
+  // What the result is about. Also the timing file and the clock of the project decide what it says; `again` counts a clock that was changed in the file.
+  const [about, setAbout] = useState<{ key: string; sdc?: string } | null>(null), [again, setAgain] = useState(0);
   useEffect(() => {
     if (!draft || waits || badName) { setResult(null); return; }
+    let wanted = true;
+    const show = (next: ChipPlanResult) => { if (wanted) { setResult(next); setAbout({ key, sdc }); } };
     const timer = window.setTimeout(() => {
-      void api.chipPlan(project.descriptorPath, draft).then(setResult)
-        .catch((reason) => needsTrust(reason) ? setWaits(true) : setResult({ valid: false, error: message(reason) } as ChipPlanResult));
+      void api.chipPlan(project.descriptorPath, draft).then(show)
+        .catch((reason) => needsTrust(reason) ? setWaits(true) : show({ valid: false, error: message(reason) } as ChipPlanResult));
     }, 500);
-    return () => window.clearTimeout(timer);
-  }, [key, project.descriptorPath, waits, badName]);
+    return () => { wanted = false; window.clearTimeout(timer); };
+  }, [key, project.descriptorPath, waits, badName, sdc, asic?.clock?.periodNs, again]);
+
+  /** The size of the chip, and whether the pads fit into it. The service decides; until it has seen this plan the window says what it knows itself. */
+  const [width, height] = draft ? [draft.dieArea[2] - draft.dieArea[0], draft.dieArea[3] - draft.dieArea[1]].map((value) => Number(value.toFixed(3))) : [0, 0];
+  const seen = result && about?.key === key ? result : null, small = Boolean(draft && !seen?.valid && (tooSmall(draft) || seen?.size));
+  const dieFields = useRef<HTMLDivElement>(null), [sized, setSized] = useState(0);
+  const resize = (next: ChipSection) => { setDraft(next); dieNumbers.reset(); setSized((count) => count + 1); };
+  // The pressed button can be gone together with the size that it was about: the cursor goes to the new size.
+  useEffect(() => { if (sized && document.activeElement === document.body) dieFields.current?.querySelector<HTMLInputElement>('[aria-label="Die X max"]')?.focus(); }, [sized]);
 
   const bits = useMemo(() => ports ? portBits(ports) : [], [ports]);
   const inputBits = bits.filter((bit) => bit.direction === "input").map((bit) => bit.bit);
@@ -136,11 +169,12 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
       </div> : <div className="chip-layout">
         <div className="chip-editor">
           <fieldset><legend>Die</legend>
-            <div className="chip-die-grid">
+            <div className="chip-die-grid" ref={dieFields}>
               {(["X min", "Y min", "X max", "Y max"] as const).map((label, index) => <Help key={label} id="chip.die"><label>{label} (µm)<NumberInput label={`Die ${label}`} {...(index < 2 ? { min: 0 } : { above: 0 })} unit="µm" note={false} value={draft.dieArea[index]} onValue={(value) => { const die = [...draft.dieArea] as ChipSection["dieArea"]; die[index] = value; update({ ...draft, dieArea: die }); }} {...dieNumbers.guard} /></label></Help>)}
             </div>
             <ProblemLine text={dieNumbers.reason} />
-            <button onClick={() => { const size = requiredDie(draft); setDraft({ ...draft, dieArea: [0, 0, size, size] }); dieNumbers.reset(); }}>Fit die to pads ({requiredDie(draft)} µm)</button>
+            {!dieNumbers.reason && width > 0 && height > 0 && <p className="chip-size-verdict" data-fits={!small}>{small ? <CircleAlert size={14} aria-hidden="true" /> : <CircleCheck size={14} aria-hidden="true" />}<span>{width} by {height} µm is {small ? "too small" : "large enough"} for these pads.</span></p>}
+            <SizeChoices chip={draft} onChange={resize} />
             <Help id="chip.clockPin"><label>Clock pin<select aria-label="Clock pin" value={draft.clockPin ?? ""} onChange={(event) => update({ ...draft, clockPin: event.target.value || undefined })}><option value="">{carrier ? `${carrier} (the clock of the design)` : "(none)"}</option>{draft.pins.filter((pin) => pin.kind === "input").map((pin) => <option key={pin.name}>{pin.name}</option>)}</select></label></Help>
           </fieldset>
           <fieldset><legend>I/O timing assumptions</legend>
@@ -181,16 +215,18 @@ export function ChipPlanner({ project, beforeSave, saveProject, onSaved, onBuild
           <ChipPadPreview chip={result?.plan ? { ...draft, coreArea: result.plan.coreArea as ChipSection["coreArea"] } : draft} />
           <div className="chip-legend">{["input", "output", "inout", "analog", "vccd", "vssd"].map((kind) => <span key={kind}><i style={{ background: KIND_COLOR[kind] }} />{kind}</span>)}</div>
           {usage && <table className="experiment-table compact"><thead><tr><th>Side <HelpMark id="chip.pinSide" /></th><th>Pads (µm)</th><th>Free between corners</th></tr></thead><tbody>{SIDES.map((side) => {
-            const available = result?.plan?.sideUsage[side]?.available ?? ((side === "south" || side === "north" ? draft.dieArea[2] - draft.dieArea[0] : draft.dieArea[3] - draft.dieArea[1]) - 2 * CORNER);
+            const available = result?.plan?.sideUsage[side]?.available ?? betweenCorners(draft, side);
             return <tr key={side} className={usage[side] > available ? "over" : ""}><td>{side}</td><td>{usage[side]}</td><td>{Math.round(available)}</td></tr>;
           })}</tbody></table>}
           <div className={`chip-validation ${untimed ? "warn" : result?.valid ? "ok" : "bad"}`} role="status">
-            {badName ? "Not checked yet. Correct the pin name first." : !result ? waits ? "Not checked yet." : "Validating against the core ports and the PDK pad library…" : result.valid ? <>
+            {badName ? "Not checked yet. Correct the pin name first." : !result || (!seen && (small ? result.valid : result.size)) ? waits ? "Not checked yet." : "Validating against the core ports and the PDK pad library…" : result.valid ? <>
               {untimed ? <><strong>The plan has no clock pin</strong>: it can be built, but the timing of the chip is then not checked. It has </> : <><strong>Plan is valid</strong>: </>}{result.plan?.pads.length} pads, ring depth {result.plan?.ringDepth} µm, core area {result.plan?.coreArea.map((value) => Math.round(value)).join(", ")} µm{result.plan?.clockPort ? `, clock on ${result.plan.clockPort}` : ""}.
               {result.plan?.warnings.map((warning) => <small key={warning}>{warning}</small>)}
-            </> : <><strong>Not buildable yet</strong>: {result.error}</>}
+            </> : <><strong>Not buildable yet</strong>: {result.fault ? `${result.fault} Press Fit die to pads (${requiredDie(draft)} µm) or type another size. Moving pads to a side with more room helps, too.` : result.error}{tooSmall(draft) && <SizeChoices chip={draft} onChange={resize} />}</>}
           </div>
-          <p className="muted">Pads are the foundry sky130_ef_io cells, which include ESD structures. The wrapper ties each gpiov2 ENABLE_H high through the pad's own TIE_HI_ESD (no power-on reset): a documented power-sequencing limitation. Seal ring and metal fill are skipped by LibreLane because this SKY130 install has no scripts for them. None of this is foundry ESD/latch-up signoff.</p>
+          <ChipTimingOffer project={project} made={result?.timingFile} clock={about && about.sdc === sdc ? result?.clock : null} onEqual={onEqual && (async () => { await onEqual(); setAgain((count) => count + 1); })} blocked={dirty ? "Save the chip plan first." : undefined} beforeSave={beforeSave}
+            save={async (sdc) => { const next = await saveProject(project, { ...project.descriptor, asic: { ...project.descriptor.asic!, sdc } }); setNotice(null); await onSaved(next); }} />
+          <p className="muted">Pads are the foundry sky130_ef_io cells, which include ESD structures. The wrapper ties each gpiov2 ENABLE_H high through the pad's own TIE_HI_ESD (no power-on reset): a documented power-sequencing limitation. {finishing(draft)} None of this is foundry ESD/latch-up signoff.</p>
           <ProblemLine text={problem} />
           <footer className="candidate-actions">
             <button className="primary" disabled={busy || !dirty || problem !== null} title={problem ?? undefined} onClick={() => void save()}>{busy ? "Saving…" : dirty ? "Save chip plan" : "Saved"}</button>

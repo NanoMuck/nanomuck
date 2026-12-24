@@ -438,6 +438,138 @@ def test_a_simulation_of_the_same_files_is_linked_and_its_failure_is_shown(
     assert "assertion failed" in stage_map(failed)["simulation"]["detail"]
 
 
+def bench_said(projects, project, job_id: str, *printed: str, minutes: int = -5) -> None:
+    """A simulation whose test printed these lines and ended well."""
+    path = write_job(projects, project, job_id, kind="simulation", minutes=minutes)
+    job = json.loads(path.read_text(encoding="utf-8"))
+    job |= {"commands": [["iverilog", "tb/counter_tb.sv"], ["vvp", "-N", "simulation.vvp"]],
+            "logs": ["$ vvp -N simulation.vvp", *printed]}
+    path.write_text(json.dumps(job), encoding="utf-8")
+
+
+@pytest.mark.parametrize(("line", "state", "head", "said"), [
+    ("PASS: 9 checks", "passed", "review", "The testbench finished without a failure."),
+    ("FAIL: 2 errors", "failed", "failed", "The test says that it failed: FAIL: 2 errors."),
+    ("11 of 12 tests passed", "review", "review", 'Finished. The test printed "11 of 12 tests'),
+])
+def test_the_simulation_stage_takes_the_word_of_the_test(
+        tmp_path: Path, line: str, state: str, head: str, said: str) -> None:
+    """The simulator ends with 0 when a test prints FAIL, and the stage was green."""
+    projects, project = new_project(tmp_path)
+    bench_said(projects, project, "sim-aaaaaaaaaaaa", line)
+    write_job(projects, project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+    write_run(project, "asic-aaaaaaaaaaaa")
+    record = build_pipeline(project, projects)
+    simulation = stage_map(record)["simulation"]
+    assert (simulation["state"], record["status"]) == (state, head)
+    assert simulation["detail"].startswith(said)
+
+
+def test_a_test_that_took_one_of_two_files_is_not_plainly_green(tmp_path: Path) -> None:
+    """The overview asks for a look at such a run, and so does its stage."""
+    projects, project = new_project(tmp_path)
+    bench_said(projects, project, "sim-aaaaaaaaaaaa", "PASS: 9 checks")
+    path = Path(project.root) / ".wafersmith" / "runs" / "sim-aaaaaaaaaaaa" / "job.json"
+    told = "The module alu stands in a.v and b.v. This run used a.v."
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")),
+                                "remarks": [{"id": "double", "text": told}]}), encoding="utf-8")
+    simulation = stage_map(build_pipeline(project, projects))["simulation"]
+    assert simulation["state"] == "review" and told in simulation["detail"]
+
+
+@pytest.mark.parametrize(("newest", "said"), [
+    ("FAIL: 2 errors", "Passed with the files of this build. The newest test failed."),
+    ("count is 3", "Passed with the files of this build. The newest test did not say whether it "
+     "passed."),
+    ("PASS: 9 checks", "Passed with the files of this build. The newest test passed, too."),
+])
+def test_the_test_of_a_build_and_a_newer_one_are_told_apart(
+        tmp_path: Path, newest: str, said: str) -> None:
+    """The pipeline said "passed" beside an overview with the failure of the newest test."""
+    projects, project = new_project(tmp_path)
+    bench_said(projects, project, "sim-aaaaaaaaaaaa", "PASS: 9 checks")
+    write_job(projects, project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+    write_run(project, "asic-aaaaaaaaaaaa")
+    bench = Path(project.root) / "tb" / "counter_tb.sv"
+    bench.write_text("module counter_tb; initial $finish; endmodule\n", encoding="utf-8")
+    bench_said(projects, project, "sim-bbbbbbbbbbbb", newest, minutes=5)
+    simulation = stage_map(build_pipeline(project, projects))["simulation"]
+    assert (simulation["jobId"], simulation["state"]) == ("sim-aaaaaaaaaaaa", "passed")
+    assert simulation["detail"] == f"{said} (design files changed since.)"
+    assert simulation["completedAt"] == stamp(-4)      # the window shows the time of day
+    write_job(projects, project, "sim-cccccccccccc", kind="simulation", minutes=9, status="running")
+    for live, said in (({"sim-cccccccccccc"}, "A newer test is running."),
+                       (set(), "The newest test was interrupted.")):
+        simulation = stage_map(build_pipeline(project, projects, live_job_ids=live))["simulation"]
+        assert said in simulation["detail"]
+
+
+def test_a_new_timing_file_leaves_the_simulation_with_the_build(tmp_path: Path) -> None:
+    """The clock was made slower and the chip built again: the page said that no simulation of
+    these files had been recorded, and no simulation reads the timing file."""
+    projects, project = new_project(tmp_path)
+    path, root = Path(project.descriptorPath), Path(project.root)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["asic"]["sdc"] = "constraints/counter.sdc"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    sdc = root / "constraints" / "counter.sdc"
+    sdc.parent.mkdir(exist_ok=True)
+    sdc.write_text("create_clock -period 10 [get_ports clk]\n", encoding="utf-8")
+    project = projects.open(str(path))
+    bench_said(projects, project, "sim-aaaaaaaaaaaa", "PASS: 9 checks")
+    sdc.write_text("create_clock -period 20 [get_ports clk]\n", encoding="utf-8")
+    data["asic"]["clock"]["periodNs"] = 20
+    path.write_text(json.dumps(data), encoding="utf-8")
+    project = projects.open(str(path))
+    write_job(projects, project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+    write_run(project, "asic-aaaaaaaaaaaa")
+
+    def simulation() -> tuple[str | None, str]:
+        stage = stage_map(build_pipeline(project, projects))["simulation"]
+        return stage["jobId"], stage["state"]
+
+    assert simulation() == ("sim-aaaaaaaaaaaa", "passed")
+    # A simulation of another circuit or with another test is not the one of this build.
+    for name in ("src/counter.sv", "tb/counter_tb.sv"):
+        file = root / name
+        before = file.read_text(encoding="utf-8")
+        file.write_text(before + "\n// another one\n", encoding="utf-8")
+        write_job(projects, project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+        assert simulation() == (None, "not_run"), name
+        file.write_text(before, encoding="utf-8")
+    # A file that no part of the project names today may have been read.
+    write_job(projects, project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+    record = root / ".wafersmith" / "runs" / "asic-aaaaaaaaaaaa" / "job.json"
+    saved = json.loads(record.read_text(encoding="utf-8"))
+    saved["inputFingerprint"]["src/older.sv"] = "0" * 64
+    record.write_text(json.dumps(saved), encoding="utf-8")
+    assert simulation() == (None, "not_run")
+
+
+def test_the_age_of_the_simulation_is_not_the_age_of_the_build(tmp_path: Path) -> None:
+    """A build on the present files and settings was called out of date with "Run again", because
+    the simulation before it was older."""
+    projects, project = new_project(tmp_path)
+    bench_said(projects, project, "sim-aaaaaaaaaaaa", "PASS: 9 checks")
+    path = Path(project.descriptorPath)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["simulation"]["trace"] = not data["simulation"].get("trace", True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    project = projects.open(str(path))
+    write_job(projects, project, "asic-aaaaaaaaaaaa", status="running", stage="routing")
+    record = build_pipeline(project, projects, live_job_ids={"asic-aaaaaaaaaaaa"})
+    assert (record["status"], record["stale"]) == ("running", None)
+    assert stage_map(record)["simulation"]["stale"] == "settings changed since"
+    write_job(projects, project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+    write_run(project, "asic-aaaaaaaaaaaa")
+    record = build_pipeline(project, projects)
+    assert (record["status"], record["stale"]) == ("review", None)
+    # Without a build the record is the simulation's, and so is its age.
+    (Path(project.root) / ".wafersmith" / "runs" / "asic-aaaaaaaaaaaa" / "job.json").unlink()
+    alone = build_pipeline(project, projects)
+    assert (alone["status"], alone["stale"]) == ("stale", "settings changed since")
+
+
 def test_a_project_without_a_testbench_says_so_instead_of_inventing_a_pass(
         tmp_path: Path) -> None:
     projects, project = new_project(tmp_path)
@@ -557,6 +689,7 @@ def test_runs_can_be_listed_and_reopened_by_id(tmp_path: Path) -> None:
 class FakeSimulations:
     def __init__(self, projects: ProjectService, project: ProjectInfo, passes: bool,
                  gate: asyncio.Event | None = None) -> None:
+        self.printed: tuple[str, ...] = ("PASS: all of it",)
         self.adapter = SimpleNamespace(probe=self._probe)
         self.projects, self.project, self.passes, self.gate = projects, project, passes, gate
         self.cancelled: list[str] = []
@@ -573,7 +706,10 @@ class FakeSimulations:
     async def wait(self, job_id: str):
         if self.gate is not None:
             await self.gate.wait()
-        return SimpleNamespace(id=job_id, status="succeeded" if self.passes else "failed")
+        status = "succeeded" if self.passes else "failed"
+        record = {"id": job_id, "kind": "simulation", "status": status, "completedAt": "now",
+                  "commands": [["verilator"], ["./Vtop"]], "logs": ["$ ./Vtop", *self.printed]}
+        return SimpleNamespace(id=job_id, status=status, model_dump=lambda mode: record)
 
     async def cancel(self, job_id: str):
         self.cancelled.append(job_id)
@@ -642,6 +778,21 @@ async def test_a_failed_simulation_stops_the_run_and_the_build_is_shown_as_not_r
     states = {s["id"]: s["state"] for s in record["stages"]}
     assert states["simulation"] == "failed" and states["synthesis"] == "not_run"
     assert record["outcomes"][0]["state"] == "not_run" and record["status"] == "failed"
+
+
+@pytest.mark.parametrize(("printed", "built"), [
+    (("FAIL: 153 errors",), False), (("PASS: all of it",), True), (("done",), True)])
+async def test_a_test_that_says_fail_stops_the_run_before_the_build(
+        tmp_path: Path, printed: tuple[str, ...], built: bool) -> None:
+    """The simulator itself ends without an error when the test only prints FAIL."""
+    projects, project = new_project(tmp_path)
+    manager, sims, builds = make_manager(projects, project)
+    sims.printed = printed
+    done = await manager.wait((await manager.start(project))["id"])
+    assert (done["asicJobId"] is not None) is built
+    assert done["status"] == ("succeeded" if built else "failed")
+    assert built or done["error"] == (
+        "The test says that it failed: FAIL: 153 errors. So the build was not started.")
 
 
 async def test_one_run_at_a_time_and_cancel_stops_the_child_job(tmp_path: Path) -> None:

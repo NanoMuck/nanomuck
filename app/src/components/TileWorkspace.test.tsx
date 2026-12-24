@@ -9,7 +9,7 @@ import { TileWorkspace, WorkspaceTile, type TileProps, type WorkspaceHandle } fr
 
 /* A small fake of the parts of dockview the workspace uses: grid groups, three edge groups, panels, moves, and the events. Geometry is the
    browser's job and is tested in e2e/regions.spec.ts; here the rules are: where a panel goes, what the budget asks for, what is vetoed. */
-interface FakeGroup { id: string; element: HTMLElement; panels: FakePanel[]; activePanel?: FakePanel; api: { location: { type: string }; setConstraints: ReturnType<typeof vi.fn>; isCollapsed: () => boolean } }
+interface FakeGroup { id: string; element: HTMLElement; panels: FakePanel[]; activePanel?: FakePanel; api: { location: { type: string }; setConstraints: ReturnType<typeof vi.fn>; isCollapsed: () => boolean; setActive: () => void } }
 interface FakePanel { id: string; group: FakeGroup; api: { title: string; isActive: boolean; group: FakeGroup; setActive: () => void; setTitle: ReturnType<typeof vi.fn>; close: () => void; moveTo: (options: { group?: FakeGroup; index?: number; position?: string }) => void; onDidActiveChange: () => { dispose(): void }; onDidGroupChange: () => { dispose(): void } } }
 const dock = vi.hoisted(() => {
   const listeners = new Map<string, Set<(event: unknown) => void>>();
@@ -22,7 +22,7 @@ const dock = vi.hoisted(() => {
   };
   const group = (id: string, type: string): FakeGroup => {
     const element = document.createElement("div");
-    const made: FakeGroup = { id, element, panels: [], api: { location: { type }, setConstraints: vi.fn(), isCollapsed: () => [...state.edges.values()].some(edge => edge.id === id && edge.collapsed) } };
+    const made: FakeGroup = { id, element, panels: [], api: { location: { type }, setConstraints: vi.fn(), isCollapsed: () => [...state.edges.values()].some(edge => edge.id === id && edge.collapsed), setActive: () => { state.active = made.activePanel; state.rerender(); fire("activePanel", { panel: made.activePanel }); } } };
     state.groups.push(made); fire("didAddGroup", made); return made;
   };
   const dropGroup = (target: FakeGroup) => { if (target.api.location.type === "grid" && target.panels.length === 0) { state.groups.splice(state.groups.indexOf(target), 1); fire("didRemoveGroup", target); } };
@@ -336,6 +336,25 @@ it("a repeated tool request focuses its existing tab without recreating it", asy
     expect(dock.api.getPanel("overview")).toBe(checks);
     expect(dock.state.active?.id).toBe("overview");
     expect(dock.api.panels).toHaveLength(2);
+  } finally { await view.done(); }
+});
+
+it("a request for the panel that stands in front already does not put its page in again: the cursor and the place on the page stay", async () => {
+  fresh();
+  const view = await mount(<div />);
+  const render = (sequence: number) => <TileWorkspace storageKey={KEY} focusRequest={{ id: "overview", sequence }}>
+    <WorkspaceTile id="design" title="Design">Design</WorkspaceTile>
+    <WorkspaceTile id="overview" title="Checks">Checks</WorkspaceTile>
+  </TileWorkspace>;
+  try {
+    await act(async () => view.root.render(render(1)));
+    // The real dock takes the page of a panel out and puts it in again each time that its panel is made active, also when it was that already.
+    const checks = dock.api.getPanel("overview")!, again = vi.spyOn(checks.api, "setActive");
+    expect(checks.group.activePanel).toBe(checks);
+    await act(async () => { dock.state.active = undefined; }); // the person went to another region
+    await act(async () => view.root.render(render(2)));
+    expect(again).not.toHaveBeenCalled();
+    expect(dock.state.active?.id).toBe("overview");
   } finally { await view.done(); }
 });
 

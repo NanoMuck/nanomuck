@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from nanomuckd import blocks, build_evidence, cdc, pdks
+from nanomuckd import blocks, build_evidence, cdc, chip_size, pdks, timing_file, wire_report
 from nanomuckd.build_resources import apply_cpu_limits
 from nanomuckd.chip import magic_review, ring_proof
 from nanomuckd.chip.drc_scope import (
@@ -50,7 +50,7 @@ from nanomuckd.earlier_name import scratch_directory
 from nanomuckd.failures import MORE_ROOM, Reason, sentence
 from nanomuckd.flows import FlowAdapter, FlowFailed
 from nanomuckd.flows.base import now_line
-from nanomuckd.hdl import dependencies
+from nanomuckd.hdl import beside_folders, dependencies, used_unlisted
 from nanomuckd.librelane_vars import LibreLaneCatalogue, OverrideError, resolve_overrides
 from nanomuckd.models import (
     BuildCheck,
@@ -254,9 +254,11 @@ class LibreLaneAdapter(FlowAdapter):
         descriptor = project.descriptor
         inputs, missing = dependencies(project, self.projects, descriptor["design"]["sources"])
         if missing:
+            from nanomuckd.interop import not_there  # it needs the adapters, too
+
             raise FlowFailed(
-                f"Unresolved HDL dependencies: {sorted(missing)}", category="configuration"
-            )
+                f"{' '.join(not_there(project, one) for one in sorted(missing))} "
+                "(Unresolved HDL dependencies)", category="configuration")
         if descriptor["asic"].get("sdc"):
             inputs.add(descriptor["asic"]["sdc"])
         inputs.update(self.resolved_overrides(project)[1])
@@ -376,7 +378,9 @@ class LibreLaneAdapter(FlowAdapter):
             try:
                 chip = await self.chip.generate(input_project)
             except ChipPlanError as error:
-                raise FlowFailed(f"Chip plan: {error}", category="configuration") from error
+                said = f"Chip plan: {error}"
+                raise FlowFailed(said, category="configuration",
+                                 reason=Reason(said, action="tools.chip")) from error
             for warning in chip["plan"].warnings:
                 await on_log(f"[nanomuck] chip plan: {warning}")
         tt_target = tinytapeout.target_of(descriptor)
@@ -451,6 +455,10 @@ class LibreLaneAdapter(FlowAdapter):
             destination = design_dir / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
+
+        for note in await asyncio.to_thread(used_unlisted, input_project, self.projects,
+                                            descriptor["design"]["sources"]):
+            await on_log(f"[nanomuck] {note}")
 
         config = {
             "meta": {"version": 2, "flow": flow},
@@ -551,10 +559,12 @@ class LibreLaneAdapter(FlowAdapter):
         config.update(overrides)
         resources = asic.get("resources", {})
         apply_cpu_limits(config, resources)
-        if descriptor["design"].get("includeDirs"):
+        # The lint of the flow is Verilator: it looks beside a source only when it is told.
+        folders = [*descriptor["design"].get("includeDirs", []), *beside_folders(
+            input_project, self.projects, descriptor["design"]["sources"])]
+        if folders:
             config["VERILOG_INCLUDE_DIRS"] = list(config.get("VERILOG_INCLUDE_DIRS", [])) + [
-                f"dir::{path}" for path in descriptor["design"]["includeDirs"]
-            ]
+                f"dir::{path}" for path in folders]
         if descriptor["design"].get("defines"):
             config["SYNTH_DEFINES"] = [
                 f"{name}={value}" for name, value in descriptor["design"]["defines"].items()
@@ -569,6 +579,8 @@ class LibreLaneAdapter(FlowAdapter):
             config["CLOCK_PORT"] = None  # the clock of the inner design is no pin of this chip
         if asic.get("sdc") and timing is not None:
             job.toolVersions["constraints"] = timing.record or asic["sdc"]
+        if clocks := timing_file.two_clocks(input_project):
+            await on_log(f"[nanomuck] {timing_file.said(clocks)} {timing_file.WHICH}")
         config_path = design_dir / "config.json"
         config_path.parent.mkdir(parents=True, exist_ok=True)
         await asyncio.to_thread(
@@ -724,8 +736,7 @@ class LibreLaneAdapter(FlowAdapter):
                 why = replace(
                     why or Reason(str(full)), action="tools.chip" if chip else "settings.asic",
                     hint="Give the chip more area: its size is in Chip & pads." if chip else
-                    "Give the chip more area: dieArea under Digital ASIC build in Project "
-                    "settings. Its four numbers are left, bottom, right and top in micrometres.")
+                    chip_size.larger(descriptor, output_root))
             failed = [] if options.get("toStep") else await self._judge_failed(
                 job, root, output_root, chip, chip_drc, ws_run is not None, input_project,
                 result.returncode, on_log)
@@ -768,8 +779,8 @@ class LibreLaneAdapter(FlowAdapter):
         metrics_path = output_root / "final" / "metrics.json"
         if metrics_path.is_file():
             job.metrics = self._parse_metrics(metrics_path)
-        electrical = self._electrical_checks(
-            output_root, chip["plan"] if chip else None,
+        electrical = await asyncio.to_thread(
+            self._electrical_checks, output_root, chip["plan"] if chip else None,
             wafer_space.is_pad_pin if ws_run is not None else None,
             wafer_space.pad_load_limit(descriptor) if ws_run is not None else None)
         if chip and chip_drc is not None:
@@ -869,8 +880,9 @@ class LibreLaneAdapter(FlowAdapter):
         try:
             metrics_path = run / "final" / "metrics.json"
             whole = metrics_path.is_file()  # the faults were counted and the flow went on
-            extra = self._electrical_checks(
-                run, chip["plan"] if chip else None, wafer_space.is_pad_pin if padded else None,
+            extra = await asyncio.to_thread(
+                self._electrical_checks, run, chip["plan"] if chip else None,
+                wafer_space.is_pad_pin if padded else None,
                 wafer_space.pad_load_limit(project.descriptor) if padded else None)
             if chip:
                 chip_drc, extra = {**(chip_drc or {}), **extra}, {}
@@ -1212,7 +1224,8 @@ view.save_image($output, 1200, 900)
         """Slew/capacitance violators with corners, split into pad-ring and core pins for
         chips (chip/electrical.py; ``is_pad`` for a target's own pad ring). Advisory, as in
         LibreLane's default policy. ``pad_limit`` gives the load in pF that the pad library
-        itself allows: when every pad keeps it and no core pin is listed, the check passes."""
+        itself allows: when every pad keeps it and no core pin is listed, the check passes. The
+        pins of the core are told by their wires (wire_report.py), which keeps them there."""
         instances = {pad.instance for pad in plan.pads} if plan else set()
         ports = {pad.port for pad in plan.pads if pad.port} if plan else set()
         corners: dict[str, set[str]] = {}
@@ -1244,7 +1257,9 @@ view.save_image($output, 1200, 900)
                     continue
             parts = []
             where = sorted(corners.get(check_id, set()))
-            if core:
+            if core and (said := wire_report.core_words(run, check_id, core, unit)):
+                parts.append(said)
+            elif core:
                 worst = sorted(core.items(), key=lambda item: -item[1])[:5]
                 parts.append(f"{len(core)} core pin(s) exceed the limit at "
                              f"{len(where)} corner(s) ({', '.join(where[:4])}"

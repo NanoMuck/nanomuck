@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-NanoMuck is pre-1.0. This is version **0.5.0-rc.8**, a release candidate for Windows, unsigned. Only
+NanoMuck is pre-1.0. This is version **0.5.0-rc.9**, a release candidate for Windows, unsigned. Only
 the newest version receives security fixes, on a best-effort basis: **no fix period is promised**. A first
 long-term-support (LTS) release with 12 months of critical fixes is a proposal, not a promise
 ([docs/MAINTENANCE_POLICY.md](docs/MAINTENANCE_POLICY.md)); its plan and gates are in
@@ -10,8 +10,8 @@ long-term-support (LTS) release with 12 months of critical fixes is a proposal, 
 
 | Version | Supported |
 | --- | --- |
-| 0.5.0-rc.8 and newer | Yes: use the newest version |
-| Everything before 0.5.0-rc.8 | No. Install the newest version, it goes over the old one. Versions before 0.5.0-rc.6 were not public. In versions before 0.5.0-rc.1 a project from somebody else could run its code without a question ([release history](docs/RELEASE_HISTORY.md)): do not use them |
+| 0.5.0-rc.9 and newer | Yes: use the newest version |
+| Everything before 0.5.0-rc.9 | No. Install the newest version, it goes over the old one. Versions before 0.5.0-rc.6 were not public. In versions before 0.5.0-rc.1 a project from somebody else could run its code without a question ([release history](docs/RELEASE_HISTORY.md)): do not use them |
 
 ## Reporting a vulnerability
 

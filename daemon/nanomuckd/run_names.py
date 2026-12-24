@@ -21,6 +21,11 @@ CHECK_NAMES = {"formal": "Formal checks", "equivalence": "Reference equivalence"
                "cdc": "Clock / reset review", "constraints": "Draft constraints"}
 
 
+# LibreLane's name of the first timing step, right after the gates are made. A build that ends there
+# answers one question, so it is called after it.
+TIMING_STEP, TIMING_NAME = "OpenROAD.STAPrePNR", "Timing before layout"
+
+
 def run_word(kind: str) -> str:
     """The kind of a run in the middle of a sentence: "ASIC build", "layout check (DRC, LVS)"."""
     label = KIND_LABELS.get(kind, kind.replace("_", " "))
@@ -35,9 +40,11 @@ def run_name(record: dict[str, Any]) -> str:
     label = KIND_LABELS.get(kind, kind.replace("_", " ").title())
     if kind == "digital_verification":
         label = CHECK_NAMES.get(str(record.get("id") or "").partition("-")[0], label)
-    block = (record.get("runOptions") or {}).get("block")
-    if block:
+    options = record.get("runOptions") or {}
+    if block := options.get("block"):
         label += f" / {str(block)[:40]}"
+    if step := options.get("toStep"):  # such a run makes no chip, and its name says so
+        label = TIMING_NAME if step == TIMING_STEP and not block else f"{label}, up to {step[:60]}"
     date = record.get("createdAt")
     try:
         if isinstance(date, str):

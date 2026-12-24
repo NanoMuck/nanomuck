@@ -77,6 +77,9 @@ not answer, attach the two log files of the table instead. Read either one first
 `NanoMuck's background service could not start`, `NanoMuck cannot reach its background service` or
 `NanoMuck's background service has not answered yet`.
 
+**Checking runtime** alone, in the first seconds, is no fault: the service answers at once, and Windows has not told it yet
+which Linux this PC has. The text changes by itself when it knows.
+
 **It means:** The window cannot talk to the background service: it is not running yet, it stopped, or something else
 owns the port. The dialog says which: Windows refused to start the service, the service stopped before it was ready,
 another program uses port 8765, a service that this window cannot use is still running, or something is there but did
@@ -282,7 +285,7 @@ misleading "file not found". Builds add their own depth under `.wafersmith`.
 **Try:** Create the project in a short folder such as `C:\chips` instead of the one that is filled in, or give it a shorter
 name. **Create this folder** makes `C:\chips` when it does not exist yet.
 
-**Evidence:** the message gives the needed length. Source: `daemon/nanomuckd/projects/service.py:275`.
+**Evidence:** the message gives the needed length. Source: `daemon/nanomuckd/projects/service.py:257`.
 
 ### T-13: The folder is not empty
 
@@ -336,7 +339,7 @@ It can ask again when Windows itself still has a restart pending. If WSL still d
 `Windows has restarted, but WSL still does not work` and what WSL says.
 
 **Evidence:** the setup record's status `reboot_required`. Source: `daemon/nanomuckd/readiness.py:548`;
-`runtime/windows/setup-wsl.ps1:236`; `runtime/windows/setup-wsl.ps1:232`; `app/src/App.tsx:1658`.
+`runtime/windows/setup-wsl.ps1:236`; `runtime/windows/setup-wsl.ps1:232`; `app/src/App.tsx:1796`.
 
 ### T-17: Administrator approval was declined
 
@@ -475,7 +478,7 @@ Your projects are not affected. To see what WSL has:
 wsl -l -v
 ```
 
-**Evidence:** `wsl -l -v` lists the distributions. Source: `daemon/nanomuckd/runtime/wsl.py:131`.
+**Evidence:** `wsl -l -v` lists the distributions. Source: `daemon/nanomuckd/runtime/wsl.py:305`.
 
 ### T-26: The distribution is gone although setup said ready
 
@@ -498,7 +501,7 @@ is a network share, or WSL has stopped.
 
 **Try:** Keep the project on a local drive. Choose **Check again** in the readiness panel.
 
-**Evidence:** the path in the message. Source: `daemon/nanomuckd/runtime/wsl.py:289`.
+**Evidence:** the path in the message. Source: `daemon/nanomuckd/runtime/wsl.py:451`.
 
 ### T-28: Runtime setup is already running
 
@@ -535,7 +538,7 @@ build that uses it, so for that one the panel says `Not downloaded yet` and you 
 [PDKS.md](PDKS.md#installing-gf180mcu-and-ihp-sg13g2). Check the project's `asic.pdk`.
 
 **Evidence:** the PDK part of the readiness panel lists the pinned and installed revisions. Source:
-`daemon/nanomuckd/adapters/librelane.py:221`; `daemon/nanomuckd/pdks.py:822`.
+`daemon/nanomuckd/adapters/librelane.py:221`; `daemon/nanomuckd/pdks.py:823`.
 
 ### T-31: Timing failed, setup violations
 
@@ -547,8 +550,10 @@ corners fail and the build is *failed*.
 
 **Try:**
 
-1. Lengthen the clock period, enable post-route repair (Key parameters: `RUN_POST_GRT_RESIZER_TIMING`), or shorten the
-   critical path shown in the step's `max.rpt`.
+1. Lengthen the clock period, or shorten the critical path shown in the step's `max.rpt`. The timing repair after routing
+   (Key parameters: `RUN_POST_GRT_RESIZER_TIMING`) can help too when it was off. When it was on in this build, NanoMuck says so and
+   does not offer it again. On SKY130 it also says when amplifiers for the limit of 10 inputs make the slowest path long, and opens
+   that setting ([Amplifiers on the slowest path](characterization-and-signoff.md#amplifiers-on-the-slowest-path)).
 2. Rebuild. The older passing run is then marked out of date, not deleted.
 
 **Evidence:** the pipeline record and the step folder's `max.rpt`. The recorded failure is in
@@ -593,7 +598,7 @@ with its rule and cell.
 run see T-22. For a design that does not fit, choose a larger tile (Tiny Tapeout), give the chip more area, or make the design
 smaller. Between about 60 % and 90 % a design can still be built, but routing takes longer and may fail.
 
-**Evidence:** `<job>\job.json` (`errorDetails`); the step's log. Source: `daemon/nanomuckd/adapters/librelane.py:696`;
+**Evidence:** `<job>\job.json` (`errorDetails`); the step's log. Source: `daemon/nanomuckd/adapters/librelane.py:704`;
 `daemon/nanomuckd/adapters/librelane.py:120`.
 
 ### T-35: Magic reported unexpected errors
@@ -604,7 +609,7 @@ smaller. Between about 60 % and 90 % a design can still be built, but routing ta
 
 **Try:** Open **Run review**, choose **events** there and then **Open source log** at the Magic step. Known issues are logged as `Accepted known PDK issue`.
 
-**Evidence:** the Magic step log. Source: `daemon/nanomuckd/adapters/librelane.py:668`.
+**Evidence:** the Magic step log. Source: `daemon/nanomuckd/adapters/librelane.py:676`.
 
 ### T-36: No final GDS was produced
 
@@ -615,7 +620,7 @@ judged for acceptance either.
 
 **Try:** Run the whole flow (not "to step"). Read `flow.log`.
 
-**Evidence:** `flow.log` among the run's outputs. Source: `daemon/nanomuckd/adapters/librelane.py:733`.
+**Evidence:** `flow.log` among the run's outputs. Source: `daemon/nanomuckd/adapters/librelane.py:741`.
 
 ### T-37: The WSL flow workspace could not be prepared or copied
 
@@ -626,19 +631,23 @@ is full, WSL stopped, or a file was locked by security software.
 
 **Try:** Check free space (T-10) and choose **Check again**; rerun. The scratch folder is `/tmp/nanomuck-flow-<job>`. It stays when the copy back fails.
 
-**Evidence:** the run's log lines. Source: `daemon/nanomuckd/adapters/librelane.py:619`;
-`daemon/nanomuckd/adapters/librelane.py:652`.
+**Evidence:** the run's log lines. Source: `daemon/nanomuckd/adapters/librelane.py:627`;
+`daemon/nanomuckd/adapters/librelane.py:660`.
 
 ### T-38: Unresolved HDL dependencies
 
-**You see:** `Unresolved HDL dependencies`.
+**You see:** a sentence that names a source and the file that it includes, `..., which was not found. Put the file into the
+project, or ...`, with `(Unresolved HDL dependencies)` behind it.
 
-**It means:** A module or file the RTL uses is not in the project's source list.
+**It means:** A file that a source brings in with `` `include `` is not in the project, not beside this source and in no
+include folder. The build stops before a tool starts. The branches of `` `ifdef `` are all read, also those that this build does
+not use.
 
-**Try:** Add the missing file to the project's `design.sources` or `design.dependencies` (project switcher,
-**Project settings**), as a relative path.
+**Try:** Put the file beside the source, or add its folder to **Include folders** (project switcher, **Project settings**,
+**RTL inputs**).
 
-**Evidence:** the names listed in the message. Source: `daemon/nanomuckd/adapters/librelane.py:254`.
+**Evidence:** the names listed in the message. Source: `daemon/nanomuckd/adapters/librelane.py:252`,
+`daemon/nanomuckd/interop.py:350`.
 
 ### T-39: The simulation failed
 
@@ -668,8 +677,8 @@ from this project?** ([Trusting a project](user-guide/WORKSPACE.md#trusting-a-pr
 take it off the list. After *Nothing was started*, start the run again in the window and choose **Trust this project**,
 but only if you trust who made it: its code can read and change your Windows files.
 
-**Evidence:** the message names the file. Source: `daemon/nanomuckd/adapters/verilator.py:252`;
-`daemon/nanomuckd/adapters/verilator.py:276`; `daemon/nanomuckd/adapters/ngspice.py:52`;
+**Evidence:** the message names the file. Source: `daemon/nanomuckd/adapters/verilator.py:282`;
+`daemon/nanomuckd/adapters/verilator.py:306`; `daemon/nanomuckd/adapters/ngspice.py:59`;
 `app/src/ide/projectTrust.ts:9`; `daemon/nanomuckd/project_trust.py:34`.
 
 ### T-41: A lab script fails
@@ -724,7 +733,7 @@ time.
 
 **Try:** Add them under **Project settings** (project switcher), or wait for or cancel the active run.
 
-**Evidence:** the project file. Source: `daemon/nanomuckd/pipeline_runs.py:85`;
+**Evidence:** the project file. Source: `daemon/nanomuckd/pipeline_runs.py:86`;
 `daemon/nanomuckd/pipeline_runs.py:89`.
 
 ## 4. Toolchain pins
@@ -767,15 +776,18 @@ a newer release needs the newer app.
 
 ### T-47: Invalid project descriptor
 
-**You see:** `Invalid project descriptor at` a place, then a reason.
+**You see:** `Invalid project descriptor at` a place, then a reason. Or `The project file` with its name and `cannot be read`, then the
+line and what is wrong there.
 
-**It means:** The project file does not match `schemas/project.schema.json`. Almost every object is closed: an extra key is an
-error, and so is a `schemaVersion` other than 1.
+**It means:** In the first case the project file does not match `schemas/project.schema.json`. Almost every object is closed: an extra key is an
+error, and so is a `schemaVersion` other than 1. In the second case the file is damaged: a comma is missing, only half of it was written,
+or another program saved it in another form than UTF-8.
 
-**Try:** Fix the key the message names. A project from a newer NanoMuck says `1 was expected` at `schemaVersion`: update
-the app. See [PROJECT_FORMAT_AND_UPGRADE_POLICY.md](PROJECT_FORMAT_AND_UPGRADE_POLICY.md).
+**Try:** The window that says it shows the text with the line. Correct it and press **Save and open**, or press **Use good settings** when that button is
+there ([A project that does not open](user-guide/PROJECTS.md#a-project-that-does-not-open)). A project from a newer NanoMuck says `1 was expected` at
+`schemaVersion`: update the app. See [PROJECT_FORMAT_AND_UPGRADE_POLICY.md](PROJECT_FORMAT_AND_UPGRADE_POLICY.md).
 
-**Evidence:** the schema; the message. Source: `daemon/nanomuckd/projects/service.py:118`.
+**Evidence:** the schema; the message. Source: `daemon/nanomuckd/projects/service.py:125`; `daemon/nanomuckd/projects/plain_errors.py:70`.
 
 ### T-48: Project settings changed on disk
 
@@ -793,8 +805,8 @@ it.
 read again: check the values and save once more. In the editor, **Keep my text** replaces the file with your text, **Load the file**
 drops your text, and **Cancel** changes nothing.
 
-**Evidence:** the file's modified time. Source: `daemon/nanomuckd/projects/service.py:87`; `app/src/App.tsx:1210`;
-`app/src/App.tsx:1244`.
+**Evidence:** the file's modified time. Source: `daemon/nanomuckd/projects/service.py:96`; `app/src/App.tsx:1307`;
+`app/src/App.tsx:1351`.
 
 ### T-49: Choose a NanoMuck project
 
@@ -804,7 +816,7 @@ drops your text, and **Cancel** changes nothing.
 
 **Try:** Open the project file inside the project folder. It ends in `.nanomuck` or `.sbproj`.
 
-**Evidence:** the file name. Source: `daemon/nanomuckd/projects/service.py:300`.
+**Evidence:** the file name. Source: `daemon/nanomuckd/projects/service.py:303`.
 
 ### T-50: Importing a shared ZIP fails
 

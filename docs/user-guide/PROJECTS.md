@@ -13,6 +13,7 @@ example **Portable inference MAC** still ends in `.sbproj`, because the script i
 
 On this page: [make a project](#make-a-project), [the hierarchy of a design](#design-hierarchy-and-navigation),
 [drawings](#drawings-and-native-tools), [files that change outside](#a-file-that-changes-outside-the-window),
+[a project that does not open](#a-project-that-does-not-open),
 [copy or move](#copying-or-moving-a-project), [share](#sharing-a-project-with-another-person).
 
 ## Make a project
@@ -27,7 +28,8 @@ You get your own copy of the example. The example itself stays as it is, so you 
 A project that you made from a sample of an older version still opens, also when that sample is no longer in the list.
 
 **Your own files:** choose **Create new project** and press **Create project**. A form opens. Choose a workflow (**Digital RTL**, **Analog SPICE / schematic**, **Physical layout
-drawing**, **Thin film / MEMS**, …). The form then asks only what this kind needs: the **Chip process**, the name of the module, circuit or cell, the clock period. It
+drawing**, **Thin film / MEMS**, …). The form then asks only what this kind needs: the **Chip process**, the name of the module, circuit or cell, the clock period (`40`, `40 ns` or `25 MHz`). Without a chip build the process and the clock
+are kept on this PC, and **Digital ASIC build** in the project settings starts with them. The form
 ticks the usual files; the others are under **More files**. The last line shows what will be written. Nothing is run. You fill the files. A process that is not installed can be added under **Process nodes** ([how](../PDKS.md)).
 
 Verilog that you already have comes in with **Import RTL / FPGA → ASIC…** in the **File** menu ([FPGA to ASIC](../FPGA_TO_ASIC.md)). The settings of the
@@ -51,7 +53,10 @@ running any tool, and shows the instance tree from the design top:
   wafer.space project, each macro's placement from `target.srams`;
 * problems found before any tool runs: a module that no source defines, an SRAM placement that
   names no macro instance (or the wrong cell), a macro instance with no placement, input ports
-  an instance leaves unconnected, and modules defined but never instantiated.
+  an instance leaves unconnected;
+* the modules that the top module does not use. They are not checked and not built. When your whole
+  design is among them, the wrong module is the top: choose the right one as **Top module** in **Project settings**;
+* a module that stands in two files. The view opens the one that Verilator uses, the first in the list. Icarus Verilog and a chip build stop at this.
 
 The index is for navigation and early integration checks, not an elaborator: a generate loop
 is shown once (marked), and parameters are shown as written. For a wafer.space project the
@@ -77,7 +82,8 @@ fingers, change these too, otherwise the simulation uses the old ones.
 ## A file that changes outside the window
 
 You can keep a project open while another editor, a script or a second NanoMuck window writes into its folder. The open
-file is read again when you come back to the window, unless it holds unsaved text, and the cursor stays where it was. When you
+file is read again when you come back to the window, unless it holds unsaved text, and the cursor stays where it was. A short message
+says so, and **Undo** starts from the new text: it cannot bring the older text back over the work of the other program. When you
 save a file that has changed in the meantime, NanoMuck asks first: **Keep my text** replaces the file, **Load the file**
 drops your text, and **Cancel** changes nothing. Auto save never replaces such a file; it says so and waits for **Ctrl+S**.
 
@@ -85,6 +91,17 @@ The forms that save settings do not write over a changed project file either. Th
 read again, and the next save counts. Check the values first: a form can show what is in the file now instead of what
 you typed. In the dialogs for Tiny Tapeout, wafer.space and the chip planner that happens only when the same part of the file
 changed. **Project settings** does not read the file again by itself: choose **Discard edits & reload** there.
+
+## A project that does not open
+
+The project file is a text. When another program damages it, or a comma is lost while you edit it by hand, the project does not open. NanoMuck
+then shows a window with the reason, the text and the wrong line:
+
+- Correct the text and press **Save and open**. It is checked before it is written; a text with a mistake is not saved.
+- **Use good settings** puts back the settings as they were when you last saved them here or when a run last began. The damaged file is not thrown away: it
+  stays in the project folder, for example as `My chip damaged.txt`. The button is there when NanoMuck has such a copy. It makes one
+  when you save the settings in the window and when a run begins. A project that you only open stays as it is.
+- **Cancel** changes nothing. Your other files are not touched by any of this.
 
 ## Copying or moving a project
 

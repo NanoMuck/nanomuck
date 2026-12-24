@@ -6,15 +6,16 @@ from pathlib import Path
 from nanomuckd.adapters.verilator import (
     CompilerOutput,
     MissingData,
-    RunWaveforms,
     SbResultCapture,
     failed,
     not_ready,
+    run_test,
 )
 from nanomuckd.blocks import check_sources, frame_notes, missing_files, no_test
 from nanomuckd.failures import first_error
-from nanomuckd.hdl import compiler_options, stage_data_files
+from nanomuckd.hdl import beside_folders, compiler_options, stage_data_files
 from nanomuckd.models import ToolStatus
+from nanomuckd.start_checks import TEST, before_start
 
 
 class IcarusAdapter:
@@ -52,9 +53,11 @@ class IcarusAdapter:
         if missing:
             raise failed(f"Simulation input does not exist: {', '.join(missing)}",
                          missing_files(descriptor, missing))
-        alone = no_test(project.root, descriptor, "icarus")
-        if alone:
-            raise failed("Nothing was started", alone)
+        top = descriptor["simulation"]["top"]
+        wrong = no_test(project.root, descriptor, "icarus") or await asyncio.to_thread(
+            before_start, project, self.projects, sources.files, "icarus", TEST, top)
+        if wrong:
+            raise failed("Nothing was started", wrong)
         directory = root / ".wafersmith" / "runs" / job.id
         directory.mkdir(parents=True, exist_ok=True)
         output = directory.relative_to(root).as_posix() + "/simulation.vvp"
@@ -62,10 +65,11 @@ class IcarusAdapter:
             "iverilog",
             "-g2012",
             "-s",
-            descriptor["simulation"]["top"],
+            top,
             "-o",
             output,
-            *compiler_options(descriptor["design"]),
+            *compiler_options(descriptor["design"],
+                              beside_folders(project, self.projects, sources.files)),
             *sources.files,
         ]
         notes = frame_notes(sources, simulation=True)
@@ -79,19 +83,20 @@ class IcarusAdapter:
         if result.returncode:
             raise failed(f"Icarus compilation failed with exit code {result.returncode}",
                          first_error(compiler.lines, sources.files))
-        command = ["vvp", "simulation.vvp"]
+        # -N: $stop ends the run with 1. Without it vvp waits at a prompt and then ends with 0,
+        # so a test that stops itself because it found a mistake would count as passed.
+        command = ["vvp", "-N", "simulation.vvp"]
         await on_stage("run", command)
         for note in await asyncio.to_thread(stage_data_files, project, self.projects, directory):
             await on_log(f"[nanomuck] {note}")
         data = MissingData(on_log)
         capture = SbResultCapture(data)
-        waveforms = RunWaveforms(directory, root)
-        result = await self.runtime.run(command, directory, capture, cancel)
+        result, artifacts = await run_test(
+            self.runtime, command, directory, root, job, capture, cancel, on_log)
         if result.cancelled:
             return []
         await compiler.repeat_warnings(sources.files, capture.count)
         sb_result = capture.record(self.projects, directory, root)
-        artifacts = waveforms.artifacts()
         if sb_result:
             artifacts.append(sb_result)
         missing_data = data.reason(project, sources.files)

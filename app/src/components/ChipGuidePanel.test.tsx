@@ -23,6 +23,13 @@ let root: Root | null = null;
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = null; vi.clearAllMocks(); document.body.innerHTML = ""; });
 
 describe("Chip project guide", () => {
+  it("names the button to the SPICE run", async () => {
+    vi.mocked(api.chipGuide).mockResolvedValue({ ...guide, stages: [{ ...guide.stages[1]!, action: "tools.analog" }] });
+    const place = document.createElement("div"); document.body.append(place); root = createRoot(place);
+    await act(async () => root!.render(<ChipGuidePanel project={project} onAction={vi.fn()} onClose={vi.fn()} />));
+    expect(document.querySelector(".guide-stages button")!.textContent).toBe("Open the SPICE run");
+  });
+
   it("shows each stage with its evidence and routes the action", async () => {
     vi.mocked(api.chipGuide).mockResolvedValue(guide);
     const onAction = vi.fn();

@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from nanomuckd import earlier_name, magic_parts
 from nanomuckd.design_suite import BUNDLE, MANIFEST, safe_bundle_path, selected_file
-from nanomuckd.hdl import dependencies
+from nanomuckd.hdl import HDL_FILES, dependencies
 from nanomuckd.inference_lab import LAB_PATH, read_source_text
 from nanomuckd.mnt import masks, process
 from nanomuckd.models import ProjectInfo
@@ -420,7 +420,8 @@ def share_list(project: ProjectInfo, projects: ProjectService) -> ShareList:
             reached, missing = set(), set()  # an include outside the project: no run starts either
         for name in sorted(reached):
             if not NOT_SOURCES.intersection(Path(name).parts):
-                add(name, "included by the design")
+                add(name, "included by the design" if Path(name).suffix.lower() in HDL_FILES
+                    else "read by the design")
         for gap in sorted(missing):
             kind, _, name = gap.partition(":")
             if kind == "include-directory":
@@ -480,6 +481,16 @@ def build_router(projects: ProjectService) -> APIRouter:
         try:
             descriptor = projects.open(descriptorPath).descriptor
             return {"uses": uses(descriptor, path, projects._validate)}  # noqa: SLF001
+        except (ProjectError, ValueError, OSError) as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+
+    @router.get("/api/v1/projects/modules")
+    def modules(descriptorPath: str = Query()) -> dict:
+        """The modules of the project's Verilog files, for the settings that name one."""
+        from nanomuckd.start_checks import project_modules
+
+        try:
+            return project_modules(projects.open(descriptorPath), projects)
         except (ProjectError, ValueError, OSError) as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
 

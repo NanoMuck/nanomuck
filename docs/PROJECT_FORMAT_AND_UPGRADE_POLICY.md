@@ -37,6 +37,7 @@ Date 2026-11-24, version updated 2026-12-15. Source: version 0.5.0-rc.1. Checkli
 | Sources, testbenches, constraints, notes | the folders you made | the files the project is known to need are ticked for you; you can tick more | you |
 | Tool requirements (which tools, which versions) | `nanomuck-suite.json` | yes, added automatically | the Design suite panel, on **Save toolchain** |
 | The toolchain lock | `nanomuck.lock.json` beside the project file | yes: it is ticked for you when the project has one | **Record them now** in the share panel, another explicit pin, or the creation of a project from a template ([when](TOOLCHAIN_PINNING.md#6-a-refused-run)); never on open or run |
+| The project file as it was when it was last saved or when a run last began, for the day when another program damages it | `.wafersmith/last-good/<project file>.json` | **no**: hidden folders are refused | the daemon, when it writes good settings or starts a run, never on open (`_keep_last_good` in `daemon/nanomuckd/projects/service.py`) |
 | Recorded runs, results, exports, native-tool wrappers | `.wafersmith/` | **no**: hidden folders are refused | the daemon, when you run something |
 | Local executable bindings | `%LOCALAPPDATA%\NanoMuck\tool-bindings\<hash>.json` (or `NANOMUCK_SETTINGS_DIR`), outside the project | **no** | the Design suite panel |
 
@@ -49,7 +50,7 @@ project you already have.
 **Today.** The format is `schemas/project.schema.json`. `schemaVersion` is the constant `1`
 (`schemas/project.schema.json:64-66`); `name` is required; nearly every object is closed
 (`additionalProperties: false`), so a key the schema does not know is an error. The project service
-validates on open and before every write (`daemon/nanomuckd/projects/service.py:114-118`). These are the
+validates on open and before every write (`daemon/nanomuckd/projects/service.py:121-125`). These are the
 real answers of the validator to a descriptor that is newer or extended (checked on 2026-11-24 against
 `examples/counter/counter.sbproj` with the schema of this tree):
 
@@ -131,11 +132,11 @@ How long they stay readable:
 * **Opening reads them and does not rewrite them**, with one exception: when a project is opened, a build
   experiment whose daemon stopped mid-run is brought up to date in **its own record**: finished results are
   adopted from the saved job records, unfinished candidates are marked *interrupted*, and its owner marker is
-  removed; nothing is re-run (`daemon/nanomuckd/experiments/service.py:915-918`). A job or pipeline that was
+  removed; nothing is re-run (`daemon/nanomuckd/experiments/service.py:935-940`). A job or pipeline that was
   still "running" when the daemon stopped is *shown* as interrupted or failed with "outcome unknown" and is never
   shown as passed; the file on disk is not changed (`daemon/nanomuckd/jobs/manager.py:22`;
-  `daemon/nanomuckd/jobs/manager.py:153-156`;
-  `daemon/nanomuckd/pipeline.py:220-242` for a job, and for a pipeline `daemon/nanomuckd/pipeline.py:1028-1035`:
+  `daemon/nanomuckd/jobs/manager.py:156-159`;
+  `daemon/nanomuckd/pipeline.py:245-251` for a job, and for a pipeline `daemon/nanomuckd/pipeline.py:1078-1085`:
   "The daemon stopped during this run; its outcome is unknown.").
 * **A run from before locks has no environment file** and is shown as *unrecorded*. It is not assumed to
   have used today's toolchain (`daemon/nanomuckd/toolchains/record.py`).
@@ -143,7 +144,7 @@ How long they stay readable:
   changed since, and a record that predates the settings digest never counts as current evidence
   (`tests/daemon/test_release_compat.py`).
 * **A record the reader does not understand is skipped, not shown**: a malformed record never stops a
-  project from opening (`daemon/nanomuckd/jobs/manager.py:162-164`), and a job whose `kind` the running
+  project from opening (`daemon/nanomuckd/jobs/manager.py:165-167`), and a job whose `kind` the running
   release does not know is skipped. So after **rolling back**, runs of a kind only the newer release knows
   disappear from the lists; their files are still there.
 * **Records are tied to the folder they were made in.** Each job and pipeline record names its project

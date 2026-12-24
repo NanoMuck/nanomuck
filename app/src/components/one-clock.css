@@ -1,0 +1,18 @@
+/* Above the text of the project's timing file (TimingFileNote.tsx). */
+.timing-file-note { display: flex; flex: none; flex-direction: column; gap: var(--sp-1); max-height: 45%; overflow-y: auto; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--panel-2); color: var(--text); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.timing-file-note p { margin: 0; }
+.timing-file-note .clock-note-warn { color: var(--warn); }
+.timing-file-note summary { cursor: pointer; color: var(--muted); }
+.timing-file-note ul { margin: var(--sp-1) 0; padding-left: var(--sp-4); }
+/* The strip takes its height from the editor below it: the tile does not begin to scroll. */
+.tile-content:has(> .timing-file-note) { display: flex; flex-direction: column; overflow: hidden; }
+.tile-content:has(> .timing-file-note) > .editor-wrap { flex: 1; height: auto; min-height: 0; }
+/* The text of the timing file for the pads, and what happened with it (ChipTimingOffer.tsx). */
+.chip-timing-done { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--ok-line); border-radius: var(--r-box); background: var(--ok-bg); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.chip-timing-done p { margin: 0; }
+.chip-timing-done > [role="status"] { color: var(--text); }
+.chip-timing-done p + p { margin-top: var(--sp-1); }
+.chip-timing-done .clock-note-warn { color: var(--warn); }
+.chip-timing-offer { margin: var(--sp-2) 0; font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.chip-timing-offer > summary { cursor: pointer; }
+.chip-timing-offer > pre { max-height: 240px; overflow: auto; padding: var(--sp-2); border: 1px solid var(--border); background: var(--panel-2); }

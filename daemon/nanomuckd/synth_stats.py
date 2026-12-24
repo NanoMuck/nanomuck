@@ -294,7 +294,11 @@ class SynthStatsAdapter:
             raise SimulationFailed("No digital sources configured")
         inputs, missing = dependencies(project, self.projects, design["sources"])
         if missing:
-            raise SimulationFailed(f"Unresolved HDL dependencies: {sorted(missing)}")
+            from nanomuckd.interop import not_there  # it needs this module, too
+
+            raise SimulationFailed(
+                f"{' '.join(not_there(project, one) for one in sorted(missing))} "
+                "(Unresolved HDL dependencies)")
         hashes = {}
         for name in sorted(inputs):
             if not self.projects._inside_root(project.root, name).is_file():  # noqa: SLF001

@@ -281,7 +281,7 @@ test("W8-A1 S-FAIL by keyboard only: open at the failure, walk back, cross-probe
   expect((await download).suggestedFilename()).toMatch(/\.png$/);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await menuItem(page, page.locator('[data-tool="export"]:visible'), "Copy values");
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Time\t[\d.]+ \w+\r?\n/);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Time\t[\d.]+ [a-zµ]+\r?\n/);
   recordRun(project, { "wave.vcd": counter });
   await start(page, project);
   await openByKeyboard(page, "wave.vcd", "Digital");

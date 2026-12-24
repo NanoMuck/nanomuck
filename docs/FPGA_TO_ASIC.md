@@ -28,7 +28,8 @@ or evidence that a collaborator's FPGA/ASIC design already works.
    files in compile order, the testbench, include folders, data files of `$readmemh` and the
    clock of the board's `.xdc` or `.sdc`. This is a guess from the text: look through it, and
    change what is wrong. What you typed yourself stays. When more than one module can be the
-   top, each has a button. Do not include the testbench in synthesis sources.
+   top, each has a button. When more than one testbench uses the top, a note names them with
+   their files, also when all of them are called `testbench`, and says which one is filled in. Do not include the testbench in synthesis sources.
    While something is missing, **Import and open** cannot be pressed and says what. A top
    module that is in none of the files is refused, with the names that were found.
 3. Add testbench files and its simulation top. Add include folders, defines and
@@ -46,10 +47,11 @@ or evidence that a collaborator's FPGA/ASIC design already works.
    project that is open, press **Check portability**. Click a finding to navigate to its source in the same IDE.
    This is a conservative text scan, not a language parser or certification.
    It also names start values (`reg x = 1`, `initial`): they work only in an FPGA.
-   In a chip a reset must set these registers. A data file of `$readmemh` that lies in the
-   project but is not on its list has a button beside the finding that puts it there. The
-   chip build finds such a file only beside the source that reads it, or under its path from
-   the project folder. A simulation also finds a listed file by its bare name.
+   In a chip a reset must set these registers. A data file of `$readmemh` that lies beside the
+   source that reads it, or under the written path from the project folder, is found by every
+   run and needs no list. A simulation also finds a listed file by its bare name, the chip build
+   does not: the review names such a file. When the list alone helps, the finding has a button
+   that puts the file there.
 7. Run native simulation, lint and structural CDC checks. Configure real golden
    reference equivalence/formal checks; never infer equivalence from a clean scan.
 8. Resolve vendor IP. DSP multiplication can be generic RTL but costs area; FPGA

@@ -12,10 +12,13 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from nanomuckd import pdks
+from nanomuckd import pdks, timing_file
+from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectService
 
 UNSET = None
+
+CLOCK_PERIOD = "asic.clock.periodNs"
 
 
 @dataclass(frozen=True)
@@ -69,12 +72,12 @@ ASIC_PARAMETERS = (
         "LibreLane config.json SYNTH_STRATEGY",
     ),
     ParameterSpec(
-        "asic.clock.periodNs",
+        CLOCK_PERIOD,
         "Clock period",
         "ns",
         "number",
-        "Clock period for synthesis and the flow's default timing constraints. A project SDC "
-        "file that hard-codes its own period remains authoritative for PnR/signoff STA.",
+        "The time from one clock edge to the next. A project whose own timing file sets the "
+        "clock as a number cannot be compared this way: every build would get that number.",
         "LibreLane config.json CLOCK_PERIOD",
     ),
 )
@@ -168,8 +171,11 @@ def describe(spec: ParameterSpec, projects: ProjectService) -> dict[str, Any]:
     return result
 
 
-def applicability(spec: ParameterSpec, descriptor: dict[str, Any]) -> tuple[bool, str | None]:
+def applicability(spec: ParameterSpec, descriptor: dict[str, Any],
+                  project: ProjectInfo) -> tuple[bool, str | None]:
     """Return whether the adapter would use the field for this baseline, and why not."""
+    if spec.id == CLOCK_PERIOD and timing_file.follows(project) is False:
+        return False, timing_file.fixed_words(project)
     if spec.id == "asic.tuning.FP_CORE_UTIL" and descriptor.get("asic", {}).get("dieArea"):
         return False, (
             "This project sets a fixed die area, so LibreLane runs with FP_SIZING=absolute and "
@@ -188,21 +194,12 @@ def applicability(spec: ParameterSpec, descriptor: dict[str, Any]) -> tuple[bool
     return True, None
 
 
-def caution(spec: ParameterSpec, descriptor: dict[str, Any], projects: ProjectService,
-            root: str) -> str | None:
-    if spec.id != "asic.clock.periodNs" or not descriptor.get("asic", {}).get("sdc"):
+def caution(spec: ParameterSpec, project: ProjectInfo) -> str | None:
+    if spec.id != CLOCK_PERIOD or timing_file.follows(project) is not None:
         return None
-    sdc = descriptor["asic"]["sdc"]
-    try:
-        text = projects.read_file(root, sdc)
-    except (OSError, ValueError):
-        return f"SDC {sdc} could not be read; it may override the clock period."
-    if re.search(r"create_clock[^\n]*-period\s+[0-9.]+", text):
-        return (
-            f"{sdc} hard-codes a clock period. PnR/signoff STA uses the SDC value, so timing "
-            "deltas may not reflect the candidate clock period."
-        )
-    return None
+    return (f"NanoMuck cannot tell whether the timing file {project.descriptor['asic']['sdc']} "
+            "takes the clock period of the settings. If it does not, every build gets the same "
+            "clock.")
 
 
 def normalize(spec: ParameterSpec, value: Any, projects: ProjectService) -> Any:

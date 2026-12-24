@@ -6,6 +6,12 @@ import { Modal } from "../ui";
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 const KIND_LABEL: Record<string, string> = { module: "module", macro: "hard macro", cell: "library cell", missing: "missing", recursive: "recursive" };
 
+/** What is not right with the design: also that modules above the chosen top are left out. Nothing here means that it is connected. */
+export function findingsIn({ issues, warnings, above, problems }: Pick<DesignHierarchy, "issues" | "warnings" | "above" | "problems">): string[] {
+  const left = above?.length ? problems?.find(problem => problem.useTop && !warnings.includes(problem.message ?? ""))?.message ?? `Not in the design: ${above.join(", ")}.` : null;
+  return [...issues, ...warnings, ...(left ? [left] : [])];
+}
+
 /** What the wafer.space template's chip_top connects a chip_core port to. */
 export function waferSpacePadLink(port: string): string | undefined {
   const links: Record<string, string> = {
@@ -111,7 +117,13 @@ export function DesignHierarchyPanel({ project, initialPath, onOpenSource, onOpe
   const ports = node?.ports ?? [];
   const waferSpace = String(project.descriptor.target?.profile ?? "").startsWith("wafer-space");
   const test = view === "simulation" && project.descriptor.simulation?.top;
-  const connected = node ? Object.entries(node.connections) : [];
+  const unused = data?.unused.filter(name => !data.above?.includes(name)) ?? []; // what is above the top has its own words
+  const connected = node ? Object.entries(node.connections) : [], findings = data ? findingsIn(data) : [];
+  // Two files with a module of one name: Verilator takes the first one on the project's list, and so must this window. Icarus Verilog and Yosys stop.
+  const listed = [...project.descriptor.design?.sources ?? [], ...project.descriptor.design?.testbenches ?? []];
+  const named = (data?.problems ?? []).flatMap(({ choose }) => choose && choose.module === node?.module ? choose.files : []);
+  const copies = listed.filter(file => named.includes(file)), used = copies.length > 1 ? copies[0]! : null;
+  const place = used && used !== node?.file ? { file: used, line: 1 } : node?.file ? { file: node.file, line: node.line ?? 1 } : null;
 
   return <Modal open title="Design hierarchy" size={880} onClose={onClose}><div className="project-settings hier-panel">
     <div className="dialog-bar"><strong>{data?.top ?? project.descriptor.design?.top}</strong>
@@ -127,9 +139,9 @@ export function DesignHierarchyPanel({ project, initialPath, onOpenSource, onOpe
       <button onClick={() => void load()}>Refresh</button>
     </div>
     {data && view === "simulation" && !test && <p className="hier-ok hier-no-test">No test is set in Project settings, so this view starts at the design.</p>}
-    {data && (data.issues.length > 0 || data.warnings.length > 0) && <ul className="hier-issues tt-bad">{[...data.issues, ...data.warnings].map((item) => <li key={item}>{item}</li>)}</ul>}
-    {data && data.issues.length === 0 && data.warnings.length === 0 && <p className="hier-ok tt-ok">Every instance resolves to a module or a known macro{view === "synthesis" && Array.isArray(project.descriptor.target?.srams) ? ", and every SRAM placement names a real macro instance" : ""}.</p>}
-    {data && data.unused.length > 0 && <p className="hier-unused">Defined but never instantiated from {data.top}: {data.unused.map((name, index) => <span key={name}>{index ? ", " : ""}<code>{name}</code></span>)}. Remove them from the sources, or instantiate them.</p>}
+    {findings.length > 0 && <ul className="hier-issues tt-bad">{findings.map((item) => <li key={item}>{item}</li>)}</ul>}
+    {data && findings.length === 0 && <p className="hier-ok tt-ok">Every instance resolves to a module or a known macro{view === "synthesis" && Array.isArray(project.descriptor.target?.srams) ? ", and every SRAM placement names a real macro instance" : ""}.</p>}
+    {data && unused.length > 0 && <p className="hier-unused">{test ? "The test " : ""}{data.top} does not use these modules, so {test ? "this simulation does not test them" : "they are not checked and not built"}: {unused.map((name, index) => <span key={name}>{index ? ", " : ""}<code>{name}</code></span>)}. {test ? "If you want them tested, choose another test in Project settings." : "If one of them is your whole design, choose it as Top module in Project settings."} If not, you can leave them.</p>}
     {!data ? <p>Loading…</p> : !data.tree ? <p>{test ? "The top of the test is not defined in the test files." : "The design top is not defined in the sources."}</p> :
       <div className="hier-body">
         <ul className="hier-tree" aria-label="Instance tree"><TreeRow node={data.tree} depth={0} open={open} toggle={toggle} selected={selected} select={setSelected} visible={visible} /></ul>
@@ -138,9 +150,10 @@ export function DesignHierarchyPanel({ project, initialPath, onOpenSource, onOpe
           <code className="hier-path">{node.path}</code>
           <p>{KIND_LABEL[node.kind] ?? node.kind}{node.generated ? " · inside a generate block" : ""}{node.children.length ? ` · ${node.children.length} child instance(s)` : ""}</p>
           <div className="ws-actions">
-            {node.file && <button onClick={() => onOpenSource(node.file!, node.line ?? 1)}>Open definition ({node.file}:{node.line})</button>}
+            {place && <button onClick={() => onOpenSource(place.file, place.line)}>Open definition ({place.file}:{place.line})</button>}
             {found?.parent?.file && node.instantiatedAt && <button onClick={() => onOpenSource(found.parent!.file!, node.instantiatedAt!)}>Open instantiation ({found.parent.file}:{node.instantiatedAt})</button>}
           </div>
+          {used && <p className="hier-copies tt-bad">{copies.length === 2 ? "Two" : copies.length} files have a module {node.module}: {copies.join(", ")}. Verilator uses the one in {used}, the first in your list of files. Icarus Verilog and a chip build stop at this. Take the other {copies.length === 2 ? "file" : "files"} out of Circuit files in Project settings.</p>}
           {node.kind === "missing" && <p className="tt-bad">No source defines {node.module}. Add its file to the design sources{test ? ", or to the test files when only the test uses it" : ", or declare it as a macro of the target"}.</p>}
           {node.kind === "macro" && <p>{node.placement ? <>Placed at ({node.placement.location.join(", ")}) µm, orientation {node.placement.orientation ?? "N"}.</> : <span className="tt-bad">Not placed: add it to the target's SRAM macros.</span>} {onOpenTarget && <button onClick={onOpenTarget}>Open target settings</button>}</p>}
           {Object.keys(node.params).length > 0 && <><h4>Parameters</h4><table className="ws-table"><tbody>{Object.entries(node.params).map(([name, value]) => <tr key={name}><td>{name}</td><td><code>{value}</code></td></tr>)}</tbody></table></>}

@@ -10,15 +10,24 @@ import tempfile
 from collections.abc import Awaitable, Callable, Collection
 from pathlib import Path
 
+from nanomuckd.adapters.run_output import run_watched, size
 from nanomuckd.blocks import check_sources, frame_notes, missing_files, no_test
 from nanomuckd.design_suite import short_version
-from nanomuckd.failures import Reason, diagnostics, first_error, sentence, with_syntax_hint
-from nanomuckd.hdl import compiler_options, data_files, stage_data_files
+from nanomuckd.failures import (
+    LOOP_STEP,
+    Reason,
+    diagnostics,
+    first_error,
+    sentence,
+    with_syntax_hint,
+)
+from nanomuckd.hdl import beside_folders, compiler_options, data_files, stage_data_files
 from nanomuckd.models import Job, JobArtifact, ProjectInfo, ToolStatus
 from nanomuckd.projects import ProjectService
-from nanomuckd.runtime import Runtime
+from nanomuckd.runtime import ProcessResult, Runtime
 from nanomuckd.runtime.base import ToolAnswer
 from nanomuckd.sim_events import LOG_LINES_KEPT
+from nanomuckd.start_checks import TEST, before_start
 from nanomuckd.toolchain import TOOL_SENTENCES
 
 
@@ -52,7 +61,8 @@ class CompilerOutput:
         warnings of the compiler fell out, they are said again."""
         if len(self.lines) + run_lines + LINES_OF_NANOMUCK < LOG_LINES_KEPT:
             return
-        warnings = [line for line in self.lines if diagnostics([line], names)][:REPEATED_WARNINGS]
+        warnings = [line for line in self.lines if diagnostics([line], names)
+                    or LOOP_STEP.match(line)][:REPEATED_WARNINGS]
         if warnings:
             await self._on_log("[nanomuck] The test printed a long log. The compiler said before:")
         for line in warnings:
@@ -159,19 +169,24 @@ class MissingData:
             if f"{bare}\"" in text), (None, None))
         listed = [name for name in data_files(project)
                   if name.rpartition("/")[2] == bare and (root / name).is_file()]
-        beside = (Path(asker).parent / bare).as_posix() if asker else bare
+        beside = next((place for place in ((Path(asker).parent / bare).as_posix() if asker
+                                           else bare, bare) if (root / place).is_file()), None)
         add = "add it in Project settings, RTL inputs, dependencies."
         if len(listed) > 1:
             hint = (f"Several files have this name: {', '.join(listed[:5])}. Write the path of the "
                     "right one in the test.")
         elif listed:
             hint = f"It is at {listed[0]}. Write this path in the test."
-        elif (root / beside).is_file():
+        elif beside:
             hint = f"It is at {beside}. {add[0].upper()}{add[1:]}"
+        elif asker:   # the list of files does not show a name that is written wrong
+            hint = ("Is the name in this line right? If it is, put the file into the project and "
+                    f"{add}")
         else:
             hint = f"Put it into the project and {add}"
         return Reason(f"{said} not found, so the memory stayed empty and the test proves nothing.",
-                      asker, line, hint=hint, action="settings.design")
+                      asker, line, hint=hint, action="settings.design" if not asker or (
+                          beside and not listed) else None)
 
 
 def _waveform_files(directory: Path) -> dict[Path, tuple[int, int]]:
@@ -202,9 +217,28 @@ class RunWaveforms:
 
     def artifacts(self) -> list[JobArtifact]:
         return [JobArtifact(name=path.name, path=path.relative_to(self.root).as_posix(),
-                            mediaType="application/vnd.vcd")
+                            mediaType="application/vnd.vcd", bytes=state[1])
                 for path, state in sorted(_waveform_files(self.directory).items())
                 if self.before.get(path) != state]
+
+
+async def run_test(runtime: Runtime, command: list[str], directory: Path, root: Path, job: Job,
+                   on_output: Callable[[str], Awaitable[None]], cancel: asyncio.Event,
+                   on_log: Callable[[str], Awaitable[None]],
+                   ) -> tuple[ProcessResult, list[JobArtifact]]:
+    """Run the compiled test; also gives the waveforms that it wrote. A stopped run has them, too:
+    they can be many gigabytes, and nobody would look for them in the run folder."""
+    waveforms = RunWaveforms(directory, root)
+    result, full = await run_watched(runtime, command, directory, on_output, cancel, job, on_log)
+    artifacts = waveforms.artifacts()
+    if result.cancelled:
+        job.artifacts = artifacts
+        if full:
+            raise failed("", full)
+        for wave in artifacts:
+            await on_log(f"[nanomuck] Stopped. The waveform {wave.name} is kept: "
+                         f"{size(wave.bytes)}, in {directory.relative_to(root).as_posix()}.")
+    return result, artifacts
 
 
 TIMESCALE = re.compile(r"^\s*`timescale\s+(\d+\s*[munpf]?s)\s*/\s*(\d+\s*[munpf]?s)", re.M)
@@ -275,9 +309,10 @@ class VerilatorAdapter:
         if missing:
             raise failed(f"Simulation input does not exist: {', '.join(missing)}",
                          missing_files(descriptor, missing))
-        alone = no_test(project.root, descriptor, "verilator")
-        if alone:
-            raise failed("Nothing was started", alone)
+        wrong = no_test(project.root, descriptor, "verilator") or await asyncio.to_thread(
+            before_start, project, self.projects, sources.files, "verilator", TEST, top)
+        if wrong:
+            raise failed("Nothing was started", wrong)
 
         run_dir = root / ".wafersmith" / "runs" / job.id
         object_dir = run_dir / "obj_dir"
@@ -319,7 +354,8 @@ class VerilatorAdapter:
         if timescale:
             compile_command.extend(["--timescale", timescale])
         compile_command.extend(path.relative_to(root).as_posix() for path in source_paths)
-        compile_command.extend(compiler_options(descriptor["design"]))
+        compile_command.extend(compiler_options(
+            descriptor["design"], beside_folders(project, self.projects, sources.files)))
 
         notes = frame_notes(sources, simulation=True)
         for note in notes:
@@ -341,13 +377,12 @@ class VerilatorAdapter:
                 await on_log(f"[nanomuck] {note}")
             data = MissingData(on_log)
             capture = SbResultCapture(data)
-            waveforms = RunWaveforms(run_dir, root)
-            result = await self.runtime.run(run_command, run_dir, capture, cancel)
+            result, artifacts = await run_test(
+                self.runtime, run_command, run_dir, root, job, capture, cancel, on_log)
             if result.cancelled:
                 return []
             await compiler.repeat_warnings(sources.files, capture.count)
             sb_result = capture.record(self.projects, run_dir, root)
-            artifacts = waveforms.artifacts()
             if sb_result:
                 artifacts.append(sb_result)
             missing_data = data.reason(project, sources.files)

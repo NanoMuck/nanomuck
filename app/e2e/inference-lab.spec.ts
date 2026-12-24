@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { openWorkflow } from "./support";
+import { knownRuntime, openWorkflow } from "./support";
 
 // The quantised inference lab in the real UI against a real daemon: no mocks. Most of this file needs no EDA
 // tool (a parameter change is only a write to the project file), so CI runs it as it is. The one test that
@@ -68,8 +68,8 @@ async function createCounterLab(page: Page, lab: object = COUNTER_LAB, files: Re
 }
 
 async function runtimeAvailable(request: APIRequestContext): Promise<{ available: boolean; detail: string }> {
-  const health = await (await request.get("/api/v1/health")).json() as { runtime?: { status?: string; detail?: string } };
-  return { available: health.runtime?.status === "available", detail: health.runtime?.detail ?? "the daemon reported no runtime" };
+  const runtime = await knownRuntime(async () => (await request.get("/api/v1/health")).json());
+  return { available: runtime?.status === "available", detail: runtime?.detail ?? "the daemon reported no runtime" };
 }
 
 test("editing a parameter and applying it writes the project file, and a reload shows it again", async ({ page }) => {

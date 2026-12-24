@@ -18,6 +18,7 @@
   "settingsDigest": null,
   "benchId": null,
   "logs": [],
+  "writtenBytes": null,
   "artifacts": [],
   "stages": [
     {

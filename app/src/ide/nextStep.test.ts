@@ -31,6 +31,10 @@ const TABLE: Row[] = [
   // As the service sends it: a cause in the settings has no file.
   { name: "simulation failed: a listed file is missing", project: project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "simulation-1", action: "settings.design", message: "src/gone.sv is not there." })] }),
     state: "simulation-failed", label: "Open the list of files", command: "run.failure", args: { job: "simulation-1" }, starts: false, row: "simulation" },
+  { name: "simulation failed at a line where a newer lint failed too: one entry, and it still leads there", project: project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "rtl_lint-2", seen: [{ job: "rtl_lint-2", label: "RTL lint" }, { job: "simulation-1", label: "RTL simulation" }], file: "src/a.v", line: 3, action: "open.file" })] }),
+    state: "simulation-failed", label: "Open failing check", command: "run.failure", args: { job: "simulation-1", file: "src/a.v", line: 3 }, starts: false, row: "simulation" },
+  { name: "simulation failed: a memory file is missing, and the test stopped because of it", project: project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "simulation-1", file: "src/tile.v", line: 19, action: "open.file", cause: true, message: "The data file programm.hex was not found." }), problem({ source: "simulation", severity: "error", job: "simulation-1", file: "tb/t.v", line: 24, message: "$fatal called" })] }),
+    state: "simulation-failed", label: "Open failing check", command: "run.failure", args: { job: "simulation-1", file: "src/tile.v", line: 19 }, starts: false, row: "simulation" },
   { name: "simulation failed: the top module is set wrong", project: project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "simulation-1", action: "settings.simulation" })] }),
     state: "simulation-failed", label: "Open these settings", command: "run.failure", args: { job: "simulation-1" }, starts: false, row: "simulation" },
   { name: "a failed circuit run is opened itself, also when a setting is its cause", project: project({ domain: "analog", hasAsic: false, results: [result("analog_simulation", "failed")], problems: [problem({ source: "simulation", severity: "error", job: "analog_simulation-1", action: "settings.analog", message: "SPICE simulation: There is no signal v(x)." })] }),
@@ -123,6 +127,14 @@ describe("nextStep", () => {
     expect(free).toMatchObject({ label: "Run SPICE", detail: "The last run finished. Nothing was checked." }); // the row says why: no limits, or limits of another analysis
     expect(nextStep(project({ hasAsic: false, results: [sim("review", { detail: "Two crossings to look at." })] }), [], READY)).toMatchObject({ label: "Review findings", detail: "Two crossings to look at." });
   });
+  it("says why a simulation failed when the run knows it, and not only that it failed", () => {
+    const failed = (row: Parameters<typeof problem>[0]) => nextStep(project({ results: [sim("failed"), build("not_run")], problems: [problem({ source: "simulation", severity: "error", job: "simulation-1", ...row })] }), [], READY).detail;
+    const said = "The data file programm.hex was not found.";
+    expect(failed({ file: "src/tile.v", line: 19, action: "open.file", cause: true, message: said })).toBe(said);
+    expect(failed({ file: "src/tile.v", line: 19, action: "settings.design", cause: true, message: said })).toBe(said);
+    expect(failed({ action: "settings.design", message: "src/gone.sv is not there." })).toBe("src/gone.sv is not there.");
+    expect(failed({ file: "tb/t.v", line: 24, message: "got 4" })).toBe("The last simulation failed.");
+  });
   it("calls a layout check a layout check: while it goes on, when it has failed and before a build", () => {
     const layout = (state: ResultState) => project({ domain: "layout", results: [result("layout_verification", state), sim("passed"), build("not_run")] });
     const going = (kind: string) => nextStep(layout("not_run"), [{ id: "r", kind, status: "running" }], READY);
@@ -150,7 +162,7 @@ describe("nextStep", () => {
     }
   });
 
-  it("only the three run commands are marked as starting a run", () => {
+  it("only the run commands are marked as starting a run", () => { // the timing check too: nextStep.way.test.ts
     for (const row of TABLE) if (row.state !== "reading") expect(row.starts, row.name).toBe(["run.primary", "run.asic", "run.simulate"].includes(row.command));
   });
 

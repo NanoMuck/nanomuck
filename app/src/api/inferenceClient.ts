@@ -15,10 +15,12 @@
  * have reached the service) and also carry the HTTP status and the service's code.
  */
 import { noteWrite } from "./written";
-import type { Health, Job, ProjectInfo } from "../types";
+import type { Health, Job, ProjectInfo, ProjectOverview } from "../types";
 import { answerAfterTrust } from "../ide/projectTrust";
+import { verdictOf } from "../ide/resultWords";
 import { HTTP_BASE, api, recordProjectTrust } from "./client";
 import { connectionFailure } from "./endpoints";
+import { countStart } from "./openStarts";
 import { readRefusal, type Refusal } from "./requestError";
 import { normalizeLab, normalizeSummary, type LabModel, type LabSummary } from "../ide/inferenceLab";
 
@@ -36,7 +38,7 @@ export class InferenceRequestError extends Error {
 }
 
 async function fetchFrom(path: string, init?: RequestInit): Promise<Response> {
-  try { return await fetch(`${HTTP_BASE}${path}`, init); }
+  try { return await countStart(init, () => fetch(`${HTTP_BASE}${path}`, init)); }
   catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new InferenceRequestError(connectionFailure(HTTP_BASE, !["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase())), null, { cause: error });
@@ -63,7 +65,12 @@ export async function getInferenceLab(descriptorPath: string, signal?: AbortSign
 
 /** Recorded evidence (reference report, latest simulation result line, resource estimates, build). */
 export async function getInferenceSummary(descriptorPath: string, signal?: AbortSignal): Promise<LabSummary> {
-  return normalizeSummary(await request<unknown>(`/api/v1/inference/summary?${query(descriptorPath)}`, { signal }));
+  const summary = normalizeSummary(await request<unknown>(`/api/v1/inference/summary?${query(descriptorPath)}`, { signal })), run = summary.simulation;
+  if (run?.status !== "succeeded" || !run.jobId) return summary;
+  // The simulator ends well too when the test printed that it failed. Only the overview reads what the test said.
+  const overview = await request<ProjectOverview>(`/api/v1/projects/overview?${query(descriptorPath)}`, { signal }).catch(reason => { if (isAbortError(reason)) throw reason; return null; });
+  const verdict = verdictOf(overview, run.jobId), said = overview?.results.find(result => result.job === run.jobId)?.detail;
+  return { ...summary, simulation: verdict?.state === "failed" ? { ...run, status: "failed", error: said || "The test says that it failed." } : { ...run, silent: !verdict || verdict.checked === false } };
 }
 
 export interface ApplyOptions {

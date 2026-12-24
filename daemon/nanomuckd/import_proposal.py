@@ -107,8 +107,10 @@ class Folder:
                               "Verilog and SystemVerilog.")
         self.brought: dict[str, set[str]] = {}
         self.used: dict[str, list[str]] = {}
+        self.twice: dict[str, list[str]] = {}
         self.where = self.definitions()
         self.mark_tests()
+        self.name_doubles()
 
     def includes(self, name: str) -> Iterator[tuple[str, str]]:
         """What a file includes, each with the folder that the name is read from."""
@@ -149,19 +151,26 @@ class Folder:
     def definitions(self) -> dict[str, str]:
         """The file of every module, package and interface."""
         found: dict[str, str] = {}
-        twice: dict[str, list[str]] = {}
         for name, source in self.sources.items():
             if not name.lower().endswith((".v", ".sv")):
                 continue
             for one in {*(module.name for module in source.modules), *source.shared}:
                 if one in found:
-                    twice.setdefault(one, [found[one]]).append(name)
+                    self.twice.setdefault(one, [found[one]]).append(name)
                 else:
                     found[one] = name
-        for one, files in islice(sorted(twice.items()), 3):
-            self.notes.append(f"More than one file has the module {one}: {', '.join(files[:4])}. "
-                              f"{files[0]} is filled in.")
         return found
+
+    def name_doubles(self) -> None:
+        """Say which file was taken for a module of several files. Tests often have one name, for
+        example testbench, and there none is left out: each design gets the one that uses it."""
+        tests = {(module.name, module.file) for module in self.roots(test=True)}
+        doubles = [(one, files) for one, files in sorted(self.twice.items())
+                   if not all((one, file) in tests for file in files)]
+        for one, files in doubles[:3]:
+            taken = "" if (one, files[0]) in tests else f" {files[0]} is filled in."
+            self.notes.append(f"More than one file has the module {one}: "
+                              f"{', '.join(files[:4])}.{taken}")
 
     def home(self, module: str, name: str) -> str | None:
         """The file that gives a module to the file ``name``: one that it includes comes first."""
@@ -211,12 +220,13 @@ class Folder:
         return order
 
     def roots(self, test: bool) -> list[Module]:
-        """The modules of the design, or of the tests, that no other one of them uses."""
+        """The modules of the design, or of the tests, that no other one of them uses. Several tests
+        may have one name: all of them count, not only the one that was read first."""
         files = [name for name, source in self.sources.items() if source.test == test]
         used = {one.module for name in files for module in self.sources[name].modules
                 for one in module.instances if one.module != module.name}
         return [module for name in files for module in self.sources[name].modules
-                if module.name not in used and self.where.get(module.name) == name
+                if module.name not in used and (test or self.where.get(module.name) == name)
                 and WORD.fullmatch(module.name)]
 
     def tops(self) -> list[Module]:
@@ -285,9 +295,16 @@ def proposal(folder: Folder, top: Module, benches: list[Module],
     design = {*sources, *folder.brings(sources)}
     testers = [bench for bench in benches if top.file in folder.closure(bench.file)
                and (bench.file != top.file or folder.tests_another(bench, bench.file))]
-    likely = {f"{top.name}_tb", f"tb_{top.name}", f"{top.name}_test"}
-    testers.sort(key=lambda bench: (bench.name.lower() not in {one.lower() for one in likely},
-                                    bool(bench.ports)))
+    likely = {f"{top.name}_tb".lower(), f"tb_{top.name}".lower(), f"{top.name}_test".lower()}
+    testers.sort(key=lambda bench: (
+        bench.name.lower() not in likely, bool(bench.ports),
+        # Of tests that this does not tell apart: the one that uses the design itself, then the
+        # one beside it.
+        top.name not in {one.module for one in bench.instances},
+        posixpath.dirname(bench.file) != posixpath.dirname(top.file)))
+    names = [bench.name for bench in testers]
+    called = [bench.name if names.count(bench.name) == 1 else f"{bench.name} ({bench.file})"
+              for bench in testers]
     tests = folder.without_included([name for name in folder.closure(testers[0].file)
                                      if name not in design], sources) if testers else []
     if any(folder.tests_another(module, top.file) for module in folder.sources[top.file].modules):
@@ -296,9 +313,8 @@ def proposal(folder: Folder, top: Module, benches: list[Module],
     elif not testers:
         notes.append("No testbench was found: the simulation has nothing that checks the design.")
     elif len(testers) > 1:
-        notes.append(f"More than one testbench uses {top.name}: "
-                     f"{', '.join(one.name for one in testers[:5])}. {testers[0].name} is "
-                     "filled in.")
+        notes.append(f"More than one testbench uses {top.name}: {', '.join(called[:5])}. "
+                     f"{called[0]} is filled in.")
     pending, texts, folders = [*sources, *tests], [], []
     while pending:  # what a header includes, too
         name = pending.pop(0)

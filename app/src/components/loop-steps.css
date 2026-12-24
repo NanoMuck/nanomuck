@@ -1,0 +1,9 @@
+/* The way of a loop in Problems and in the repair workbench: a short numbered list that leads from line to line. */
+.loop-steps { margin: 0 0 var(--sp-1); color: var(--muted); font-size: var(--fs-caption); }
+.loop-steps > summary { width: fit-content; cursor: pointer; }
+.loop-steps > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.loop-steps ol { margin: var(--sp-1) 0; padding-left: 2.2em; }
+.loop-steps li { padding: 2px 0; overflow-wrap: anywhere; }
+.loop-steps li > button { min-height: 24px; text-align: left; }
+.loop-steps .loop-place { margin-left: var(--sp-2); color: var(--muted); }
+.loop-steps p { margin: 0; }

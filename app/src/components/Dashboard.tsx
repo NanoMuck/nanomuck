@@ -5,7 +5,7 @@ import { PanelTools } from "./PanelTools";
 import { EarlierRunsNote } from "./EarlierRuns";
 import type { ChipGuideStage, ProjectOverview, ProjectResult, ResultState } from "../types";
 import type { Enabled } from "../ide/commands";
-import { effectiveState, TARGET_ROW, type NextStep } from "../ide/nextStep";
+import { effectiveState, TARGET_ROW, TIMING_ROW, type NextStep } from "../ide/nextStep";
 import { resultWord, type ResultWord } from "../ide/resultWords";
 import { Button, Chip, Loading, type DisabledState } from "../ui";
 import "./dashboard.css";
@@ -14,12 +14,14 @@ import { Clamp } from "./Prose";
 /** Passed needs a saved run record; the service reads "stale" when files or the run's settings digest differ. */
 export function resultChip(result: ProjectResult): ResultWord {
   const state = effectiveState(result);
-  return resultWord({ state: state === "passed" && !result.job ? "not_run" : state, checked: result.checked, status: result.state === "running" ? undefined : result.status });
+  return resultWord({ state: state === "passed" && !result.job ? "not_run" : state, checked: result.checked, status: result.state === "running" ? undefined : result.status, kind: result.kind, ending: result.ending });
 }
 
 /** Result-row button text. Only actions that really start a run may say "Run"; the rest open a view. */
 export function resultActionLabel(action: string, state: ResultState): string {
   if (action === "run.steps") return "Inspect";
+  if (action === "run.timing") return state === "not_run" ? "Check the timing" : "Check again";
+  if (action === "tools.timing") return "Show the paths";
   if (action === "run.simulate" || action === "run.build") return state === "not_run" ? "Run" : "Run again";
   return "Open";
 }
@@ -27,7 +29,20 @@ export function resultActionLabel(action: string, state: ResultState): string {
 /** The Journey's row when the next step belongs to no recorded result: setting up, watching, or the fabrication target. */
 function extraRowTitle(next: NextStep): string {
   if (next.row === TARGET_ROW) return "Fabrication target";
-  return next.state === "set-up-tools" ? "Tools" : next.state === "all-passed" ? "What comes next" : "Runs";
+  return next.state === "set-up-tools" ? "Tools" : next.state === "all-passed" ? "What comes next" : next.state === "add-files" ? "Circuit" : "Runs";
+}
+
+/** A step of a digital project whose part of the settings is not there yet. Its line shows where it comes in the order, and sets it up. */
+type Row = ProjectResult & { section?: "simulation" | "asic" };
+const BENCHES = ["simulation", "analog_simulation", "layout_verification"];
+/** The lines of the Journey in their order. The service reports only what the project declares; the times before the layout come from a field of their own. */
+export function journeyRows({ results, timingCheck, technology }: Pick<ProjectOverview, "results" | "timingCheck" | "technology">): Row[] {
+  const rows: Row[] = [...results], has = (...kinds: string[]) => results.some(result => kinds.includes(result.kind));
+  if (technology.top && !has(...BENCHES)) rows.unshift({ kind: "simulation", label: "RTL simulation", state: "not_run", section: "simulation", detail: "No test is set up yet. Name the file that tests your design." });
+  if (technology.top && !has("asic_flow", "analog_simulation", "layout_verification")) rows.push({ kind: "asic_flow", label: "ASIC build", state: "not_run", section: "asic", detail: "Not set up yet: it needs a process and a clock." });
+  const at = rows.findIndex(result => result.kind === "asic_flow");
+  if (timingCheck) rows.splice(at < 0 ? rows.length : at, 0, timingCheck);
+  return rows;
 }
 
 /** The project at a glance: the Journey list (every result with a distinct state, the next step highlighted),
@@ -44,9 +59,12 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
   onOpenLayout?: (job: string) => void;
 }) {
   if (!overview) return <div className="dashboard"><Loading label="Reading the project…" /></div>;
-  const resultAction = (result: ProjectResult) => result.kind === "simulation" ? "run.simulate" : result.kind === "asic_flow" ? (result.job && result.state !== "not_run" ? "run.steps" : "run.build") : result.job ? "run.open" : layoutRunOf(result.kind) ? "tools.layout" : result.kind === "analog_simulation" ? "tools.analog" : "tools.characterization";
+  const resultAction = (result: ProjectResult) => result.kind === TIMING_ROW ? (["review", "passed"].includes(result.state) ? "tools.timing" : result.state === "running" ? "panel.go.pipeline" : "run.timing") : result.kind === "simulation" ? "run.simulate" : result.kind === "asic_flow" ? (result.job && result.state !== "not_run" ? "run.steps" : "run.build") : result.job ? "run.open" : layoutRunOf(result.kind) ? "tools.layout" : result.kind === "analog_simulation" ? "tools.analog" : "tools.characterization";
+  const rows = journeyRows(overview);
+  // A timing file with a clock of its own counts more than the settings.
+  const clockNs = overview.technology.clock?.source === "sdc" ? overview.technology.clock.periodNs : overview.technology.clockNs;
   const pointed = next.state !== "reading" && next.state !== "unread" && next.state !== "no-project";
-  const nextResult = pointed ? overview.results.find(result => result.kind === next.row) : undefined;
+  const nextResult = pointed ? rows.find(result => result.kind === next.row) : undefined;
   const extra = pointed && !nextResult;
   const cannot: DisabledState = nextReason === true ? {} : { disabled: true, disabledReason: nextReason };
   const nextButton = <Button variant="secondary" size={28} data-testid="journey-next" onClick={onNext} {...cannot}>{next.label}</Button>;
@@ -64,16 +82,16 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
     <section className="dash-section dash-journey" aria-label="Journey">
       <div className="dash-section-head"><h2>Journey</h2><span className="dash-links"><button className="link" onClick={() => onAction("tools.characterization")}>Verify &amp; characterize</button><button className="link" onClick={() => onOpenProblems()}>Open Problems</button></span></div>
       <EarlierRunsNote count={overview.earlierRuns ?? 0} onShow={() => onAction("run.outputs", { job: "all" })} />
-      {overview.results.length === 0 && !extra ? <p className="muted">Nothing to run yet: add RTL, simulation or ASIC settings in Project settings.</p> :
+      {rows.length === 0 && !extra ? <p className="muted">Nothing to run yet: add RTL, simulation or ASIC settings in Project settings.</p> :
         <div className="dash-table-scroll"><table className="dash-results" role="table" aria-label="Journey">
           <thead className="dash-visually-hidden"><tr role="row">{["Check", "State", "Detail", "Run ID", "Actions"].map(name => <th key={name} role="columnheader" scope="col">{name}</th>)}</tr></thead>
-          <tbody>{next.row !== TARGET_ROW && extraRow}{overview.results.map((result) => {
-          const action = resultAction(result);
+          <tbody>{next.row !== TARGET_ROW && extraRow}{rows.map((result) => {
+          const action = result.section ? "project.settings" : resultAction(result);
           const isNext = result === nextResult;
           const why = !isNext ? notReady[action] : undefined;
           const whyId = why ? `journey-why-${result.kind}` : undefined;
           return <tr role="row" key={result.kind} className={isNext ? "dash-next-row" : undefined} aria-current={isNext ? "step" : undefined} data-testid={isNext ? "journey-next-row" : undefined}>
-            <td role="cell">{result.label} {isNext && nextPill}</td><td role="cell"><Chip {...resultChip(result)} /></td>
+            <td role="cell">{result.label} {isNext && nextPill}</td><td role="cell">{result.section ? <Chip status="not-run" label="Not set up" /> : <Chip {...resultChip(result)} />}</td>
             <td role="cell" className="dash-detail">{/* P14: a failed run's own sentence is a finding (Problems, Evidence); the Journey owns the state. */}{resultChip(result).status !== "failed" && result.detail}{isNext && <small className="dash-next-why">{next.detail}</small>}</td>
             <td role="cell">{result.job && <code>{result.job}</code>}</td>
             <td role="cell" className="dash-result-actions">{result.job && result.state !== "not_run" && result.state !== "running" && <>
@@ -82,7 +100,7 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
                 : <button onClick={() => onAction("run.log")} title="This run recorded no waveform. Open what the simulator said">Open log</button>)}
               {result.layout && onOpenLayout && <button onClick={() => onOpenLayout(result.job!)} title="Open the layout (GDS) this build made">Layout</button>}
               <button onClick={() => onAction("run.outputs", { job: result.job })} title="Every log, report, netlist, waveform and layout this run recorded">Outputs</button></>}
-              {isNext ? nextButton : action && <button disabled={Boolean(why)} title={why} aria-describedby={whyId} onClick={() => onAction(action, action === "tools.layout" ? { layoutRun: layoutRunOf(result.kind) } : { job: result.job })}>{resultActionLabel(action, result.state)}</button>}
+              {isNext ? nextButton : action && <button disabled={Boolean(why)} title={why} aria-describedby={whyId} onClick={() => onAction(action, action === "tools.layout" ? { layoutRun: layoutRunOf(result.kind) } : result.section ? { section: result.section } : { job: result.job })}>{result.section ? "Set up" : resultActionLabel(action, result.state)}</button>}
               {why && <small className="dash-why"><span id={whyId}>{why}</span> <button type="button" className="link" onClick={onCheckTools}>Check again</button></small>}</td>
           </tr>;
         })}{next.row === TARGET_ROW && extraRow}</tbody></table></div>}
@@ -104,7 +122,7 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
           <dt>Top</dt><dd>{overview.technology.top ?? "—"}</dd>
           <dt>PDK</dt><dd>{overview.technology.pdk ?? "—"}</dd>
           <dt>Cells</dt><dd>{overview.technology.scl ?? "—"}</dd>
-          <dt>Clock</dt><dd>{overview.technology.clockNs ? `${overview.technology.clockNs} ns (${(1000 / overview.technology.clockNs).toFixed(2)} MHz)` : "—"}</dd>
+          <dt>Clock</dt><dd>{clockNs ? `${clockNs} ns (${(1000 / clockNs).toFixed(2)} MHz)` : "—"}</dd>
         </dl>
       </div>
       </section>
@@ -113,7 +131,7 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
     <details className="dash-section dash-evidence">
       <summary>Evidence &amp; prerequisites</summary>
       <ol className="dash-guide">{overview.guide.map((stage: ChipGuideStage) => <li key={stage.number} className={`guide-${stage.status}`}>
-        <span className="dash-guide-status">{stage.number.toString().padStart(2, "0")} · {stage.status.replace("_", " ")}</span><strong>{stage.title}</strong><small><Clamp text={stage.detail} label={`About step ${stage.number}`} docs="firstChip" /></small>{stage.action && <button onClick={() => onAction(stage.action!)}>Open step →</button>}
+        <span className="dash-guide-status">{stage.number.toString().padStart(2, "0")} · {stage.status.replace("_", " ")}</span><strong>{stage.title}</strong><small><Clamp text={stage.detail} label={`About step ${stage.number}`} docs="firstChip" /></small>{stage.action && <button onClick={() => stage.section ? onAction(stage.action!, { section: stage.section }) : onAction(stage.action!)}>Open step →</button>}
       </li>)}</ol>
     </details>
 

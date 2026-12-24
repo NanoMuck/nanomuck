@@ -42,7 +42,7 @@
 
 /* A panel whose tools are below the strip: the row on top, the panel's content in what is left. */
 .tile-content.with-tools { display: flex; flex-direction: column; }
-.tile-content.with-tools > :not(.tile-tools-row) { flex: 1 1 0; min-height: 0; }
+.tile-content.with-tools > :not(.tile-tools-row, .timing-file-note, .file-gone) { flex: 1 1 0; min-height: 0; }
 /* Focus the app moved there itself (a project loaded) draws no ring; focus a person moves does. */
 .tile-content[data-quiet-focus]:focus-visible { outline: none; }
 

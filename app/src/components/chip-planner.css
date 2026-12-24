@@ -8,3 +8,9 @@
 .chip-planner .chip-drive { margin-top: var(--sp-1); }
 .chip-planner .chip-table input[aria-invalid="true"] { border-color: var(--danger); }
 .chip-planner .chip-table tr:has(+ .chip-name-problem) > td { border-bottom: 0; }
+/* Whether the pads fit stands beside the size: on a small window the box with all the details is further down the page. */
+.chip-planner .chip-size-verdict { display: flex; align-items: center; gap: var(--sp-1); margin: var(--sp-2) 0 0; color: var(--ok); font-weight: 600; }
+.chip-planner .chip-size-verdict[data-fits="false"] { color: var(--danger); }
+.chip-planner .chip-size-verdict svg { flex: none; }
+.chip-planner .chip-sizes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.chip-planner .chip-sizes small { flex-basis: 100%; }

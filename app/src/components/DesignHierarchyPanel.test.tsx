@@ -73,6 +73,45 @@ describe("design hierarchy panel", () => {
     expect(bare.querySelector(".hier-no-test")!.textContent).toBe("No test is set in Project settings, so this view starts at the design.");
   });
 
+  it("never tells anybody to remove modules: the one above the top is among them when the top is wrong", async () => {
+    vi.mocked(api.designHierarchy).mockResolvedValue({ ...data, unused: ["manycore", "spare"] });
+    const host = await mount(<DesignHierarchyPanel project={project} onOpenSource={vi.fn()} onClose={vi.fn()} />);
+    expect(host.querySelector(".hier-unused")!.textContent).toBe("chip_core does not use these modules, so they are not checked and not built: manycore, spare. If one of them is your whole design, choose it as Top module in Project settings. If not, you can leave them.");
+    expect(host.textContent).not.toMatch(/remove them|instantiate them/i);
+    const tested = { ...project, descriptor: { ...project.descriptor, simulation: { engine: "verilator", top: "chip_tb", trace: true } } } as ProjectInfo;
+    await act(async () => { root!.render(<DesignHierarchyPanel project={tested} onOpenSource={vi.fn()} onClose={vi.fn()} />); });
+    vi.mocked(api.designHierarchy).mockResolvedValue({ ...data, view: "simulation", top: "chip_tb", unused: ["manycore"] });
+    await act(async () => { button(host, "Simulation view").click(); });
+    expect(host.querySelector(".hier-unused")!.textContent).toBe("The test chip_tb does not use these modules, so this simulation does not test them: manycore. If you want them tested, choose another test in Project settings. If not, you can leave them.");
+  });
+
+  it("opens the copy that the simulation uses when two files have a module of one name, and says which", async () => {
+    const twice = { ...project, descriptor: { ...project.descriptor, design: { top: "cpu", sources: ["src/cpu.v", "src/alu.v", "src/alu_new.v"], testbenches: [] } } } as ProjectInfo;
+    const answer = (file: string, line: number): DesignHierarchy => ({ ...data, top: "cpu", warnings: ["Two files have alu."], // the words are for people: the names come from the field
+      problems: [{ severity: "warning", message: "Two files have alu.", choose: { module: "alu", files: ["src/alu.v", "src/alu_new.v"], used: "src/alu.v", also: {} } }],
+      tree: leaf("cpu", "cpu", { file: "src/cpu.v", line: 1, instantiatedAt: null, children: [leaf("cpu.u_alu", "alu", { file, line })] }) });
+    for (const [file, line, at] of [["src/alu.v", 3, 3], ["src/alu_new.v", 9, 1]] as const) { // the index names the first copy, or another one as it once did
+      vi.mocked(api.designHierarchy).mockResolvedValue(answer(file, line));
+      const onOpenSource = vi.fn(), host = await mount(<DesignHierarchyPanel project={twice} onOpenSource={onOpenSource} onClose={vi.fn()} />);
+      expect(host.querySelector(".hier-copies")).toBeNull(); // cpu itself stands in one file
+      await act(async () => { button(host, "u_alu").click(); });
+      expect(host.querySelector(".hier-copies")!.textContent).toBe("Two files have a module alu: src/alu.v, src/alu_new.v. Verilator uses the one in src/alu.v, the first in your list of files. Icarus Verilog and a chip build stop at this. Take the other file out of Circuit files in Project settings.");
+      await act(async () => { button(host, "Open definition").click(); });
+      expect(onOpenSource).toHaveBeenCalledWith("src/alu.v", at);
+      await act(async () => root!.unmount()); document.body.innerHTML = "";
+    }
+    root = null;
+  });
+
+  it("is not green while a module above the top is left out, and says so", async () => {
+    const said = "The top module is chip_core, but chip uses it.";
+    vi.mocked(api.designHierarchy).mockResolvedValue({ ...data, unused: ["chip"], above: ["chip"], problems: [{ severity: "warning", message: said, useTop: { at: "design.top", names: ["chip"] } }] });
+    const host = await mount(<DesignHierarchyPanel project={project} onOpenSource={vi.fn()} onClose={vi.fn()} />);
+    expect(host.querySelector(".hier-ok")).toBeNull();
+    expect(host.querySelector(".hier-issues")!.textContent).toBe(said);
+    expect(host.querySelector(".hier-unused"), "not said twice").toBeNull();
+  });
+
   it("takes an answer only for the view that is chosen when it comes", async () => {
     const answers: { view: string; give: (next: DesignHierarchy) => void; fail: (reason: Error) => void }[] = [];
     vi.mocked(api.designHierarchy).mockImplementation((_, view) => new Promise((give, fail) => { answers.push({ view: view!, give, fail }); }));

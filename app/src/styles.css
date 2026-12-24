@@ -1185,6 +1185,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .native-gate-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--sp-2); margin-left: auto; color: var(--muted); font-size: var(--fs-caption); }
 .native-gate-controls label { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
 .native-gate-controls select { width: 190px; height: var(--h-ctl); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel); color: var(--text); font: var(--fs-caption) var(--font-mono); }
+.native-gate-find { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .native-gate-find input { box-sizing: border-box; width: 230px; height: var(--h-ctl); padding: 0 var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel); color: var(--text); font: var(--fs-caption) var(--font-mono); } .native-gate-intro .native-gate-many { color: var(--warn); }
 .native-gate-controls button, .native-gate-intro button { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
 .native-gate-controls button:disabled, .native-gate-intro button:disabled { opacity: .4; cursor: default; }
 .native-gate-controls button.link, .native-gate-intro button.link { height: auto; min-height: 0; padding: 0; border: 0; background: none; color: var(--info); text-decoration: underline; }
@@ -1228,6 +1229,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .handoff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-4); }
 /* The dialog shell is ui/Modal (scrim, width, header, close, footer). .project-settings is the wrapper of what is inside it; the rules below style that content. */
 .project-settings { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; color: var(--text); }
+.project-settings > .runtime-body:focus { outline: none; }
 .dialog-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
 .dialog-bar > small, .dialog-bar > .experiments-subtitle { flex: 1 1 240px; margin: 0; }
 .ui-modal-body .runtime-body, .ui-modal-body .eng-body { padding: 0; overflow: visible; }
@@ -1622,7 +1624,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .statusbar .status-design.issues { color: var(--warn); }
 .statusbar .status-design.clean { color: var(--ok); }
 .statusbar .status-design:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.flow-recheck { margin-top: var(--sp-2); align-self: flex-start; }
+.flow-error > .ui-btn { margin-top: var(--sp-1); align-self: flex-start; }
 .image-view .layout-scroll img { image-rendering: auto; background: repeating-conic-gradient(var(--panel-3) 0% 25%, var(--panel-2) 0% 50%) 50% / 16px 16px; }
 .remember-folder { display: flex !important; flex-direction: row !important; align-items: center; gap: var(--sp-2); font-size: var(--fs-caption); color: var(--muted); }
 .key-parameters { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--border); font-size: var(--fs-caption); }

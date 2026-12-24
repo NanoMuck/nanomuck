@@ -31,6 +31,13 @@ it("shows saved CPU settings under the names on the screen, saves a changed one 
   } finally { await act(async () => root.unmount()); }
 });
 
+it("says what was open when the build began", async () => {
+  const text = "The module alu stands in rtl/alu.v and rtl/alu_new.v with different text. This run used rtl/alu.v.";
+  const job = { id: "asic-1", kind: "asic_flow", status: "running", stage: "work", progress: 0.1, createdAt: "2026-12-23T10:00:00Z", startedAt: null, completedAt: null, stages: [], logs: [], artifacts: [], remarks: [{ id: "double", text }] } as unknown as Job;
+  await mount(<FlowPanel tool={null} job={job} asic={asic} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} />);
+  expect(document.body.textContent).toContain(text);
+});
+
 type Asic = Parameters<typeof FlowPanel>[0]["asic"];
 const field = (name: string, host: ParentNode = document) => host.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
 const button = (text: string) => [...document.querySelectorAll("button")].find(item => item.textContent === text)!;
@@ -111,6 +118,11 @@ it("reads a clock with a comma, and says why the constraints cannot be applied",
   expect(why()).toBe("Clock period: Enter a number.");
   await typeText(field("Clock period"), "0");
   expect(why()).toBe("Clock period: More than 0 ns.");
+  await typeText(field("Clock period"), "25 M"); // half typed: the frequency of the old number does not stand below it
+  expect(document.querySelector(".clock-note")?.textContent ?? "").not.toContain("= 100 MHz");
+  await typeText(field("Clock period"), "25 MHz");
+  expect(document.querySelector(".clock-note")!.textContent).toContain("= 25 MHz");
+  expect(document.querySelector(".ui-field-said")!.textContent).toBe("25 MHz = 40 ns");
   await typeText(field("Clock period"), "10,5");
   expect(field("Clock period").value).toBe("10,5");
   await typeText(field("X min"), "-1");
@@ -159,6 +171,41 @@ it("says that a build stopped in words, opens its evidence, and lists the layout
   } finally { await act(async () => root.unmount()); }
 });
 
+it("opens Chip & pads from a build that the plan of the chip has stopped", async () => {
+  const command = vi.fn();
+  const message = "Chip plan: The pads clk_pad and rst_pad would overlap at the bottom left corner: a pad reaches further into the chip than the corner cell does. 1360 by 1360 µm is large enough for these pads: type it in Chip & pads, or press Fit die to pads there.";
+  const job = { id: "asic-1", kind: "asic_flow", status: "failed", stage: "lint", progress: 0, createdAt: "2026-12-01T10:00:00Z", startedAt: null, completedAt: null, logs: [], stages: [], metrics: null, buildEvidence: null, artifacts: [],
+    errorDetails: { stage: "lint", tool: "librelane", message, category: "configuration", rawLogReference: "", action: "tools.chip" } } as unknown as Job;
+  const draw = (shown: Job) => <FlowPanel tool={null} job={shown} asic={asic} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} onOpenEvidence={vi.fn()} onOpenChip={command} />;
+  const { rerender } = await mount(draw(job));
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>(".flow-error button")];
+  expect(document.querySelector(".flow-error")!.textContent).toContain("1360 by 1360 µm is large enough");
+  expect(buttons().map(item => item.textContent)).toEqual(["Open Chip & pads", "Open evidence"]);
+  // A bare button takes the red of the box for its text and the grey of the browser below it: not to be read in the dark theme.
+  expect(buttons().map(item => [item.className, item.dataset.variant, item.dataset.size])).toEqual(Array(2).fill(["ui-btn", "secondary", "28"]));
+  await click(buttons()[0]!);
+  expect(command).toHaveBeenCalledOnce();
+  await rerender(draw({ ...job, errorDetails: { ...job.errorDetails!, action: null } }));
+  expect(buttons().map(item => item.textContent)).toEqual(["Open evidence"]);
+});
+
+it("checks an old verdict again from the red box, and says why it waits", async () => {
+  const again = vi.fn();
+  const job = { id: "asic-1", kind: "asic_flow", status: "failed", stage: "lint", progress: 1, createdAt: "2026-12-01T10:00:00Z", startedAt: null, completedAt: null, logs: [], stages: [], metrics: null, buildEvidence: null, artifacts: [],
+    errorDetails: { stage: "lint", tool: "librelane", message: "Not accepted", category: "evidence", rawLogReference: "" } } as unknown as Job;
+  const draw = (checking: string | null) => <FlowPanel tool={null} job={job} asic={asic} busy={false} checking={checking} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} onRecheck={again} />;
+  const { rerender } = await mount(draw(null));
+  const button = () => document.querySelector<HTMLButtonElement>(".flow-error button")!;
+  expect([button().textContent, button().dataset.variant]).toEqual(["Check again", "secondary"]);
+  expect(button().title).toContain("Nothing is rerun");
+  await click(button());
+  expect(again).toHaveBeenCalledExactlyOnceWith(job);
+  await rerender(draw("asic-1"));
+  await click(button());
+  expect(again).toHaveBeenCalledOnce();
+  expect(describedBy(button())).toEqual(["The check is running."]);
+});
+
 it("folds the reports of a build by their timing case, so that no two outputs read alike", async () => {
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -179,6 +226,18 @@ it("folds the reports of a build by their timing case, so that no two outputs re
     await act(async () => buttons.find(item => item.textContent!.startsWith("max.rpt") && item.textContent!.includes("ff_n40C"))!.click());
     expect(open).toHaveBeenCalledWith(job, reports[4]);
   } finally { await act(async () => root.unmount()); }
+});
+
+it("offers no size of its own for the chip, and says that the build chooses one without it", async () => {
+  const applied = await open(asic);
+  const sizing = document.querySelector(".flow-sizing")!;
+  expect(sizing.textContent).toContain("The build chooses the size from your circuit");
+  await click(sizing.querySelector("input")!);
+  expect(["X min", "Y min", "X max", "Y max"].map(name => field(name).value)).toEqual(["0", "0", "", ""]);
+  expect([button("Apply constraints").disabled, button("Apply constraints").title]).toEqual([true, "X max: Enter a number."]);
+  await typeText(field("X max"), "300"); await typeText(field("Y max"), "250");
+  await click(button("Apply constraints"));
+  expect(applied).toHaveBeenLastCalledWith({ clockPeriodNs: asic.clock.periodNs, dieArea: [0, 0, 300, 250] });
 });
 
 it("tells the window while a clock, a die or a CPU number is typed and not applied", async () => {

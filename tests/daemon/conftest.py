@@ -21,6 +21,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
+import pytest
+
 os.environ.setdefault("NANOMUCK_ALLOWED_HOSTS", "testserver")
 # Set before any test module imports the service (app/playwright.config.ts uses the same name).
 if os.environ.get("NANOMUCK_NATIVE_TESTS") != "1":
@@ -31,3 +33,13 @@ atexit.register(shutil.rmtree, SESSION_PROFILE, ignore_errors=True)
 for _name, _folder in (("LOCALAPPDATA", "local"), ("NANOMUCK_SETTINGS_DIR", "settings")):
     (SESSION_PROFILE / _folder).mkdir()
     os.environ[_name] = str(SESSION_PROFILE / _folder)
+
+
+@pytest.fixture(autouse=os.environ.get("NANOMUCK_NATIVE_TESTS") != "1")
+def linux_is_awake(monkeypatch) -> None:
+    """The one small question before all others has tests of its own (test_first_question.py)."""
+    from nanomuckd.runtime import wsl
+
+    monkeypatch.setattr(wsl.FirstQuestion, "FRESH", float("inf"))
+    monkeypatch.setattr(wsl, "first_question", wsl.FirstQuestion())
+    wsl.first_question.answered(0.0)

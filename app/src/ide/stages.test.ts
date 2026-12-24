@@ -48,6 +48,20 @@ describe("the marks come from saved run records only", () => {
     expect(statuses({ runs: [run("asic_flow", "succeeded", { accepted: false })] }).build).toBe("needs-review");
     expect(statuses({ runs: [run("asic_flow", "succeeded", { partial: true })] }).build).toBe("needs-review");
   });
+  it("a build that missed a limit where it is only analysed is completed, and its state is not changed", () => {
+    const build = run("asic_flow", "succeeded", { accepted: true, missed: true });
+    const mark = stageMarks(evidence({ runs: [build], results: [{ kind: "asic_flow", job: build.id, state: "passed" }] })).build; // the findings were accepted
+    expect(mark).toEqual({ status: "passed", detail: "The last build completed: its enforced checks passed. A case that is only analysed missed a limit." });
+  });
+  it("the word beside the stage says which of these it is", () => {
+    const word = (stage: "write" | "build" | "review", given: Partial<StageEvidence>) => stageLabel(stageDef(stage), stageMarks(evidence(given))[stage]);
+    const lint = run("rtl_lint", "succeeded"), held = { runs: [run("asic_flow", "succeeded", { accepted: false })] };
+    expect(word("write", { runs: [lint], results: [{ kind: "rtl_lint", job: lint.id, state: "review", detail: "RTL lint found 13 warnings." }] })).toBe("Write, warnings");
+    expect(word("build", held)).toBe("Build, not accepted");
+    expect(word("review", held)).toBe("Review, not accepted");
+    expect(word("review", { ...held, findings: 2 })).toBe("Review, needs review");
+    expect(word("build", { runs: [run("asic_flow", "succeeded", { partial: true })] })).toBe("Build, only in part");
+  });
   it("Review follows the latest build: nothing before one, needs review after a failure or a finding, Passed when it has none", () => {
     expect(statuses({ runs: [run("asic_flow", "running")] }).review).toBe("none");
     expect(statuses({ runs: [run("asic_flow", "cancelled")] }).review).toBe("none");
@@ -72,13 +86,18 @@ describe("the overview says which run counts and what it is worth", () => {
     expect(stageMarks(evidence({ runs: [stopped, good], results: [{ kind: "asic_flow", job: good.id, state: "passed" }] })).build).toEqual({ status: "passed", detail: "The last build passed." });
     expect(statuses({ runs: [stopped, good] }).build).toBe("passed");
   });
+  it("a digital test that ended by itself and printed FAIL failed, and one that said nothing did not pass", () => {
+    const sim = run("simulation", "succeeded"), said = (state: "passed" | "failed", checked: boolean, detail: string) => stageMarks(evidence({ runs: [sim], results: [{ kind: sim.kind, job: sim.id, state, checked, detail }] })).simulate;
+    expect(said("failed", true, "The test says that it failed: FAIL 3 of 8.")).toEqual({ status: "failed", detail: "The test says that it failed: FAIL 3 of 8." });
+    expect(said("passed", false, "Finished. The test did not say whether it passed.")).toEqual({ status: "not-run", label: "Finished", detail: "Finished. The test did not say whether it passed." });
+  });
   it("a run that compared nothing is Finished, and one that broke a limit failed", () => {
     const spice = run("analog_simulation", "succeeded"), said = (state: "passed" | "failed" | "review", checked: boolean, detail: string) => stageMarks(evidence({ runs: [spice], results: [{ kind: spice.kind, job: spice.id, state, checked, detail }] })).simulate;
     const free = said("passed", false, "Finished. The project has no limits, so nothing was checked.");
     expect(free).toEqual({ status: "not-run", label: "Finished", detail: "Finished. The project has no limits, so nothing was checked." });
     expect(stageLabel(stageDef("simulate"), free)).toBe("Simulate, finished");
     expect(said("failed", true, "1 of 2 limits failed.")).toEqual({ status: "failed", detail: "1 of 2 limits failed." });
-    expect(said("review", true, "2 crossings to review.")).toEqual({ status: "needs-review", detail: "2 crossings to review." });
+    expect(said("review", true, "1 of 2 limits passed.")).toEqual({ status: "needs-review", label: "Limits not met", detail: "1 of 2 limits passed." });
   });
 });
 
@@ -168,6 +187,38 @@ describe("only the project's own runs decide Build and Simulate (ux-1)", () => {
     expect(statuses({ runs: [monte, bench], results: [stale("simulation", bench.id), result("monte_carlo", monte.id, "passed")] }).simulate).toBe("out-of-date");
     const newer = run("simulation", "succeeded", {}, at("11"));
     expect(statuses({ runs: [newer, monte], results: [result("simulation", newer.id, "passed"), stale("monte_carlo", monte.id)] }).simulate).toBe("passed");
+  });
+  describe("a project with a digital and an analog half", () => {
+    const digital = run("simulation", "succeeded", {}, at("11")), spice = (status = "succeeded") => run("analog_simulation", status, {}, at("10"));
+    const both = (runs: StageEvidence["runs"], ...results: ReturnType<typeof result>[]) => stageMarks(evidence({ runs, results: [result("simulation", digital.id, "passed"), ...results] })).simulate;
+    it("a SPICE run that checked nothing is not covered by the passed digital test", () => {
+      const free = spice(), mark = both([digital, free], result("analog_simulation", free.id, "passed", { checked: false, detail: "The simulation finished. The project has no limits, so nothing was checked." }));
+      expect(mark).toEqual({ status: "not-run", label: "Finished", detail: "The last SPICE simulation finished, but nothing in it was checked." });
+      expect(stageLabel(stageDef("simulate"), mark)).toBe("Simulate, finished");
+    });
+    it("nor is one that missed a limit, failed, was stopped or was never started", () => {
+      const missed = spice();
+      expect(both([digital, missed], result("analog_simulation", missed.id, "review", { detail: "1 of 2 limits passed." }))).toEqual({ status: "needs-review", label: "Limits not met", detail: "1 of 2 limits passed." });
+      const failed = spice("failed");
+      expect(both([digital, failed], result("analog_simulation", failed.id, "failed")).status).toBe("failed");
+      const none = { kind: "analog_simulation", state: "not_run" as const };
+      expect(both([digital], none as never)).toEqual({ status: "not-run", detail: "The SPICE simulation has not run yet." });
+      expect(both([digital, spice("cancelled")], none as never)).toEqual({ status: "not-run", detail: "The last SPICE simulation was cancelled before it finished." });
+    });
+    it("the same holds for a digital test that is missing beside a passed SPICE run", () => {
+      const good = spice();
+      expect(stageMarks(evidence({ runs: [good], results: [result("analog_simulation", good.id, "passed"), { kind: "simulation", state: "not_run" } as never] })).simulate).toEqual({ status: "not-run", detail: "The digital simulation has not run yet." });
+    });
+    it("both passed is passed, and a half that nobody has started leaves the first sentence as it was", () => {
+      const good = spice();
+      expect(both([digital, good], result("analog_simulation", good.id, "passed")).status).toBe("passed");
+      const waits = [{ kind: "simulation", state: "not_run" }, { kind: "analog_simulation", state: "not_run" }] as never;
+      expect(stageMarks(evidence({ results: waits })).simulate).toEqual({ status: "not-run", detail: "No simulation is recorded yet." });
+    });
+  });
+  it("a draft that a tool wrote beside a passed test checks nothing and takes nothing away", () => {
+    const bench = run("simulation", "succeeded", {}, at("09")), draft = run("digital_verification", "succeeded", {}, at("10"));
+    expect(statuses({ runs: [draft, bench], results: [result("simulation", bench.id, "passed"), result("digital_verification", draft.id, "passed", { checked: false })] }).simulate).toBe("passed");
   });
   it("a cancelled extra run proves nothing and hides no pass", () => {
     expect(statuses({ runs: [run("monte_carlo", "cancelled", {}, at("12")), run("simulation", "succeeded")] }).simulate).toBe("passed");

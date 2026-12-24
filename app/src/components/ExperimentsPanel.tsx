@@ -6,8 +6,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { api } from "../api/client";
 import { Button, EmptyState, Modal, NumberInput, useNumberProblems } from "../ui";
 import {
-  EVIDENCE_LABELS, LIVE_STATUSES, STATUS_LABELS, artifactSummary, baselineCandidate, candidateProblem, formatDelta, formatMetric, formatSetting,
-  groupArtifacts, measurement, splitColumns, metricDelta, parseCandidateValues, shortHash, statusCounts,
+  EVIDENCE_LABELS, LIVE_STATUSES, STATUS_LABELS, artifactSummary, baselineCandidate, candidateProblem, clockSaid, formatDelta, formatMetric, formatSetting,
+  groupArtifacts, measurement, splitColumns, metricDelta, parseCandidateValues, shortHash, statusCounts, valueKind,
 } from "../experiments/format";
 import type {
   AnalogMeasurementSpec, Experiment, ExperimentCandidate, ExperimentCatalogue, ExperimentPlan, ExperimentRequest,
@@ -154,14 +154,14 @@ function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project
     if (!workflow || !workflowId) return null;
     const parameters = workflow.parameters.filter((parameter) => enabled[parameter.id] && parameter.applicable).map((parameter) => ({
       id: parameter.id,
-      values: parameter.kind === "enum" ? (choices[parameter.id] ?? []) : parseCandidateValues(texts[parameter.id] ?? "", parameter.kind),
+      values: parameter.kind === "enum" ? (choices[parameter.id] ?? []) : parseCandidateValues(texts[parameter.id] ?? "", valueKind(parameter)),
     }));
     return { descriptorPath: project.descriptorPath, name: name.trim(), workflow: workflowId, parameters, includeBaseline, maxRuns, measurements: workflowId === "analog" ? measurements : [] };
   }, [workflow, workflowId, enabled, choices, texts, project.descriptorPath, name, includeBaseline, maxRuns, measurements]);
 
   // Nothing is sent while a number is wrong or can mean two things.
   const doubtful = workflow?.parameters.filter((parameter) => enabled[parameter.id] && parameter.applicable && parameter.kind !== "enum").map((parameter) => {
-    const said = candidateProblem(texts[parameter.id] ?? "", parameter.kind);
+    const said = candidateProblem(texts[parameter.id] ?? "", valueKind(parameter));
     return said && `${parameter.label}: ${said}`;
   }).find(Boolean) ?? null;
   const problem = doubtful ?? numbers.reason;
@@ -216,7 +216,8 @@ function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project
               const current = choices[parameter.id] ?? [];
               setChoices({ ...choices, [parameter.id]: event.target.checked ? [...current, option] : current.filter((item) => item !== option) });
             }} />{option}</label>)}</div>
-            : <input aria-label={`${parameter.label} candidates`} placeholder={parameter.kind === "number" ? "e.g. 35, 45, 55" : "e.g. 5m, 10m"} value={texts[parameter.id] ?? ""} onChange={(event) => setTexts({ ...texts, [parameter.id]: event.target.value })} />)}
+            : <><input aria-label={`${parameter.label} candidates`} placeholder={valueKind(parameter) === "clock" ? "e.g. 20 ns, 25 MHz" : parameter.kind === "number" ? "e.g. 35, 45, 55" : "e.g. 5m, 10m"} value={texts[parameter.id] ?? ""} onChange={(event) => setTexts({ ...texts, [parameter.id]: event.target.value })} />
+              {valueKind(parameter) === "clock" && <span aria-live="polite" className="ui-field-said">{clockSaid(texts[parameter.id] ?? "")}</span>}</>)}
         </div>)}
       </fieldset>}
       {workflow?.id === "analog" && <fieldset><legend>Measurements</legend>

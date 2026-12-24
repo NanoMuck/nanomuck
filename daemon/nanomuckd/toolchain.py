@@ -36,7 +36,7 @@ class ToolchainService:
         self.runtime = runtime
 
     async def status(self) -> ToolchainStatus:
-        runtime_status = self.runtime.status()
+        runtime_status = await asyncio.to_thread(self.runtime.status)
 
         async def probe(tool_id: str, name: str, domain: str) -> ToolProbe:
             if runtime_status.status == "available":

@@ -96,6 +96,7 @@ drive real tools through NanoMuck's own code paths are opt-in:
 | `NANOMUCK_NATIVE_TESTS=1` | Native digital tests (Yosys, Verilator) | Tools on `PATH` (Linux CI installs them) |
 | `NANOMUCK_SKY130_TESTS=1` | `tests/daemon/test_native_integration.py`: LibreLane variable catalogue, terminal bridge, Yosys core-port elaboration, structural CDC, GF180/IHP transistor models at every corner | LibreLane, Yosys and SKY130A in the detected runtime (managed WSL on Windows, native on Linux) |
 | `NANOMUCK_SKY130_TESTS=1` | `tests/daemon/test_newer_magic.py`: the Magic that draws GF180MCU, its path, the resistor marks, one layout check | As above, one chip build for wafer.space done before, and `NANOMUCK_NATIVE_TESTS=1` too on Windows; otherwise its real-tool tests are skipped |
+| `NANOMUCK_SKY130_TESTS=1` | `tests/daemon/test_starter_timing.py`: the timing file of a new project through the timing step before layout, for each process | As above, and `NANOMUCK_NATIVE_TESTS=1` too on Windows. A process that is not installed is skipped |
 | `NANOMUCK_SLOW_TESTS=1` (with the above) | Full physical builds: partial digital build, Counter Chip Lab padframe build (`examples/chip-padframe`), the first-chip path (Tiny Tapeout SKY130 tile through precheck, export and repository checks), GF180 and IHP builds, Multi-block Lab (`examples/multi-block`), Chip Blocks Lab (`examples/chip-blocks`, blocks inside the pad ring), Tiny Tapeout GF180 and IHP tiles with their prechecks, wafer.space whole chip with its official precheck, ASAP7 through ORFS | Several minutes per build; the first precheck and ORFS run fetch pinned tools and PDK data once |
 
 Some of these examples are only in the source: the New project list does not offer them
@@ -106,7 +107,7 @@ On Linux, set `NANOMUCK_PDK_ROOT` when the PDK is not under `~/.ciel`.
 ```text
 # Windows (PowerShell), managed WSL runtime installed
 $env:NANOMUCK_NATIVE_TESTS="1"; $env:NANOMUCK_SKY130_TESTS="1"; $env:NANOMUCK_SLOW_TESTS="1"
-pytest tests/daemon/test_native_integration.py tests/daemon/test_newer_magic.py -v
+pytest tests/daemon/test_native_integration.py tests/daemon/test_newer_magic.py tests/daemon/test_starter_timing.py -v
 ```
 
 Before each release, run these on Windows + WSL and on native Linux, and record

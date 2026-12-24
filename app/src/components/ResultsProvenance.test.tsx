@@ -101,14 +101,27 @@ it("never says nothing matches above an earlier run that does, or asks to clear 
   expect(words(host)).toContain("Run a configured workflow or clear the filters.");
 });
 
-it("says that a chosen run wrote no files and where its log is", async () => {
+it("says that a chosen run has no files to show and where its log is", async () => {
   vi.mocked(api.listJobs).mockResolvedValue([
     { id: "sim-9", projectRoot: "D:/new/p", kind: "simulation", status: "failed", error: "It did not compile.", logs: ["%Error: a.sv:1"], startedAt: null, completedAt: null, artifacts: [] },
   ] as unknown as Job[]);
   const host = await mount(<ResultsBrowser root="D:/new/p" descriptorPath="D:/new/p/p.sbproj" filter={{ text: "", nonce: 1, runId: "sim-9" }} onOpen={() => {}} onPin={() => {}} />);
-  expect(words(host)).toContain("This run wrote no files. Its log is above: open Last lines of the log.");
+  expect(words(host)).toContain("This run has no files to show. Its log is above: open Last lines of the log.");
   expect(words(host.querySelector("details")!)).toContain("%Error: a.sv:1");
   expect(words(host)).not.toContain("clear the filters");
+});
+
+it("says of a stopped run what it left, and never that it wrote nothing", async () => {
+  const stopped = { id: "sim-9", projectRoot: "D:/new/p", kind: "simulation", status: "cancelled", error: "Cancelled by user", logs: [], startedAt: null, completedAt: null };
+  vi.mocked(api.listJobs).mockResolvedValue([{ ...stopped, artifacts: [] }] as unknown as Job[]);
+  const chosen = <ResultsBrowser root="D:/new/p" descriptorPath="D:/new/p/p.sbproj" filter={{ text: "", nonce: 1, runId: "sim-9" }} onOpen={() => {}} onPin={() => {}} />;
+  const without = await mount(chosen);
+  expect(words(without)).toContain("This run has no files to show. It was stopped. What it had written until then is in the project folder, in .wafersmith/runs/sim-9.");
+  expect(words(without)).not.toMatch(/wrote no files|No failure description/);
+  vi.mocked(api.listJobs).mockResolvedValue([{ ...stopped, artifacts: [{ name: "vga.vcd", path: ".wafersmith/runs/sim-9/vga.vcd", mediaType: "application/vnd.vcd", bytes: 4_441_113_315 }] }] as unknown as Job[]);
+  const kept = await mount(chosen);
+  expect(words(kept)).toContain("It was stopped. These files are from before the stop: they can be incomplete.");
+  expect(words(kept)).toContain("4.1 GB");
 });
 
 it("says nothing about the whole folder while one run is chosen", async () => {

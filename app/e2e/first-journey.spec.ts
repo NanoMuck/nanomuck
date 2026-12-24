@@ -224,7 +224,7 @@ test("a clock that is too fast: one click opens the timing report at the slack, 
 });
 
 for (const [what, kind, id, said, tried] of [
-  ["a build that stops at the lint step", "lint-failure", "asic-walk00000004", "1 Lint errors found.", "Run a simulation or RTL lint: they name the file and the line."],
+  ["a build that stops at the lint step", "lint-failure", "asic-walk00000004", "syntax error, unexpected always_ff", "Run a simulation or RTL lint: they name the file and the line."],
   ["a tool that was killed", "killed-tool", "asic-walk00000005", "Interrupted (SIGKILL)", "The usual reason is too little free memory: close other programs and build again."],
 ] as const) test(`${what}: one click opens the log line, with what to try`, async ({ page }) => {
   const made = await project(page, `Walk ${kind}`);

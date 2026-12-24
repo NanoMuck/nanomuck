@@ -2,10 +2,12 @@ import { When } from "./When";
 import { PanelTools } from "./PanelTools";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import { api } from "../api/client";
+import { built, missedBy, missedWords } from "../ide/buildWord";
 import { whenTitle } from "../ide/dates";
+import { notStarted } from "../ide/startQuestion";
 import { plural } from "../ide/diagnostics";
 import { askToStop } from "../ide/askToStop";
-import { resultWord, verdictOfResult } from "../ide/resultWords";
+import { endingOf, errorOf, resultWord, verdictOfResult } from "../ide/resultWords";
 import { runChip } from "../ide/runChip";
 import { checkCardShown, useCheckWish } from "../ide/checkWish";
 import { CHECK_NAMES, runChoices, runName, shortRunName } from "../ide/runName";
@@ -13,7 +15,9 @@ import type { Job, JobArtifact, ProjectInfo, ProjectResult } from "../types";
 import "./engineering-panels.css";
 import { Chip, Modal } from "../ui";
 import { CheckFindings } from "./CheckFindings";
+import { ProofReport } from "./ProofReport";
 import { Help } from "./FieldHelp";
+import { TimingCheck } from "./TimingCheck";
 import { TimingPaths, type Timing } from "./TimingPaths";
 import { RunOutputs } from "./RunOutputs";
 
@@ -68,10 +72,12 @@ interface CheckCard {
 }
 
 /** What a build's checks say, in one sentence; null for a run that recorded none. */
-function buildVerdict({ buildEvidence }: Job): string | null {
+function buildVerdict(job: Job): string | null {
+  const { buildEvidence } = job, missed = missedBy(job);
   if (!buildEvidence) return null;
   const open = buildEvidence.checks.filter(check => check.required && (check.status === "failed" || check.status === "missing")).map(check => check.label);
   if (open.length) return `Not passed yet: ${open.slice(0, 4).join(", ")}${open.length > 4 ? ` and ${open.length - 4} more` : ""}.`;
+  if (missed) return `Build completed. Enforced checks passed. Missed in cases that are only analysed: ${missedWords(missed)}. This is not the decision of a foundry or shuttle.`;
   return buildEvidence.accepted ? "Every required check passed. This is not the decision of a foundry or shuttle." : "The build was not accepted.";
 }
 /** The main numbers of a build, as the ASIC flow panel writes them. */
@@ -87,7 +93,7 @@ const message = (reason: unknown) => reason instanceof Error ? reason.message : 
  * it proves, what it does not, what it needs first, and links to its last saved run. Completed
  * runs are tool results to inspect, not passes; nothing here waives a finding. */
 export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, onSource, onNative, onTimingNative,
-  embedded, onSettings, onResults, initialTab, results = [] }: {
+  embedded, onSettings, onClock, onResults, initialTab, results = [], timingCheck, timingBlocked, onCheckTiming, timingFix }: {
   /** What the overview says of the current run of each check: the word on a card is the same as there. */
   results?: readonly ProjectResult[];
   project: ProjectInfo; beforeRun: () => Promise<void>;
@@ -97,10 +103,14 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
   /** Inline (docked tile) instead of a modal; never closes itself after navigating. */
   embedded?: boolean;
   /** Open Project settings at the section a missing prerequisite lives in. */
-  onSettings?: (section: SettingsSection) => void;
+  onSettings?: (section: SettingsSection, field?: string) => void;
+  /** Changes the period of the clock wherever it is written. */
+  onClock?: (periodNs: number) => void;
   /** Show a run's recorded outputs (Results library). */
   onResults?: (jobId: string) => void;
   initialTab?: CharacterizationTab;
+  /** The line "Timing before layout" of the overview, why such a check cannot start now, and what starts it. */
+  timingCheck?: ProjectResult | null; timingBlocked?: string | null; onCheckTiming?: () => void; timingFix?: { label: string; title: string; onPress: () => void } | null;
 }) {
   const descriptor = project.descriptor;
   const [tab, setTab] = useState<CharacterizationTab>(initialTab ?? (descriptor.design ? "digital" : "analog"));
@@ -143,7 +153,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
   const leave = () => { if (!embedded) onClose?.(); };
   const guard = async (label: string, work: () => Promise<void>) => {
     setBusy(label); setError(null);
-    try { await work(); } catch (reason) { setError(message(reason)); } finally { setBusy(null); }
+    try { await work(); } catch (reason) { if (!notStarted(reason)) setError(message(reason)); } finally { setBusy(null); }
   };
   const start = (kind: RunKind) => guard(kind, async () => {
     setSignoff(null);
@@ -166,7 +176,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     { id: "equivalence", tab: "digital", title: CHECK_NAMES.equivalence, what: "Compares your design with a reference, including supported mapped gates.",
       limits: "Checks function, not silicon timing.", tool: "yosys", action: "Run equivalence",
       needs: descriptor.digitalVerification?.equivalence ? undefined : { label: "a reference design (digitalVerification.equivalence)", section: "digitalVerification" }, run: () => void start("equivalence") },
-    { id: "cdc", tab: "digital", title: CHECK_NAMES.cdc, what: "Lists clock domains, crossings, asynchronous resets and candidate synchronizers.",
+    { id: "cdc", tab: "digital", title: CHECK_NAMES.cdc, what: "Finds signals, memories and resets that cross from one clock to another.",
       limits: "Structural only: not CDC signoff; metastability and protocol safety still need evidence.", tool: "yosys", action: "Run review",
       needs: design ? undefined : { label: "RTL sources (design)", section: "design" }, run: () => void start("cdc") },
     { id: "constraints", tab: "digital", title: CHECK_NAMES.constraints, what: "Drafts timing constraints from the ports and clock you configured.",
@@ -201,7 +211,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     const row = results.find(result => result.kind === RESULT_KIND[item.id]), part = row?.parts?.find(entry => entry.mode === item.id);
     const said = part ?? (row?.parts || !row?.job ? undefined : row.state === "stale" ? row : { ...row, ...verdictOfResult(row), detail: row.detail });
     const run = (said?.job && history.find(saved => saved.id === said.job)) || lastRun(item);
-    return run && { run, word: run.id === said?.job && said ? resultWord(said) : runChip(run), detail: run.id === said?.job ? said?.detail : undefined };
+    return run && { run, word: run.id === said?.job && said ? resultWord(said) : runChip({ ...run, ending: endingOf(run) }), detail: run.id === said?.job ? said?.detail : undefined };
   };
   /** A run is called like the card that starts it, with its date: formal, equivalence and clock checks share one kind. */
   const nameOf = (run: Job) => {
@@ -211,9 +221,9 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
   /** The word of a run in the tab Runs: that of its card when the overview has read its report, else what its status and its checks say. */
   const onCards = cards.map(lastOf);
   const wordOf = (run: Job) => onCards.find(last => last?.run.id === run.id && last.run.status === run.status)?.word
-    ?? runChip({ status: run.status, kind: run.kind, accepted: run.buildEvidence?.accepted });
+    ?? runChip({ status: run.status, kind: run.kind, ...built(run), ending: endingOf(run) });
   /** The first line of the chosen run: what its checks or its report say, without the reason that stands below it anyway. */
-  const read = job && (buildVerdict(job) ?? (ACTIVE.has(job.status) ? null : onCards.find(last => last?.run.id === job.id && last.detail !== job.error)?.detail || null));
+  const read = job && (buildVerdict(job) ?? (ACTIVE.has(job.status) ? null : onCards.find(last => last?.run.id === job.id && last.detail !== errorOf(job))?.detail || null));
   const missing = (id: CharacterizationTab) => cards.filter(card => card.tab === id && card.needs).length;
   // Ask only about the configured checks on screen. Asked again on a tab change, after a run and on request,
   // so tools set up meanwhile are noticed.
@@ -228,6 +238,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     return () => { live = false; };
   }, [wanted, project.descriptorPath, job?.status, recheck]);
   // Timing paths only reads reports, so its button stays usable; without any finished build there are none to read.
+  const canCheck = Boolean(timingCheck && onCheckTiming);
   const unbuilt = historyRead === project.root && !history.some(saved => saved.kind === "asic_flow" && !ACTIVE.has(saved.status));
 
   // Sent to one card ("Show me" of a lesson): its tab, then its button. While the tools are still asked the button is off, so the card
@@ -240,6 +251,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     if (!wishedTab) { checkCardShown(); return; }
     if (tab !== wishedTab) { setTab(wishedTab); return; }
     const timer = window.setTimeout(() => {
+      if (wish.open && wish.card === "timing") { checkCardShown(); cards.find(item => item.id === "timing")!.run(); return; } // the answer takes the focus
       const found = area.current?.querySelector<HTMLElement>(`[data-check="${wish.card}"]`);
       const button = found?.querySelector<HTMLButtonElement>(".eng-actions > button");
       found?.scrollIntoView?.({ block: "nearest" });
@@ -266,22 +278,24 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     return <article className="eng-card" key={item.id} data-check={item.id} tabIndex={-1} aria-label={item.title}>
       <header className="eng-card-head"><strong>{item.title}</strong>
         {item.needs ? <Chip status="needs-review" label="Needs setup" /> : state === false ? <Chip status="needs-review" label="Needs tools" />
-          : noBuild ? <Chip status="needs-review" label="Needs a build" />
+          : noBuild ? <Chip status="needs-review" label={canCheck ? "No times yet" : "Needs a build"} />
           : <Chip status="not-run" label={state === undefined ? "Checking tools" : state === "unknown" ? "Tools not checked" : "Ready"} />}</header>
       <p>{item.what}</p>
       <p className="eng-muted">{item.limits}</p>
       {item.needs && <p className="eng-needs">Needs {item.needs.label}.{onSettings && <> <button className="eng-link" onClick={() => onSettings(item.needs!.section)}>Set up in Project settings</button></>}</p>}
       {state === false && <p className="eng-needs">Set up the tools from the runtime status in the bottom bar. <button className="eng-link" onClick={() => setRecheck(count => count + 1)}>Check again</button></p>}
-      {noBuild && <p className="eng-needs">No finished ASIC build is recorded. Run Build ASIC first. <button className="eng-link" onClick={() => setRecheck(count => count + 1)}>Check again</button></p>}
+      {noBuild && <p className="eng-needs">{canCheck ? "No times are recorded yet. Check the timing, or build the chip." : "No finished ASIC build is recorded. Run Build ASIC first."} <button className="eng-link" onClick={() => setRecheck(count => count + 1)}>Check again</button></p>}
       <div className="eng-actions">
         <button disabled={Boolean(reason)} title={reason} aria-describedby={reason ? `${item.id}-why` : undefined} onClick={item.run}>{busy === item.id ? "Starting…" : item.action}</button>
         {reason && <span id={`${item.id}-why`} className="eng-muted">{reason}</span>}
       </div>
+      {item.id === "timing" && !item.needs && onCheckTiming && <TimingCheck check={timingCheck} blocked={timingBlocked} onRun={onCheckTiming} fix={timingFix} />}
       {previous && <p className="eng-last">Last run: <Chip {...last!.word} />{" "}{last!.detail && <span>{last!.detail} </span>}
         <button className="eng-link" onClick={() => { setJob(previous); setTab("runs"); }}>Open run</button>
         {onResults && <> · <button className="eng-link" onClick={() => onResults(previous.id)}>Show in Results</button></>}
         <small> <When value={previous.createdAt} /></small></p>}
-      {previous && <CheckFindings job={previous} onSource={(path, line) => { onSource(path, line); leave(); }} />}
+      {previous && <CheckFindings job={previous} onSource={(path, line) => { onSource(path, line); leave(); }} onSettings={onSettings && (() => onSettings("digitalVerification"))} />}
+      {previous && <ProofReport job={previous} onSource={(path, line) => { onSource(path, line); leave(); }} />}
     </article>;
   };
 
@@ -289,7 +303,7 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
     digital: <>
       {!design && <p className="eng-alert">This project has no RTL sources, so digital checks are unavailable. Analog and signoff tabs may still apply.</p>}
       <div className="eng-cards">{cards.filter(item => item.tab === "digital").map(card)}</div>
-      {timing && <TimingPaths timing={timing} onSource={(path, line) => { onSource(path, line); leave(); }} onTimingNative={(...path) => { onTimingNative(...path); leave(); }} />}
+      {timing && <TimingPaths timing={timing} onSettings={onSettings} onClock={onClock} onSource={(path, line) => { onSource(path, line); leave(); }} onTimingNative={(...path) => { onTimingNative(...path); leave(); }} />}
     </>,
     analog: <>
       {!descriptor.characterization && !descriptor.monteCarlo && <p className="eng-muted">Add a CACE datasheet or a Monte Carlo experiment in Project settings, or start from the RC low-pass example to see one configured.</p>}
@@ -320,8 +334,9 @@ export function CharacterizationPanel({ project, beforeRun, onOutput, onClose, o
         <header className="eng-card-head"><strong title={job.id}>{shortRunName(nameOf(job))}</strong><Chip {...wordOf(job)} /></header>
         <p className={read ? undefined : "eng-muted"}>{read ?? "A finished run means the tool completed; read its report to see what was checked and whether it passed."}</p>
         {buildNumbers(job) && <p>{buildNumbers(job)}</p>}
-        {job.error && <p className="eng-alert" role="alert">{job.error}</p>}
-        <CheckFindings job={job} onSource={(path, line) => { onSource(path, line); leave(); }} />
+        {job.error && <p className="eng-alert" role="alert">{errorOf(job)}</p>}
+        <CheckFindings job={job} onSource={(path, line) => { onSource(path, line); leave(); }} onSettings={onSettings && (() => onSettings("digitalVerification"))} />
+        <ProofReport job={job} onSource={(path, line) => { onSource(path, line); leave(); }} />
         <div className="eng-actions">
           {ACTIVE.has(job.status) && <button onClick={() => void askToStop({ label: "run", startedAt: job.startedAt }).then(async yes => { if (yes) setJob(await api.cancelJob(job.id)); }).catch(reason => setError(message(reason)))}>Stop run</button>}
           {onResults && !ACTIVE.has(job.status) && <button onClick={() => onResults(job.id)}>Show in Results</button>}

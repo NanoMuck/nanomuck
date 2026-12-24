@@ -765,7 +765,8 @@ class _Looked:
 
 async def _look_up(profiles: list[Node], runtime: Any) -> Any:
     """Asks for all files that ``installation`` wants to know of these nodes at once."""
-    if not hasattr(runtime, "look") or runtime.status().status != "available":
+    if not hasattr(runtime, "look") or (
+            await asyncio.to_thread(runtime.status)).status != "available":
         return runtime
     files: list[str] = []
     folders: list[str] = []
@@ -796,7 +797,7 @@ async def installation(profile: Node, runtime: Any) -> dict[str, Any]:
     root = pdk_root(profile.id, runtime)
     base = f"{root}/{profile.id}"
     status = getattr(runtime, "status", None)
-    available = status is None or status().status == "available"
+    available = status is None or (await asyncio.to_thread(status)).status == "available"
     if profile.librelane_pin is None or not available:
         return {"installed": False, "pdkRoot": root, "sourceCommits": [],
                 "pinMatches": None, "scls": {}, "analogReady": False, "missing": [],

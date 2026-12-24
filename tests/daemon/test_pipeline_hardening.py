@@ -819,7 +819,8 @@ class Sims:
             await asyncio.wait_for(self._events[job_id].wait(), timeout=self.run_time)
             return SimpleNamespace(id=job_id, status="cancelled", error="Cancelled by user")
         except TimeoutError:
-            return SimpleNamespace(id=job_id, status="succeeded", error=None)
+            return SimpleNamespace(id=job_id, status="succeeded", error=None,
+                                   model_dump=lambda mode: {"id": job_id, "kind": "simulation"})
 
     async def cancel(self, job_id):
         self.cancelled.append(job_id)

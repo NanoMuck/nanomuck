@@ -6,7 +6,7 @@ lab can take a design from RTL or a schematic to a verified, shuttle-ready GDS
 on an open PDK, without assembling a toolchain by hand and without the IDE
 hiding what the tools actually did.
 
-This roadmap states where the project is (0.5.0-rc.8, a release candidate for Windows after five
+This roadmap states where the project is (0.5.0-rc.9, a release candidate for Windows after five
 betas that were not public), what is missing, and the order
 we intend to close the gaps. Dates are targets, not commitments. Everything in
 the "Done" column is backed by a real-tool run or an automated test. See
@@ -41,7 +41,7 @@ GDS. The main gap is the second half: turning that block into a **complete,
 electrically safe chip that a specific fabrication service accepts**, with no missing
 check hidden behind a successful tool run.
 
-| Stage | State in 0.5.0-rc.8 |
+| Stage | State in 0.5.0-rc.9 |
 | --- | --- |
 | RTL / schematic | Done: Monaco + Verilator; Xschem + ngspice |
 | Verified block | Done for digital (LibreLane, 80 inspectable steps, fail-closed build acceptance) and for the bundled analog labs |
@@ -50,7 +50,7 @@ check hidden behind a successful tool run.
 | Shuttle submission | **Tiny Tapeout SKY130 (ttsky26d)**, **GF180MCU (ttgf26c)** and **IHP SG13CMOS5L (ttihp27a)** profiles: pinned official template and tile data, Tiny Tapeout's own build configuration, profile checks, fresh-build export in the official layout |
 | Manufactured-chip testing | Bring-up documents: generated per Tiny Tapeout export (demo board) and a test-board plan for the custom pad-ring chip. No test-access (scan) insertion yet |
 
-### Current capability (0.5.0-rc.8)
+### Current capability (0.5.0-rc.9)
 
 | Area | Status |
 | --- | --- |

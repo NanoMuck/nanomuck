@@ -59,6 +59,30 @@ describe("reading a number", () => {
     expect(readNumber("10 ns", {})).toEqual(plainNumber("10 ns"));
   });
 
+  it("reads a clock as a time or as a frequency, and says what it made of the text", () => {
+    const ns = { unit: "ns", above: 0, clock: true };
+    for (const [text, value, said] of [["25 MHz", 40, "25 MHz = 40 ns"], ["25 mhz", 40, "25 MHz = 40 ns"], ["25MHz", 40, "25 MHz = 40 ns"], ["0.025 GHz", 40, "0.025 GHz = 40 ns"], ["0,025 GHz", 40, "0.025 GHz = 40 ns"],
+      ["25000 kHz", 40, "25000 kHz = 40 ns"], ["2.5e7 Hz", 40, "25000000 Hz = 40 ns"], ["30 MHz", 33.3333, "30 MHz = 33.3333 ns"], ["40000 ps", 40, "40000 ps = 40 ns"], ["0.04 us", 40, "0.04 us = 40 ns"], ["0.04 µs", 40, "0.04 us = 40 ns"]] as const)
+      expect(readNumber(text, ns), text).toEqual({ value, said });
+    // A number alone stays what it was, and the unit of the field may stand behind it.
+    for (const [text, value] of [["40", 40], ["40,5", 40.5], ["40.5", 40.5], ["40ns", 40], ["40 ns", 40], ["40,5 NS", 40.5], ["25", 25]] as const) expect(readNumber(text, ns), text).toEqual({ value });
+    expect(readNumber("40 ns", { unit: "MHz", clock: true })).toEqual({ value: 25, said: "40 ns = 25 MHz" });
+    expect(readNumber("25 MHz", { unit: "MHz", clock: true })).toEqual({ value: 25 });
+    expect(readNumber("25 MHz", { unit: "Hz", clock: true })).toEqual({ value: 25e6, said: "25 MHz = 25000000 Hz" });
+    expect(readNumber("40 ns", { unit: "Hz", clock: true })).toEqual({ value: 25e6, said: "40 ns = 25000000 Hz" });
+  });
+  it("refuses a clock that it cannot read, with an example, and guesses nothing", () => {
+    const ns = { unit: "ns", above: 0, max: 1000, clock: true }, example = "Write a time such as 40 ns, or a frequency such as 25 MHz.";
+    for (const text of ["25 M", "25 foo", "25 V", "fast", "MHz", "25 MHz 3", "0 MHz"]) expect(readNumber(text, ns), text).toEqual({ problem: `"${text}" is not a clock. ${example}` });
+    for (const text of ["", "1.2.3", "40,500"]) expect(readNumber(text, ns), text).toEqual(plainNumber(text));
+    expect(readNumber("40,500 MHz", ns)).toEqual({ problem: plainNumber("40,500").problem });
+    expect(readNumber("1 kHz", ns)).toEqual({ problem: "More than 0 and at most 1000 ns." });
+    expect(readNumber("-25 MHz", ns)).toEqual({ problem: "More than 0 and at most 1000 ns." });
+    for (const text of ["25 ", "25 M", "25 mh", "25 g", "25 n", "25n", "0.04 u", "2.5e7 H", "25 "]) expect(unfinished(text, true) || readNumber(text, ns).problem === undefined, text).toBe(true);
+    for (const text of ["25 q", "M", "25 MHz", "25 V", "abc"]) expect(unfinished(text, true), text).toBe(false);
+    expect(unfinished("25 M")).toBe(false); // only a clock field waits for the unit
+  });
+
   it("reads only the comma where letters may follow the number", () => {
     expect(withPoint("10,5u")).toEqual({ text: "10.5u" });
     expect(withPoint("10u")).toEqual({ text: "10u" });

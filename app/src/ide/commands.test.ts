@@ -164,7 +164,7 @@ describe("the menu button: File, Edit, Run, Tools, Terminal, View and Help", () 
     const may = (id: string, patch: Partial<CommandState>) => { const now = state({ editor: false, ...patch }); return findCommand(id, now)!.enabled(now) === true; };
     expect(["edit.undo", "edit.redo", "edit.actions.find"].map(id => may(id, { drawing: true }))).toEqual([true, true, false]); // a drawing has its own steps, and nothing else of a text editor
     expect([may("edit.undo", {}), may("edit.undo", { drawing: true, outputActive: true }), may("edit.undo", { drawing: true, nativeVisible: true })]).toEqual([false, false, false]);
-    expect(labels("Run")).toEqual(["Simulate RTL", "Build ASIC", "-", "Runs (all jobs of this project)", "Inspect ASIC run steps…", "Build experiments…", "Run options…"]);
+    expect(labels("Run")).toEqual(["Simulate RTL", "Check the timing before layout", "Build ASIC", "-", "Runs (all jobs of this project)", "Inspect ASIC run steps…", "Build experiments…", "Run options…"]);
     expect(labels("Tools").filter(label => label !== "-")).toHaveLength(11);
     expect(labels("Terminal")).toEqual(["New terminal", "Toggle terminal panel", "New terminal in the open file's folder", "New terminal in the latest ASIC run"]);
     for (const name of ["Edit", "Run", "Terminal"]) for (const node of rows(submenu(appMenu(nothing), name).items)) expect(node.reason, node.command).not.toBe(true);
@@ -235,7 +235,7 @@ describe("what each command does when it runs", () => {
     ["view.flow", ["mount:flow", "activate:flow@right"]], ["view.pipeline", ["mount:pipeline", "activate:pipeline@right"]], ["view.inference", ["mount:inference", "activate:inference@centre"]],
     ["view.theme", ["cycleTheme()"]], ["view.overview", ["mount:overview", "activate:overview@right"]], ["view.problems", ['showDock("problems")']], ["view.runs", ['showDock("runs")']],
     ["view.font-up", ["changeEditorFont(1)"]], ["view.font-down", ["changeEditorFont(-1)"]], ["view.gates", ["openLatestGates()"]],
-    ["run.primary", ["primaryRun()"]], ["run.asic", ["buildAsic()"]], ["run.block.core", ['buildAsic({"block":"core"})'], { blocks: ["core"] }],
+    ["run.primary", ["primaryRun()"]], ["run.asic", ["buildAsic()"]], ["run.timing", ['buildAsic({"toStep":"OpenROAD.STAPrePNR"})']], ["tools.timing", ['showCheck("timing",true)', "mount:characterization", "activate:characterization@centre"]], ["run.block.core", ['buildAsic({"block":"core"})'], { blocks: ["core"] }],
     ["run.layout-c", ['runLayout("transient")'], { postLayout: true }], ["run.layout-rc", ['runLayout("rc")'], { postLayout: true }],
     ["run.steps", ["inspectSteps()"], { flowJob: "asic" }], ["run.experiments", ["openExperiments()"]], ["run.options", ["openRunOptions()"]],
     ["tools.chip", ['openDialog("chip")']], ["tools.guide", ['openDialog("chip-guide")']], ["tools.nodes", ['openDialog("process-nodes")']], ["tools.sdc", ["createConstraints()"]],
@@ -245,7 +245,7 @@ describe("what each command does when it runs", () => {
     ["tools.diagnostics", ['openDiagnostics("repair")']], ["tools.diagnostics-bundle", ['openDiagnostics("bundle")']],
     ["tools.suite", ["chooseTools()"]], ["tools.characterization", ["mount:characterization", "activate:characterization@centre"]],
     ["tools.signal-to-analog", ['openDialog("signal-to-analog")']],
-    ["tools.lint", ["mount:characterization", "activate:characterization@centre"]],
+    ["tools.lint", ['showCheck("lint")', "mount:characterization", "activate:characterization@centre"]],
     ["tools.results", ['showResults("outputs")']], ["tools.run-review", ['showResults("review")']],
     ["tools.microfabrication", ['openDialog("microfabrication")']], ["tools.learning", ['openDialog("learn-nand")']],
     ["tools.xschem", ['launchTool("xschem")']], ["tools.magic", ['launchTool("magic")']], ["tools.klayout", ['launchTool("klayout")']], ["tools.openroad", ['launchTool("openroad")']],
@@ -302,6 +302,10 @@ describe("what each command does when it runs", () => {
     expect(run("run.log").calls).toEqual(["showSimulationLog()"]);
     expect(run("tools.native", { embedded: true }).calls).toEqual(["mount:native", "activate:native@centre"]);
     expect(run("tools.settings").calls).toEqual(["openProjectSettings()"]);
+    expect(run("project.settings", {}, { section: "asic" }).calls).toEqual(['openProjectSettings("asic")']);
+    expect(run("tools.characterization", {}, { check: "formal" }).calls[0]).toBe('showCheck("formal")');
+    expect(run("run.timing", { timing: false })).toEqual({ outcome: "This chip flow has no timing check before the layout.", calls: [] });
+    expect([run("run.timing", { asic: false }).outcome, run("run.timing", { design: false }).outcome, run("run.timing", { busy: true }).outcome]).toEqual(["This project has no ASIC flow.", "This project has no digital design.", "Another action is still running."]);
   });
 });
 
@@ -320,7 +324,7 @@ describe("the top bar: the split primary button and the project switcher", () =>
     expect(rows(primaryMenu(state({ domain: "layout", postLayout: true }))).map(node => node.command)).toEqual(expect.arrayContaining(["run.layout-c", "run.layout-rc"]));
     const menu = primaryMenu(state({ blocks: ["core"], flowJob: "none" }));
     expect(menu.map(node => node.kind === "item" ? [node.command, node.label, node.reason] : node.kind)).toEqual([
-      ["run.asic", "Build ASIC", true], ["run.block.core", "Build block core", true], ["run.steps", "Inspect ASIC run steps…", "Build the ASIC first; there are no run steps yet."],
+      ["run.timing", "Check the timing before layout", true], ["run.asic", "Build ASIC", true], ["run.block.core", "Build block core", true], ["run.steps", "Inspect ASIC run steps…", "Build the ASIC first; there are no run steps yet."],
       ["run.experiments", "Build experiments…", true], "separator", ["run.options", "Run options…", true],
     ]);
     expect(rows(primaryMenu(state({ asic: false }))).find(node => node.command === "run.asic")?.reason).toBe("This project has no ASIC flow.");

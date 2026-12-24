@@ -6,9 +6,17 @@ import { LibreLaneVariables } from "./LibreLaneVariables";
 import { Modal, NumberInput } from "../ui";
 import { holdInView } from "../ui/sectionView";
 import { drawingFollows } from "../ide/emptyDrawing";
-import { PATTERN_HELP, SETTING_HELP, SETTING_NAME, settingName } from "../ide/settingHelp";
+import { withKeptProcess } from "../ide/keptProcess";
+import { withoutStarterSize } from "../ide/projectStarter";
+import { PATTERN_HELP, SETTING_HELP, SETTING_NAME, SETTING_START, SETTING_USUAL, settingName } from "../ide/settingHelp";
 import { distance, pathNote, splitPaths } from "../ide/settingPaths";
+import { followClock, withUsualClock } from "../ide/clockPeriod";
+import { isTopPlace } from "../ide/topModules";
+import { DieSize } from "./DieSize";
+import { ClockNote } from "./ClockNote";
 import { Help } from "./FieldHelp";
+import { PortClocksTable, PortTimesTable, PortTimingProvider, usePortNames, usePortTiming } from "./PortTables";
+import { TopModuleChoice } from "./TopModuleChoice";
 import "./project-settings.css";
 
 const DescriptorPath = createContext("");
@@ -140,7 +148,7 @@ function RoundNotes({ root, draft, saved, write }: { root: SettingSchema; draft:
   const to = [round.profile, round.pdk, round.scl].join(" "), fits = asic?.pdk === round.pdk && asic.scl === round.scl;
   const answer = (set: boolean) => {
     setAnswered({ to, set });
-    if (set) write({ ...draft, asic: { ...(asic ?? initialSetting(root.properties!.asic, root) as object), pdk: round.pdk, scl: round.scl } });
+    if (set) write({ ...draft, asic: asic ? { ...asic, pdk: round.pdk, scl: round.scl } : withUsualClock({ ...initialSetting(root.properties!.asic, root) as object, pdk: round.pdk, scl: round.scl }) });
     place.current?.closest("details")?.querySelector<HTMLElement>('[aria-label="target.profile"]')?.focus(); // the pressed button goes away
   };
   const said = answered?.to === to ? answered : null;
@@ -176,8 +184,18 @@ export function initialSetting(schema: SettingSchema, root: SettingSchema): unkn
   if (resolved.type === "number" || resolved.type === "integer") return resolved.minimum ?? (resolved.exclusiveMinimum ?? 0) + 1;
   return "";
 }
+/** A clock can be typed as a time or as a frequency; the field is told the unit of the project file. */
+const clockField = (path: string) => path === "asic.clock.periodNs" ? { clock: true, unit: "ns" } : path === "target.info.clockHz" ? { clock: true, unit: "Hz" } : {};
+/** A part that is added now. The one for the chip gets the clock of its process and not the smallest number that is allowed. */
+export const newPart = (key: string, root: SettingSchema): unknown => key === "asic" ? withUsualClock(initialSetting(root.properties!.asic, root) as object) : initialSetting(root.properties![key], root);
 /** The lists that have a form; the rest of the structured values is edited as text. */
 const CURVE_LISTS: Record<string, LimitUse> = { "analog.checks": "limits", "layout.postLayout.checks": "limits", "monteCarlo.measurements": "samples" };
+/** The settings with one row for each port of the design. */
+const PORT_TABLES: Record<string, typeof PortTimesTable> = { "digitalVerification.constraints.ioDelays": PortTimesTable, "digitalVerification.cdc.inputDomains": PortClocksTable };
+function PortField({ value, path, change }: { value: unknown; path: string; change: (value: unknown) => void }) {
+  const named = usePortNames(), Table = PORT_TABLES[path];
+  return <FormAndText value={value} path={path} change={next => change(named(next))} form={(write, hold) => <Table value={value} change={write} onProblem={hold} />} />;
+}
 /** What the simulation of this list records. */
 function recordedFor(path: string, draft: Record<string, unknown>): Recorded {
   const { analog, layout } = draft as { analog?: { analysis?: Recorded }; layout?: { postLayout?: { analysis?: Recorded } } };
@@ -209,6 +227,8 @@ function Field({ schema, root, value, path, optional = false, change }: { schema
   if (path === "asic.overrides") return <fieldset><legend>Advanced LibreLane variables</legend><LibreLaneVariables descriptorPath={descriptorPath} value={value as Record<string, unknown> | undefined} change={change} onProblem={(name, said) => report(`${path}.${name}`, said)} /></fieldset>;
   if (CURVE_LISTS[path] || path === "monteCarlo.parameters") return <FormAndText value={value} path={path} change={change} form={(write, hold) => CURVE_LISTS[path]
     ? <CurveLimits use={CURVE_LISTS[path]} value={value} recorded={recordedFor(path, draft)} change={write} onProblem={hold} /> : <VaryingParts value={value} change={write} onProblem={hold} />} />;
+  if (PORT_TABLES[path]) return <PortField value={value} path={path} change={change} />;
+  if (path === "asic.dieArea") return <FormAndText value={value} path={path} change={change} form={(write, hold) => <DieSize value={value} change={write} onProblem={hold} />} />;
   if (node.properties) {
     const object = (value ?? {}) as Record<string, unknown>;
     const said = path.includes(".") ? SETTING_HELP[path] ?? node.description : undefined; // the text of a whole section stands above it
@@ -217,9 +237,10 @@ function Field({ schema, root, value, path, optional = false, change }: { schema
       {Object.entries(node.properties).map(([key, child]) => {
         const optional = !node.required?.includes(key), inner = resolveSetting(child, root), at = `${path}.${key}`, name = settingName(at);
         const ticked = optional && inner.type !== "boolean"; // a yes or no has its own "Default"
-        return <div key={key} className="setting-field">
-          {ticked && <label className="setting-enable"><input type="checkbox" checked={object[key] !== undefined} onChange={event => put(key, event.target.checked ? initialSetting(child, root) : undefined)} />
-            <span>{inner.properties ? "Set up " : "Set: "}<Named path={at} title={inner.properties && name[0].toLowerCase() + name.slice(1)} /></span></label>}
+        return <div key={key} className="setting-field" data-setting={at}>
+          {ticked && <Help name={name} text={object[key] === undefined ? SETTING_HELP[at] ?? inner.description : undefined} row><label className="setting-enable"><input type="checkbox" checked={object[key] !== undefined} onChange={event => put(key, event.target.checked ? structuredClone(SETTING_START[at]) ?? initialSetting(child, root) : undefined)} />
+            <span>{inner.properties ? "Set up " : "Set: "}<Named path={at} title={inner.properties && name[0].toLowerCase() + name.slice(1)} /></span></label></Help>}
+          {ticked && SETTING_USUAL[at] && <small className="setting-usual">{SETTING_USUAL[at]}</small>}
           {(!ticked || object[key] !== undefined) && <Field schema={child} root={root} value={object[key]} path={at} optional={optional} change={next => put(key, next)} />}
         </div>;
       })}</fieldset>;
@@ -229,7 +250,7 @@ function Field({ schema, root, value, path, optional = false, change }: { schema
   const pathHint = isPathRef(schema) && <small>Relative to the project folder and stored in the portable project file (forward slashes recommended).{!listed && " Only the form is checked here; this does not confirm the file exists."}</small>;
   const patternNote = unsupportedPattern(node.pattern) && <small className="runtime-warning">Format rule {node.pattern} cannot be checked in this view; the daemon checks it when you apply.</small>;
   const about = { name: settingName(path), text: said };
-  const label = <span><Named path={path} />{unit && <small>Unit: {unit}</small>}{pathHint}{node.default !== undefined && <small>Default: {String(node.default)}</small>}{node.description && <small>{said}</small>}{patternNote}</span>;
+  const label = <span><Named path={path} />{unit && <small>Unit: {unit}</small>}{pathHint}{node.default !== undefined && <small>Default: {String(node.default)}</small>}{!optional && SETTING_USUAL[path] && <small>{SETTING_USUAL[path]}</small>}{node.description && <small>{said}</small>}{patternNote}</span>;
   const problemNote = problem && <small id={`${path}-problem`} className="runtime-error">{problem}</small>;
   const fixed = node.const ?? (node.enum?.length === 1 && value === node.enum[0] ? value : undefined);
   if (fixed !== undefined) return <Help {...about} row><p className="setting-fixed"><Named path={path} /> <strong>{String(fixed)}</strong></p></Help>;
@@ -239,14 +260,15 @@ function Field({ schema, root, value, path, optional = false, change }: { schema
   if (node.type === "boolean") return <Help {...about} row><label className="setting-enable"><input aria-label={path} type="checkbox" checked={Boolean(value)} onChange={event => change(event.target.checked)} />{label}</label></Help>;
   if (node.type === "array" && typeof node.items === "object" && resolveSetting(node.items, root).type === "string") return <Help {...about}><StringList value={value as string[]} path={path} paths={isPathRef(node.items)} unique={Boolean(node.uniqueItems)} root={root} change={change} /></Help>;
   if (node.type === "object" || node.type === "array") return <Help {...about}><JsonField value={value} path={path} said={said} change={change} /></Help>;
-  if (node.type === "number" || node.type === "integer") return <Help {...about}><label>{label}<NumberInput label={path} note={false} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${path}-problem` : undefined}
-    value={typeof value === "number" ? value : null} onValue={change} onProblem={(_id, _label, said) => setUnread(said)} />{problemNote}</label></Help>;
+  if (node.type === "number" || node.type === "integer") return <Help {...about}><label>{label}<NumberInput label={path} note={false} {...clockField(path)} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${path}-problem` : undefined}
+    value={typeof value === "number" ? value : null} onValue={change} onProblem={(_id, _label, said) => setUnread(said)} />{problemNote}{path === "asic.clock.periodNs" && !problem && <ClockNote kit={draftKit} ns={value as number} sdc={(draft.asic as { sdc?: string } | undefined)?.sdc} />}</label></Help>;
   const names = kitNames(path, root, draftKit);
   const warning = kitWarning(path, root, value, draftKit) ?? (path === "simulation.top" && value && value === designTop
     ? `${designTop} is the design itself. A simulation needs a test: write its module here, for example ${designTop}_tb.` : null);
   const isPath = isPathRef(schema) || ALSO_PATHS.has(path);
   return <><Help {...about}><label>{label}<input aria-label={path} aria-invalid={problem ? true : undefined} aria-describedby={problem ? `${path}-problem` : warning ? `${path}-warning` : isPath ? `${path}-files` : undefined} list={names && `${path}-names`} type="text" value={String(value ?? "")} onChange={event => change(event.target.value)} />{names && <datalist id={`${path}-names`}>{names.map(name => <option key={name} value={name} />)}</datalist>}{problemNote}{!problem && warning && <small id={`${path}-warning`} role="status" className="settings-warning">{warning}</small>}</label></Help>
-    {isPath && <PathNotes path={path} names={[String(value ?? "")]} root={root} put={(_wrong, instead) => change(instead)} />}</>;
+    {isPath && <PathNotes path={path} names={[String(value ?? "")]} root={root} put={(_wrong, instead) => change(instead)} />}
+    {isTopPlace(path) && <TopModuleChoice at={path} value={String(value ?? "")} draft={draft as Partial<ProjectInfo["descriptor"]>} descriptorPath={descriptorPath} change={change} />}</>;
 }
 function StringList({ value, path, paths, unique, root, change }: { value: string[]; path: string; paths: boolean; unique: boolean; root: SettingSchema; change: (value: unknown) => void }) {
   const [text, setText] = useState((value ?? []).join("\n"));
@@ -287,8 +309,19 @@ function JsonField({ value, path, said, waits = false, change, onInvalid }: { va
 // Key order changes when an override is toggled off and on; compare content, not insertion order.
 const canonical = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => item && typeof item === "object" && !Array.isArray(item)
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : item);
+const ioDelays = (descriptor: unknown) => (descriptor as { digitalVerification?: { constraints?: { ioDelays?: unknown } } }).digitalVerification?.constraints?.ioDelays;
 const NO_FILES: ProjectFile[] = [];
-export function ProjectSettingsPanel({ project, files = NO_FILES, beforeSave, onSaved, onClose, initialSection, workbench }: { project: ProjectInfo; workbench?: WorkbenchFiles | null; /** What the Explorer lists: names that are not there are said at their field. */ files?: ProjectFile[]; beforeSave: () => Promise<void>; onSaved: (project: ProjectInfo) => Promise<void>; onClose: () => void; initialSection?: string }) {
+/** The field of a setting. For one that is not set yet: the box that adds it, or the group that it belongs to. */
+function fieldOf(section: HTMLElement, path: string): HTMLElement | null {
+  const rows = [...section.querySelectorAll<HTMLElement>("[data-setting]")];
+  for (let at = path; at.includes("."); at = at.slice(0, at.lastIndexOf("."))) {
+    const row = rows.find(item => item.dataset.setting === at);
+    if (row) return row.querySelector<HTMLElement>(`[aria-label="${at}"]`) ?? row.querySelector<HTMLElement>("input, select, textarea");
+  }
+  return null;
+}
+
+export function ProjectSettingsPanel({ project, files = NO_FILES, beforeSave, saveProject = api.saveSettings, onSaved, onClose, initialSection, initialField, workbench }: { project: ProjectInfo; workbench?: WorkbenchFiles | null; /** What the Explorer lists: names that are not there are said at their field. */ files?: ProjectFile[]; beforeSave: () => Promise<void>; saveProject?: typeof api.saveSettings; onSaved: (project: ProjectInfo) => Promise<void>; onClose: () => void; initialSection?: string; /** The setting that a button is about, such as asic.clock.periodNs: the cursor goes there. */ initialField?: string }) {
   const settingsBody = useRef<HTMLDivElement>(null);
   const [schema, setSchema] = useState<SettingSchema | null>(null);
   const [snapshot, setSnapshot] = useState(project);
@@ -304,8 +337,10 @@ export function ProjectSettingsPanel({ project, files = NO_FILES, beforeSave, on
     if ((current[path] ?? null) === problem) return current;
     const next = { ...current }; if (problem) next[path] = problem; else delete next[path]; return next;
   }), []);
-  // "Settings saved" is about what was saved: it goes with the next change, right or wrong.
-  useEffect(() => setMessage(""), [draft, problems]);
+  // "Settings saved" is about what was saved: it goes with the next change, right or wrong. The name of a written timing file is no change by a person.
+  const named = useRef(false), typedClock = useRef(false);
+  useEffect(() => { if (named.current) named.current = false; else setMessage(""); }, [draft, problems]);
+  const timing = usePortTiming(snapshot, draft), [written, setWritten] = useState<ProjectFile[]>([]);
   const [missing, setMissing] = useState<Record<string, string>>({});
   const reportMissing = useCallback((path: string, names: string) => setMissing(current => (current[path] ?? "") === names ? current : { ...current, [path]: names }), []);
   const absent = [...new Set(Object.values(missing).flatMap(names => names ? names.split("\n") : []))];
@@ -329,42 +364,60 @@ export function ProjectSettingsPanel({ project, files = NO_FILES, beforeSave, on
     summary?.scrollIntoView?.({ block: "nearest" }); summary?.focus(); setMoved("");
   }, [moved]);
   useEffect(() => {
-    if (!schema || !initialSection) return undefined;
-    const section = [...(settingsBody.current?.querySelectorAll<HTMLDetailsElement>("details[data-settings-section]") ?? [])]
-      .find(item => item.dataset.settingsSection === initialSection);
-    if (!section) return undefined;
-    section.open = true;
-    return holdInView(section);
-  }, [schema, initialSection]);
+    const page = settingsBody.current;
+    if (!schema || !page) return undefined;
+    const section = [...page.querySelectorAll<HTMLDetailsElement>("details[data-settings-section]")].find(item => item.dataset.settingsSection === initialSection);
+    if (section) section.open = true;
+    const field = section && initialField ? fieldOf(section, initialField) : null;
+    // Until the settings are read the page itself has the focus: the first button in it throws the edits away.
+    if (document.activeElement === page || document.activeElement === document.body) (field ?? (section ?? page).querySelector("summary"))?.focus({ preventScroll: true });
+    return field ? holdInView(field, "center") : section && holdInView(section);
+  }, [schema, initialSection, initialField]);
   useEffect(() => { let alive = true; void Promise.all([api.settingsSchema(), api.openProject(project.descriptorPath)]).then(([nextSchema, next]) => { if (alive) { setSchema(nextSchema); setSnapshot(next); setDraft(structuredClone(next.descriptor)); } }).catch(error => { if (alive) setError(String(error)); }); return () => { alive = false; }; }, [project.descriptorPath, revision]);
   // The button stands in the foot of the window, its answer at the end of a long page: bring the answer into view, every time.
   useEffect(() => { if (answers) answer.current?.scrollIntoView?.({ block: "nearest" }); }, [answers]);
-  const apply = async () => {
+  /** `times`: the table of times becomes the timing file of the chip build in the same step. `replace`: another text in that file may go. */
+  const apply = async (times?: { replace: boolean }) => {
     if (problemList.length) return;
     setBusy(true); setError(null); setMessage("");
     try {
       await beforeSave();
-      const next = await api.saveSettings(snapshot, draft as unknown as ProjectInfo["descriptor"]), drawing = await drawingFollows(next);
+      const before = snapshot.descriptor, die = (from: unknown) => canonical((from as { asic?: { dieArea?: unknown } }).asic?.dieArea);
+      // Another circuit at the top does not have the size of the example that the project began with.
+      const sent = (draft.design as { top?: string } | undefined)?.top !== before.design?.top && die(draft) === die(before) ? withoutStarterSize(draft) : draft;
+      const made = times ? await api.usePortTiming(snapshot, sent, times.replace) : null;
+      const next = made?.project ?? await saveProject(snapshot, sent as unknown as ProjectInfo["descriptor"]);
+      if (sent !== draft) { named.current = true; setDraft(sent); }
+      if (made) {
+        setWritten([{ path: made.path, kind: "file" } as ProjectFile]);
+        const asic = sent.asic as { sdc?: string };
+        if (asic.sdc !== made.path) { named.current = true; setDraft({ ...sent, asic: { ...asic, sdc: made.path } }); }
+      }
+      const fileWords = made ? `The next chip build uses the times of the table: ${made.path}.${made.trashed ? ` The old file is in the trash of the project: ${made.trashed}.` : ""} `
+        : timing.seen?.build?.file && timing.seen.build.uses !== "table" && canonical(ioDelays(draft)) !== canonical(ioDelays(snapshot.descriptor)) ? 'The chip build does not use the new times yet. Press "Use these times in the chip build" beside the table. ' : "";
+      const drawing = await drawingFollows(next);
       // Said as soon as it is true: what follows asks the tools, and that can take a while on a busy PC.
-      setSnapshot(next); setOpen(Boolean(notThere) || drawing?.again === false); setMessage(`Settings saved. ${drawing ? `${drawing.words} ` : ""}${notThere ? `${notThere} A run that needs ${absent.length > 1 ? "them" : "it"} will stop. ` : ""}Existing outputs are historical; rerun affected stages before reviewing evidence.`); setAnswers(count => count + 1);
+      setSnapshot(next); setOpen(Boolean(notThere) || drawing?.again === false); setMessage(`Settings saved. ${sent === draft ? "" : "The chip size of the example is gone, because the design is another one now. The build chooses the size. "}${fileWords}${drawing ? `${drawing.words} ` : ""}${notThere ? `${notThere} A run that needs ${absent.length > 1 ? "them" : "it"} will stop. ` : ""}Existing outputs are historical; rerun affected stages before reviewing evidence.`); setAnswers(count => count + 1);
       await onSaved(next);
     } catch (error) { setError(error instanceof Error ? error.message : String(error)); }
     finally { setBusy(false); setAnswers(count => count + 1); }
   };
+  // The Explorer reads the folder a moment later: the file that was just written is there already. An empty list means that nobody knows the files.
+  const known = files.length ? [...files, ...written.filter(item => !files.some(file => file.path === item.path))] : files;
   /** What the project has stands first, everything else under "Add another part". The workbench can have files without a section here. */
   const used = (key: string, now = draft) => now[key] !== undefined || (key === "microfabrication" && workbenchSays(workbench) !== null);
   const offered = Object.keys(sections).filter(key => key !== "chip" || draft.chip !== undefined), inUse = offered.filter(key => used(key)), others = offered.filter(key => !used(key));
   const part = (schema: SettingSchema, key: string) => { const [title, help] = sections[key]; return <details key={key} data-settings-section={key} open={draft[key] !== undefined || initialSection === key}><summary>{title}{draft[key] === undefined && used(key) ? " · no profile" : ""}{changedSections.includes(key) ? " · modified" : ""}{problemList.some(([path]) => path === key || path.startsWith(`${key}.`)) ? " · needs correction" : ""}</summary><p>{help}</p>{key === "microfabrication" && workbenchSays(workbench) && <p>{workbenchSays(workbench)}</p>}
-        {draft[key] === undefined ? <button onClick={() => { setDraft({ ...draft, [key]: initialSetting(schema.properties![key], schema) }); setMoved(`[data-settings-section="${key}"]`); }}>Configure {title}</button> : <><Field schema={sectionSchema(key, schema, draft[key])} root={schema} value={draft[key]} path={key} change={value => setDraft({ ...draft, [key]: value })} />{key === "target" && <RoundNotes root={schema} draft={draft} saved={canonical(draft.asic) === canonical(snapshot.descriptor.asic)} write={setDraft} />}{key !== "chip" && <button aria-label={`Remove ${title} section`} onClick={() => { const next = { ...draft }; delete next[key]; setDraft(next); setMoved(used(key, next) ? `[data-settings-section="${key}"]` : "[data-settings-more]"); }}>Remove section</button>}</>}
+        {draft[key] === undefined ? <button onClick={() => { if (key === "asic") typedClock.current = false; setDraft({ ...draft, [key]: key === "asic" ? withKeptProcess(newPart(key, schema) as object, snapshot.descriptor.name) : newPart(key, schema) }); setMoved(`[data-settings-section="${key}"]`); }}>Configure {title}</button> : <><Field schema={sectionSchema(key, schema, draft[key])} root={schema} value={draft[key]} path={key} change={value => setDraft({ ...draft, [key]: key === "asic" && !snapshot.descriptor.asic ? followClock(draft.asic as object, value as object, typedClock) : value })} />{key === "target" && <RoundNotes root={schema} draft={draft} saved={canonical(draft.asic) === canonical(snapshot.descriptor.asic)} write={setDraft} />}{key !== "chip" && <button aria-label={`Remove ${title} section`} onClick={() => { const next = { ...draft }; delete next[key]; setDraft(next); setMoved(used(key, next) ? `[data-settings-section="${key}"]` : "[data-settings-more]"); }}>Remove section</button>}</>}
       </details>; };
-  return <Modal open title="Project settings" size={880} onClose={onClose} dirty={dirty} blockedReason={busy ? "Wait for the settings to finish saving" : undefined} secondary="Close"
+  return <Modal open title="Project settings" size={880} initialFocus={settingsBody} onClose={onClose} dirty={dirty} blockedReason={busy ? "Wait for the settings to finish saving" : undefined} secondary="Close"
       discardQuestion={`Discard unsaved project settings changes${problemList.length ? ", including fields that still need correction" : ""}? Copy the pending configuration first if you need it.`}
       primary={{ label: "Validate & apply", onSelect: () => void apply(), busy, disabledReason: !schema ? "The settings are still loading" : problemList.length > 0 ? "Correct the listed fields first" : undefined }}>
-    <div className="project-settings"><div ref={settingsBody} className="runtime-body"><p>Apply validates and saves the portable project file. It does not start tools. Optional overrides can be removed to restore engine defaults. Native tool settings and foundry qualification rules are not replaced here.</p>
+    <div className="project-settings"><div ref={settingsBody} tabIndex={-1} className="runtime-body"><p>Apply validates and saves the portable project file. It does not start tools. Optional overrides can be removed to restore engine defaults. Native tool settings and foundry qualification rules are not replaced here.</p>
       <p>File paths here (sources, testbenches, constraints, netlists) are relative to the project folder <code>{snapshot.root}</code> and travel with the project. Tool executables, versions and other machine-specific locations are runtime bindings kept outside the project; set them in View → Panels → Design suite.</p>
       {changedSections.length > 0 && <div role="status" className="runtime-warning">Requires rerun after applying: {changedSections.map(key => sections[key][0]).join(", ")}. Dependent stages may also become out of date.</div>}
-      {schema ? <Draft.Provider value={draft}><ReportProblem.Provider value={report}><DescriptorPath.Provider value={snapshot.descriptorPath}><DraftKit.Provider value={String((draft.asic as { pdk?: unknown } | undefined)?.pdk ?? "")}><DesignTop.Provider value={String((draft.design as { top?: unknown } | undefined)?.top ?? "")}><ProjectFiles.Provider value={files}><ReportMissing.Provider value={reportMissing}><div key={revision}>{inUse.map(key => part(schema, key))}
-        {others.length > 0 && <details data-settings-more className="settings-more" open={!inUse.length || others.includes(initialSection ?? "")}><summary>Add another part <small>{others.map(key => sections[key][0]).join(", ")}</small></summary>{others.map(key => part(schema, key))}</details>}<details><summary>Review pending project configuration</summary><pre>{JSON.stringify(draft, null, 2)}</pre></details></div></ReportMissing.Provider></ProjectFiles.Provider></DesignTop.Provider></DraftKit.Provider></DescriptorPath.Provider></ReportProblem.Provider></Draft.Provider> : <p>Loading settings…</p>}
+      {schema ? <Draft.Provider value={draft}><ReportProblem.Provider value={report}><DescriptorPath.Provider value={snapshot.descriptorPath}><DraftKit.Provider value={String((draft.asic as { pdk?: unknown } | undefined)?.pdk ?? "")}><DesignTop.Provider value={String((draft.design as { top?: unknown } | undefined)?.top ?? "")}><ProjectFiles.Provider value={known}><PortTimingProvider {...timing} periodNs={(draft.asic as { clock?: { periodNs?: number } } | undefined)?.clock?.periodNs} blocked={busy ? "The settings are being saved." : problemList.length ? "Correct the marked fields of this window first." : null} use={replace => void apply({ replace })}><ReportMissing.Provider value={reportMissing}><div key={revision}>{inUse.map(key => part(schema, key))}
+        {others.length > 0 && <details data-settings-more className="settings-more" open={!inUse.length || others.includes(initialSection ?? "")}><summary>Add another part <small>{others.map(key => sections[key][0]).join(", ")}</small></summary>{others.map(key => part(schema, key))}</details>}<details><summary>Review pending project configuration</summary><pre>{JSON.stringify(draft, null, 2)}</pre></details></div></ReportMissing.Provider></PortTimingProvider></ProjectFiles.Provider></DesignTop.Provider></DraftKit.Provider></DescriptorPath.Provider></ReportProblem.Provider></Draft.Provider> : <p>Loading settings…</p>}
       <div ref={answer}>{error && <p role="alert" className="settings-answer runtime-error">{error}</p>}{message && <p role="status" className={`settings-answer${open ? " settings-warning" : ""}`}>{message}</p>}</div>
       {problemList.length > 0 && <div role="status" className="runtime-warning" aria-label="Fields to correct">Correct {problemList.length === 1 ? "this field" : `these ${problemList.length} fields`} before applying:<ul>{problemList.map(([path, problem]) => <li key={path}>{SETTING_NAME[path] && `${SETTING_NAME[path]} `}<code>{path}</code> — {problem}</li>)}</ul></div>}
       {notThere && (dirty || !message) && <div role="status" className="runtime-warning" aria-label="Names that are not in the project">{notThere} You can apply all the same and write {absent.length > 1 ? "them" : "it"} later.</div>}

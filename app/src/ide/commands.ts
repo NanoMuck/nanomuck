@@ -13,10 +13,12 @@ import type { Problem } from "../types";
  * the Overview). Closing is `closePanel`, and a command that closes things on purpose says so in its title (Focus editor).
  */
 import { openDoc } from "./docs";
-import type { NextStep } from "./nextStep";
+import type { CheckCardId } from "./checkWish";
+import { TIMING_STEP, type NextStep } from "./nextStep";
 import { ZOOM_STEPS, type Density } from "./preferences";
 import { STAGES, type StageId } from "./stages";
 import { PALETTE_LABELS, type PaletteName, type ThemeName } from "./theme";
+import { wishWires } from "./wiresWish";
 
 /** The four regions of layout A (section 1). */
 export type Region = "left" | "centre" | "right" | "bottom";
@@ -71,7 +73,7 @@ export interface CommandState {
   project: boolean;
   /** A file is open in the editor. */
   file: boolean;
-  /** A project and a file: the workspace of panels is on screen. */
+  /** A project is open: the workspace of panels is on screen. */
   workspace: boolean;
   dirty: boolean;
   busy: boolean;
@@ -85,6 +87,8 @@ export interface CommandState {
   /** The simulator of the current domain is not known to be missing: only a definite "not ready" blocks, never a question still open or failed. */
   benchTool: boolean;
   asic: boolean;
+  /** False when the chip flow has no step for the times before the layout. */
+  timing?: boolean;
   design: boolean;
   chip: boolean;
   sdc: boolean;
@@ -127,6 +131,7 @@ export const REASON = {
   terminal: "Open a project to start a terminal.",
   bench: "This project defines no simulation, analog or layout bench.",
   tool: "The simulator for this project is not ready.",
+  timing: "This chip flow has no timing check before the layout.",
   busy: "Another action is still running.",
   editor: "Open a text file in the editor first.",
   dirty: "No unsaved changes.",
@@ -173,7 +178,7 @@ export type TerminalPlace = "root" | "file-folder" | "latest-run";
 export type FileOperation = "add-files" | "new-file" | "new-folder" | "rename" | "trash";
 export type WindowAction = "expand" | "close" | "close-others" | "pop-out" | "reset";
 /** The data a "go there" action carries (a dashboard row, a Problems row): which run, step, file and line. */
-export interface CommandArgs { job?: string; step?: string | null; file?: string | null; line?: number | null; check?: string | null; source?: Problem["source"]; layoutRun?: LayoutRun; /** Only the open findings of `job`. */ open?: boolean }
+export interface CommandArgs { job?: string; step?: string | null; file?: string | null; line?: number | null; check?: string | null; source?: Problem["source"]; layoutRun?: LayoutRun; /** Only the open findings of `job`. */ open?: boolean; /** A part of the project settings. */ section?: string }
 
 /** The verbs `App` implements. A command is a short sequence of these; none of them is a panel's private state. */
 export interface CommandContext {
@@ -195,7 +200,7 @@ export interface CommandContext {
   openSource(file: string, line: number): void;
   primaryRun(): void;
   simulate(): void;
-  buildAsic(options?: { block?: string }): void;
+  buildAsic(options?: { block?: string; toStep?: string }): void;
   inspectSteps(): void;
   inspectJob(job: string, step: string | null): void;
   locateDrc(job: string): void;
@@ -207,7 +212,9 @@ export interface CommandContext {
   createConstraints(): void;
   /** `file`: the file it opens; without it the one in front, when the tool can read it. */
   launchTool(tool: EmbeddedTool, file?: string): void;
-  openProjectSettings(): void;
+  openProjectSettings(section?: string): void;
+  /** Sends Characterization & signoff to one of its cards; `open` shows the timing paths at once. */
+  showCheck(card: CheckCardId, open?: boolean): void;
   openRuntimeSetup(): void;
   openDiagnostics(section: "repair" | "bundle"): void;
   /** Setup and health on its setup view (the app, the service, the runtime, the tools, the PDK). */
@@ -330,7 +337,7 @@ const windowCommands: CommandDescriptor[] = [
 const GROUP_LABEL = { design: "Design", verify: "Verify", implement: "Implement", inspect: "Inspect" } as const;
 
 const workflowCommands: CommandDescriptor[] = [
-  cmd("project.settings", GROUP_LABEL.design, "Project settings", "build parameters sources constraints configure", needsProject, context => context.openProjectSettings(),
+  cmd("project.settings", GROUP_LABEL.design, "Project settings", "build parameters sources constraints configure", needsProject, (context, args) => args?.section ? context.openProjectSettings(args.section) : context.openProjectSettings(),
     { aliases: ["tools.settings"], describe: "Sources, constraints and build parameters" }),
   cmd("tools.suite", GROUP_LABEL.design, "Design suite", "tools sharing portable ai runtime bindings", needsProject, context => context.chooseTools(),
     { describe: "Tool choices, runtime bindings and portable projects" }),
@@ -340,9 +347,9 @@ const workflowCommands: CommandDescriptor[] = [
     { describe: "Tune precision, rounding and lanes, then check the RTL against its Python reference with recorded results" }),
   cmd("view.design-health", GROUP_LABEL.verify, "Improve design", "blockers repair guidance health", needsProject, context => { openPanel(context.panels, "design-health"); context.refreshOverview(); },
     { aliases: ["tools.design-health"], describe: "Review blockers and corrective guidance" }),
-  cmd("tools.lint", GROUP_LABEL.verify, "Check the code for mistakes (lint)…", "rtl lint warnings verilog syntax typing errors", needsDesign, context => openPanel(context.panels, "characterization"),
+  cmd("tools.lint", GROUP_LABEL.verify, "Check the code for mistakes (lint)…", "rtl lint warnings verilog syntax typing errors", needsDesign, context => { context.showCheck("lint"); openPanel(context.panels, "characterization"); },
     { describe: "Opens Characterization & signoff; press Run lint under Digital checks" }),
-  cmd("tools.characterization", GROUP_LABEL.verify, "Characterization & signoff", "measurements variation corners signoff evidence", needsProject, context => openPanel(context.panels, "characterization"),
+  cmd("tools.characterization", GROUP_LABEL.verify, "Characterization & signoff", "measurements variation corners signoff evidence", needsProject, (context, args) => { if (args?.check) context.showCheck(args.check as CheckCardId); openPanel(context.panels, "characterization"); },
     { describe: "Measurements, variation and available signoff evidence" }),
   cmd("view.problems", GROUP_LABEL.verify, "Problems & run history", "errors warnings findings runs panel", needsProject, (context, args) => { if (args?.open) context.showDock("problems", undefined, { job: args.job }); else if (args?.source) context.showDock("problems", args.source); else context.showDock("problems"); },
     { shortcut: "Ctrl+Shift+M", describe: "Current findings and previous runs" }),
@@ -430,6 +437,10 @@ const runCommands: CommandDescriptor[] = [
   cmd("run.primary", "Run", state => state.domain === "layout" ? "Verify layout" : state.domain === "analog" ? "Run SPICE" : "Simulate RTL", "simulate verify spice drc lvs testbench start play go",
     state => !state.project ? REASON.project : state.busy ? REASON.busy : state.benchTool || REASON.tool, context => context.primaryRun(), { shortcut: "F5" }),
   cmd("run.asic", "Run", "Build ASIC", "synthesis place route gds librelane openlane flow", state => !state.project ? REASON.project : !state.asic ? REASON.asic : state.busy ? REASON.busy : true, context => context.buildAsic()),
+  // Seconds instead of a whole build: the gates are made and timed, and the build stops there.
+  cmd("run.timing", "Run", "Check the timing before layout", "sta setup clock frequency mhz fast enough estimate synthesis", state => !state.project ? REASON.project : !state.asic ? REASON.asic : !state.design ? REASON.design : state.timing === false ? REASON.timing : state.busy ? REASON.busy : true,
+    context => context.buildAsic({ toStep: TIMING_STEP })),
+  cmd("tools.timing", GROUP_LABEL.verify, "Show the timing paths", "slowest critical path slack setup hold sta late", needsDesign, (context, args) => { if (args?.check === "max_slew" || args?.check === "max_cap") wishWires(); context.showCheck("timing", true); openPanel(context.panels, "characterization"); }),
   cmd("run.steps", "Run", "Inspect ASIC run steps…", "stages log tool step", (state, args) => args?.job ? true : state.flowJob === "asic" || REASON.steps,
     (context, args) => { if (args?.job) context.inspectJob(args.job, args.step ?? null); else context.inspectSteps(); }),
   cmd("run.experiments", "Run", "Build experiments…", "variants sweep compare settings", needsProject, context => context.openExperiments()),
@@ -566,7 +577,7 @@ const EDIT_ROWS = [...EDIT_ACTIONS.map(action => `edit.${action.handler}`), "edi
 const TERMINAL_ROWS = ["terminal.new", "terminal.toggle", "terminal.new-here", "terminal.new-run"];
 const TOOL_ROWS = ["tools.guide", "tools.chip", "tools.tinytapeout", "tools.waferspace", "tools.microfabrication", null, "tools.suite", "tools.nodes", "tools.sdc", "tools.hierarchy", null, "tools.runtime", "tools.updates"];
 /** The runs of this project, also for a project that offers another next step: the menu names them always. */
-const RUN_ROWS = ["run.primary", "run.asic", null, "view.runs", "run.steps", "run.experiments", "run.options"];
+const RUN_ROWS = ["run.primary", "run.timing", "run.asic", null, "view.runs", "run.steps", "run.experiments", "run.options"];
 
 /**
  * The menu button: File, Edit, Run, Tools and Terminal, then View (Panels, Layout, Theme, Colours, Density, Zoom), then Help. Layout lists the four
@@ -623,7 +634,7 @@ export function primaryAction(state: CommandState, next?: Pick<NextStep, "comman
 export function primaryMenu(state: CommandState, next?: Pick<NextStep, "command">): AppMenuNode[] {
   const lead = next?.command ?? "run.primary";
   return [
-    ...(lead !== "run.primary" ? [row(state, "run.primary")] : []), ...(lead !== "run.asic" ? [row(state, "run.asic")] : []),
+    ...(lead !== "run.primary" ? [row(state, "run.primary")] : []), ...(lead !== "run.timing" ? [row(state, "run.timing")] : []), ...(lead !== "run.asic" ? [row(state, "run.asic")] : []),
     ...(state.domain === "layout" && state.postLayout ? [row(state, "run.layout-c"), row(state, "run.layout-rc")] : []),
     ...state.blocks.map(block => row(state, `run.block.${block}`, `Build block ${block}`)),
     row(state, "run.steps"), row(state, "run.experiments"),

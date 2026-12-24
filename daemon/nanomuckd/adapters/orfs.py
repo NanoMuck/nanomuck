@@ -31,6 +31,7 @@ from nanomuckd.models import (
 )
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import Runtime
+from nanomuckd.targets import tt_carry
 from nanomuckd.targets.tinytapeout import runtime_script
 
 ORFS_COMMIT = "a0baaefbb57b81d5be93d47a0bbf876a87effc4c"
@@ -119,6 +120,29 @@ class OrfsAdapter(FlowAdapter):
                 raise FlowFailed(f"ASIC input does not exist: {relative}",
                                  category="configuration")
             shutil.copy2(source, design_dir / "src" / source.name)
+        folder = tt_carry.SourceFolder(descriptor["design"]["sources"], reserved=())
+        left_out: list[str] = []
+        try:
+            tt_carry.place_dependencies(project, self.projects, folder, left_out)
+        except tt_carry.CarryError as error:
+            raise FlowFailed(
+                "This build puts every file into one folder, and a file that the sources read has "
+                "no place there. Put the data and header files beside the sources, under "
+                "different names.", category="configuration") from error
+        for relative in left_out:
+            why = ("its one folder has no place for a second file of that name"
+                   if (root / relative).is_file() else "it is not in the project folder")
+            await on_log(f"[nanomuck] This build leaves out {relative}: no source names it, and "
+                         f"{why}.")
+        for name, relative in folder.files.items():
+            target = design_dir / "src" / name
+            if not target.exists():
+                source = self.projects._inside_root(project.root, relative)  # noqa: SLF001
+                if not source.is_file():
+                    raise FlowFailed(f"ASIC input does not exist: {relative}",
+                                     category="configuration")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
         self.projects._atomic_write(design_dir / "config.mk", self.config_mk(descriptor))  # noqa: SLF001
         self.projects._atomic_write(design_dir / "constraint.sdc",  # noqa: SLF001
                                     self.constraint_sdc(descriptor))

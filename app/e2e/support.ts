@@ -71,6 +71,18 @@ export async function createFromSource(page: Page, example: string) {
   });
 }
 
+/**
+ * What the service says about its Linux runtime. The health answer comes at once, and in the first seconds of a service the
+ * runtime in it can be "unknown": Windows has not answered yet. That is not "missing", so this asks until it is known.
+ */
+export async function knownRuntime(health: () => Promise<unknown>): Promise<{ status?: string; detail?: string } | undefined> {
+  for (let left = 120; ; left -= 1) {
+    const { runtime } = await health() as { runtime?: { status?: string; detail?: string } };
+    if (runtime?.status !== "unknown" || left === 0) return runtime;
+    await new Promise(wait => setTimeout(wait, 500));
+  }
+}
+
 /** The next file the browser saves. A link that opens a new tab and gets an attachment gives it to that tab, so both are watched. */
 export function nextDownload(page: Page): Promise<Download> {
   return new Promise(done => {

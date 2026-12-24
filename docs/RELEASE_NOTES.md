@@ -1,5 +1,149 @@
 # Release notes
 
+## 0.5.0-rc.9 — 24 December 2026
+
+**Windows 11 x64 release candidate. The installer is UNSIGNED.** It replaces 0.5.0-rc.8 and older versions, installs over them and keeps projects, builds, settings and the Linux environment.
+**It is not an LTS release**: there is no support period, and no clean PC and no outside tester has tried this version. This note was written before the installer was built. What is checked on the
+installer itself is recorded beside the release, not here.
+
+A customer built a small CPU of their own with 0.5.0-rc.8, from the first file to a finished layout, and reported 22 points. This version works through them. Most are repaired, some only in part: what
+is still missing stands at the end.
+After that, six projects were made by hand in the window with the mistakes of a beginner. They showed 76 more faults. The 30 that said something false, lost work, hung or filled the disk are what this version
+repairs of them; the others wait for 0.6.0.
+Some results of 0.5.0-rc.8 looked better than they were. So a design that did not change can get another answer now.
+
+**Please run your proofs again.** In 0.5.0-rc.8 a proof could say "Proven" although a rule of the design was broken. See "Proofs" below.
+
+### Results that say what was really checked
+
+* **The clock check of a chip build can now say "review" where 0.5.0-rc.8 said "passed".** It did not look at memories. A memory that is written with one clock and read with another is named now, and so
+  is what the check cannot read, such as a latch. It also names a reset that comes from another clock or is made by logic, and an output that shows the first of two registers.
+  Several bits that cross together have to be looked at as well. A review can be accepted with a reason.
+* **It can also say "failed", and then the build is not accepted.** An example is a value that goes straight into a memory that works with another clock. 0.5.0-rc.8 did not see it.
+* **Some right designs are no longer refused.** Two registers in a row, the usual way for one bit from clock to clock, are now also known when they are written as a shift register or with a reset in
+  step with their clock. 0.5.0-rc.8 failed these.
+* **"Accepted" is now "Build completed. Enforced checks passed."** when a chip missed its clock, or a limit for slow edges or load, in a case that is only analysed, for example hot and slow. The numbers
+  that were missed stand beside it, and the lists of runs say **Completed**. Such a build counts as accepted as before, only the words are new.
+* **A test that ends with `$stop` fails in Icarus, too.** Icarus counted it as passed before. Write `$finish` at the end of a test.
+* **A test that prints FAIL or ERROR is red,** also when the simulator itself ended without an error. **Simulate, then build** stops there. With Icarus, `$error` and a failed `assert` count as well.
+* **A test that does not say whether it passed is no longer green.** It compares nothing, or prints neither PASS nor FAIL. NanoMuck says what to add. The tests of the examples ASAP7 counter and chip padframe are
+  of this kind.
+* **Two files with the same module:** the run names the file that it took and is **Needs review**, not passed.
+* **When the top module is only a part of your design,** NanoMuck says so and names what is not in the result. It no longer advises you to remove the rest.
+* **A mixed project** is not called done by its digital test alone. A failed or unchecked SPICE run counts, too.
+* **SPICE with a fast signal:** a run that would show more than about a million periods does not start and names better times. A curve that stepped over a fast sine is red. 0.5.0-rc.8 showed it as green.
+* **The clock and reset review names registers without a reset** when the other registers have one.
+
+### Proofs
+
+* **"Proven" is said only when every part of the design is of a kind that is known to be safe.** Otherwise the result is **Not checked**, with the line, the reason and what you can change.
+* 0.5.0-rc.8 could say "Proven" wrongly, for example with more than one clock, with two lines that set one signal, with `=` and `<=` mixed, with a signal missing behind `@`, with a short reset pulse, with delays, or
+  with a data file that sets a word twice.
+* **More than one clock is found by itself,** and the result names the clocks. A step is one clock edge now. With more than one clock it was only about half of one before: if a proof takes too long, enter
+  half of the old number.
+* **Memories with start values can be proven.** Before, such a design ended as "Not checked".
+* **A rule whose case never came up is named.** "Proven for 12 steps" does not say anything about a rule that waits for something later.
+* Some proofs take longer than before, because more is looked at.
+
+### Before a run starts
+
+* **One question when something is open,** for example a failed test, a wrong top module, a chip that is too small, or a timing file of another design. Each point has a button that corrects it, with
+  Undo. You can start all the same.
+* **A chip without room for any gate is refused at once,** with a size that works. 0.5.0-rc.8 stopped after a minute with a message of the tool.
+* **Two quick presses start one build,** not two.
+* **An old timing file of another design** no longer blocks **Create timing constraints**. It goes to the trash of the project.
+* **After a change of the process** a timing file that still names a gate of the old process is noticed before the start, and one press writes a new one. In 0.5.0-rc.8 every build failed then without a reason.
+* **Run RTL to GDS** says before its first step that a chip is too small or that the clock name is wrong.
+* **A wrong top module is said at once,** with the modules that your files have. One press takes one that fits. **Project settings** lists the modules below the field, for a test bench the tests first.
+* **A module may have another name than its file.** The lint no longer counts this as a warning.
+* **A missing data file stops the run before it starts,** with the line that reads it. This holds for a fixed name behind `$readmemh`, `$readmemb` or `` `include ``.
+* **A data file beside its source, or in the project folder, needs no entry in the settings.** The log says that it is used.
+* **Closing the window while a run is still starting asks first,** as it does for a run that is going. Before, the window closed without a word.
+
+### Problems and messages
+
+* **`$stop` is explained:** at the end of a test, write `$finish`. Behind a check it means that this check failed.
+* **A missing operator is named** with the two parts between which it is missing.
+* **One mistake is one row,** also when the simulation and the lint both find it. After a change of the file its rows read **Out of date** until the lint has read the new file.
+* **"Needs review" is only for what a person has to decide.** Other findings say what they are: Failed, Warning, Not checked. The lint says **Warnings**, an analog run **Limits not met**.
+* **A loop in the logic** is a list of steps, and each step opens its line.
+
+### Tables in place of JSON
+
+* **Times outside the chip** has a row for each input and output. One press fills all inputs, another one all outputs. **Use these times in the chip build** writes the timing file. A file that you wrote
+  is replaced only after a question, and goes to the trash of the project.
+* **Clock of each input** has a list to choose from, and one press gives all inputs the same clock.
+* **`data[*]` is understood** as the whole port `data`. For a single bit the window says what to type.
+* **A new chip part starts with the usual clock of its process,** 10 ns for SKY130, and no longer with 1 ns. A very fast clock gets a note.
+* **The chip settings show their usual values** and say which of them a first build does not need. The size of the chip is a width and a height.
+
+### Is the chip fast enough?
+
+* **Check the timing** makes the gates, times them and stops. For the small CPU the tools needed about 10 seconds. It is an estimate, stands on a line of its own and never counts as a chip.
+* **The button at the top names the next step,** from your first file to the finished chip: check the code, set up a test, run it, set up the chip build, check the timing, build.
+* **All cases in one table:** hot and cold, high and low voltage. The table says where a miss makes the build fail and where it is only a finding.
+* **A chip that is too slow gets three ways out:** a slower clock with its number, faster gates, or a shorter path.
+* **Wires in place of pins:** **Show the wires** names the few wires behind many findings, what drives them, and which are new since the build before. A repair that was on and did not help
+  is not recommended again.
+* **Amplifiers on the slowest path:** when they are there because one signal may drive few inputs only, NanoMuck says so and offers **Allow more inputs**. When the limit
+  stands in your timing file, the button opens that file. It is a try and no promise.
+* **The clock stands in the settings and in the timing file.** When you change it, NanoMuck shows both lines and changes them together. A build asks when the two differ.
+* **An open timing file** says above its text which clock counts and which usual limits it has. The files that NanoMuck writes for SKY130 and IHP now have
+  the limits that the process kit names.
+
+### Your project and your files
+
+* **A damaged project file can be corrected in the window.** You see its text with the wrong line, or go back to the last good settings. The damaged file stays.
+* **The start page no longer covers an open project** after its last file is closed or goes to the trash.
+* **When another program changed the open file,** NanoMuck says so, and Undo cannot bring the older text back over it.
+* **A simulation stops before it fills the disk,** shows how much it has written, and keeps its waveform when you stop it.
+* **A clock can be typed as 40 ns or as 25 MHz.** The field shows what it understood.
+* **The gate view of a very large chip no longer freezes,** and you can search for a gate.
+* **The window opens your last project at once,** without waiting for Linux.
+* **NanoMuck waits less often for Linux in vain.** Now and then Linux gave no answer when NanoMuck opened shortly after nothing had used it,
+  and closing NanoMuck did not help. Why is not known. Now one small question goes first; when it stays without an answer, it is ended and asked again. Open questions end together with NanoMuck.
+  If it still waits for more than two minutes, close NanoMuck and open it again. When it asks about a build that is starting, choose **Stop the build and close**: this works without an answer from Linux,
+  within about a minute.
+
+### Chips with pads
+
+* **Pads that would overlap at a corner of the chip are said before the build,** with a size that is large enough. 0.5.0-rc.8 called such a plan valid, and the build stopped at the pads.
+* **Two sizes to choose from:** **Fit die to pads** and **Spread pads evenly**. Any other size can be typed and is checked at once.
+* **Make a timing file for the pads** writes your timing file again with the names of the pads. You read it first, and the old file stays.
+* **Show in the layout** also finds one bit of a signal, such as `count[2]`.
+
+### After you install it
+
+* **Make the clock and reset review again.** An old report that could not read a memory says so itself. A finished build keeps its old answer: when your design has two clocks and a memory, build it again.
+* **Results can be out of date once,** when the code reads a data file that was not on the project's list.
+* **A build can be refused that 0.5.0-rc.8 would have started:** a data file is missing, or two pads stand too close.
+* **A comparison of several clock periods is refused** when the timing file sets the clock as a number. Every build would have had the same clock.
+* **Way back:** the form of the project file did not change, so 0.5.0-rc.8 can open the projects of this version. It wants each
+  data file on the project's list again. This was read in the source and not tried.
+* **Way back and proofs:** 0.5.0-rc.8 leaves out the entry of a proof run that has one of the new endings. The run's files stay. This was read in the source and not tried.
+
+### Not in this version, planned for 0.6.0
+
+* **Automatic updates.** This version cannot look for updates. You install the next one by hand.
+* **SymbiYosys.** Proofs still use the solver that is built into Yosys.
+* **Import of large open-source projects.** The window can propose a wrong or incomplete list of files for them.
+
+### Known limits
+
+* The installer is not signed, so Windows asks before it starts.
+* **Tried with the real tools:** a customer's CPU with 40 pads on SKY130 was built completely with the program of this version while its last repairs were still being made, and all enforced checks passed. Builds
+  for GF180MCU and IHP SG13G2 were not tried again with this version.
+* The number for a slower clock is worked out from one layout. The next build places the gates again, so read its times, too.
+* **Check the timing** is not there for ASAP7. It was not tried for Tiny Tapeout and wafer.space.
+* The clock check does not prove that a FIFO is right. It knows Gray code only when it is written as `n ^ (n >> 1)`.
+* The button that fills in a clock does not know whether an input is a push button. You have to choose there.
+* A single bit of a port cannot have times of its own. A second clock needs its line in the timing file written by hand.
+* A data file whose name is put together while the code runs is missed only after the run.
+* A proof does not look at a branch that only an unknown value (x) can reach, and a few rare right designs end as "Not checked" or "Rule broken". The guide lists them. A proof does not replace a simulation.
+* For a loop the tool shows one example of the way. Several signals of one loop are still several rows.
+* The places of finished blocks on a chip are still typed as text. The Inference lab still uses the word "Accepted".
+* New timing files for GF180MCU have the safety margin and the limit for inputs, and no limit for slow edges and load.
+
 ## 0.5.0-rc.8 — 23 December 2026
 
 **Windows 11 x64 release candidate. The installer is UNSIGNED.** It replaces 0.5.0-rc.7 and older versions, installs over them and keeps projects, builds, settings and the Linux environment.

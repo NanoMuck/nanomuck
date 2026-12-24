@@ -1,0 +1,11 @@
+.timing-check, .slow-corner { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); color: var(--text); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.slow-corner { border-color: var(--warn-line); background: var(--warn-bg); }
+.timing-check p, .slow-corner p { margin: 0; }
+.timing-check small { color: var(--muted); font-size: var(--fs-caption); }
+.timing-check-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.timing-check-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.slow-corner ol { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding-left: var(--sp-4); }
+.slow-corner li > span { display: block; }
+.slow-corner li > button { margin-top: var(--sp-1); }
+.slow-corner li > button + button { margin-left: var(--sp-2); }
+.flow-panel > .timing-check, .flow-panel > .slow-corner { margin: 0 var(--sp-4) var(--sp-3); }

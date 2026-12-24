@@ -1,10 +1,20 @@
 import type { Experiment, ExperimentCandidate, ExperimentMeasurement, ExperimentParameterInfo, ExperimentScalar, ExperimentStatus, JobArtifact } from "../types";
+import { readNumber } from "../ui/numberText";
 
 export const LIVE_STATUSES: ExperimentStatus[] = ["queued", "running"];
 
+/** A clock period is a number that may also be written as a frequency, as in every other clock field. */
+type ValueKind = ExperimentParameterInfo["kind"] | "clock";
+export const valueKind = ({ id, kind }: Pick<ExperimentParameterInfo, "id" | "kind">): ValueKind => id === "asic.clock.periodNs" ? "clock" : kind;
+const tokens = (text: string) => text.split(/[,\n;]+/).map((token) => token.trim()).filter(Boolean);
+const clock = (token: string) => readNumber(token, { unit: "ns", clock: true });
+/** What the list of clocks was understood as, where a unit had to be converted. */
+export const clockSaid = (text: string): string => tokens(text).flatMap((token) => clock(token).said ?? []).join("; ");
+
 /** Split a comma/newline separated list; numeric parameters become numbers when they parse. */
-export function parseCandidateValues(text: string, kind: ExperimentParameterInfo["kind"]): ExperimentScalar[] {
-  return text.split(/[,\n;]+/).map((token) => token.trim()).filter(Boolean).map((token) => {
+export function parseCandidateValues(text: string, kind: ValueKind): ExperimentScalar[] {
+  return tokens(text).map((token) => {
+    if (kind === "clock") return clock(token).value ?? token;
     if (kind !== "number") return token;
     const value = Number(token);
     return Number.isFinite(value) ? value : token;
@@ -14,8 +24,8 @@ export function parseCandidateValues(text: string, kind: ExperimentParameterInfo
 const COUNT = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
 /** In a list the comma stands between two values, so a lone "35,5" can be one number or two, and "1,5, 2,5" two or four: ask, do not guess. */
-export function candidateProblem(text: string, kind: ExperimentParameterInfo["kind"] = "number"): string | null {
-  const pair = kind === "spice" ? /^([+\-−]?\d*),(\d+[a-zµμ]*)$/i : /^([+\-−]?\d*),(\d+)$/;
+export function candidateProblem(text: string, kind: ValueKind = "number"): string | null {
+  const pair = kind === "spice" ? /^([+\-−]?\d*),(\d+[a-zµμ]*)$/i : kind === "clock" ? /^([+\-−]?\d*),(\d+\s*[a-zµμ]*)$/i : /^([+\-−]?\d*),(\d+)$/;
   for (const piece of text.split(/[\n;]+/)) {
     const parts = piece.trim().split(/\s*,(?:\s+|$)/).map((part) => ({ part, found: pair.exec(part) }));
     if (!parts.some(({ found }) => found)) continue;
@@ -23,7 +33,7 @@ export function candidateProblem(text: string, kind: ExperimentParameterInfo["ki
     const count = (values: string[]) => COUNT[values.length] ?? values.length;
     return `"${piece.trim()}" can be ${count(withPoint!)} number${withPoint!.length === 1 ? "" : "s"} or ${count(asList!)}. Write ${withPoint!.join("; ")}, or ${asList!.join("; ")}.`;
   }
-  return null;
+  return kind === "clock" ? tokens(text).map((token) => clock(token).problem).find(Boolean) ?? null : null;
 }
 
 export function formatSetting(value: ExperimentScalar | null | undefined, unit = ""): string {

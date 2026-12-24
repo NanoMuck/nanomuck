@@ -186,7 +186,7 @@ describe("dashboard", () => {
     expect(resultActionLabel("run.open", "passed")).toBe("Open");
     expect(resultActionLabel("tools.characterization", "not_run")).toBe("Open");
     const onAction = vi.fn();
-    const recorded = { ...overview, results: [
+    const recorded = { ...overview, technology: {}, results: [ // no circuit in Verilog: no line for a part that is not set up
       { kind: "characterization", label: "Characterization", state: "passed" as const, detail: "Recorded.", job: "char-1" },
       { kind: "signoff", label: "Signoff", state: "not_run" as const, detail: "Not recorded." },
     ] };

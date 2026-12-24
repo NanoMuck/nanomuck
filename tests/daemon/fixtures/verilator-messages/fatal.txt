@@ -1,0 +1,3 @@
+[5] %Fatal: fatal.sv:5: Assertion failed in TOP.fatal_tb: MOV R1 FAILED
+%Error: fatal.sv:5: Verilog $stop
+Aborting...

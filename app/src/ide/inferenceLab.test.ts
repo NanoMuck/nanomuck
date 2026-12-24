@@ -365,7 +365,12 @@ describe("recorded evidence", () => {
   it("reads each ASIC outcome without guessing", () => {
     const asic = (change: Json) => summary(raw => { Object.assign(raw.asic, change); }).asic!;
     expect(asic({ status: "running", accepted: null })).toMatchObject({ state: "running" });
-    expect(asic({ status: "succeeded", accepted: null })).toMatchObject({ state: "review" });          // finished, no acceptance evidence: not shown as accepted
+    // Finished without a judgement, or with one that nothing backs: the word "Accepted" stands nowhere.
+    for (const change of [{ accepted: null }, { accepted: true, checks: 0 }]) {
+      const record = asic({ status: "succeeded", ...change });
+      expect(record).toMatchObject({ state: "unjudged" });
+      expect(asicVerdict(record)).toMatchObject({ verdict: "unverified", label: "Finished, not judged", tone: "warn", detail: expect.stringContaining("not shown as accepted") });
+    }
     expect(asic({ status: "failed", accepted: false, error: "Build not accepted: setup" })).toMatchObject({ state: "failed", detail: "Build not accepted: setup" });
     expect(asic({ stale: true, staleReason: "design files changed since" })).toMatchObject({ state: "stale", detail: "design files changed since" });
     expect(summary(raw => { raw.asic = null; }).asic).toBeNull();
@@ -392,10 +397,10 @@ describe("recorded evidence", () => {
     expect(known.detail).not.toMatch(/(?<!instance )area 6,761/);   // never the bare word "area" beside the instance figure
   });
 
-  it("shows a build marked accepted with no recorded check result as review, never as accepted", () => {
+  it("shows a build marked accepted with no recorded check result as not judged, never as accepted", () => {
     const asic = (change: Json) => summary(raw => { Object.assign(raw.asic, change); }).asic!;
     const empty = asic({ accepted: true, checks: 0 });
-    expect(empty.state).toBe("review");
+    expect(empty.state).toBe("unjudged");
     expect(empty.detail).toContain("no check result is recorded");
     expect(asic({ accepted: true, checks: 12 }).state).toBe("passed");                    // checks were recorded: accepted stands
     expect(asic({ accepted: true }).state).toBe("passed");                               // an older daemon sends no count: the flag stands
@@ -498,7 +503,7 @@ describe("verdicts never show success without evidence", () => {
     const record = (state: AsicRecord["state"], detail = "", staleReason: string | null = null): AsicRecord => ({ state, detail, jobId: "a", staleReason, ranAt: null, areaUm2: null, wns: null, cellCount: null });
     expect(asicVerdict(record("passed")).verdict).toBe("accepted");
     expect(asicVerdict(record("passed")).detail).toContain("not signoff or tapeout readiness");
-    expect(asicVerdict(record("review", "2 items")).tone).toBe("warn");
+    expect(asicVerdict(record("unjudged", "No check result.")).tone).toBe("warn");
     expect(asicVerdict(record("stale", "", "files changed")).detail).toBe("files changed");
     expect(asicVerdict(record("running")).verdict).toBe("running");
     expect(asicVerdict(null).verdict).toBe("not-run");

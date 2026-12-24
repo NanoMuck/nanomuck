@@ -613,6 +613,8 @@ export interface SimulationRecord extends RunBase {
   firstMismatch: FirstMismatch | null; tool: string; toolVersion: string; artifacts: JobArtifact[];
   /** The bench's result line could not be used (it was not valid JSON). */
   resultError: string | null;
+  /** Nothing says that the test passed: it ended without an error and that is all (api/inferenceClient.ts). */
+  silent?: boolean;
   /** Accuracy of the RTL's own classifications, when the bench reports it. */
   rtlAccuracy: AccuracyRow | null;
 }
@@ -624,7 +626,7 @@ export interface ResourceRecord extends RunBase {
   areaUm2: number | null; provenance: Provenance;
 }
 export interface AsicRecord {
-  state: "running" | "passed" | "review" | "failed" | "stale" | "not_run";
+  state: "running" | "passed" | "unjudged" | "failed" | "stale" | "not_run";
   detail: string; jobId: string | null; staleReason: string | null; ranAt: string | null;
   areaUm2: number | null; wns: number | null; cellCount: number | null;
 }
@@ -856,9 +858,9 @@ function normalizeAsic(raw: unknown): AsicRecord | null {
   if (status === "running" || status === "queued") return { ...base, state: "running", detail: "The LibreLane build is running." };
   if (stale) return { ...base, state: "stale", detail: base.staleReason ?? "Files or settings changed since the build." };
   // "Accepted" with not one check result recorded is a claim, not evidence (an older daemon sends no count: then the flag stands).
-  if (status === "succeeded" && accepted === true && numberOf(raw.checks) === 0) return { ...base, state: "review", detail: "The build is marked accepted, but no check result is recorded with it: it is not shown as accepted." };
+  if (status === "succeeded" && accepted === true && numberOf(raw.checks) === 0) return { ...base, state: "unjudged", detail: "The build is marked accepted, but no check result is recorded with it: it is not shown as accepted." };
   if (status === "succeeded" && accepted === true) return { ...base, state: "passed", detail: `The flow's build checks accepted it${numbers ? ` (${numbers})` : ""}.` };
-  if (status === "succeeded" && accepted === null) return { ...base, state: "review", detail: "The build finished, but no acceptance evidence was recorded: it is not shown as accepted." };
+  if (status === "succeeded" && accepted === null) return { ...base, state: "unjudged", detail: "The build finished, but no acceptance evidence was recorded: it is not shown as accepted." };
   return { ...base, state: "failed", detail: text(raw.error) || (status === "succeeded" ? "The build was not accepted by its own checks." : `The build ${status === "unknown" ? "did not finish" : status}.`) };
 }
 
@@ -965,7 +967,7 @@ export function withStaleness(summary: LabSummary, lab: LabModel): LabSummary {
 /* ------------------------------------------------------------------------------------------ verdicts */
 
 export type Tone = "ok" | "info" | "warn" | "bad" | "neutral";
-export type Verdict = "verified" | "bench-passed" | "unverified" | "generated" | "estimate" | "accepted" | "review" | "failed" | "stale" | "running" | "cancelled" | "not-run" | "not-performed" | "not-applicable" | "exported";
+export type Verdict = "verified" | "bench-passed" | "unverified" | "generated" | "estimate" | "accepted" | "failed" | "stale" | "running" | "cancelled" | "not-run" | "not-performed" | "not-applicable" | "exported";
 export interface VerdictInfo { verdict: Verdict; label: string; tone: Tone; detail: string }
 const info = (verdict: Verdict, label: string, tone: Tone, detail: string): VerdictInfo => ({ verdict, label, tone, detail });
 
@@ -984,6 +986,7 @@ export function simulationVerdict(record: SimulationRecord | null, compared: boo
     if (record.mismatches === 0 && (record.vectors ?? 0) > 0) return info("verified", "Verified bit-exact", "ok", `${record.vectors} vectors, 0 mismatches against the Python reference.`);
     return info("unverified", "Not verified", "warn", "The run finished but recorded no vector count and mismatch count, so bit-exactness is not shown.");
   }
+  if (record.silent) return info("unverified", "Finished", "neutral", "The run ended without an error, but nothing shows that its test passed.");
   return info("bench-passed", "Bench passed", "ok", "The bench's own checks passed. It reports no reference comparison.");
 }
 /**
@@ -1014,7 +1017,7 @@ export function asicVerdict(record: AsicRecord | null): VerdictInfo {
     case "running": return info("running", "Running", "info", record.detail || "The ASIC build is running.");
     case "failed": return info("failed", "Failed", "bad", record.detail || "The build failed or was not accepted.");
     case "stale": return info("stale", "Stale", "warn", record.staleReason ?? record.detail);
-    case "review": return info("review", "Accepted, review items", "warn", record.detail);
+    case "unjudged": return info("unverified", "Finished, not judged", "warn", record.detail);
     default: return info("accepted", "Accepted", "ok", `${record.detail || "The flow's own acceptance checks passed."} Acceptance is not signoff or tapeout readiness.`);
   }
 }

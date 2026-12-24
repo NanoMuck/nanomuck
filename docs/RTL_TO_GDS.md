@@ -85,11 +85,45 @@ build job runs Yosys and the other tools without these limits.
   browser, the view zoomed to that place and a frame around it.
 * **Clock domains and resets (structural CDC)** is a build check. Yosys elaborates and
   flattens the RTL; NanoMuck finds the clock domains, every flip-flop whose data
-  depends on another domain, two-flop synchronisers (no logic in between), and
-  asynchronous resets taken straight from an input port. An unsynchronised crossing
-  *fails*. Several synchronised bits (a possible bus) and an unsynchronised reset release
-  are *review*. It is structural only: it cannot prove a handshake, Gray code or FIFO
-  protocol. Registers inside hardened blocks are checked in each block's own build.
+  depends on another domain, two-flop synchronisers, and asynchronous resets that do not
+  end in step with the clock. An unsynchronised crossing *fails*, and the text says why:
+  logic in front of the first flop, no second flop behind it, or something else that reads
+  the first one. Several synchronised bits (a possible bus) and a reset that ends at any
+  time are *review*. It is
+  structural only: it cannot prove a handshake, Gray code or FIFO protocol. Registers
+  inside hardened blocks are checked in each block's own build.
+  * *Two flops in a row* counts bit by bit, also as a shift register. No logic may stand in
+    between and nothing else may read the first flop. A synchronous reset in front of a flop
+    is no logic when it belongs to the flop's own clock. When only an output of the design
+    shows the first flop, too, the check is *review* and names the output: take it from the
+    second flop.
+  * *Resets.* Two or more flops in a row that bring the end of a reset to their clock are no
+    finding, also as a shift register and active high: all of them are reset at once by the
+    same signal, the first takes over a constant that is not its reset value, and only the
+    second reads the first. What they reset is no finding either, as long as it has the same
+    clock. Every other flop with an asynchronous reset is *review* and is named: reset from an
+    input, from another clock (a word of a memory included), or by logic. A reset that comes out
+    of an own block, or out of something that cannot be read, is not judged. The clock and reset
+    review judges resets in the same way.
+  * *Memories.* A memory that is never written is a table: no finding. A written memory
+    belongs to the clocks of its write ports. One that is written with one clock and read
+    with another is *review* and never *passed*: the check names it with both clocks, file
+    and line, and says what goes between the two clocks through two flops. It can be right,
+    in a FIFO. Pointers that cross without two flops *fail*. Memories of one clock are named
+    in the text, so that you see that they were looked at.
+  * *A value that goes straight into a memory of another clock* fails when nothing in the
+    design can keep it still: the memory then also takes it while it changes. When a signal
+    goes between the two clocks through two flops (a handshake), or when both clocks are made
+    from one (a gated or divided clock), it is *review*: confirm that the value stands still
+    when the memory takes it. A shared enable makes no two clocks into one. When it cannot be
+    told which input of a gate is the clock, the text says so.
+  * *Gray code* is recognised when it is written as `n ^ (n >> 1)`. Another way, for example
+    a table, reads as "no Gray code was found". Whether the number moves by one step at a
+    time is not checked.
+  * *What it cannot read* is named and makes a *review*: a latch, a memory that is written
+    without a clock, a module without its contents. The chip's own blocks are named too, as
+    not looked inside, and change nothing. Inputs are not judged here: the clock and reset
+    review does that, with the clocks that you name for them.
 * **Start values without a reset** is the check beside it. `reg x = 1` and `initial` work in
   an FPGA, which loads them when it starts. A chip has no such moment: the register starts at
   random. The check names each register that has a start value and no reset, and is *review*:
@@ -142,12 +176,31 @@ assumption. By default each is delayed by 20 % of the clock period, with 0.25 ns
 uncertainty and a 33 fF load. That assumption is not the interface of the devices the chip
 connects to, so the checklist shows it as *review*.
 
+A build takes its times only from the file in `asic.sdc`. The table **Times outside the chip** in
+**Project settings**, **Digital verification** makes such a file: each input and output has a smallest and a
+largest time in ns. The window shows the SDC text and says which times the build uses now.
+**Use these times in the chip build** saves the settings, writes the file (`constraints/<top>.sdc` or the
+one in `asic.sdc`) and enters its name. A file with another text is replaced only after a question and goes to the
+trash of the project. After a later change in the table press the button again: until then the build uses
+the old file, and the window says so. Every port needs its times first. A second clock gets no period this way;
+the text names it, and its `create_clock` line has to be written by hand. The file also has the limits of the process
+kit (how slow an edge may be, how much one output may charge, the load of an output), as the file from the ports below.
+It has one general value for how steep the inputs are. Builds for ASAP7, for wafer.space and for a chip with
+pads have timing files of their own and do not use the table.
+
 **Create timing constraints (SDC)** (search with Ctrl+Shift+P) writes `constraints/<top>.sdc` from the
-design's real ports, which Yosys elaborates. It then sets `asic.sdc` to use that file. The
-file is commented:
+design's real ports, which Yosys elaborates. It then sets `asic.sdc` to use that file. When a
+file is there already, the command uses it if it fits the ports, and asks before it writes over
+one that the project uses or that somebody wrote. The old file goes to the trash of the project.
+The new file is commented:
 
 * the clock;
-* input delays and transitions;
+* a prepared line for every other input that clocks registers, such as `rclk` in a FIFO with two clocks. NanoMuck does
+  not know its period, nor how the clocks fit together, so the line starts with `#` and has `<ns>` in the place of the
+  period. The window names the clock. Until you fill the line in, its registers have no clock, and a build is not
+  accepted. Such an input gets no input delay: as data of the first clock it would only look timed;
+* the limits of LibreLane's own timing file, see below;
+* input delays;
 * reset inputs, with a suggested `set_false_path` for an asynchronous, internally
   synchronised reset (not applied);
 * output delays and loads.
@@ -158,6 +211,30 @@ file with only `create_clock` fails with "2 input ports missing set_input_delay
 (enable, rst_n); 8 unconstrained endpoints (count[0] …)". Before this check, that build
 was accepted with passing setup and hold.
 
+**What a project SDC replaces.** LibreLane reads the project SDC in place of its own `base.sdc`. What
+`base.sdc` sets is then gone when the file does not set it. For `sky130A` with `sky130_fd_sc_hd` these are
+`set_max_transition` 0.75 ns, `set_max_capacitance` 0.2 pF, `set_max_fanout` 10, a derate of 5 %,
+`set_driving_cell` `sky130_fd_sc_hd__inv_2/Y` and `set_load` 0.033442 pF. The two IHP kits name no limit
+for transition and capacitance; their driving cells are `sg13g2_buf_4/X` and `sg13cmos5l_buf_4/X`, with
+a load of 0.006 pF. **Create timing constraints (SDC)** writes these values for the three processes. A limit that the project
+sets under Key parameters (such as `MAX_FANOUT_CONSTRAINT` or `TIME_DERATING_CONSTRAINT`) is written with that number. For
+`gf180mcuD` they were not read from the kit yet, so the file has only the derate, the fanout, an input
+transition of 0.15 ns and a load of 0.033 pF. The timing file of a new project (`ide/projectStarter.ts`)
+has the same limits with the same numbers; `tests/starter-timing-cases.json` holds both to it. When the project SDC stands in the editor, a note above it
+lists which of these limits it has and which not. A file with loops, conditions or `source` can have a
+limit that is not seen there: the note then says *not known*. Synthesis is not affected: it takes its
+load, driving cell, fanout and transition from the LibreLane configuration, not from an SDC.
+
+**The clock period stands in two places.** `asic.clock.periodNs` becomes `CLOCK_PERIOD`, which synthesis
+uses. Placement, routing and every timing step read the project SDC. The window changes both in one step
+(`ide/clockChange.ts`): it shows the old and the new line first, writes the file before the settings and
+puts the file back when the settings cannot be saved. Only one plain number of one `create_clock` is ever
+changed (`timing_file.py`). Variables, expressions, several or generated clocks, `-waveform`, `set_units`,
+loops, conditions and `source` are left to the person. When both numbers are known and differ, Problems
+has an entry, the build asks before it starts, and its log says it. `-period $::env(CLOCK_PERIOD)` in the
+file takes the number of the settings, so the two cannot differ. Build experiments that vary the period
+need this form ([Experiments](EXPERIMENTS.md)).
+
 Chip projects are refused here; their constraints come from the pad plan. The pins of a chip
 have other names than the ports of the design inside (`clk_pad`, not `clk`). So the build
 compares the names in `get_ports` with these pins. A file that names other ports is not used:
@@ -166,6 +243,19 @@ build say so. When no clock pin is chosen there, the build takes the input pad t
 clock of the design. When there is no such pad, the plan and the build log say that no register
 is timed. A file that names the pins is used as it is. A file with variables, patterns or
 loops cannot be compared. It is used too, with a note in the log.
+
+**Chip & pads** then offers **Make a timing file for the pads**: the text of your file with the names of
+the pads. You read it first. The button writes a new file, `constraints/<chip top>.sdc` or the next free
+name, and enters it in `asic.sdc`; the old file stays. Lines for ports without a pad are listed and left
+as comments. The lines for loads, input edges and driving cells are left out as well, because they
+describe ports inside the chip: the load and the driver of **I/O timing assumptions** take their place. A
+`create_clock` line without `-name` gets the name of its old port, for example `-name clk`: without it the clock
+would be called after its pad, and the lines with `-clock clk` would find none. There is
+no offer for a file with variables, patterns, loops or the names of cells and registers.
+
+The new file brings its own clock. When the settings name another period, the offer says both numbers
+before you press the button. Afterwards the page says which clock the chip gets, and **Make the clocks
+equal** asks which of the two shall count ([one clock in two places](user-guide/ASIC_FLOW.md#one-clock-in-two-places)).
 
 ## 4. Chip-level integration (pads, ESD, pinout, power)
 
@@ -189,7 +279,34 @@ a power connection from pads to core. With the installed tools:
 | Metal fill | PDK `generate_fill.py` (Magic wafflefill), default on | Generated, then fragments below minimum width/area removed (tile seams) and fill thinned on any layer above 55 % density (the generator alone over-filled li1 on the reference chip). Filler closer to metal of 3 µm and more than the foundry allows there (`m1.3ab`, `m2.3ab`, `m3.3cd`, `m4.5ab`) is taken away. **Verified** by running the foundry KLayout deck on a copy with fill (datatype 99) merged into the drawing layers, because the deck reads drawing datatypes only. Magic DRC skips the fill cell (pre-fill check) because Magic misreads datatype 99 under the standard tech |
 | Pattern density | PDK `met_min_ca_density.lydrc` | Enabled for every chip build (LibreLane's `KLayout.Density` otherwise skips): clear area ≥ 40 % per layer, a **required** check |
 | Power-up / pad enables | No POR cell in this PDK; `ENABLE_H`/`HLD_H_N` tied to each pad's `TIE_HI_ESD` | **Power-up check**: the generated pad configuration is simulated with the foundry's power-aware I/O models (Icarus Verilog) in both supply orders, with core outputs undefined until `chip.resetPin` is applied. It reports the board requirement (VCCD no later than VDDIO, reset held until both are stable) and fails if outputs never become defined |
-| Electrical design rules at pads | LibreLane applies core std-cell slew/cap/fanout limits everywhere | Violators split into pad-ring pins (bond pads with the off-chip load, ring AMUXBUS) and core pins, with corners; advisory, as in LibreLane |
+| Electrical design rules at pads | LibreLane applies core std-cell slew/cap/fanout limits everywhere | Violators split into pad-ring pins (bond pads with the off-chip load, ring AMUXBUS) and core pins, with corners. Core pins are told by the [wires they are on](characterization-and-signoff.md#wires-over-a-limit); advisory, as in LibreLane |
+
+### The size of the chip
+
+The pads stand on the four sides between the corner cells, so they decide how small a chip can be.
+**Chip & pads** offers two sizes and takes any other one:
+
+| Choice | What it does |
+| --- | --- |
+| **Fit die to pads** | A square chip with room for every pad on the side where it is now: the first size that fits, in steps of 10 µm from 1000 µm on |
+| **Spread pads evenly** | Moves pads from the fullest side to the emptiest and takes the smaller size that is then enough. It is offered only when the chip gets smaller. Supply pads stay |
+| The four numbers of the die | Your own size. A larger chip leaves more room for the design and costs more |
+
+A side can have enough length for its pads and still be too short: a `gpiov2` pad is 211 µm deep and
+the corner cell 200 by 204 µm, so two pads right beside a corner can overlap. NanoMuck keeps 3 µm
+free between them there. That number is a cautious choice: a whole chip with 3.035 µm passed every
+layout check, and less was not tried. Where less is free, the plan is *Not buildable yet*. It names
+the two pads, says whether they overlap or how much stays free, and names a size that is large enough.
+
+That size is no lower limit: a larger chip can be too small again. The chip tool puts whole
+micrometres between the pads and shares the rest between the two ends of a side. A larger chip has
+more room at the ends, until the gaps between the pads grow by 1 µm and take it back. With 11 pads on
+two sides that meet, 1360 µm fit, 1362 to 1369 do not, and 1370 fit again. Each size that you type is
+checked at once, and a line below the four numbers says whether the pads fit.
+
+Up to 0.5.0-rc.8 the plan said *Plan is valid*, and the build stopped at the pad ring with
+`PAD-0002`, "are touching, but are connected to different nets". A build that starts with such a plan
+stops before the chip tool, and its message has the button **Open Chip & pads**.
 
 ### DRC policy for chip builds
 

@@ -309,6 +309,34 @@ def test_a_step_that_runs_once_for_each_corner_says_why_it_stopped(tmp_path: Pat
     assert "tilepin inside iterm" in stop_reason(run, []).message
 
 
+def test_the_numbered_error_of_the_timing_tool_is_marked(tmp_path: Path) -> None:
+    """The process was changed and the timing file kept its old gate. The build said only
+    "LibreLane exited with code 2", and the page of the evidence marked no line."""
+    projects, project = new_project(tmp_path)
+    sdc = Path(project.root) / "constraints" / "counter.sdc"
+    sdc.parent.mkdir(exist_ok=True)
+    sdc.write_text("# old\n" * 3, encoding="utf-8")
+    path = Path(project.descriptorPath)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["asic"]["sdc"] = "constraints/counter.sdc"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    project = projects.open(str(path))
+    write_job(projects, project, JOB, status="failed", error="LibreLane exited with code 2")
+    run = write_run(project, JOB, upto=5, broken=SLUGS[4], gds=False)
+    said = "Error 453: counter.sdc line 3, 'sky130_fd_sc_hd__inv_2' not found."
+    shutil.rmtree(run / f"05-{SLUGS[4]}" / "reports")
+    for corner in ("nom_fast", "nom_slow"):
+        folder = run / f"05-{SLUGS[4]}" / corner
+        folder.mkdir()
+        (folder / "sta.log").write_text(f"+ read_sdc counter.sdc\n{said}\n", encoding="utf-8")
+    why = stop_reason(run, ["constraints/counter.sdc"])
+    assert (why.file, why.line) == ("constraints/counter.sdc", 3)
+    assert "the gate sky130_fd_sc_hd__inv_2" in why.message
+    answer = evidence(load(project))
+    assert (answer["line"]["number"], answer["line"]["text"]) == (2, said)
+    assert answer["source"] == {"file": "constraints/counter.sdc", "line": 3}
+
+
 def test_a_step_without_an_error_line_says_so_as_before(tmp_path: Path) -> None:
     answer, _step = stopped(tmp_path, {"a.rpt": "a table\n", "b.log": "fine\n"})
     assert answer["line"]["confidence"] == "none" and answer["source"] is None

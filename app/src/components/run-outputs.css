@@ -1,5 +1,6 @@
 /* The files of one run (RunOutputs.tsx) and the card of a run in Results (ResultsBrowser.tsx). */
 .result-library-list article small { display: block; color: var(--muted); }
+.result-library-list article > small { align-self: center; white-space: nowrap; }
 /* The ASIC flow panel lays its buttons out in one line; the folder stands below the name. */
 .flow-artifacts .result-library-list button { display: block; }
 .results-browser > label { display: block; margin-bottom: var(--sp-1); color: var(--muted); font-size: var(--fs-caption); }

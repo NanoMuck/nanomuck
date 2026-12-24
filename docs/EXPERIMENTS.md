@@ -43,8 +43,14 @@ Applicability is checked against the baseline:
 - Core utilization is rejected when the project sets `asic.dieArea`. LibreLane
   then uses `FP_SIZING=absolute` and ignores utilization. Remove the die area in
   **Project settings** first.
-- A clock-period sweep warns when the project SDC hard-codes `create_clock
-  -period`. PnR/signoff STA then uses the SDC value.
+- You can write a clock as a period or as a frequency, for example `20, 25 MHz`. The line below
+  the field shows what a frequency was understood as.
+- The clock period is rejected when the project SDC sets the clock itself. The layout
+  and its timing take that number, so every build would get the same clock.
+  With `create_clock -period $::env(CLOCK_PERIOD)` the file takes the number of each
+  build, and periods can be compared. When it cannot be told whether the file does that
+  (another variable, another file), the page says so. Retry, Resume and taking over the settings
+  of an older experiment refuse for the same reason.
 - Placement density below core utilization is flagged, because global placement
   commonly fails in that case.
 - Model corners are offered for every project with `analog.pdk` (SKY130, GF180MCU,

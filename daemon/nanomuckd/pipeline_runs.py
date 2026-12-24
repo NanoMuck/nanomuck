@@ -34,6 +34,7 @@ from nanomuckd.flows import FlowFailed
 from nanomuckd.models import EventEnvelope, ProjectInfo
 from nanomuckd.pipeline import PIPELINES_DIR, PipelineError, manifests
 from nanomuckd.projects import ProjectService
+from nanomuckd.run_verdict import bench_files, verdict
 from nanomuckd.runtime.suite import suite_scope
 
 
@@ -78,20 +79,25 @@ class PipelineManager:
         for table in (self._manifests, self._cancel, self._environments):
             table.pop(run_id, None)
 
-    async def start(self, project: ProjectInfo, *, simulate: bool = True,
-                    to_step: str | None = None) -> dict[str, Any]:
+    def refuse(self, project: ProjectInfo, to_step: str | None = None) -> None:
+        """Raise when this run cannot start at all."""
         descriptor = project.descriptor
         if not descriptor.get("design") or not descriptor.get("asic"):
             raise PipelineError("A pipeline needs RTL inputs and an ASIC build in the project "
                                 "(Project switcher > Project settings)")
-        root = project.root
-        if self.active_for(root):
+        if self.active_for(project.root):
             raise PipelineBusy("A pipeline run is already active in this project")
         adapter_id = descriptor["asic"]["flow"]
         if self.flows.get(adapter_id) is None or adapter_id not in self.builds:
             raise PipelineError(f"Unknown ASIC flow adapter: {adapter_id}")
         if to_step and adapter_id != "librelane":
             raise PipelineError("Stopping after a step is a LibreLane feature")
+
+    async def start(self, project: ProjectInfo, *, simulate: bool = True,
+                    to_step: str | None = None) -> dict[str, Any]:
+        self.refuse(project, to_step)
+        descriptor, root = project.descriptor, project.root
+        adapter_id = descriptor["asic"]["flow"]
         do_simulation = bool(simulate and descriptor.get("simulation"))
         run_id = f"pl-{uuid4().hex[:12]}"
         # Reserve the project NOW: nothing above awaited, so no other request can have passed the
@@ -207,6 +213,13 @@ class PipelineManager:
                     self._finish(manifest, "cancelled" if stopped else "failed",
                                  "Cancelled." if stopped else
                                  "The simulation did not pass, so the build was not started.")
+                    return
+                # A test that only prints FAIL ends without an error of the simulator.
+                said = verdict(finished.model_dump(mode="json"), Path(project.root),
+                               bench_files(project.descriptor))
+                if said and said.state == "failed":
+                    self._finish(manifest, "failed",
+                                 f"{said.findings[0].message} So the build was not started.")
                     return
             if cancel.is_set():
                 self._finish(manifest, "cancelled", "Cancelled before the build started.")

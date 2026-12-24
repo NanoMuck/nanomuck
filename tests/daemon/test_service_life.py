@@ -404,6 +404,21 @@ class Real(World):
         self.life._stop_work = lambda: service_life.stop_all(
             pipelines=self.pipelines, experiments=Runs([]), managers=lambda: managers)
 
+    def hang(self) -> list[int]:
+        """Linux gives no answer any more, until the question is ended. Says how often it was."""
+        ended: list[int] = []
+
+        def end_questions() -> None:
+            ended.append(len(ended))
+            self.tool.available = False    # "no answer" reads as: this tool is not there
+            self.tool.answer.set()
+
+        managers = (self.simulations, self.builds)
+        self.life._stop_work = lambda: service_life.stop_all(
+            pipelines=self.pipelines, experiments=Runs([]), managers=lambda: managers,
+            end_questions=end_questions, patience=0.6)
+        return ended
+
     async def begin(self, kind: str) -> tuple[JobManager | FlowJobManager, asyncio.Task]:
         """A run was started, and its tools are still being asked."""
         manager = self.simulations if kind == "simulation" else self.builds
@@ -445,6 +460,30 @@ async def test_a_stop_reaches_a_run_that_is_only_just_starting(tmp_path, kind) -
     assert world.tool.ran == [(job.id, "stopped")]
     await asyncio.sleep(0.8)
     assert world.ended == 1
+
+
+@pytest.mark.parametrize("kind", STARTS)
+async def test_a_stop_ends_a_start_that_linux_never_answers(tmp_path, kind) -> None:
+    world = Real(tmp_path)
+    ended = world.hang()
+    _, start = await world.begin(kind)
+    assert await world.life.end(world.shell, "stop") == "stopping"
+    await asyncio.sleep(0.3)
+    assert not ended and world.ended == 0, "Linux gets a moment to answer"
+    with pytest.raises((SimulationFailed, FlowFailed)):
+        await asyncio.wait_for(start, 5)
+    await asyncio.sleep(0.8)
+    assert ended and world.ended == 1 and not world.life.holds()
+
+
+async def test_a_stop_never_ends_the_questions_of_a_run_that_is_really_going(tmp_path) -> None:
+    order: list[str] = []
+    builds, ended = Jobs(order, "asic-1"), []
+    builds.finish = lambda job_id: None    # it brings its finished steps in and takes its time
+    await service_life.stop_all(pipelines=Runs(order), experiments=Runs(order),
+                                managers=lambda: [builds], limit=1.0, patience=0.2,
+                                end_questions=lambda: ended.append(1))
+    assert order == ["asic-1"] and not ended
 
 
 @pytest.mark.parametrize("kind", STARTS)

@@ -178,8 +178,11 @@ def test_a_pc_without_memory_for_a_thread_does_not_break_the_call(monkeypatch) -
 def test_the_program_only_reads_its_own_open_input(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict[str, Any] = {}
     monkeypatch.setattr(module.subprocess, "Popen",
-                        lambda command, **options: seen.update(command=command, **options))
+                        lambda command, **options: (seen.update(command=command, **options),
+                                                    SimpleNamespace(pid=4711))[1])
+    monkeypatch.setattr(module, "ends_with_service", lambda pid: seen.update(tied=pid))
     module.hold_linux("NanoMuck")
+    assert seen["tied"] == 4711, "it ends with the service, also when that one is ended by force"
     assert seen["command"] == ["wsl.exe", "--distribution", "NanoMuck", "--user", "siliconbench",
                                "--exec", "cat"]
     assert seen["stdin"] == subprocess.PIPE
@@ -190,6 +193,8 @@ def test_the_program_only_reads_its_own_open_input(monkeypatch: pytest.MonkeyPat
 
 
 class Answer:
+    pid = 0                     # no program at all
+
     def __init__(self, code: int) -> None:
         self.returncode = code
         self.stdout = SimpleNamespace(read=self._nothing)

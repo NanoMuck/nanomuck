@@ -7,6 +7,7 @@ import { checkCardShown, showCheckCard } from "../ide/checkWish";
 import type { Job, ProjectInfo, ProjectResult } from "../types";
 import { CharacterizationPanel, runOf } from "./CharacterizationPanel";
 
+import { NotStarted } from "../ide/startQuestion";
 vi.mock("../api/client", () => ({ api: { listJobs: vi.fn(), getJob: vi.fn(), startRtlLint: vi.fn(), startDigitalCheck: vi.fn(),
   startCace: vi.fn(), startMonteCarlo: vi.fn(), startSignoff: vi.fn(), signoff: vi.fn(), timingPaths: vi.fn(), cancelJob: vi.fn(), prepareSubmission: vi.fn(),
   verilatorStatus: vi.fn(), yosysStatus: vi.fn(), ngspiceStatus: vi.fn(), caceStatus: vi.fn(), health: vi.fn() } }));
@@ -124,6 +125,17 @@ describe("characterization workbench", () => {
     expect(first()).toMatch(/^A finished run means/);   // nobody has read the report of an older run
   });
 
+  it("says nothing when the person did not start the run after all", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    vi.mocked(api.startRtlLint).mockRejectedValue(new NotStarted());
+    await render(<CharacterizationPanel {...base} project={digital} onClose={vi.fn()} />);
+    await act(async () => { button(card("RTL lint"), "Run lint").click(); });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(api.startRtlLint).toHaveBeenCalled();
+    expect(host().querySelector('[role="alert"]')).toBeNull();
+    expect(host().textContent).not.toContain("Nothing was started");
+  });
+
   it("drops a polling answer for a run that is no longer selected", async () => {
     vi.useFakeTimers();
     const saved = job("lint-old", "rtl_lint", "succeeded");
@@ -169,6 +181,21 @@ describe("characterization workbench", () => {
     vi.mocked(api.listJobs).mockResolvedValue([]);
     await act(async () => { root!.unmount(); }); root = null;
     expect(() => fail(new Error("after close"))).not.toThrow();
+  });
+
+  it("offers the timing check on the card of the paths, and shows the times when it is sent there", async () => {
+    vi.mocked(api.listJobs).mockResolvedValue([]);
+    vi.mocked(api.timingPaths).mockResolvedValue({ reports: [], truncated: false } as unknown as Awaited<ReturnType<typeof api.timingPaths>>);
+    const onCheckTiming = vi.fn(), timingCheck: ProjectResult = { kind: "timing_check", label: "Timing before layout", state: "not_run", detail: "Not run yet." };
+    await render(<CharacterizationPanel {...base} project={digital} embedded timingCheck={timingCheck} onCheckTiming={onCheckTiming} />);
+    expect(card("Timing paths").textContent).toContain("No times are recorded yet. Check the timing, or build the chip.");
+    await act(async () => { button(card("Timing paths"), "Check the timing").click(); });
+    expect(onCheckTiming).toHaveBeenCalledOnce();
+    expect(api.timingPaths).not.toHaveBeenCalled();
+    await act(async () => { showCheckCard("timing", true); await new Promise(resolve => setTimeout(resolve, 90)); });
+    expect(api.timingPaths).toHaveBeenCalledOnce();
+    expect(onCheckTiming).toHaveBeenCalledOnce(); // it only reads
+    expect(host().querySelector('section[aria-label="Timing paths of the last build"]')).not.toBeNull();
   });
 
   it("stays open when embedded and closes after navigating as a dialog", async () => {

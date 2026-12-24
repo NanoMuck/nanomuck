@@ -45,6 +45,17 @@ async def _finish(manager: FlowJobManager, job_id: str, timeout: float):
     raise AssertionError(f"{job_id} did not finish in {timeout} s")
 
 
+async def _linux():
+    """The place of the tools, once Windows has said that it is there. A busy PC takes longer for it
+    than a check waits, and then the first run is refused. The window asks when it starts."""
+    runtime = detect_runtime()
+    for _ in range(60):
+        if runtime.status().status != "unknown":
+            break
+        await asyncio.sleep(1)
+    return runtime
+
+
 @native
 async def test_real_librelane_catalogue(tmp_path: Path) -> None:
     project = _project(tmp_path, "counter")

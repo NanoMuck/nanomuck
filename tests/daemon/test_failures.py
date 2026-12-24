@@ -10,7 +10,15 @@ import pytest
 from nanomuckd import failures
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.blocks import missing_files
-from nanomuckd.failures import Reason, diagnostics, first_error, flow_reason, sentence
+from nanomuckd.failures import (
+    REPORT_HINT,
+    STOP_SAID,
+    Reason,
+    diagnostics,
+    first_error,
+    flow_reason,
+    sentence,
+)
 from nanomuckd.flows import FlowFailed
 
 FIXTURES = Path(__file__).parent / "fixtures" / "sim-events"
@@ -130,7 +138,7 @@ def test_a_stop_without_a_word_before_it_is_the_failure() -> None:
 @pytest.mark.parametrize(("name", "expected"), [
     ("icarus-fatal.txt", ("count mismatch at cycle 3: got 2", "tb/counter_tb.sv", 22)),
     ("icarus-fatal-bare.txt", ("$fatal called", "tb/tt_counter_tb.sv", 24)),
-    ("icarus-stop.txt", ("$stop called", "tb/counter_tb.sv", 44)),
+    ("icarus-stop.txt", (STOP_SAID, "tb/counter_tb.sv", 44)),
     ("verilator-fatal.txt", ("count mismatch at cycle 3: got 2", "tb/counter_tb.sv", 22)),
     ("verilator-finish.txt", None),
 ])
@@ -187,13 +195,15 @@ def test_the_lines_of_icarus_and_of_a_test(lines: list[str], expected: list[tupl
     (["Aborting..."], None), ([], None),
     (["[55000] %Fatal: counter_tb.sv:22: Assertion failed in counter_tb: got 4",
       "%Error: tb/counter_tb.sv:22: Verilog $stop", "Aborting..."],
-     Reason("got 4", "tb/counter_tb.sv", 22)),
+     Reason("got 4", "tb/counter_tb.sv", 22, REPORT_HINT.format("$fatal"))),
     (["ERROR: tb/counter_tb.sv:27: disabled counter changed", "       Time: 85  Scope: tb",
       "FATAL: tb/counter_tb.sv:44: stopped"],
-     Reason("disabled counter changed", "tb/counter_tb.sv", 27)),
+     Reason("disabled counter changed", "tb/counter_tb.sv", 27,
+            REPORT_HINT.format("$error or an assert"))),
     # A test may say these words itself: then it is a failure with a place like any other.
     (["%Fatal: tb/counter_tb.sv:9: Assertion failed in tb: $readmemh: golden.hex not found"],
-     Reason("$readmemh: golden.hex not found", "tb/counter_tb.sv", 9)),
+     Reason("$readmemh: golden.hex not found", "tb/counter_tb.sv", 9,
+            REPORT_HINT.format("$fatal"))),
     (["%Error: src/a.sv:3:4: This may be because there's no search path specified with -I<dir>."],
      Reason("This may be because there's no search path specified with -I<dir>.", "src/a.sv", 3)),
     (["x" * 5 + "%Error: is inside a line", f"%Error: src/a.sv:3:4: {'long ' * 200}"],
@@ -227,7 +237,7 @@ def test_missing_files_are_named_with_the_way_to_repair_it() -> None:
                              "in the folder.") and frame.action == "tools.waferspace"
 
 
-FILES = {"rtl/bright.v": "1", "src/top.sv": "2", "level.mem": "3"}
+FILES = {"rtl/bright.v": "1", "src/top.sv": "2", "level.mem": "3", "constraints/chip.sdc": "4"}
 MORE_ROOM = "Give the chip more area."
 
 
@@ -258,10 +268,22 @@ MORE_ROOM = "Give the chip more area."
             hint="Lower the placement density, or give the chip more area.")),
     ("[ERROR PDN-0185] Insufficient width (20.0 um) to add straps on layer met5 in grid \"core\".",
      Reason("The chip area is too small for the power lines.", hint=MORE_ROOM)),
+    ("ERROR: Re-definition of module `$abstract\\alu'!", Reason(
+        "The module alu stands in two files. The chip build stops at this.", hint="Take one of the "
+        "two files out of the list in Project settings, RTL inputs, sources. The file itself stays "
+        "in the project.")),
     ("ERROR: std::bad_alloc", Reason(
         "The PC did not have enough memory for this step.", hint="Close other programs and build "
         "again. If it happens again, set a lower Build thread limit under Build performance.")),
     ("[ERROR STA-0402] something else", Reason("something else")),
+    # OpenSTA, which numbers its errors and names a file without its folder.
+    ("Error 453: chip.sdc line 23, 'sky130_fd_sc_hd__inv_2' not found.",
+     Reason("The timing file names the gate sky130_fd_sc_hd__inv_2, and the process of this chip "
+            "has no such gate.", "constraints/chip.sdc", 23,
+            hint="Search for Create timing constraints (SDC) from ports: it writes a new file for "
+            "this process.")),
+    ("Error 472: chip.sdc line 7, clock 'fast' not found.",
+     Reason("chip.sdc line 7, clock 'fast' not found.", "constraints/chip.sdc", 7)),
     ("Error: base.sdc line 5, port clock not found",
      Reason("base.sdc line 5, port clock not found")),
 ])

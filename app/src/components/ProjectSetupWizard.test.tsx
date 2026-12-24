@@ -39,7 +39,7 @@ it("changes presets and allows a genuinely empty custom project", async () => {
     await act(async () => root.render(<ProjectSetupWizard name="lab" busy={false} onCreate={create} onClose={() => {}} />));
     const workflow = host.querySelector<HTMLSelectElement>('[aria-label="Workflow"]')!;
     await act(async () => { workflow.value = "analog"; workflow.dispatchEvent(new Event("change", { bubbles: true })); });
-    expect(host.querySelector<HTMLInputElement>('[aria-label="spice file path"]')!.value).toBe("analog/lab.cir");
+    expect(host.querySelector<HTMLInputElement>('[aria-label="spice file path"]')!.value).toBe("analog/lab_rc.cir");
     expect(host.querySelector('[aria-label="rtl file path"]')).toBeNull(); // a path only for a file that is made
     await act(async () => { workflow.value = "custom"; workflow.dispatchEvent(new Event("change", { bubbles: true })); });
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Create empty project")!.click());
@@ -117,6 +117,7 @@ it("keeps an emptied clock empty, reads a decimal comma, and creates nothing whi
   await typeText(clock, "");
   expect(clock.value).toBe("");
   expect(describedBy(button("Create project and files"))).toEqual(["Digital clock period (ns): Enter a number."]);
+  expect(document.querySelector(".clock-note")).toBeNull(); // no frequency of a number that is not there any more
   await typeText(clock, "1,000");
   expect(document.body.textContent).toContain('"1,000" can mean 1 or 1000.');
   await click(button("Create project and files"));

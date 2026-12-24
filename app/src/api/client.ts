@@ -23,12 +23,15 @@ import type {
   ToolStatus,
   TrashedItems,
   FileUse,
+  ProjectModules,
   ToolLaunch,
   ToolchainStatus,
 } from "../types";
 import { answerAfterTrust } from "../ide/projectTrust";
+import { answerAfterQuestion, type StartPoint } from "../ide/startQuestion";
 import { connectionFailure, daemonEndpoints } from "./endpoints";
 import { RequestError, readRefusal } from "./requestError";
+import { countStart } from "./openStarts";
 import { noteWrite } from "./written";
 import { checkHealthAnswer, installTokenTransport, tokenHeaders, withTokenQuery } from "./token";
 
@@ -43,7 +46,7 @@ export const WS_URL = endpoints.events;
 installTokenTransport({ http: HTTP_BASE, ws: WS_URL });
 
 async function fetchFrom(path: string, init?: RequestInit): Promise<Response> {
-  try { return await fetch(`${HTTP_BASE}${path}`, init); }
+  try { return await countStart(init, () => fetch(`${HTTP_BASE}${path}`, init)); }
   catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new Error(connectionFailure(HTTP_BASE, !["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase())), { cause: error });
@@ -65,6 +68,7 @@ export async function recordProjectTrust(root: string): Promise<void> {
 async function send(path: string, init?: RequestInit, ask = true): Promise<Response> {
   let response = await fetchFrom(path, init);
   if (ask) response = await answerAfterTrust(response, init, () => fetchFrom(path, init), recordProjectTrust);
+  if (ask) response = await answerAfterQuestion(path, response, init, again => fetchFrom(path, again), async project => (await request<{ problems?: StartPoint[] }>(`/api/v1/projects/overview?descriptorPath=${encodeURIComponent(project)}`)).problems ?? []);
   if (!response.ok) throw new RequestError(await readRefusal(response));
   return noteWrite(response, init);
 }
@@ -98,13 +102,20 @@ export const api = {
     method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ descriptorPath: project.descriptorPath, expectedDescriptor: project.descriptor, descriptor }),
   }),
+  /** The ports and clocks of the design, the timing file from the table of times, and which times the chip build uses. */
+  portTiming: (descriptorPath: string, descriptor: unknown) => request<import("../ide/portTimes").PortTiming>("/api/v1/projects/port-timing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath, descriptor }) }, false),
+  /** Which clock the timing file sets, the file with another period, and which usual limits it has. `text`: the file as it stands in the editor. */
+  timingFile: (descriptorPath: string, periodNs?: number, text?: string) => request<import("../ide/clockChange").TimingFile>("/api/v1/projects/timing-file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath, periodNs, text }) }, false),
+  /** Saves the settings and makes that table the timing file of the chip build. `trashed`: where a replaced file is now. */
+  usePortTiming: (project: ProjectInfo, descriptor: unknown, replace: boolean) => request<{ path: string; project: ProjectInfo; trashed: string | null }>("/api/v1/projects/port-timing/file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath: project.descriptorPath, expectedDescriptor: project.descriptor, descriptor, replace }) }),
   importProposal: (root: string) => request<import("../components/RtlHandoffPanel").ImportProposal>("/api/v1/projects/import-proposal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ root }) }),
   importRtl: (config: { root: string; name: string; top: string; sources: string[]; testbenches: string[]; testbenchTop: string | null; includeDirs: string[]; dependencies: string[]; defines: Record<string, string>; clockPort: string | null; clockPeriodNs: number | null }) =>
     request<ProjectInfo>("/api/v1/projects/import-rtl", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) }),
   portability: (descriptorPath: string) => request<{ status: string; readyForTapeout: false; inputs: string[]; findings: { severity: "blocker" | "warning"; code: string; detail: string; path: string | null; line: number | null }[]; platforms: { name: string; support: string }[] }>(`/api/v1/projects/portability?descriptorPath=${encodeURIComponent(descriptorPath)}`),
   exportHandoff: (descriptorPath: string) => request<{ path: string; readyForTapeout: false; files: number; sha256: string }>("/api/v1/projects/handoff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath }) }),
   health: () => request<Health>("/api/v1/health").then(checkHealthAnswer),
-  createSdcTemplate: (descriptorPath: string) => request<{ path: string; project: import("../types").ProjectInfo; ports: number }>("/api/v1/projects/sdc-template", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath }) }),
+  /** `replace`: a file that is there goes to the project trash. `existing`: one that fits was there and is used as it is. `trashed`: where the old file is now. */
+  createSdcTemplate: (descriptorPath: string, replace = false) => request<{ path: string; project: import("../types").ProjectInfo; ports: number; /** What the person has to know: what became of the file that was there, or the missing period of a second clock. */ note?: string; existing?: boolean; trashed?: string | null }>("/api/v1/projects/sdc-template", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath, replace }) }),
   processNodes: () => request<import("../types").ProcessNode[]>("/api/v1/pdks"),
   chipGuide: (descriptorPath: string) => request<import("../types").ChipGuide>(`/api/v1/projects/guide?descriptorPath=${encodeURIComponent(descriptorPath)}`),
   compareJobs: (jobId: string, other: string) => request<import("../components/RunCompare").RunComparison>(`/api/v1/jobs/${encodeURIComponent(jobId)}/compare?other=${encodeURIComponent(other)}`),
@@ -310,6 +321,8 @@ export const api = {
   /** The places of the project settings that name this file, or a file of this folder. */
   fileUses: (descriptorPath: string, path: string) =>
     request<{ uses: FileUse[] }>(`/api/v1/projects/file-uses?${new URLSearchParams({ descriptorPath, path })}`).then(answer => answer.uses),
+  /** The modules of the project's Verilog files, for the settings that name one. */
+  projectModules: (descriptorPath: string) => request<ProjectModules>(`/api/v1/projects/modules?descriptorPath=${encodeURIComponent(descriptorPath)}`),
   listTrash: (descriptorPath: string) => request<TrashedItems>(`/api/v1/projects/trash?descriptorPath=${encodeURIComponent(descriptorPath)}`),
   /** The chip planner sends this and the next one by itself, so only `ask` (its button) may open the trust question. */
   chipCorePorts: (descriptorPath: string, ask = false) =>

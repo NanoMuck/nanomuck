@@ -15,6 +15,11 @@ describe("the fixes of a problem", () => {
     expect(labels(problem("pad_rails"), true)).toEqual(["Check the pad ring again"]);
     expect(labels(problem("magic_drc"), false)).toEqual(["Show locations"]); // no pad ring of its own: nothing to check again
   });
+  it("a test that printed FAIL has a button to what it printed", () => {
+    const said = { severity: "error" as const, job: "sim-1", action: "run.log", message: "The test says that it failed: FAIL: got 3." };
+    expect(fixesFor(said, false)).toEqual([expect.objectContaining({ kind: "command", command: "run.log", label: "Open Run output" })]);
+    expect(fixesFor({ ...said, severity: "info" }, false)).toEqual([]);
+  });
   it("offers no setting for an earlier build, and nothing for what is only for information", () => {
     expect(labels(problem("setup", { scope: "historical" }), false)).toEqual([]);
     expect(labels(problem("magic_drc", { severity: "info" }), true)).toEqual([]);
@@ -32,6 +37,19 @@ describe("the fixes of a problem", () => {
     const test = fixesFor({ ...missing, useFor: "test", job: "sim-1" }, false)[0];
     expect(test).toMatchObject({ kind: "use-file", useFor: "test" });
     expect(test).not.toHaveProperty("design");
+  });
+  it("offers each module that can stand at the top, the best one first", () => {
+    const wrong = { severity: "error" as const, message: "No file of the simulation has the module cpu_tb.", useTop: { at: "simulation.top", names: ["small_cpu_tb", "reset_check"] } };
+    expect(fixesFor(wrong, false)).toEqual([
+      { kind: "use-top", at: "simulation.top", name: "small_cpu_tb", label: "Use small_cpu_tb as top", title: "Writes small_cpu_tb into the project settings as the top module of the simulation. Nothing runs." },
+      expect.objectContaining({ kind: "use-top", name: "reset_check" })]);
+    expect(fixesFor({ ...wrong, severity: "info" }, false)).toEqual([]); // of an older state of the project
+  });
+  it("says for a data file and for a folder to which list it goes", () => {
+    const title = (useFor: "data" | "headers" | "proof") => fixesFor({ severity: "error", useFile: "x", useFor }, false)[0]!.title;
+    expect(title("data")).toBe("Adds the file to the data files of the project. Nothing runs.");
+    expect(title("headers")).toBe("Adds the folder to the project's include folders. Nothing runs.");
+    expect(title("proof")).toBe("Adds the file to the files of the proof. Nothing runs.");
   });
   it("says in one sentence what a check came to", () => {
     const job = (...checks: [string, string][]) => ({ buildEvidence: { checks: checks.map(([id, status]) => ({ id, status, label: id })) } }) as unknown as Parameters<typeof recheckResult>[0];
@@ -69,6 +87,17 @@ describe("the fixes of a problem", () => {
     const fixes = fixesFor(problem("constraints", { message: `Timing constraints: Complete, but generic: LibreLane's defaults apply. asic/top.sdc ${words}, so this build did not use it.` }), true, "asic/top.sdc");
     expect(fixes).toMatchObject([{ command: "tools.chip", label: "Open Chip & pads" }, { command: "open.file", file: "asic/top.sdc" }]);
     expect(fixes[1]!.title).toBe("Opens asic/top.sdc. Write every line with the names of the pins of the chip, remove the old names, and build again.");
+  });
+  it("opens Chip & pads for a build that the plan or the size of the chip has stopped", () => {
+    const stopped = { severity: "error", scope: "current", job: "asic-1", action: "tools.chip", message: "Chip plan: The pads clk_pad and rst_pad would overlap at the bottom left corner." } as const;
+    expect(fixesFor(stopped, true)).toMatchObject([{ kind: "command", command: "tools.chip", label: "Open Chip & pads" }]);
+    expect(fixesFor({ ...stopped, severity: "info", scope: "historical" }, true)).toEqual([]);
+    expect(fixesFor({ ...stopped, action: "run.steps" }, true)).toEqual([]);
+  });
+  it("names the field of the clock, not only its section", () => {
+    const [clock] = fixesFor(problem("setup"), false), [frame] = fixesFor(problem("constraints"), true);
+    expect([clock, frame]).toMatchObject([{ kind: "settings", section: "asic", field: "asic.clock.periodNs" }, { kind: "settings", section: "asic", field: "asic.clock.periodNs" }]);
+    expect(fixesFor(problem("antenna"), false)[0]).not.toHaveProperty("field");
   });
   it("opens sections that the project settings have", () => {
     const sections = panel.split("const sections:")[1]!.split("\n};")[0]!;

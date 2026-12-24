@@ -33,6 +33,23 @@ it("connects repair evidence to exact run/settings and keeps old failures separa
     expect(host.textContent).toContain("Browser connectivity and Linux/WSL tool readiness are different");
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+it("says what kind a finding is, leads along a loop, and calls an old check a run and no build", async () => {
+  const loop = [{ file: "src/a.v", line: 2, text: "back" }];
+  const row = (id: string, more: object) => ({ id, source: "simulation", severity: "warning", scope: "current", message: `Finding ${id}`, ...more });
+  const overview = { problems: [row("w", { kind: "warning", loop }), row("j", { kind: "judge" }), row("t", { severity: "error", kind: "tool" }), row("b", { severity: "error", kind: "broken" }),
+    row("n", { severity: "info", kind: "note" }), row("old", { severity: "info", scope: "historical" }), row("chip", { source: "build", severity: "info", scope: "historical" })], runs: [], results: [] } as unknown as ProjectOverview;
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host), source = vi.fn();
+  const kinds = () => [...host.querySelectorAll(".repair-card small")].map(item => item.textContent!.split(" · ")[0]);
+  try {
+    await act(async () => root.render(<DesignHealthPanel overview={overview} connection="connected" health={null} http="" events="" onFix={() => {}} onOpenEvidence={() => {}} onBuild={() => {}} onInspect={() => {}} onSource={source} onRuntime={() => {}} onRefresh={() => {}} />));
+    expect(kinds()).toEqual(["Warning", "Needs review", "Not checked", "Stops the chip", "Note"]);
+    expect(host.textContent).toContain("2 from earlier runs");
+    await act(async () => host.querySelector<HTMLButtonElement>(".loop-steps li button")!.click());
+    expect(source).toHaveBeenCalledWith(expect.objectContaining({ id: "w", action: "open.file", file: "src/a.v", line: 2 }));
+    await act(async () => { [...host.querySelectorAll("button")].find(button => button.textContent === "Previous runs")!.click(); });
+    expect(kinds()).toEqual(["Earlier run", "Earlier build"]);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
 it("reports failed evidence loading without claiming zero blockers", async () => {
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host); const refresh = vi.fn();

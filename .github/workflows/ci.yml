@@ -47,6 +47,7 @@ jobs:
         with:
           name: e2e-traces
           path: app/test-results/
+          retention-days: 3
 
   daemon:
     runs-on: ubuntu-latest

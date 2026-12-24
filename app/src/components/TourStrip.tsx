@@ -35,6 +35,7 @@ function stateWords(state: StepState, confirm: boolean): { tone: "done" | "open"
     case "done": return { tone: "done", text: state.how === "now" ? "Done." : state.how === "already" ? "Already so here." : "Done before." };
     case "going": return { tone: "wait", text: "The run is going. You can go on working." };
     case "failed": return { tone: "stop", text: "The run failed." };
+    case "silent": return { tone: "stop", text: "The run ended, but the test did not say whether it passed. This does not count." };
     case "project": return { tone: "stop", text: `This step needs ${PROJECT_NEEDS[state.need].words}.` };
     case "offline": return { tone: "stop", text: "The service does not answer. Read the bar at the bottom." };
     case "checking": return { tone: "wait", text: "Checking the tools…" };

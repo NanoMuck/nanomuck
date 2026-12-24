@@ -8,6 +8,8 @@ export function simulatedCircuit(descriptor: Descriptor | undefined | null): str
 }
 
 export const isDrawing = (path: string) => /\.sch$/i.test(path);
+/** Whether a drawing has no part yet. */
+export const isEmptySheet = (source: string) => !/^C \{/m.test(source);
 /** A file that Run SPICE can simulate. */
 export const isCircuit = (path: string) => /\.(sch|cir|sp|spice)$/i.test(path);
 

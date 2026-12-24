@@ -74,6 +74,12 @@ class SuiteRuntime(Runtime):
     def status(self):
         return self.delegate.status()
 
+    def known_status(self):
+        return self.delegate.known_status()
+
+    def on_change(self, changed):
+        self.delegate.on_change(changed)
+
     def default_pdk_root(self):
         return self.delegate.default_pdk_root()
 

@@ -7,6 +7,7 @@ import "./design-suite.css";
 import { ExternalLink } from "./ExternalLink";
 import { NOTHING_SHARED, type Sharing } from "../ide/sharing";
 import { useUnsaved } from "../ide/unsaved";
+import { notStarted } from "../ide/startQuestion";
 import { SharePanel } from "./SharePanel";
 import { SuiteAdvanced } from "./SuiteAdvanced";
 import { VersionInstallPanel } from "./VersionInstallPanel";
@@ -78,7 +79,7 @@ export function DesignSuitePanel({ project, beforeAction, share, onShareShown, c
   const action = async (work: () => Promise<string | void>, place: string, refused = (why: string) => setSaid({ place, text: why, bad: true })) => {
     setBusy(true); setSaid(null);
     try { await beforeAction(); const text = await work(); if (text) setSaid({ place, text }); }
-    catch (reason) { refused(failure(reason)); }
+    catch (reason) { if (!notStarted(reason)) refused(failure(reason)); }
     finally { setBusy(false); }
   };
   const answerAt = (place: string) => said?.place === place && <p role={said.bad ? "alert" : "status"}>{said.text}</p>;

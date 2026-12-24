@@ -26,7 +26,7 @@ function steps(files: Files, settings: StarterPlan["settings"]): string[] {
   if (circuit && bench) found.push(
     `Press **Run simulation** (F5). The test in \`${bench}\` runs, and the waveform opens. What the test found stands in **Problems**.`,
     `When you add an input or an output to the circuit, add it to \`${bench}\` as well, and write there what has to come out.`);
-  if (circuit && settings.asic) found.push(`Press **Build chip** when the simulation passes. The clock stands in **Project settings**${path("sdc") ? ` and in \`${path("sdc")}\`` : ""}.`);
+  if (circuit && settings.asic) found.push(`When the simulation passes, follow the big button at the top: **Check the code**, **Check the timing** (seconds, before any layout), then **Build chip**. The clock stands in **Project settings**${path("sdc") ? ` and in \`${path("sdc")}\`` : ""}.`);
   if (spice) found.push(
     `Open \`${spice}\`. It is a resistor of 1 kΩ and a capacitor of 1 µF. Press **Run SPICE**: the curves of \`v(in)\` and \`v(out)\` open.`,
     `Change the value of \`R1\`, save, and press **Run SPICE** again. The curve gets slower or faster.`);

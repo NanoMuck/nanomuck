@@ -311,7 +311,12 @@ def test_a_run_with_the_value_of_the_round_is_built_once(
     said = [line for line in plan["warnings"] if "Placement density" in line]
     assert said == [f"Placement density {now} % is what the project uses now, so it is built once, "
                     "as the baseline."]
-    # With two parameters only the run that changes neither of them is the baseline.
+    # With two parameters only the run that changes neither of them is the baseline. A timing file
+    # that sets the clock itself lets nobody compare periods (test_one_clock.py).
+    if sdc := project.descriptor["asic"].get("sdc"):
+        file = Path(project.root) / sdc
+        file.write_text(re.sub(r"-period [\d.]+", "-period $::env(CLOCK_PERIOD)",
+                               file.read_text(encoding="utf-8")), encoding="utf-8")
     both = manager.plan(project, request(project, parameters=[
         *asked, {"id": "asic.clock.periodNs", "values": [period, period + 5]}]))
     assert both["runCount"] == 6 and [one["id"] for one in both["candidates"]] == [

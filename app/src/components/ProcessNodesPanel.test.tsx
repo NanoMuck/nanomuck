@@ -84,7 +84,7 @@ describe("Process nodes panel", () => {
     expect(document.querySelector(".flow-error")!.textContent).toContain("no answer");
     expect(document.querySelector(".flow-error")!.closest("details")).toBeNull();
     const again = document.querySelector<HTMLButtonElement>(".flow-error button")!;
-    expect(again.textContent).toBe("Try again");
+    expect([again.textContent, again.className, again.dataset.variant]).toEqual(["Try again", "ui-btn", "secondary"]);
     await act(async () => { again.click(); });
     expect(api.processNodes).toHaveBeenCalledTimes(2);
     expect(document.querySelector(".flow-error")).toBeNull();

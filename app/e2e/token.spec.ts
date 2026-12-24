@@ -6,7 +6,7 @@ import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { runCommand } from "./support";
+import { knownRuntime, runCommand } from "./support";
 
 // SEC-2 (docs/LOCAL_TRUST.md): the optional per-launch access token, in the real UI against a real service that was
 // started with NANOMUCK_TOKEN, and, as the control, against the shared test service that was started without
@@ -268,8 +268,8 @@ test("an image the browser loads by itself carries the token in its address, loa
 
 test("a job run by a service that holds the token leaves no trace of it in its record, its log or its files (needs the EDA runtime)", async ({ request }) => {
   const headers = { [HEADER]: TOKEN };
-  const health = await (await request.get(`${BASE}/api/v1/health`, { headers })).json() as { runtime?: { status?: string; detail?: string } };
-  test.skip(health.runtime?.status !== "available", `no EDA runtime on this machine (${health.runtime?.detail ?? "none reported"})`);
+  const runtime = await knownRuntime(async () => (await request.get(`${BASE}/api/v1/health`, { headers })).json());
+  test.skip(runtime?.status !== "available", `no EDA runtime on this machine (${runtime?.detail ?? "none reported"})`);
   const parent = mkdtempSync(join(tmpdir(), "sb-token-job-"));
   projectFolders.push(parent);
   const created = await request.post(`${BASE}/api/v1/projects`, { headers, data: { parentPath: parent, name: "Token Job", template: "counter" } });

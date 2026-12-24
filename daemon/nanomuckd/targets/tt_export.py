@@ -52,14 +52,17 @@ class ExportError(ValueError):
 
 
 def latest_accepted_build(project: ProjectInfo, projects: ProjectService) -> dict:
-    """The newest Tiny Tapeout build job; it must match the current inputs and be accepted."""
+    """The newest Tiny Tapeout build job; it must match the current inputs and be accepted. A run
+    that makes no whole tile, such as a timing check before the layout, is none."""
+    from nanomuckd.guide import chip_build  # it imports this module
+
     runs = Path(project.root) / ".wafersmith" / "runs"
     jobs = []
     for path in runs.glob("*/job.json") if runs.is_dir() else []:
         job = read_record(path)
         if job is None or not readable(job):
             continue
-        if job.get("kind") == "asic_flow" and job.get("projectRoot") == project.root and (
+        if chip_build(job) and job.get("projectRoot") == project.root and (
                 str((job.get("toolVersions") or {}).get("target", "")).startswith(
                     tt.shuttle_of(project.descriptor).profile + " ")):
             jobs.append(job)
@@ -75,8 +78,6 @@ def latest_accepted_build(project: ProjectInfo, projects: ProjectService) -> dic
     if changed or digest != tt.build_digest(project.descriptor):
         raise ExportError(f"The latest Tiny Tapeout build ({job['id']}) is stale: design "
                           "files or build settings changed since. Rebuild before exporting.")
-    if job.get("stage") == "partial":
-        raise ExportError(f"The latest build ({job['id']}) was a partial debug run.")
     evidence = job.get("buildEvidence") or {}
     if job.get("status") != "succeeded" or not evidence.get("accepted"):
         raise ExportError(f"The latest Tiny Tapeout build ({job['id']}) was not accepted: "

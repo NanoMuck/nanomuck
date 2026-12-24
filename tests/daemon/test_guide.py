@@ -303,6 +303,126 @@ def test_the_second_stage_names_the_place_of_what_is_missing_and_what_it_read(
         assert f'{section}: ["{title}"' in window
 
 
+@pytest.mark.parametrize("template, part, kind, bench, none, ran", [
+    ("sky130-cmos-inverter", "analog", "analog_simulation", "The circuit is ",
+     "No SPICE simulation has run yet.", "The latest SPICE simulation"),
+    ("sky130-inverter", "layout", "layout_verification", "The drawing is ",
+     "No layout check has run yet.", "The latest layout check"),
+])
+def test_a_project_without_verilog_is_not_sent_to_digital_settings(
+        tmp_path: Path, template, part, kind, bench, none, ran) -> None:
+    """It was asked for a testbench, a top module, a technology and a clock."""
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Analog", template)
+    guide = chip_guide(project, projects)
+    given, test, build = guide["stages"][1], guide["stages"][2], guide["stages"][4]
+    file = next(project.descriptor[part][key] for key in ("netlist", "schematic", "source")
+                if key in project.descriptor[part])
+    assert (given["status"], given["section"]) == ("done", part) and file in given["detail"]
+    assert (test["status"], test["action"], test["section"]) == ("todo", "run.primary", None)
+    assert test["detail"] == f"{bench}{file}. {none}" and guide["next"] == 3
+    assert (build["status"], build["action"]) == ("blocked", None)
+    assert "for digital designs" in build["detail"]
+    said = " ".join(stage["detail"] for stage in guide["stages"])
+    assert "testbench" not in said and "clock" not in said and "top module" not in said
+    _job(project, projects, "analog-01", kind, accepted=False)
+    assert chip_guide(project, projects)["stages"][2]["detail"] == f"{ran} did not pass."
+    _job(project, projects, "analog-02", kind)
+    test = chip_guide(project, projects)["stages"][2]
+    assert test["status"] == "done" and test["evidence"] == "analog-02"
+    assert test["detail"].startswith(ran) and "Overview" in test["detail"]
+    # A digital part makes it a digital project again, and an empty one is asked as before.
+    project.descriptor["design"] = {"top": "cpu", "sources": ["cpu.v"], "testbenches": []}
+    assert chip_guide(project, projects)["stages"][2]["section"] == "simulation"
+    empty = projects.create(str(tmp_path), "Empty", "empty")
+    assert chip_guide(empty, projects)["stages"][1]["detail"].startswith("Missing: the top module")
+
+
+RAN = [["iverilog", "tb/pwm4_tb.sv"], ["vvp", "-N", "simulation.vvp"]]
+
+
+def _printed(*lines: str) -> dict:
+    return {"commands": RAN, "logs": ["$ vvp -N simulation.vvp", *lines]}
+
+
+def _limits(project, job_id: str, *passed: bool) -> None:
+    folder = Path(project.root) / ".wafersmith" / "runs" / job_id
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "checks.json").write_text(json.dumps({"analysis": "transient", "skipped": [],
+        "checks": [{"name": "x", "passed": good} for good in passed]}), encoding="utf-8")
+
+
+def test_a_test_that_failed_or_said_nothing_does_not_finish_the_step(tmp_path: Path) -> None:
+    """The simulator ended with 0, and the step read "Latest simulation passed"."""
+    projects, project = _ready_tile(tmp_path)
+    _job(project, projects, "sim-01", "simulation", **_printed("FAIL: 2 errors"))
+    stage = chip_guide(project, projects)["stages"][2]
+    assert (stage["status"], stage["evidence"], stage["detail"]) == (
+        "todo", "sim-01", "The test says that it failed: FAIL: 2 errors.")
+    _job(project, projects, "sim-02", "simulation", **_printed("count is 3"))
+    stage = chip_guide(project, projects)["stages"][2]
+    assert stage["status"] == "todo" and stage["detail"].startswith(
+        "Finished. The test did not say whether it passed.")
+    _job(project, projects, "sim-03", "simulation", **_printed("PASS: 3 checks"))
+    stage = chip_guide(project, projects)["stages"][2]
+    assert (stage["status"], stage["detail"]) == (
+        "done", "Latest simulation passed on the current sources and settings.")
+
+
+def test_a_running_simulation_is_not_called_a_failed_one(tmp_path: Path) -> None:
+    projects, project = _ready_tile(tmp_path)
+    _job(project, projects, "sim-01", "simulation", status="running", stage="run")
+    stage = chip_guide(project, projects)["stages"][2]
+    assert (stage["status"], stage["detail"]) == ("todo", "The simulation is running.")
+
+
+def test_in_a_mixed_project_each_part_speaks_for_itself(tmp_path: Path) -> None:
+    """A passed digital test made the step done, and the SPICE run had failed."""
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Mixed", "pwm-analog-lab")
+
+    def step() -> tuple:
+        stage = chip_guide(project, projects)["stages"][2]
+        return stage["status"], stage["detail"], stage["action"], stage["evidence"]
+
+    assert step() == ("todo", "No simulation has run yet. No SPICE simulation has run yet.",
+                      "run.simulate", None)
+    _job(project, projects, "sim-01", "simulation", **_printed("PWM PASS: 5 high"))
+    assert step() == ("todo", "No SPICE simulation has run yet.", "tools.analog", None)
+    _job(project, projects, "spice-02", "analog_simulation", accepted=False)
+    assert step() == ("todo", "The latest SPICE simulation did not pass.", "tools.analog",
+                      "spice-02")
+    _limits(project, "spice-03", True, True)
+    _job(project, projects, "spice-03", "analog_simulation")
+    assert step() == ("done", "Latest simulation and latest SPICE simulation passed on the current "
+                      "sources and settings.", "run.simulate", "sim-01")
+    # A failed test comes before a part that only waits.
+    circuit = Path(project.root) / project.descriptor["analog"]["netlist"]
+    circuit.write_text(circuit.read_text(encoding="utf-8") + "* new\n", encoding="utf-8")
+    assert step()[:3] == ("todo", "The last passing SPICE simulation is out of date: design files "
+                          "changed since.", "tools.analog")
+    _job(project, projects, "sim-04", "simulation", accepted=False)
+    assert step()[:3] == ("todo", "The latest simulation did not pass. The last passing SPICE "
+                          "simulation is out of date: design files changed since.", "run.simulate")
+
+
+def test_a_spice_run_without_limits_checked_nothing(tmp_path: Path) -> None:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Mixed", "pwm-analog-chip")
+    _job(project, projects, "sim-01", "simulation", **_printed("PWM PASS: 5 high"))
+    _job(project, projects, "spice-02", "analog_simulation")
+    stage = chip_guide(project, projects)["stages"][2]
+    assert (stage["status"], stage["action"], stage["section"]) == ("todo", "tools.settings",
+                                                                    "analog")
+    assert stage["detail"] == (
+        "The latest SPICE simulation finished. The project has no limits, so nothing was checked. "
+        "Add one in Project settings, part Analog simulation, Limits on the curves.")
+    circuit = Path(project.root) / project.descriptor["analog"]["netlist"]
+    circuit.write_text(circuit.read_text(encoding="utf-8") + "* new\n", encoding="utf-8")
+    assert chip_guide(project, projects)["stages"][2]["detail"] == (
+        "The last SPICE simulation is out of date: design files changed since.")
+
+
 def test_a_tile_without_a_clock_goes_to_the_settings_and_one_without_a_name_to_the_tile(
         tmp_path: Path) -> None:
     projects = ProjectService()
@@ -412,6 +532,16 @@ def test_wafer_space_chip_is_ready_only_after_its_official_precheck(
     assert chip_guide(project, projects) == guide
     panel = wafer_space_build(project, projects)
     assert (panel["job"], panel["state"]) == ("asic-03", "ready")
+
+    assert "missed" not in panel   # it has the word "Accepted" only when nothing was missed
+    late = {"id": "setup", "label": "Setup timing", "status": "review", "detail":
+            "Met at the checked corners, *tt* (worst 21.5 ns); 3 unchecked corner(s) violate, "
+            "worst -2.9 ns at max_ss_125C_4v50."}
+    _job(project, projects, "asic-05", "asic_flow",
+         buildEvidence=passed | {"checks": [*passed["checks"], late]})
+    panel = wafer_space_build(project, projects)
+    assert (panel["state"], panel["missed"]) == ("ready", "setup 2.9 ns too late")
+    _job(project, projects, "asic-05", "asic_flow", status="cancelled")
 
     # The slack of every corner comes from the metrics file of the build: the job record does not
     # have them, so the table of the wafer.space window never appeared for a real build.

@@ -129,6 +129,16 @@ def changed_files(job: dict[str, Any], current_files: dict[str, str]) -> list[st
     return [name for name in changed if counts(name)]
 
 
+def read_by(kind: str, fingerprint: dict[str, str] | None,
+            current_files: dict[str, str]) -> dict[str, str]:
+    """The files of a record that this kind of run can read: without those that only another part
+    of the project names today. A file that no part names stays, because it may have been read."""
+    parts = getattr(current_files, "groups", {})
+    own = set().union(*(names for part, names in parts.items() if part in READS[kind]))
+    others = set().union(*parts.values()) - own
+    return {name: digest for name, digest in files_of(fingerprint).items() if name not in others}
+
+
 def said(names: list[str]) -> str:
     """The changed files in words, for one line."""
     names = [OTHER_INPUTS.get(name, name) for name in names]

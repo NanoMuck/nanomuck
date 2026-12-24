@@ -418,6 +418,10 @@ def test_the_window_is_told_the_voltage_the_runs_and_the_signals(tmp_path):
                                 {"name": "top.clk", "width": 1}]
     asked = signal_defaults(projects, project, [job("new"), job("old")], "old", "trace.vcd")
     assert asked["run"]["job"] == "old"
+    # A test that only prints FAIL ends without an error. It is not offered by itself.
+    bad = job("bad", commands=[["verilator"], ["./Vtop"]], logs=["$ ./Vtop", "FAIL: 3 errors"])
+    assert signal_defaults(projects, project, [bad, job("old")])["run"]["job"] == "old"
+    assert signal_defaults(projects, project, [bad, job("old")], "bad")["run"]["job"] == "bad"
     json.dumps(found)
     assert signal_names(VCD) == [{"name": "pwm4_tb.pwm_out", "width": 1}]
     (root / "trace.vcd").unlink()

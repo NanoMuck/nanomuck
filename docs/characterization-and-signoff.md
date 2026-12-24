@@ -28,12 +28,33 @@ A finished run means that the tool came to its end. Open its report and read wha
 | **RTL lint**, **Run lint** | Suspicious code: widths that do not fit, unused signals, missing cases | Verilog files. Start with this one |
 | **Formal checks**, **Run formal checks** | Whether a rule that you wrote holds for *every* input, up to a number of clocks or without end (induction) | Rules written as `assert` in an extra module, named in the settings (`digitalVerification.formal`) |
 | **Reference equivalence**, **Run equivalence** | Whether two descriptions always do the same | A second description of the same function (`digitalVerification.equivalence`) |
-| **Clock / reset review**, **Run review** | Clocks, places where a signal changes from one clock to another, resets, possible synchronizers | Verilog files |
+| **Clock / reset review**, **Run review** | Signals and memories that go from one clock to another, and resets that end out of step with the clock | Verilog files |
 | **Draft constraints**, **Draft constraints** | Nothing. It writes a first timing file from your ports and your clock | Verilog files and a clock |
 
-When a rule is broken, the message names its file and line, and the check writes a waveform with the input that breaks it. Open it and follow the signals backwards. "The tool stopped" means that the check could not run: correct the named line first.
+A formal check ends in one of four ways:
+
+- **Proven for N steps**, or **Proven for all time** with induction. Below it stand your rules, what the proof took as true (`assume`) and your cover lines. "Not tested" beside a rule means that it holds, but the `if` around it never became true: allow more steps.
+- **Rule broken.** The message names the file and line of the rule, and the check writes a waveform with the input that breaks it. Open it and follow the signals backwards.
+- **Not decided.** The computer needs too long for so many steps. The message says for how many steps the rules hold: with this number the proof comes to its end. A rule with a multiplication is the hardest; leave it out for once to get further.
+- **Not checked.** The tool could not read or handle the design, or it left something out that could hide a fault. So nothing is known about the design. Correct the named line first. This also happens when two lines set one signal, with a delay such as `#20` (a proof knows no time), and with lines that a simulation and a chip do not understand in the same way: `=` and `<=` for one signal in one block, a signal that is missing behind `@` (write `always @*`), a register with both a set and a reset behind `@`, or a function that uses a signal that is not one of its inputs.
+
+A step is one clock edge. When a design has more than one clock, uses both edges of its clock or makes a clock itself, the check finds that alone and says so above your rules. Then every clock ticks at its own time: take more steps than with one clock. Edges of several clocks at the same moment are one step. An asynchronous reset can change at any time in the proof, also between two clock edges; you need no setting for it.
+
+A proof begins with the start values that your files give to registers and memories, and the result names them. In a chip they can have any value when the power comes, so give a register a reset. With more than one clock all bits of a crossing arrive at the same moment in the proof: it does not show that the crossing is safe. That is what **Clock / reset review** is for.
+
+A design with a memory can be proven too, when the memory is small (16,384 bits at most). For a larger one, make the number of words a parameter and take a few words in the proof.
 
 What the clock review and the draft found stands on their cards and with the run: one sentence for each point, what to do, and a link to the line. The points of the review stand in **Problems** too.
+
+The clock review looks at every memory too, and says so. A memory of one clock and a table that is never written are fine. A memory that is written with one clock and read with another is always a point for you: it is right in a FIFO, where the pointers go over in Gray code through two registers in a row, and it is right when the memory stands still while it is read. Else words can be wrong. The review also names what it cannot read, for example a latch.
+
+A reset may begin at any time, but it has to end in step with the clock. The review knows two registers in a row that see to that (all of them go into the reset at once, the first takes a constant over, and only the second reads the first) and says nothing about them. Any other register that is reset without its clock is a point: straight from a pin, from another clock, or by logic. The check in a chip build judges resets in the same way and names the registers.
+
+A register without a reset is a point when other registers have one and nothing else sets it: its next value always comes from the old one, as in a counter that only counts on. In the simulation it stays unknown, in the chip it can begin with any value. Registers for data, and counters that start again by a signal, are no point. Neither is a design in which nothing has a reset.
+
+When an output of the design shows the first of two registers in a row, both checks say so and name the output: take it from the second register.
+
+The review asks for the clock of each input. When the design has one clock, it proposes that one. **Open clock settings** at that point leads to the place where you answer: the clock for an input that changes in step with it, **async** for a button or a switch.
 
 What they do not say: a clean lint is no test. Formal checks prove only the rules you wrote. The clock review looks at the structure and is not the complete proof that a clock crossing is safe.
 
@@ -43,11 +64,58 @@ The example **FIFO Lab** has rules, a reference and steps to break and repair th
 
 After a chip build, press **Explore timing paths**. The answer names the slowest path of the last build and the fastest one, each with the time that is spare or missing and the case in which it was timed,
 for example *hot and slow, 125 °C, 1.08 V, typical wires*. A signal on the slowest path must not come too late, one on the fastest path must not come too early. **Show in the layout** opens the chip in OpenROAD with
-the wires of the path marked, **Open the report** opens the report at the path. The numbers are those after the layout; when no build has got that far, the card says that they are an estimate. A build that was stopped or that failed counts as soon as its timing was finished, and the card says so. The build of one block, a candidate of an experiment and a run up to one step do not count.
+the wires of the path marked, **Open the report** opens the report at the path. The numbers are those after the layout; when no build has got that far, the card says that they are an estimate. A build that was stopped or that failed counts as soon as its timing was finished, and the card says so. The build of one block and a candidate of an experiment do not count.
+
+**Check the timing** on the same card needs no build. It makes the gates, times them and stops, which takes seconds for a small design. Its paths stand beside those of the last build and say **before layout**: an estimate without wires, which does not replace the build ([what it is worth](user-guide/ASIC_FLOW.md#check-the-timing-before-layout)). Any other run up to one step shows its times in the same place, with how far it got. When registers have no clock, a button beside **Check the timing** repairs it, for example **Create timing constraints**. When an accepted chip is too slow in one case, a box below its slowest path names the case and [three ways out](user-guide/ASIC_FLOW.md#accepted-and-still-too-slow-in-one-case).
 
 **More reports** holds the other cases of the same build, the worst first. Unfold one and choose a line to open the report there. **Native timing cone** shows in OpenROAD everything that leads to the end of the path. **Highlight reported path nets** marks the wires of the path. Both are grey when the design or the settings of the build changed after it.
 
-This card only reads reports. It calculates nothing.
+**Explore timing paths** only reads reports. It calculates nothing.
+
+### All cases in one table
+
+The tools time a chip in several cases: hot and cold, high and low voltage, fast and slow gates, short and long wires. The table has one row for each case, the slowest first. The button **All cases in one table** in the panel **ASIC flow** opens it too.
+
+| Column | The question | What it shows |
+| --- | --- | --- |
+| Setup | Is the slowest signal early enough? | The time to spare, or how much it comes too late |
+| Hold | Does the fastest signal stay long enough? | The time to spare, or how much it comes too early |
+| Slew | How long does an edge take to rise or fall? | The number of pins over the limit, and the worst one with its value, its limit and how much is too much |
+| Capacitance | How much load hangs on one output? | The same |
+| Fanout | How many inputs hang on one output? | The same. When your timing file sets no limit, nothing is checked, and the page says that |
+
+A **filled dot** means: a miss here makes the build fail. A **hollow dot** means: this is only analysed, a miss is a finding, and the build goes on. The sentence above the table says first what was missed where it counts and then what is only a finding, for example *Checked in 9 cases. Where a miss makes your build fail, nothing is missed: 3 cases for setup and all 9 for hold. Everywhere else a miss is only a finding: setup is missed in 3 cases.* The settings `SETUP_VIOLATION_CORNERS`, `HOLD_VIOLATION_CORNERS`, `MAX_SLEW_VIOLATION_CORNERS` and `MAX_CAP_VIOLATION_CORNERS` of LibreLane decide it, and `TIMING_VIOLATION_CORNERS` for each of them that is not set. No setting does it for the fanout. When one of them names a case that your build does not have, or takes cases out with a `!` in front, a line below the sentence says so: then LibreLane ends the build with an error, or setup or hold is not checked at all and the build is not accepted.
+
+On a chip with pads the pins of the pads are counted apart, because the limits are made for the cells inside the chip. The table names the worst pin of the core, and says how many pins of pads are not counted.
+
+The worst value of a column has the word **worst**. Choose a slack to open the report at that path, when that report is there. Choose a number of pins to go to [the wires behind them](#wires-over-a-limit). *Not recorded* means that the tools wrote no such number: that is not a pass. For slew and capacitance they write a value only for a pin that is over its limit.
+
+### Wires over a limit
+
+Ninety pins with too slow an edge are often seven wires, and only a wire can be repaired. This list has one row for each wire over the limit of the slew or the capacitance, the worst first: its name, the registers and inputs that it is made from, the cell that drives it, how many inputs it drives, and both values beside their limits. A name such as `_3104_` was given by the synthesis; the registers behind it are names of your source. The pins of a pad ring are not in the list: the limits are made for the cells inside the chip.
+
+**Show in the layout** marks the wire in OpenROAD. **Find … in the source** opens the line that declares a register behind the wire; the button is missing when your source has no such line, or more than one. In Problems, **Show the wires** leads here.
+
+Below the list stands which of the four repairs of the flow ran in this build and what each one says that it changed: buffers put in or taken out, gates with another size, copied gates, swapped inputs. *It ran, found 9 slow edges, and changed nothing* means: there was something to repair, and it is still there. *Not recorded* means that the step wrote no such number.
+
+When an earlier build of the same chip has these numbers, the first sentence compares the two, for example *The repair changed little: 6 of 7 wires are still too slow.* Each wire then says **there before** or **new**, and **What changed since the build before** lists the settings and files that differ. The synthesis can give its numbers anew from build to build. Then a wire is found again by the kind of its driving cell and by its registers, and the page says *probably*. When the limit itself is another one, the numbers of wires cannot be compared, and the page says that instead. The netlist does not name every wire, for example at a memory block. While such pins are over a limit, the page counts them and never says that a repair solved it.
+
+### Amplifiers on the slowest path
+
+LibreLane lets one signal drive at most 10 inputs. A signal with more inputs gets amplifiers in between, often weak ones in a long chain, and each one costs time. When two or more of them stand on the slowest path of a SKY130 build, the finding **Setup timing** says how many, for example *On the slowest path, 6 of 14 parts are amplifiers.* **Allow more inputs** opens the setting `MAX_FANOUT_CONSTRAINT`. When your own timing file has a line `set_max_fanout`, that number counts and not the setting: then the button is **Open the timing file**. A timing file that NanoMuck writes after you changed the setting has your number.
+
+The findings about slow edges and too much load name the same first step while the slowest path has this fault: more inputs, fewer amplifiers, and only then a look at single wires. After that build, a wire that is still far over its limit needs fewer inputs.
+
+What 40 inputs did in place of 10, measured once with SKY130 and a clock of 14 ns, in the slowest of the nine cases:
+
+| Design | 10 inputs | 40 inputs | Pins with too slow an edge |
+|---|---|---|---|
+| PicoRV32 | 1.1 ns too late | 1.3 ns to spare | 3809, then 834 |
+| FFT with 16 points | 3.7 ns too late | 2.4 ns too late | 2715, then 837 |
+
+In a small CPU with pads the pins with too slow an edge went from 1670 to 709. The pins with too much load went from 25 to 6 in PicoRV32 and from 37 to 11 in the FFT, but in the CPU only from 141 to 135.
+
+These builds ended with the timing after the layout, so the checks of the finished layout were not part of it. A path that is long because of its own logic gains little: there a slower clock or a register in the middle helps. Change one setting at a time, and compare.
 
 ## CACE: a circuit under many conditions
 

@@ -4,7 +4,8 @@
 .eng-embedded { height: 100%; overflow: auto; background: var(--bg); }
 .eng-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); }
 .eng-head small { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-caption); }
-.eng-body { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); overflow: auto; }
+/* Positioned: the names that only a screen reader hears (corner-table.css, wire-loads.css) are placed inside it and scroll with it. */
+.eng-body { position: relative; display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); overflow: auto; }
 .eng-tabs { display: flex; flex: none; gap: var(--sp-1); overflow-x: auto; border-bottom: 1px solid var(--border); }
 .eng-tabs [role="tab"] { display: inline-flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: center; column-gap: var(--sp-2); padding: var(--sp-2); border: 1px solid transparent; border-bottom: 0; border-radius: var(--r-box) var(--r-box) 0 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
 .eng-tabs [role="tab"][aria-selected="true"] { border-color: var(--border); background: var(--panel-2); color: var(--text); }

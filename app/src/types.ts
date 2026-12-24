@@ -182,6 +182,8 @@ export interface JobArtifact {
   name: string;
   path: string;
   mediaType: string;
+  /** Known for the waveforms of a simulation. */
+  bytes?: number | null;
 }
 
 export type StageStatus = "idle" | "queued" | "running" | "success" | "warning" | "failed";
@@ -260,6 +262,10 @@ export interface Job {
   experiment?: { experimentId: string; candidateId: string } | null;
   runOptions?: { toStep?: string; skipSteps?: string[]; analysis?: string; circuit?: string; corner?: string | null } | null;
   buildEvidence?: BuildEvidence | null;
+  /** What was open when the run began (daemon start_checks.py): a module in two files, or a part of the design that is not in it. */
+  remarks?: { id: string; text: string }[];
+  /** What a simulation has written into its folder: it grows while the run goes on. */
+  writtenBytes?: number | null;
   /** Hash of the project settings this kind of run read (daemon freshness.py). Missing: recorded before it existed. */
   settingsDigest?: string | null;
   /** The testbench a simulation ran (the digital top module, or the analog netlist). Missing: recorded before it existed. */
@@ -347,6 +353,10 @@ export interface DaemonEvent {
 
 /** A place of the project settings that names a file (GET /api/v1/projects/file-uses). `required`: it cannot be empty. */
 export interface FileUse { place: string; why: string; path: string; required: boolean }
+/** A module in a Verilog file of the project (GET /api/v1/projects/modules). `test`: it drives itself. `used`: another module of the design has it inside. */
+export interface ProjectModule { name: string; file: string; line: number; test: boolean; ports: number; used: boolean }
+/** `complete`: there are no more modules than these. `included`: files that another one brings in with `include. */
+export interface ProjectModules { complete: boolean; included: string[]; modules: ProjectModule[] }
 /** One item of the project trash (GET /api/v1/projects/trash). `when` is null for something that a person put there by hand. */
 export interface TrashedItem { trashed: string; original: string; when: string | null; kind: "file" | "directory"; files: number }
 export interface TrashedItems { items: TrashedItem[]; more: number }
@@ -561,9 +571,15 @@ export interface PlannedPad {
 export interface ChipPlanResult extends ChipReference {
   valid: boolean;
   error: string | null;
+  /** The fault alone, without the size that `error` proposes, and the size that is too small for the pads. Not set for any other fault. */
+  fault?: string | null; size?: [number, number] | null;
+  /** Where the next build of the chip takes its clock from. */
+  clock?: ClockSource | null;
   corePorts?: Record<string, ChipPort>;
   plan?: { top: string; die: number[]; coreArea: number[]; ringDepth: number; sideUsage: Record<ChipSide, { available: number; used: number }>; warnings: string[]; clockPort: string | null; ties: Record<string, number>; pads: PlannedPad[] };
   config?: Record<string, unknown>;
+  /** The timing file of the design inside, with the names of the pads (daemon/nanomuckd/chip/timing_names.py). Null: nothing to offer. */
+  timingFile?: { from: string; path: string; text: string; left: string[]; outside: boolean; /** The period in it, when it is a plain number. */ periodNs?: number | null } | null;
 }
 
 export interface TinyTapeoutInfo {
@@ -619,8 +635,12 @@ export interface DesignHierarchy {
   modules: number;
   instances: number;
   unused: string[];
+  /** Modules that use the chosen top, so it is not the top of all: they are left out by mistake and never too many. */
+  above?: string[];
   issues: string[];
   warnings: string[];
+  /** The same findings as in Problems, with what each one offers. */
+  problems?: Partial<Problem>[];
   definitions?: Record<string, { file: string; line: number; ports: { name: string; direction: string; range: string }[] }>;
 }
 
@@ -656,6 +676,8 @@ export interface WaferSpaceBuild {
   precheck?: WaferSpaceCheck | null;
   checks?: WaferSpaceCheck[];
   timing?: { setup: Record<string, number>; hold: Record<string, number> };
+  /** What an accepted build missed in the cases that it only analyses, in words. */
+  missed?: string;
   gds?: string;
 }
 export interface WaferSpaceStatus {
@@ -748,6 +770,8 @@ export interface TinyTapeoutGitHub {
 }
 
 export type ResultState = "running" | "passed" | "review" | "failed" | "stale" | "not_run";
+/** A check without its result: a rule is broken, the time or the steps were not enough, or the tool could not handle the design (daemon/nanomuckd/proof_reason.py). */
+export type ProofEnding = "rule_broken" | "not_decided" | "not_checked";
 export interface ProjectResult {
   kind: string; label: string; state: ResultState; detail: string;
   job?: string; status?: string; createdAt?: string; completedAt?: string | null;
@@ -766,8 +790,19 @@ export interface ProjectResult {
   checked?: boolean;
   counts?: Record<string, number>;
   /** The digital checks that this row stands for, each with its own answer. */
-  parts?: { mode: string; label: string; state: ResultState; underlying?: ResultState; checked?: boolean; detail: string; job?: string; status?: string }[];
+  parts?: { mode: string; label: string; state: ResultState; underlying?: ResultState; checked?: boolean; ending?: ProofEnding; detail: string; job?: string; status?: string }[];
+  /** How a failed digital check ended. Only the first one is a fault of the design. */
+  ending?: ProofEnding;
+  /** A finished build that is slower than its clock in some cases: the numbers for the choice. */
+  slow?: SlowCase | null;
+  /** Timing before layout: the slack of the worst case, and of the worst one that a build is judged by. */
+  worstNs?: number | null; judgedNs?: number | null; periodNs?: number | null; corner?: string | null; /** The run went on until the wires were there, and these are the times with them. */ routed?: boolean;
+  /** What nothing timed there, in one short sentence: registers without a clock, ends without a limit. */
+  untimed?: string;
 }
+/** Where the clock period of the next build is written: a project with a timing file (SDC) has it there. */
+export interface ClockSource { periodNs: number | null; source: "settings" | "sdc"; file: string | null; line: number | null; /** How many the file has, when there are several. */ clocks?: number }
+export interface SlowCase { corner: string; words: string; slackNs: number; /** So many of the cases are too slow; the others here are about the worst. */ late?: number; cases?: number; periodNs: number | null; needsNs: number | null; needsMHz: number | null; /** How the gates of this build were made. */ strategy: string | null; /** False where a build takes no SYNTH_STRATEGY (wafer.space). */ fasterGates?: boolean; clock: ClockSource | null }
 export interface Waiver { check: string; job: string; reason: string; author: string; date: string; label?: string }
 export interface Problem {
   id: string;
@@ -780,12 +815,40 @@ export interface Problem {
   waivable?: boolean; waiver?: Waiver | null;
   /** What to try next. */
   hint?: string | null;
-  /** The file of the project that holds the missing module and that no list names yet: one press adds it. */
+  /** The file of the project that holds what a run asks for and that no list names yet: one press adds it. */
   useFile?: string;
-  /** Who needs that module: the design itself, or only a test. */
-  useFor?: "design" | "test";
+  /** The list for it: a module that the design, only a test or the proof needs, a data file, or a folder with included files. */
+  useFor?: "design" | "test" | "proof" | "data" | "headers";
+  /** The top module of the settings (`at`, such as simulation.top) is in no file: the modules that fit there, the best one first. */
+  useTop?: { at: string; names: string[] };
+  /** Width and height in µm that have room for the design: the chip can take this size (daemon/nanomuckd/chip_size.py). */
+  useSize?: [number, number];
+  /** A module stands in several listed files. `used`: the one that counts now. `also`: the other modules that each file holds. */
+  choose?: { module: string; files: string[]; used: string; also: Record<string, string[]> };
+  /** The process of the circuit and that of the chip, when they differ. */
+  processes?: { analog: string; chip: string };
+  /** The clock of the settings is no input of the top module: the inputs that can be it. `used`: the build takes this name. */
+  clockPort?: { port: string; inputs: string[]; used: boolean };
+  /** The timing file was made for another design: the command can write a new one. */
+  newTiming?: boolean;
+  /** The repairs that were on in this build and did not solve it, by their settings; and how many wires a finding about pins comes to (daemon/nanomuckd/repair_advice.py). */
+  tried?: string[]; wires?: number;
+  /** Where the limit of inputs stands that put amplifiers into the slowest path: in the settings or in the timing file. */
+  inputs?: "setting" | "file";
+  /** The settings and the timing file name different clock periods (ide/clockChange.ts). */
+  clocks?: boolean;
   /** Earlier-run evidence stays visible but is not a current-design blocker. */
   scope?: "current" | "historical";
+  /** What the entry means, whatever its colour is (daemon/nanomuckd/problem_rows.py). The words: ide/resultWords.ts. */
+  kind?: "broken" | "undecided" | "tool" | "warning" | "judge" | "note";
+  /** Why the run failed, in the words of the run itself. What the simulator says followed from it. */
+  cause?: boolean;
+  /** The rule of the tool, such as WIDTHTRUNC. */
+  code?: string | null;
+  /** The runs that found the same; the entry is in the words of the first one. */
+  seen?: { job: string; label: string }[];
+  /** The way of a loop: a signal, the logic that makes the next one from it, and so on. */
+  loop?: { file: string | null; line: number | null; text: string }[];
 }
 /** Which finding of a saved build to open evidence for: a check id, a failed step's directory, or neither (the first finding). */
 export interface EvidenceSelector { check?: string; step?: string }
@@ -830,7 +893,10 @@ export interface ProjectRun {
   runName?: string;
   id: string; kind: string; label: string; status: JobStatus; stage?: string | null; progress?: number;
   error?: string | null; createdAt?: string; startedAt?: string | null; completedAt?: string | null;
-  partial?: boolean; block?: string | null; accepted?: boolean | null;
+  /** A build up to one step (`toStep`): it makes no chip. */
+  partial?: boolean; toStep?: string | null; block?: string | null; accepted?: boolean | null;
+  /** Accepted, and a limit was missed in a case that is only analysed. */
+  missed?: boolean;
   /** Set on a candidate run of a build experiment. */
   experiment?: Job["experiment"];
   /** It was told to stop and has not ended yet. */
@@ -839,12 +905,15 @@ export interface ProjectRun {
   support?: boolean;
   /** What the report of a finished run says; absent for builds and old services. */
   state?: ResultState; checked?: boolean; short?: string;
+  ending?: ProofEnding;
 }
 export interface ProjectOverview {
   name: string; root: string;
   target: { kind: string; title: string; detail?: string; deadline?: string; action?: string };
-  technology: { pdk?: string; scl?: string; clockNs?: number; top?: string };
+  technology: { pdk?: string; scl?: string; clockNs?: number; top?: string; clock?: ClockSource | null };
   results: ProjectResult[];
+  /** The line "Timing before layout"; null when this project has no such step. Absent from an older service. */
+  timingCheck?: ProjectResult | null;
   problems: Problem[];
   counts: { error: number; warning: number; info: number };
   guide: ChipGuideStage[];

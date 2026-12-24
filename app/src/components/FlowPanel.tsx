@@ -9,11 +9,17 @@ import { KeyParameters } from "./KeyParameters";
 import { memoryWarning } from "./MemoryWarning";
 import { RunOutputs } from "./RunOutputs";
 import { buildLayout } from "../ide/buildOutput";
+import { missedBy, missedWords } from "../ide/buildWord";
 import { useUnsaved } from "../ide/unsaved";
-import type { BuildCheck, FlowAdapterStatus, FlowStage, Job, JobArtifact, Problem, ProjectInfo, Waiver } from "../types";
+import { stopAfterLabel } from "../ide/pipeline";
+import type { BuildCheck, ClockSource, FlowAdapterStatus, FlowStage, Job, JobArtifact, Problem, ProjectInfo, ProjectResult, SlowCase, Waiver } from "../types";
 import { Button, NumberInput, ProblemLine, useNumberProblems, type DisabledState } from "../ui";
 import { Explain } from "./Prose";
 import { Help } from "./FieldHelp";
+import { ClockNote } from "./ClockNote";
+import { SlowCorner } from "./SlowCorner";
+import "./corner-table.css";
+import { TimingCheck } from "./TimingCheck";
 
 const EMPTY_STAGES: FlowStage[] = [
   "RTL & lint", "Synthesis", "Floorplan", "Power network", "Placement",
@@ -64,6 +70,8 @@ export function duration(start: string | null, end: string | null, now = Date.no
 }
 
 type Die = [number, number, number, number];
+/** No size is offered: none fits every circuit. The two far edges stand empty until they are typed. */
+const NO_DIE: Die = [0, 0, 0, 0];
 export interface PhysicalSettings {
   clockPeriodNs: number;
   /** Left out when the round decides the size: what the project file says stays. */
@@ -102,9 +110,15 @@ interface FlowPanelProps {
   /** The setting that a finding in Problems is about. */ focusParameter?: string | null; onParameterShown?: () => void;
   waivers?: Waiver[];
   /** The rows of Problems: they know what the running build has failed already. */ problems?: readonly Problem[];
+  /** The times before the layout (the line of the overview), what starts such a check and what shows its paths. */
+  timingCheck?: ProjectResult | null; onCheckTiming?: () => void; onShowTimes?: () => void; timingFix?: { label: string; title: string; onPress: () => void } | null;
+  /** An accepted chip that is slower than its clock in one case, and where the clock of the next build is written. */
+  slow?: SlowCase | null; clock?: ClockSource | null; /** Changes the period of the clock wherever it is written. */ onClock?: (periodNs: number) => void;
+  onOpenSettings?: (section: "asic", field?: string) => void; onOpenSource?: (file: string, line: number) => void;
+  /** Opens Chip & pads, for a build that the plan or the size of the chip has stopped. */ onOpenChip?: () => void;
 }
 
-export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target, onInspectSteps, onOpenEvidence, onCancel, onStartNow, onApplyConstraints, onOpenOutput, onOpenNative, onLocateDrc, onRecheck, checking, onSaveOverrides, onSaveResources, onOpenAllVariables, focusParameter, onParameterShown, waivers, problems = [] }: FlowPanelProps) {
+export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target, onInspectSteps, onOpenEvidence, onCancel, onStartNow, onApplyConstraints, onOpenOutput, onOpenNative, onLocateDrc, onRecheck, checking, onSaveOverrides, onSaveResources, onOpenAllVariables, focusParameter, onParameterShown, waivers, timingCheck, onCheckTiming, onShowTimes, timingFix, slow, clock, onClock, onOpenSettings, onOpenSource, onOpenChip, problems = [] }: FlowPanelProps) {
   const savedResources = asic.resources ?? {};
   const [resources, setResources] = useState<Resources>(savedResources);
   useEffect(() => setResources(savedResources), [JSON.stringify(savedResources)]); // not with every new object of the same project: that would take away what is typed
@@ -161,14 +175,14 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target
   const [dieTicked, setFixedDie] = useState(Boolean(asic.dieArea));
   const fixedDie = dieTicked && !sized;
   const [clockPeriod, setClockPeriod] = useState(asic.clock.periodNs);
-  const [die, setDie] = useState<Die>(asic.dieArea ?? [0, 0, 100, 100]);
+  const [die, setDie] = useState<Die>(asic.dieArea ?? NO_DIE);
   const constraints = useNumberProblems();
   const dieAreaKey = asic.dieArea?.join(",") ?? "automatic";
 
   useEffect(() => {
     setFixedDie(Boolean(asic.dieArea));
     setClockPeriod(asic.clock.periodNs);
-    setDie(asic.dieArea ?? [0, 0, 100, 100]);
+    setDie(asic.dieArea ?? NO_DIE);
   }, [asic.clock.periodNs, dieAreaKey]);
 
   const constraintsChanged = constraints.reason !== null || clockPeriod !== asic.clock.periodNs || (!sized && (fixedDie ? die.join(",") : "automatic") !== dieAreaKey);
@@ -178,10 +192,12 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target
 
   // What stopped a build is the first thing to read, before the settings of the next one.
   const failed = job?.status === "failed";
+  const recheckWaits = checking ? "The check is running." : busy ? "Wait until the window is ready." : null, recheckBlocked: DisabledState = recheckWaits ? { disabled: true, disabledReason: recheckWaits } : {};
   const said = job?.errorDetails && <div className="flow-error"><strong>{stoppedBy(job.errorDetails.category)}</strong><span>{job.errorDetails.message}</span>
-    {job.errorDetails.category !== "evidence" && onOpenEvidence && <button className="flow-recheck" onClick={() => onOpenEvidence(job.id)} title="Open the report or the log line of the step that stopped">Open evidence</button>}
-    {job.errorDetails.category === "evidence" && onRecheck && <button className="flow-recheck" disabled={busy || Boolean(checking)} title="Recompute the acceptance checks that a newer release can prove differently (for example tied-off pads), from this build's own reports. Nothing is rerun; the job log records it." onClick={() => onRecheck(job)}>Re-check acceptance with the current rules</button>}</div>;
-  const checks = job?.buildEvidence && <BuildEvidenceList job={job} onInspect={onInspectSteps} onLocate={onLocateDrc} onRecheck={onRecheck} checking={checking} waivers={waivers} />;
+    {job.errorDetails.action === "tools.chip" && onOpenChip && <Button size={28} variant="secondary" onClick={onOpenChip} title="Opens the pads and the size of the chip. Change them there, press Save chip plan and build again.">Open Chip & pads</Button>}
+    {job.errorDetails.category !== "evidence" && onOpenEvidence && <Button size={28} variant="secondary" onClick={() => onOpenEvidence(job.id)} title="Open the report or the log line of the step that stopped">Open evidence</Button>}
+    {job.errorDetails.category === "evidence" && onRecheck && <Button size={28} variant="secondary" {...recheckBlocked} title="Recompute the acceptance checks that a newer release can prove differently (for example tied-off pads), from this build's own reports. Nothing is rerun; the job log records it." onClick={() => onRecheck(job)}>Check again</Button>}</div>;
+  const checks = job?.buildEvidence && <BuildEvidenceList job={job} onInspect={onInspectSteps} onLocate={onLocateDrc} onRecheck={onRecheck} checking={checking} waivers={waivers} onShowTimes={onShowTimes} />;
 
   return (
     <aside className="flow-panel">
@@ -192,7 +208,11 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target
       </div>
       <div className="flow-target"><span>{tool?.pdk ?? "sky130A"}</span><span>{tool?.scl ?? "sky130_fd_sc_hd"}</span></div>
       {failed && said}
+      {job?.remarks?.map(({ text }) => <p key={text} className="flow-debug">{text}</p>)}
       {failed && checks}
+      {slow && !running && <SlowCorner slow={slow} onClock={onClock} onSettings={onOpenSettings} onSource={onOpenSource} onShowPath={onShowTimes} />}
+      {onCheckTiming && <TimingCheck check={timingCheck} onRun={onCheckTiming} onShow={onShowTimes} fix={timingFix}
+        blocked={running ? "A build is running." : busy ? "Wait until the window is ready." : tool && !tool.available ? "The build tools are not ready." : null} />}
       {onSaveResources && <section className="flow-constraints">
         <div className="flow-section-title"><SlidersHorizontal size={13} /><strong>Build performance · CPU</strong><Explain label="About build performance" docs="buildPerformance">Counts CPUs inside Linux/WSL, not every host core. Budget about 2 GB per DRC worker and 1 GB per timing corner: an estimate, not a limit. More workers can exhaust RAM and slow a run.</Explain></div>
         {CPU_FIELDS.map(([key, label, max]) => <Help key={key} id={`flow.${key}`} fill><label className="flow-clock">
@@ -207,11 +227,12 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target
       </section>}
       <section className="flow-constraints">
         <div className="flow-section-title"><SlidersHorizontal size={13} /><strong>Physical constraints</strong></div>
-        <Help id="flow.clock" fill><label className="flow-clock">Clock period <span><NumberInput label="Clock period" above={0} unit="ns" note={false} value={clockPeriod} onValue={setClockPeriod} disabled={running} {...constraints.guard} /> ns</span></label></Help>
+        <Help id="flow.clock" fill><label className="flow-clock">Clock period <span><NumberInput label="Clock period" above={0} unit="ns" clock note={false} value={clockPeriod} onValue={setClockPeriod} disabled={running} {...constraints.guard} /> ns</span></label></Help>
+        <ClockNote kit={asic.pdk} ns={constraints.reason?.startsWith("Clock period: ") ? null : clockPeriod} clock={clock} sdc={clock ? undefined : asic.sdc} />
         {sized && <p className="flow-sized">{sized}{slotSize && slotSize.slot === slot ? `: ${slotSize.text}` : ""}.</p>}
-        {!sized && <Help id="flow.fixedDie" row><label className="flow-sizing"><input type="checkbox" checked={fixedDie} onChange={(event) => setFixedDie(event.target.checked)} disabled={running} /><span><strong>Fixed die area</strong><small>{fixedDie ? "Editable rectangle in micrometres" : "Let LibreLane estimate the floorplan"}</small></span></label></Help>}
+        {!sized && <Help id="flow.fixedDie" row><label className="flow-sizing"><input type="checkbox" checked={fixedDie} onChange={(event) => setFixedDie(event.target.checked)} disabled={running} /><span><strong>Fixed die area</strong><small>{fixedDie ? "Editable rectangle in micrometres" : "The build chooses the size from your circuit"}</small></span></label></Help>}
         {fixedDie && <div className="die-grid">
-          {["X min", "Y min", "X max", "Y max"].map((label, index) => <Help key={label} id="flow.coordinate"><label>{label}<NumberInput label={label} {...(index < 2 ? { min: 0 } : { above: 0 })} unit="µm" note={false} value={die[index]} disabled={running} {...constraints.guard}
+          {["X min", "Y min", "X max", "Y max"].map((label, index) => <Help key={label} id="flow.coordinate"><label>{label}<NumberInput label={label} {...(index < 2 ? { min: 0 } : { above: 0 })} unit="µm" note={false} value={index > 1 && !die[index] ? null : die[index]} disabled={running} {...constraints.guard}
             onValue={(value) => setDie((current) => current.map((entry, at) => at === index ? value : entry) as Die)} /></label></Help>)}
         </div>}
         <ProblemLine text={constraintsProblem} />
@@ -239,7 +260,7 @@ export function FlowPanel({ tool, job, asic, busy, onRun, descriptorPath, target
       {job && running && !waits && !ends && <div className="flow-now" aria-live="polite"><strong>{now ? "Last checks" : step ? `Step ${step.number} · ${step.name}` : "Starting…"}</strong><span>running for {duration(job.startedAt ?? job.createdAt, null)}</span></div>}
       {job && !running && job.startedAt && <div className="flow-now done"><span>Took {duration(job.startedAt, job.completedAt)}</span></div>}
       {job && <div className="flow-job"><span className={`job-status ${job.status}`}>{job.stage === "partial" ? "partial run" : job.status}</span><span>{Math.round(job.progress * 100)}%</span><code>{job.id}</code>{onInspectSteps && <button className="inspect-steps" onClick={() => onInspectSteps(job)}><ListTree size={12} /> Inspect steps</button>}</div>}
-      {job?.stage === "partial" && <div className="flow-error"><strong>Partial run</strong><span>Stopped after {job.runOptions?.toStep ?? "the requested step"} by request. No final GDS or signoff was produced.</span></div>}
+      {job?.stage === "partial" && <div className="flow-error"><strong>Only a part was built</strong><span>It stopped after {job.runOptions?.toStep ? stopAfterLabel(job.runOptions.toStep) : "the step you chose"}, as you asked. There is no layout and no signoff: a chip needs a whole build.</span></div>}
       {!failed && said}
       {preview && job && <figure className="layout-preview"><button onClick={() => finalGds ? onOpenNative("klayout", finalGds.path) : onOpenOutput(job, preview)}><img src={api.browserUrl(api.artifactUrl(job.id, preview.path))} alt="Rendered final ASIC layout" /></button><figcaption><span>{job.buildEvidence?.accepted === false ? "Layout of a build that was not accepted" : "Final routed layout"}</span><button onClick={() => finalGds ? onOpenNative("klayout", finalGds.path) : onOpenOutput(job, preview)}>{finalGds ? "Explore in KLayout" : "Open workspace"} <Maximize2 size={11} /></button></figcaption></figure>}
       {!failed && checks}
@@ -267,14 +288,16 @@ const DRC_CHECKS = new Set(["magic_drc", "klayout_drc", "fill_drc", "illegal_ove
 // Findings at the pad cells: the program can check these again on the real layout, without a build.
 const RING_CHECKS = new Set(["magic_drc", "illegal_overlap", "pad_rails"]);
 
-export function BuildEvidenceList({ job, onInspect, onLocate, onRecheck, checking, waivers }: { job: Job; onInspect?: (job: Job, step?: string | null) => void; onLocate?: (job: Job) => void; onRecheck?: (job: Job) => void; checking?: string | null; waivers?: Waiver[] }) {
+export function BuildEvidenceList({ job, onInspect, onLocate, onRecheck, checking, waivers, onShowTimes }: { /** Opens the timing page, which has every case in one table. */ onShowTimes?: () => void; job: Job; onInspect?: (job: Job, step?: string | null) => void; onLocate?: (job: Job) => void; onRecheck?: (job: Job) => void; checking?: string | null; waivers?: Waiver[] }) {
   const evidence = job.buildEvidence;
   if (!evidence) return null;
-  const chip = evidence.checks.some((check) => check.id === "pad_orientation");
-  return <section className={`build-evidence ${evidence.accepted ? "accepted" : "blocked"}`} aria-label="Build acceptance">
+  const chip = evidence.checks.some((check) => check.id === "pad_orientation"), missed = missedBy(job);
+  return <section className={`build-evidence ${missed ? "completed" : evidence.accepted ? "accepted" : "blocked"}`} aria-label="Build acceptance">
     <strong>{evidence.scope === "learning"
       ? (evidence.accepted ? "Learning build complete (not for fabrication)" : "Learning build not complete")
-      : (evidence.accepted ? "Build accepted" : "Build not accepted")}</strong>
+      : missed ? "Build completed" : (evidence.accepted ? "Build accepted" : "Build not accepted")}</strong>
+    {missed && <p>Enforced checks passed. Missed in cases that are only analysed: {missedWords(missed)}.</p>}
+    {onShowTimes && evidence.checks.some(check => check.id === "setup" && check.status !== "not_performed") && <button className="evidence-table" title="Opens the timing page: setup, hold, slew and capacitance of every case, and which of them can make a build fail" onClick={onShowTimes}>All cases in one table</button>}
     <small>{evidence.policy}</small>
     <ul>{[...evidence.checks].sort((one, other) => OPEN_FIRST.indexOf(one.status) - OPEN_FIRST.indexOf(other.status)).map((check) => <li key={check.id} className={`evidence-${check.status}`}>
       <span className="evidence-status">{CHECK_MARK[check.status]}</span>
