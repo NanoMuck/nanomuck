@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Health } from "../types";
+import type { Health, RuntimeSetupState } from "../types";
 import type { ReadinessComponent, ReadinessReport } from "./readiness";
 import { runtimeItem } from "./runtimeStatus";
 
@@ -80,5 +80,18 @@ describe("the runtime item of the status bar", () => {
     expect(runtimeItem({ connection: "connected", health: health(), report: report("attention", "attention") })).toMatchObject({ label: "Runtime needs attention", tone: "attention" });
     expect(runtimeItem({ connection: "connected", health: health(), report: report("blocked", "blocked") })).toMatchObject({ label: "Runtime blocked", tone: "blocked" });
     expect(runtimeItem({ connection: "connected", health: health(), report: report("working", "working") })).toMatchObject({ label: "Setting up runtime", tone: "working" });
+  });
+
+  it("names the step of a setup from its own record, whatever the last health and report said", () => {
+    const setup = { status: "installing_distribution", detail: "Downloading Ubuntu into the selected location", commands: [], logs: [] } as unknown as RuntimeSetupState;
+    // On a new PC there is no Linux yet, so the health says that it is not set up while setup works on it.
+    const now = runtimeItem({ connection: "connected", health: health("not_configured"), report: report("blocked", "blocked"), setup });
+    expect(now).toMatchObject({ label: "Setting up runtime, step 3 of 5", tone: "working" });
+    expect(now.title).toContain("Step 3 of 5: Download Ubuntu, the Linux system.");
+    expect(runtimeItem({ connection: "connected", health: null, report: null, setup }).label).toBe("Setting up runtime, step 3 of 5");
+    expect(runtimeItem({ connection: "offline", health: null, report: null, setup }).label).toBe("Runtime offline");
+    // Once it has ended, the report counts again.
+    const ended = { ...setup, status: "ready" } as RuntimeSetupState;
+    expect(runtimeItem({ connection: "connected", health: health(), report: report("ready", "ready"), setup: ended }).label).toBe("Runtime ready");
   });
 });

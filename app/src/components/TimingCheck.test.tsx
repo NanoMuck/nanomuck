@@ -26,7 +26,8 @@ describe("Check the timing", () => {
     const onRun = vi.fn();
     const { rerender } = await mount(<TimingCheck check={check("not_run")} onRun={onRun} onShow={() => {}} />);
     const text = region("Timing before layout")!.textContent!;
-    expect(text).toContain("in seconds");
+    expect(text).toContain("A small design needs seconds, a large one minutes.");
+    expect(text).not.toContain("in seconds");
     expect(text).toContain("An estimate without the wires. It does not replace the build.");
     expect(await info()).toContain("The wires are not in it yet: they make the chip slower.");
     expect(button("Show the paths")).toBeUndefined();
@@ -56,6 +57,18 @@ describe("Check the timing", () => {
     expect(button("Create timing constraints")!.title).toBe(fix.title);
     await rerender(<TimingCheck check={check("stale")} fix={fix} onRun={() => {}} />); // about an older state of the project
     expect(button("Create timing constraints")).toBeUndefined();
+  });
+  it("says how long the last check took, what the slowest path is made of, the next step, and whether the gates fit", async () => {
+    const said = { took: "7 min", path: { text: "The slowest path goes from the register count[3] to the output sum[7], through 21 gates in a row.", next: "It would fit a clock of about 12.9 ns (77.5 MHz). Next step: build the chip.", build: true },
+      size: { text: "The gates need about 110,000 µm², and a chip of 100 x 100 µm has room for 6,960 µm² inside its edge. Make it larger.", small: true } };
+    const { rerender } = await mount(<TimingCheck check={check("review", said as Partial<ProjectResult>)} onRun={() => {}} />);
+    const text = () => region("Timing before layout")!.textContent!;
+    for (const part of ["The last check took 7 min.", detail, said.path.text, said.path.next, said.size.text]) expect(text()).toContain(part);
+    expect(text()).not.toContain("needs seconds");
+    expect(document.querySelector(".timing-check-size")!.textContent).toBe(said.size.text);
+    await rerender(<TimingCheck check={check("stale", said as Partial<ProjectResult>)} onRun={() => {}} />); // about an older state of the design
+    expect(text()).toContain("The last check took 7 min.");
+    expect(text()).not.toContain("The slowest path goes"); expect(text()).not.toContain("The gates need");
   });
   it("does not say that the wires are missing when the run got as far as the wires", async () => {
     await mount(<TimingCheck check={check("review", { routed: true })} onRun={() => {}} />);
@@ -90,7 +103,7 @@ describe("a chip that was accepted and is too slow in one case", () => {
     expect(text()).toContain("The chip is too slow in one case: hot and slow");
     expect(text()).toContain("At 100 °C and 1.6 V its slowest path takes 2.9 ns too long for a clock of 10 ns (100 MHz).");
     // Not "would be enough": the real chip needed 2 ns more when it was built with 13 ns.
-    expect(text()).toContain("It needs at least about 12.9 ns (77 MHz). The new build can need more: with more time the tools work less hard. The clock stands in constraints/cpu.sdc, line 3.");
+    expect(text()).toContain("It needs at least about 12.9 ns (77.5 MHz). The new build can need more: with more time the tools work less hard. The clock stands in constraints/cpu.sdc, line 3.");
     expect(text()).toContain("The synthesis works for speed already (DELAY 0).");
     expect(text()).toContain("Put a register into the middle of the slowest path");
     await click(button("Open the clock")!); expect(onSource).toHaveBeenCalledWith("constraints/cpu.sdc", 3);

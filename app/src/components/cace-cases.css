@@ -1,0 +1,28 @@
+/* The values of a CACE run and their cases (CaceCases.tsx). What is outside a limit also says so in words. */
+.cace-cases { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.cace-cases p { margin: 0; }
+.cace-cases table { width: 100%; margin: var(--sp-1) 0; border-collapse: collapse; }
+.cace-cases th, .cace-cases td { padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; border-bottom: 1px solid var(--border); color: var(--text); font-weight: normal; text-align: start; vertical-align: baseline; }
+.cace-cases thead th { font-weight: 600; }
+.cace-cases td { font-variant-numeric: tabular-nums; }
+.cace-cases tr[data-opens] { cursor: pointer; }
+.cace-cases tr[data-opens]:hover > * { background: var(--panel-2); }
+.cace-cases [aria-expanded]::before { content: "\25B8\00A0"; }
+.cace-cases [aria-expanded="true"]::before { content: "\25BE\00A0"; }
+.cace-cases small { display: block; color: var(--muted); font-size: var(--fs-caption); }
+.cace-cases .cace-over { color: var(--danger); font-weight: 600; }
+.cace-cases .cace-shown > td { padding: var(--sp-1) var(--sp-2) var(--sp-2) var(--sp-4); background: var(--panel-2); }
+.cace-cases ol { display: flex; flex-direction: column; gap: var(--sp-1); margin: var(--sp-1) 0; padding-left: var(--sp-4); }
+.cace-cases .cace-files { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); }
+
+/* Narrow: each value is a card, and each number has the name of its column beside it. */
+@container eng (max-width: 780px) {
+  .cace-cases table, .cace-cases tbody, .cace-cases tr { display: block; }
+  .cace-cases thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cace-cases tbody { margin-bottom: var(--sp-2); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); }
+  .cace-cases tbody th { display: block; padding: 0 0 var(--sp-1); border: 0; }
+  .cace-cases td { display: block; padding: 2px 0 2px 6rem; border: 0; }
+  .cace-cases td::before { float: inline-start; width: 6rem; margin-inline-start: -6rem; content: attr(data-label); color: var(--muted); }
+  .cace-cases .cace-shown > td { padding: var(--sp-1) var(--sp-2); }
+  .cace-cases .cace-shown > td::before { content: none; }
+}

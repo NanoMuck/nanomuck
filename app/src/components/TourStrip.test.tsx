@@ -185,7 +185,7 @@ describe("a step that cannot be done now", () => {
     await click("Skip step");
     await now({ runs: [aRun("s-1", "simulation", "running")] }); expect(state()).toBe("The run is going. You can go on working.");
     await now({ runs: [aRun("s-1", "simulation", "failed")], results: [aResult("simulation", "failed", { job: "s-1" })] }); expect(state()).toBe("The run failed.");
-    await now({ runs: [aRun("s-0", "simulation", "succeeded")], results: [aResult("simulation", "passed", { job: "s-0", checked: false })] }); expect(state()).toBe("The run ended, but the test did not say whether it passed. This does not count.");
+    await now({ runs: [aRun("s-0", "simulation", "succeeded")], results: [aResult("simulation", "passed", { job: "s-0", checked: false })] }); expect(state()).toBe("The run ended, but it does not count as passed. Its result says why.");
     expect(primary().textContent).toBe("Skip step");
     await now({ runs: [aRun("s-2", "simulation", "succeeded"), aRun("s-1", "simulation", "failed")], results: [aResult("simulation", "passed", { job: "s-2" })] }); expect(state()).toBe("Done.");
   });

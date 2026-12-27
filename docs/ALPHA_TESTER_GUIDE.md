@@ -6,7 +6,7 @@ release folder): checking the file, the Windows warning, upgrading, and removing
 If you read this page next to the installer (there it is called `TESTER_GUIDE.md`), its links do not open. The same pages
 are in the folder `docs` of the file `nanomuck-<version>-source.zip`, which came with the installer.
 
-**Current release: 0.5.0-rc.9, an unsigned Windows release candidate** for Windows 11 x64. It is a candidate for a
+**Current release: 0.6.0-beta.1, an unsigned Windows beta** for Windows 11 x64. It is not a
 long-term release; no long-term release exists yet. The [release notes](RELEASE_NOTES.md) say what is new, what was
 checked and what was not.
 
@@ -71,7 +71,7 @@ New versions are on [the release page of the project](https://github.com/nanomuc
 The command palette (**Find an action** in the top bar, `Ctrl+Shift+P`) opens every panel and
 command named below; the [workspace guide](user-guide/WORKSPACE.md) describes the window.
 
-1. **Check the file.** Compare `Get-FileHash .\NanoMuck_0.5.0-rc.9_x64-setup.exe` with `SHA256SUMS.txt` and
+1. **Check the file.** Compare `Get-FileHash .\NanoMuck_0.6.0-beta.1_x64-setup.exe` with `SHA256SUMS.txt` and
    the build manifest of the same release. Windows will warn that the publisher is unknown (unsigned): do not
    turn off Windows security.
 2. **Install** (current user, no administrator). Over an earlier version: save, let builds finish, close NanoMuck
@@ -79,7 +79,7 @@ command named below; the [workspace guide](user-guide/WORKSPACE.md) describes th
    If NanoMuck is not in the Start menu, tick the Desktop shortcut on the last page or start
    `%LOCALAPPDATA%\NanoMuck\nanomuck.exe`.
 3. **First start:** look at the **Setup** banner on the start screen. If it asks, set up the Linux tools as in
-   [First run](user-guide/FIRST_RUN.md) (20 GB free, better 40 GB; internet, also after the setup; administrator approval once; maybe a Windows
+   [First run](user-guide/FIRST_RUN.md) (20 GB free, better 40 GB, and 5 GB besides that on the drive of Windows; internet, also after the setup; administrator approval once; maybe a Windows
    restart). The twenty minutes do not count this setup. Not needed if everything reads Ready. **If a tool you know is
    installed reads as missing, tell us** with the diagnostics bundle.
 4. **Create a project** from the template **Counter Lab**. The parent folder is filled in (`NanoMuck` in your home folder);

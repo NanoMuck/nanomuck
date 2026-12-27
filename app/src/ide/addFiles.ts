@@ -1,7 +1,9 @@
 import type { Problem, ProjectInfo } from "../types";
 import { hdlNameProblem, withEnding } from "./fileNames";
-import { FILE_TYPES, withoutStarterSize, type StarterKind } from "./projectStarter";
+import { FILE_TYPES, forAnotherTop, type StarterKind } from "./projectStarter";
+import { freeName, hasFile, MOST_TESTS, testsInFile, withTest } from "./projectTests";
 import { isDrawing } from "./simulatedCircuit";
+import { severalTests } from "./testList";
 
 type Descriptor = ProjectInfo["descriptor"];
 
@@ -52,7 +54,7 @@ export function kindOfFile(name: string): StarterKind | undefined {
   if (["sv", "v"].includes(ending) && /(^|_)(tb|testbench|test)(_|\.)/i.test(name)) return "testbench";
   const kinds: Record<string, StarterKind> = { sv: "rtl", v: "verilog", svh: "header", vh: "header", vhd: "vhdl", vhdl: "vhdl", sdc: "sdc", xdc: "xdc", cir: "spice", sp: "spice", spi: "spice", spice: "spice",
     sch: "schematic", sym: "schematic", mag: "layout", gds: "layout", gds2: "layout", oas: "layout", lef: "layout", lib: "layout", def: "layout", c: "c", cpp: "cpp", h: "cHeader", s: "assembly", ld: "linker", py: "python", tcl: "tcl", md: "notes", txt: "notes" };
-  return kinds[ending];
+  return Object.hasOwn(kinds, ending) ? kinds[ending] : undefined;
 }
 
 /** Other endings that a kind of file can have as well as its own. */
@@ -80,7 +82,7 @@ export function moduleIn(text: string, test = false): string | undefined {
 }
 const stem = (path: string) => path.split("/").at(-1)!.replace(/\.[^.]*$/, "");
 /** The name of a file as a module name, so that both are found together. Another name is allowed. */
-const moduleName = (path: string) => { const name = stem(path).replace(/[^A-Za-z0-9_]/g, "_"); return /^[A-Za-z_]/.test(name) ? name : `m_${name}`; };
+export const moduleName = (path: string) => { const name = stem(path).replace(/[^A-Za-z0-9_]/g, "_"); return /^[A-Za-z_]/.test(name) ? name : `m_${name}`; };
 
 /** Why the module of a new circuit file cannot be named after it, or null. */
 export const moduleNameProblem = (kind: StarterKind | undefined, path: string): string | null =>
@@ -106,7 +108,8 @@ export function newFileText(kind: StarterKind | undefined, path: string, descrip
 
 /** `replace`: the project has a file at this place, and the person wants this one there. */
 export interface AddedFile { path: string; kind?: StarterKind; text: string; /** The file as it is, in place of a text. */ data?: Blob; replace?: boolean;
-  /** What the person said about newTop: true takes it, false keeps the present one. Left out: only what the texts themselves say. */ top?: boolean }
+  /** What the person said about newTop: true takes it, false keeps the present one. Left out: only what the texts themselves say. */ top?: boolean;
+  /** It becomes a test of its own beside those that the project has (see ownTests). */ own?: true }
 /** Kinds that the project settings have a place for. The first circuit of a project is what its simulation runs; another one is chosen above the file. */
 export const isListed = (kind: StarterKind | undefined, descriptor?: Descriptor) => kind === "rtl" || kind === "verilog" || kind === "testbench" || kind === "header" || kind === "sdc"
   || Boolean(descriptor && !descriptor.analog && (kind === "schematic" || kind === "spice"));
@@ -136,22 +139,41 @@ export function newTop(descriptor: Descriptor, files: AddedFile[]): NewTop | nul
 }
 
 /**
+ * The added files that can be a test of their own in a project that has one already: a new test file with a module at its top that has no
+ * ports. One with ports is a model or a helper that the tests put into themselves. `takes`: the module of newTop becomes the top of the
+ * design. In a project with one test, the test for that module is then the test of the project, and no second one.
+ */
+export function ownTests(descriptor: Descriptor, files: AddedFile[], takes = false): { path: string; top: string }[] {
+  const { design, simulation } = descriptor;
+  if (!design || !simulation) return [];
+  const first = takes && !severalTests(descriptor) ? newTop(descriptor, files)?.test : undefined;
+  return files.flatMap(({ path, kind, text }) => {
+    if (kind !== "testbench" || hasFile(design.testbenches, path)) return [];
+    const plain = withoutComments(text), tops = modulesOf(plain).filter(one => !one.ports).map(one => one.name), top = tops.find(name => !puts(plain, name)) ?? tops[0];
+    return top && top !== first ? [{ path, top }] : [];
+  }).slice(0, MOST_TESTS - testsInFile(descriptor).length);
+}
+
+/**
  * The project settings with the new files in them, or null when nothing changes. A first design file also says what the top module
  * is, a first testbench says how the simulation starts, and a first circuit gets an analysis. Settings that are there already stay as they
- * are, except the module at the top (see newTop).
+ * are, except the module at the top (see newTop). A test file that shall be a test of its own (`own`) becomes one more test.
  */
 export function withFiles(descriptor: Descriptor, files: AddedFile[]): Descriptor | null {
   const next = structuredClone(descriptor), before = JSON.stringify(descriptor);
   const has = (path: string) => [...next.design?.sources ?? [], ...next.design?.testbenches ?? []].includes(path);
   const created: string[] = [];
+  const offered = files.some(file => file.top === false) ? null : newTop(descriptor, files), found = offered?.because === "unknown" && !files.some(file => file.top) ? null : offered;
+  const own = ownTests(descriptor, files, Boolean(found)).filter(({ path }) => files.some(file => file.own && file.path === path)), alone = new Set(own.map(({ path }) => path));
   const order = (file: AddedFile) => file.kind === "testbench" || file.kind === "header" ? 1 : 0; // a project without a design gets it first
+  const read = new Set(files.filter(file => file.kind === "rtl" || file.kind === "verilog" || file.kind === "testbench").flatMap(file => [...withoutComments(file.text).matchAll(/\$readmem[hb]\s*\(\s*"([^"\n]+)"/g)].map(([, name]) => name!.split(/[\\/]/).at(-1)!)));
   for (const { path, kind, text } of [...files].sort((a, b) => order(a) - order(b))) {
     if (kind === "rtl" || kind === "verilog") {
       const top = moduleIn(text);
       if (!descriptor.design) created.push(text);
       if (next.design) { if (!has(path)) next.design.sources.push(path); }
       else if (top) next.design = { top, sources: [path], testbenches: [] };
-    } else if (kind === "testbench" && next.design && !has(path)) {
+    } else if (kind === "testbench" && next.design && !has(path) && !alone.has(path)) {
       next.design.testbenches.push(path);
       const top = moduleIn(text, true);
       if (!next.simulation && top) next.simulation = { engine: "verilator", top, trace: true };
@@ -161,12 +183,14 @@ export function withFiles(descriptor: Descriptor, files: AddedFile[]): Descripto
     } else if (kind === "sdc" && next.asic && !next.asic.sdc) next.asic.sdc = path;
     else if (!next.analog && (kind === "schematic" ? isDrawing(path) : kind === "spice")) next.analog = { engine: "ngspice", ...(kind === "schematic" ? { schematic: path } : { netlist: path }), analysis: structuredClone(FIRST_ANALYSIS) };
   }
+  // A data file that an added text reads belongs to the design, as the finding of a missing one says too (withUsedFile).
+  for (const { path, kind } of files) if ((!kind || kind === "notes") && next.design && read.has(path.split("/").at(-1)!) && !next.design.dependencies?.includes(path)) next.design.dependencies = [...next.design.dependencies ?? [], path];
   if (next.design && created.length > 1) next.design.top = moduleIn(created.join("\n")) ?? next.design.top; // of all the files together
-  const found = files.some(file => file.top === false) ? null : newTop(descriptor, files);
-  if (!next.design || !found || found.because === "unknown" && !files.some(file => file.top)) return JSON.stringify(next) === before ? null : next;
-  next.design.top = found.top;
-  if (found.test && next.simulation) next.simulation.top = found.test;
-  return withoutStarterSize(next);
+  const tested = own.reduce((so, { path, top }) => withTest(so, { name: freeName(testsInFile(so), top), top, files: [path] }), next);
+  if (!tested.design || !found) return JSON.stringify(tested) === before ? null : tested;
+  tested.design.top = found.top;
+  if (found.test && tested.simulation && !severalTests(descriptor)) tested.simulation.top = found.test;
+  return forAnotherTop(tested);
 }
 
 /**
@@ -189,6 +213,16 @@ export function withUsedFile(descriptor: Descriptor, path: string, useFor?: Prob
   return descriptor.design ? withFiles(descriptor, [{ path, kind: test ? "testbench" : "rtl", text: "" }]) : null;
 }
 
+/** What the message after adding says: which files the settings name now, which are only copied, and what was left out (with the reason, where it is known). */
+export function addedWords(made: AddedFile[], next: Descriptor | null, left: number | { name: string; why: string }[]): string {
+  const some = (names: string[]) => names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", ");
+  const saved = JSON.stringify(next), named = (file: AddedFile) => saved.includes(JSON.stringify(file.path)) || file.kind === "header" && Boolean(next?.design?.includeDirs?.includes(folderOf(file.path) || "."));
+  const listed = next ? made.filter(named) : [], first = listed.length ? listed : made, copied = listed.length ? made.filter(file => !named(file)) : [];
+  const out = typeof left !== "number" ? left.length && `Left out: ${some(left.map(({ name, why }) => `${name} (${why})`))}` : left && `${left} ${left === 1 ? "file" : "files"} left out`;
+  return [`Added ${first.length > 3 ? `${first.length} files` : first.map(file => file.path).join(", ")}${listed.length ? " and listed in the project settings" : ""}`,
+    copied.length ? `Only copied, not listed: ${some(copied.map(file => file.path))}` : "", out || ""].filter(Boolean).join(". ");
+}
+
 /** Files larger than this are not for a text editor: they go in as they are, or by way of Windows Explorer. */
 export const MOST_BYTES = 5 * 1024 * 1024;
 /** What may go in as it is, with the limit of the service (file_upload.py has the same list). The first ones are never a text, whatever their bytes say. */
@@ -198,11 +232,16 @@ const NEVER_TEXT = /\.(gds|gds2|oas|png|jpe?g|gif|webp|bmp|pdf|bin)$/i, OR_TEXT 
  * person must agree to. `data`: no text for the editor; it goes in as it is. Only with `asItIs`: the caller can add such a file.
  */
 export async function readText(file: { name: string; size: number; arrayBuffer: () => Promise<ArrayBuffer> }, asItIs = false): Promise<{ text: string; encoding?: string } | { data: true } | { problem: string }> {
-  const other = "Copy it into the project folder with Windows Explorer; it then appears here by itself.";
+  const other = "Copy it into the project folder with Windows Explorer; it then appears here by itself.", unpack = "Unpack it first and add the files that were in it. A whole project that somebody shared opens with Open a shared project (ZIP) in the File menu.";
+  const kind = kindOfFile(file.name), code = kind && kind !== "layout" ? ["rtl", "verilog", "testbench", "header"].includes(kind) ? "no Verilog text" : "no text" : null;
+  if (/\.zip$/i.test(file.name)) return { problem: `${file.name} is not a text file, it is a ZIP. ${unpack}` };
   const data = asItIs && (NEVER_TEXT.test(file.name) || OR_TEXT.test(file.name));
   if (file.size > (data ? MOST_DATA : MOST_BYTES)) return { problem: `${file.name} is larger than ${data ? 256 : 5} MB. ${other}` };
   if (data && (NEVER_TEXT.test(file.name) || file.size > MOST_BYTES)) return { data: true };
-  const bytes = new Uint8Array(await file.arrayBuffer()), no = data ? { data: true } as const : { problem: `${file.name} is not a text file. ${other}` };
+  const bytes = new Uint8Array(await file.arrayBuffer()), zip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
+  // Office programs write a ZIP too, and nobody unpacks a table: only a file that should be a text is told to be one.
+  const no = data ? { data: true } as const : { problem: zip && code ? `${file.name} is ${code}, it is a ZIP. ${unpack}`
+    : code ? `${file.name} is ${code}. Save it again as text (UTF-8) in the program that made it, and choose it once more.` : `${file.name} is not a text file. ${other}` };
   const marked = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : null;
   if (!marked && bytes.includes(0)) return no;
   for (const encoding of marked ? [marked] : ["utf-8", "windows-1252"]) {
@@ -225,4 +264,10 @@ export function rowState(row: PickedRow, rows: PickedRow[], taken: string[], pat
   const free = !row.encoding || Boolean(row.agreed);
   if (taken.some(path => same(path, row.path))) return { state: "exists", words: "The project has a file with this name.", goes: Boolean(row.replace) && free };
   return row.encoding ? { state: "encoding", words: "This file is not UTF-8. Look at its special letters afterwards.", goes: free } : { state: "ready", words: "", goes: true };
+}
+
+/** Why a row of the dialog did not go in, in one short sentence for the message after it: the dialog itself said the way out. */
+export function leftOut(row: PickedRow, { state, words }: { state: RowState; words: string }): { name: string; why: string } {
+  if (row.why) return { name: row.name, why: (row.why.startsWith(row.name) ? `It${row.why.slice(row.name.length)}` : row.why).replace(/\.\s[\s\S]*$/, ".") };
+  return { name: row.name, why: row.encoding && (state === "encoding" || row.replace) ? "It is not UTF-8." : words };
 }

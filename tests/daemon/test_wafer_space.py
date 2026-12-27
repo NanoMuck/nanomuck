@@ -662,3 +662,25 @@ def test_the_advice_fits_the_frame(tmp_path: Path) -> None:
     assert "bidir_oe to 0" in check_hint(framed.model_dump())
     own = _constraints(tmp_path, {}, step)
     assert "in the project SDC" in own.detail and "project SDC" in check_hint(own.model_dump())
+
+
+def test_the_repair_for_slow_wires_is_offered_and_never_switched_on(tmp_path: Path) -> None:
+    """Two chips of one circuit in this frame: 7 slow pins without it, none with it."""
+    project = _project(tmp_path)
+    descriptor = json.loads(json.dumps(project.descriptor))
+    descriptor["asic"].pop("overrides", None)
+    offer = ws.status(descriptor)["repairOffer"]
+    assert offer["setting"] == "RUN_POST_GRT_DESIGN_REPAIR"
+    assert "repair for slow wires after routing is off" in offer["said"]
+    for measured in ("One small chip", "7 pins", "none with it", "53 and 52 minutes"):
+        assert measured in offer["said"]
+    assert "Your chip can come out differently." in offer["said"]
+    # Only said: the build and its errors are as they were.
+    assert "RUN_POST_GRT_DESIGN_REPAIR" not in ws.flow_config(descriptor)
+    assert ws.status(descriptor)["errors"] == []
+    # Whoever has set it, on or off, has decided.
+    for chosen in (True, False):
+        descriptor["asic"]["overrides"] = {"RUN_POST_GRT_DESIGN_REPAIR": chosen}
+        assert ws.status(descriptor)["repairOffer"] is None
+    del descriptor["target"]
+    assert "repairOffer" not in ws.status(descriptor)

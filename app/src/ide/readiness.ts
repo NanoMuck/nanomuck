@@ -9,6 +9,7 @@
  * state of "ready" whose five parts are all "ready".
  */
 import type { RuntimeSetupState, ToolchainStatus } from "../types";
+import { setupEnd, setupIsActive } from "./setupSteps";
 
 export type ComponentId = "app" | "daemon" | "runtime" | "tools" | "pdk";
 export type ComponentState = "ready" | "attention" | "blocked" | "working" | "unknown";
@@ -32,6 +33,16 @@ export interface ReadinessComponent {
 export interface PreflightCheck {
   id: string; label: string; state: CheckState; value: string; message: string; nextStep: string;
 }
+/** What a setup that stopped still needs. The blocked checks say the rest of it. */
+export interface SetupStop {
+  /** The time in the record that it belongs to. */
+  at: string;
+  /** Null when the error itself says it. */
+  why: string | null;
+  wayOut: string | null;
+  /** The setup before it stopped at the same place, for the same reason. */
+  again: boolean;
+}
 export interface Preflight {
   checkedAt: string;
   location: string;
@@ -43,6 +54,8 @@ export interface Preflight {
   canStart: boolean;
   summary: string;
   checks: PreflightCheck[];
+  /** Null when no setup has stopped. */
+  stop?: SetupStop | null;
 }
 export interface ReadinessReport {
   overall: OverallState;
@@ -154,6 +167,12 @@ function readCheck(raw: Record<string, unknown>): PreflightCheck {
   };
 }
 
+function readStop(raw: unknown): SetupStop | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const item = raw as Record<string, unknown>, words = (value: unknown) => typeof value === "string" && value ? value : null;
+  return { at: text(item.at), why: words(item.why), wayOut: words(item.wayOut), again: item.again === true };
+}
+
 export function normalizePreflight(raw: unknown): Preflight | null {
   if (typeof raw !== "object" || raw === null) return null;
   const item = raw as Record<string, unknown>;
@@ -167,7 +186,7 @@ export function normalizePreflight(raw: unknown): Preflight | null {
     minimumDerivation: text(item.minimumDerivation),
     // Starting is allowed only if nothing needs fixing first.
     canStart: item.canStart === true && !checks.some(check => check.state === "blocked"),
-    summary: text(item.summary), checks,
+    summary: text(item.summary), checks, stop: readStop(item.stop),
   };
 }
 
@@ -297,9 +316,9 @@ export const GUIDE: Record<string, GuideSection> = {
       "Ready is decided by checking, not by a file: the environment exists and every tool answered a moment ago.",
     ],
     fixes: [
-      { when: "Blocked: WSL or the environment is missing", what: "Choose Set up the runtime. Windows asks for administrator approval and may need a restart; after it, reopen NanoMuck and choose Resume setup. Finished steps are not repeated." },
+      { when: "Blocked: WSL or the environment is missing", what: "Choose Set up the runtime. Windows asks for administrator approval and may need a restart; after it, reopen NanoMuck and choose Resume setup. What is already installed stays." },
       { when: "Needs attention: installed, not verified", what: "A tool is missing. Repair the runtime opens the repair plan: it says what is wrong and what fixes it, and changes nothing by itself. Check again only looks, and records the result if everything answers." },
-      { when: "Working", what: "Setup is running. You can watch it in Runtime Setup; closing the window does not undo finished steps." },
+      { when: "Working", what: "Setup is running. Runtime Setup shows its steps. You can close that window: setup goes on, and NanoMuck tells you when it has ended." },
       { when: "Not checked", what: "The check failed or timed out. The first check after Windows starts can be slow because WSL has to start: check again." },
       { when: "Not checked: some tools gave no answer", what: "Linux may be busy, for example with a build. NanoMuck asks again by itself. If it stays when nothing runs, choose Repair the runtime." },
     ],
@@ -317,7 +336,8 @@ export const GUIDE: Record<string, GuideSection> = {
     title: "The process kit (PDK)",
     paragraphs: ["The PDK is the foundry's data for a manufacturing process (SKY130A unless your project uses another). NanoMuck pins the exact revision it was tested with, so a build means the same thing on every machine."],
     fixes: [
-      { when: "Blocked: not installed", what: "For SKY130, run Runtime Setup with the SKY130 option ticked. GF180MCU and IHP SG13G2 are optional downloads (583 MB and 407 MB) described in docs/PDKS.md." },
+      { when: "Blocked: not installed", what: "For SKY130, run Runtime Setup with the SKY130 option ticked. GF180MCU and IHP SG13G2 are optional downloads (583 MB and 407 MB). NanoMuck has no button that installs them: search (Ctrl+Shift+P) for Process nodes, open All details, and press How to install." },
+      { when: "Not checked: Linux did not answer every question", what: "Linux may be busy, for example with a build. Check again when nothing else runs." },
       { when: "Needs attention: another revision, or parts missing", what: "Details lists the installed and pinned revisions in full. Re-running setup installs the pinned one." },
       { when: "Needs attention: not downloaded yet", what: "This process (IHP SG13CMOS5L) brings its own LibreLane. Start the build: the first one downloads both, which needs an internet connection and can take well over ten minutes. Runtime Setup does not install it." },
     ],
@@ -336,7 +356,7 @@ export function guideKey(componentId: ComponentId): string {
 
 export type HeadlineTone = "ok" | "warn" | "bad" | "busy" | "idle";
 export interface SetupHeadline { label: string; tone: HeadlineTone; note: string | null }
-const ACTIVE_SETUP = new Set(["starting", "installing_wsl", "installing_distribution", "installing_toolchain", "verifying"]);
+const ANALOG = new Set(["xschem", "ngspice", "cace"]);
 
 /** A distribution that exists but was never verified (ONBOARD-001: it used to read "ready"). */
 export function installedNotVerified(state: RuntimeSetupState | null): boolean {
@@ -349,7 +369,7 @@ export function installedNotVerified(state: RuntimeSetupState | null): boolean {
  */
 export function setupHeadline(state: RuntimeSetupState | null, toolchain: ToolchainStatus | null): SetupHeadline {
   if (!state) return { label: "checking", tone: "idle", note: null };
-  if (ACTIVE_SETUP.has(state.status)) return { label: state.status.replaceAll("_", " "), tone: "busy", note: null };
+  if (setupIsActive(state)) return { label: "setup is working", tone: "busy", note: null };
   if (installedNotVerified(state)) {
     return {
       label: "Installed, not verified", tone: "warn",
@@ -357,14 +377,16 @@ export function setupHeadline(state: RuntimeSetupState | null, toolchain: Toolch
     };
   }
   if (state.status === "ready") {
-    const absent = (toolchain?.tools ?? []).filter(tool => !tool.available);
+    const absent = (toolchain?.tools ?? []).filter(tool => !tool.available), but = setupEnd(state)?.but;
+    // What setup itself left out is named, as long as the tools say nothing else.
+    if (but && (!toolchain || absent.length > 0 && (but.startsWith("without") || absent.every(tool => ANALOG.has(tool.id))))) return { label: `ready, but ${but}`, tone: "warn", note: null };
     const silent = absent.every(tool => (tool as typeof tool & { state?: string | null }).state === "no_answer");
     return absent.length > 0
       ? { label: `ready, but ${absent.length} of ${toolchain!.tools.length} tools did not answer`, tone: "warn", note: silent ? "Linux may be busy. Check again when nothing else runs." : "Choose Repair / verify to reinstall what is missing." }
       : { label: "ready", tone: "ok", note: null };
   }
-  if (state.status === "failed") return { label: "failed", tone: "bad", note: null };
-  if (state.status === "reboot_required") return { label: state.windowsRestarted ? "not finished" : "restart required", tone: "warn", note: null };
+  if (state.status === "failed") return { label: "stopped", tone: "bad", note: null };
+  if (state.status === "reboot_required") return { label: state.windowsRestarted ? "not finished" : "Windows must restart", tone: "warn", note: null };
   return { label: state.status.replaceAll("_", " "), tone: "idle", note: null };
 }
 

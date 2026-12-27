@@ -44,9 +44,8 @@ def describe(project: ProjectInfo, builds: Iterable[dict[str, Any]],
     before = wire_compare.previous(run, ((job, steps_of(root, job)) for job in builds[at + 1:]))
     if before:
         job, folder, earlier = before
-        beside = wire_compare.beside(run, folder, wires, earlier["wires"],
-                                     unknown=answer["unknown"],
-                                     unknown_before=sum(earlier["unknown"].values()))
+        beside = wire_compare.beside(run, folder, wires, earlier["wires"], unknown=found["unknown"],
+                                     unknown_before=earlier["unknown"], lost=_lost(build, job))
         for row, change in zip(answer["wires"], beside.pop("rows"), strict=False):
             row |= {"state": change["state"], "sure": change["sure"],
                     "before": change["before"] and _numbers(change["before"])}
@@ -67,6 +66,19 @@ def said(wire: dict[str, Any]) -> str:
     return wire_load.sentence(wire_load.Wire(
         wire["net"], wire["driver"], wire["cell"], wire["loads"], wire.get("input", False),
         made_from=wire["madeFrom"]))
+
+
+def _lost(build: dict[str, Any], before: dict[str, Any]) -> dict[str, str]:
+    """The checks of the whole build that passed before and do not now. The edges and the loads
+    are left out: the wires say more about them."""
+    def checks(job: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        return {check["id"]: check for check in (job.get("buildEvidence") or {}).get("checks") or []
+                if check.get("id") not in (None, *CHECKS)}
+
+    then = checks(before)
+    return {name: str(check.get("label") or name) for name, check in checks(build).items()
+            if check.get("status") in ("failed", "missing", "review")
+            and then.get(name, {}).get("status") == "passed"}
 
 
 def _with_words(worst: dict[str, Any]) -> dict[str, Any]:
@@ -96,11 +108,11 @@ def _place(project: ProjectInfo, run: Path, names: list[str]) -> dict[str, Any] 
 
 
 def _advice(root: str, build: dict[str, Any], wires: list[dict[str, Any]]) -> str | None:
-    """What to do next, for a build that had its repair on: the finding has the same words."""
+    """What to do next, when it is more than the general hint: the finding has the same words."""
     from nanomuckd.overview import CHECK_HINTS  # the overview reads the timing, too
 
     for check in CHECKS:
         if any(check in wire["worst"] for wire in wires):
             told = repair_advice.told(root, build, {"id": check}, CHECK_HINTS[check])
-            return told["hint"] if told.get("tried") else None
+            return told["hint"] if told.get("tried") or told.get("inputs") else None
     return None

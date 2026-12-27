@@ -83,7 +83,7 @@ it("starts the explicitly selected simulator and identifies its run", async () =
     expect(api.startSimulation).not.toHaveBeenCalled();
     await ui.click("Simulate with Icarus");
     expect(api.startSimulation).toHaveBeenCalledWith("/lab/lab.sbproj", "iverilog");
-    expect(ui.host.textContent).toContain("Started iverilog: sim-test");
+    expect(ui.host.textContent).toContain("Icarus Verilog has started (sim-test). Run output shows it like every simulation.");
   } finally { await ui.close(); }
 });
 it("AI is opt-in, explicit context only, memory-only key, and no execution", async () => {

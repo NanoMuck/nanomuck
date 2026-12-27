@@ -38,15 +38,18 @@ export function MonteCarloViewer({ source }: { source: string }) {
   const limits = ([["at least", stat.limits?.minimum], ["at most", stat.limits?.maximum]] as const)
     .flatMap(([word, value]) => value == null ? [] : [{ word: `${word} ${value}${stat.unit ? ` ${stat.unit}` : ""}`, value }]);
   const limited = !!stat.limits;
+  // A report of an earlier version does not say which limits there were.
+  const unchecked = Object.values(report.summary).every(one => one.limits && one.limits.minimum == null && one.limits.maximum == null);
   const above = 16 * limits.length, row = (index: number) => 12 + 16 * index - above; // each limit has a line of its own above the bars
   const whole = (record: Report["records"][number]) => {
+    if (unchecked) return "not checked";
     if (record.passed) return "passed";
     const missed = Object.entries(report.summary).filter(([key, one]) => one.limits && !within(record.measurements[key], one.limits)).map(([key]) => key);
     return missed.length ? `outside: ${missed.join(", ")}` : "outside the limits";
   };
   return <div className="mc-viewer">
     <div className="output-toolbar"><strong>Monte Carlo</strong><span>{report.samples} native ngspice samples</span><span>{report.variation} · seed {report.seed}</span><select value={name} onChange={event => setSelected(event.target.value)}>{Object.keys(report.summary).map(key => <option key={key}>{key}</option>)}</select></div>
-    <div className="mc-summary"><span>Pass fraction: {report.passed}/{report.samples}</span><span>Mean: {format(stat.mean)}</span><span>σ: {format(stat.stddev)}</span><span>Range: {format(stat.minimum)} – {format(stat.maximum)}</span></div>
+    <div className="mc-summary"><span>{unchecked ? `${report.samples} measured, no limits set` : `Pass fraction: ${report.passed}/${report.samples}`}</span><span>Mean: {format(stat.mean)}</span><span>σ: {format(stat.stddev)}</span><span>Range: {format(stat.minimum)} – {format(stat.maximum)}</span></div>
     <svg viewBox={`0 ${-above} 800 ${300 + above}`} role="img" aria-label={`${name} distribution`} className="mc-histogram">
       <line x1="35" y1="260" x2="780" y2="260" stroke="#8290a3" />
       {bins.map((count, index) => <g key={index}><rect x={40 + index * 60} y={260 - count / tallest * 220} width="52" height={count / tallest * 220} fill="#64c9ae" /><text x={66 + index * 60} y={250 - count / tallest * 220} textAnchor="middle" fill="#c7d0dc" fontSize="12">{count}</text></g>)}

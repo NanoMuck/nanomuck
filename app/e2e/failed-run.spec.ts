@@ -9,7 +9,7 @@ import { STAND_IN_URL } from "./standin";
 test.use({ baseURL: STAND_IN_URL });
 const SYNTAX = "%Error: src/counter.sv:9:5: syntax error, unexpected end, expecting ';'";
 /** What the window makes of it: the place, the compiler's words, and at the end how it stopped. */
-const TOLD = "src/counter.sv, line 9: syntax error, unexpected end, expecting ';'. (Verilator compilation failed with exit code 1)";
+const TOLD = "src/counter.sv, line 9: The Verilog text has a mistake here or just before: syntax error, unexpected end, expecting ';'. (Verilator compilation failed with exit code 1)";
 
 /** The service's messages reach the page in groups, as on a busy PC: those of 300 ms are handed over in one go. */
 const inGroups = (page: Page) => page.addInitScript(() => {

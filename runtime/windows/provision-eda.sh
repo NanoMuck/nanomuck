@@ -207,7 +207,7 @@ fi
 install -d -o siliconbench -g siliconbench /opt/siliconbench/gcroots
 for environment in librelane cace; do
   if [[ ! -x "/usr/local/bin/$environment" ]]; then continue; fi  # not installed: warned above
-  echo "[nanomuck] Keeping the $environment environment"
+  echo "[nanomuck] Installing $([ $environment = cace ] && echo 'Xschem, ngspice and CACE' || echo 'OpenROAD, KLayout, Magic and the other chip tools')"
   sudo -u siliconbench bash -lc "source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
     nix develop --accept-flake-config --quiet --profile /opt/siliconbench/gcroots/$environment \
       /opt/siliconbench/sources/$environment --command true" ||

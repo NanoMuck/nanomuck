@@ -18,8 +18,9 @@
  * Paths are batched by style: a row issues a handful of strokes and fills however many segments it has, plus one `fillRect`
  * per run of adjacent density columns, so a row never costs more than about two paint commands per pixel column (PRF-03).
  */
-import { TRACE_KEYS, WAVE_BUDGETS, type BusRowDraw, type CanvasLike, type DensityBlock, type DigitalDrawInput, type DigitalRowDraw, type EventRowDraw, type Palette, type RealRowDraw, type ScalarRowDraw } from "./contract";
+import { TRACE_KEYS, WAVE_BUDGETS, type BusRowDraw, type CanvasLike, type DensityBlock, type DigitalDrawInput, type DigitalRowDraw, type EventRowDraw, type Palette, type RealRowDraw, type ScalarRowDraw, type UnknownSpan } from "./contract";
 import { BEVEL_PX, MIN_LABEL_PX, crisp, lineWidthFor, shapeBand } from "../view/layout";
+import { onHighlight } from "./palette";
 
 const ELLIPSIS = "…";
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
@@ -633,9 +634,26 @@ function drawBus(pen: Pen, row: BusRowDraw): void {
 // ---------------------------------------------------------------------------------------------------------------------
 // Real and event rows
 
+/** The unknown spans of a curve look as they do in a bus row: x hatched in its colour, z a dashed outline. */
+function drawUnknown(pen: Pen, spans: UnknownSpan[], top: number, bottom: number, lw: number): void {
+  const { ctx, palette } = pen;
+  const x = spans.filter((span) => !span.z);
+  if (x.length > 0) drawBands(pen, x.map((span) => ({ x0: span.x0, x1: span.x1, state: 2 })), top, bottom, lw);
+  if (x.length === spans.length) return;
+  ctx.strokeStyle = palette.z;
+  ctx.lineWidth = Math.max(lw, lineWidthFor(pen.dpr, 1.5));
+  ctx.setLineDash([5, 3]);
+  ctx.beginPath();
+  for (const span of spans) if (span.z) ctx.rect(span.x0, top, span.x1 - span.x0, bottom - top);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
 function drawReal(pen: Pen, row: RealRowDraw): void {
   const { ctx, palette, dpr } = pen;
   const lw = row.selected ? lineWidthFor(dpr, 1.5) : pen.hair;
+  const band = shapeBand({ index: 0, y: row.y, h: row.h }, "real");
+  if (row.unknown && row.unknown.length > 0) drawUnknown(pen, row.unknown, crisp(band.top, dpr, lw), crisp(band.bottom, dpr, lw), lw);
   ctx.strokeStyle = traceColor(palette, row.color);
   ctx.lineWidth = lw;
   ctx.setLineDash([]);
@@ -650,7 +668,6 @@ function drawReal(pen: Pen, row: RealRowDraw): void {
   }
   ctx.stroke();
   drawGaps(pen, row, crisp(row.y + row.h / 2, dpr, lw));
-  const band = shapeBand({ index: 0, y: row.y, h: row.h }, "real");
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillStyle = palette.text;
@@ -728,14 +745,16 @@ export function drawDigitalRows(ctx: CanvasLike, input: DigitalDrawInput, option
     for (const row of visible) { const gy = crisp(row.y + row.h, dpr, hair); ctx.moveTo(0, gy); ctx.lineTo(width, gy); }
     ctx.stroke();
   }
+  const onBand: Pen = pen.forced ? { ...pen, palette: onHighlight(palette) } : pen;
   for (const row of visible) {
+    const own = row.selected ? onBand : pen;
     ctx.save();
     ctx.globalAlpha = 1;
     switch (row.type) {
-      case "scalar": drawScalar(pen, row); break;
-      case "bus": drawBus(pen, row); break;
-      case "real": drawReal(pen, row); break;
-      case "event": drawEvent(pen, row); break;
+      case "scalar": drawScalar(own, row); break;
+      case "bus": drawBus(own, row); break;
+      case "real": drawReal(own, row); break;
+      case "event": drawEvent(own, row); break;
     }
     ctx.restore();
     stats.rowsDrawn++;

@@ -11,6 +11,7 @@ KIND_LABELS = {
     "post_layout_simulation": "Simulation with wire capacitance",
     "rc_transient": "Simulation with wire resistance and capacitance",
     "characterization": "CACE characterization", "monte_carlo": "Monte Carlo",
+    "conditions": "Test hot, cold, slow, fast",
     "tapeout_signoff": "Target checks", "microfabrication": "Exploratory mask review export",
 }
 
@@ -43,6 +44,9 @@ def run_name(record: dict[str, Any]) -> str:
     options = record.get("runOptions") or {}
     if block := options.get("block"):
         label += f" / {str(block)[:40]}"
+    test = record.get("test")
+    if isinstance(test, dict) and test.get("name"):   # one of several
+        label += f" / {str(test['name'])[:40]}"
     if step := options.get("toStep"):  # such a run makes no chip, and its name says so
         label = TIMING_NAME if step == TIMING_STEP and not block else f"{label}, up to {step[:60]}"
     date = record.get("createdAt")

@@ -1,0 +1,3 @@
+/* A log inside a panel that scrolls itself: it needs a height of its own to open at its end. */
+.log-text { max-height: min(24rem, 55vh); }
+.log-text:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

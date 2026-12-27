@@ -7,7 +7,7 @@ from nanomuckd.events import EventHub
 from nanomuckd.jobs import JobManager
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import ProcessResult
-from test_jobs import LATE, DataRuntime, FakeRuntime, data_run
+from test_jobs import LATE, DataRuntime, FakeRuntime, data_run, saved_failure
 
 
 class IcarusRuntime(FakeRuntime):
@@ -195,7 +195,8 @@ class SpeakingIcarus(IcarusRuntime):
 @pytest.mark.parametrize(("runtime", "error"), [
     (SpeakingIcarus(["tb/counter_tb.sv:12: syntax error",
                      "tb/counter_tb.sv:12: error: Invalid module item.", "I give up."], code=2),
-     "tb/counter_tb.sv, line 12: syntax error. (Icarus compilation failed with exit code 2)"),
+     "tb/counter_tb.sv, line 12: The Verilog text has a mistake here or just before: syntax "
+     "error. (Icarus compilation failed with exit code 2)"),
     (SpeakingIcarus(test=["FATAL: tb/counter_tb.sv:22: got 2", "       Time: 55  Scope: tb"]),
      "tb/counter_tb.sv, line 22: got 2. (Icarus simulation failed with exit code 1)"),
     # vvp 12 with -N: without it the run waits for a person at a prompt, and then ends with 0.
@@ -210,6 +211,33 @@ async def test_the_reason_of_icarus_comes_first(tmp_path, runtime, error):
     manager = JobManager(IcarusAdapter(runtime, service), EventHub(), service)
     job = await manager.wait((await manager.create_simulation(project)).id)
     assert job.status == "failed" and job.error == error
+
+
+PACKAGE = "package my_pkg;\n  localparam int N = {};\nendpackage\n"
+
+
+@pytest.mark.parametrize(("text", "line", "hint"), [
+    ("module b;\n  wire a\n  wire c;\nendmodule\n", 3,
+     "Often a ; is missing at the end of the line before (line 2)."),
+    (PACKAGE.format(4), 1, "Does another file of the list have a package my_pkg, too? Then nothing "
+     "is wrong in this line. Take one of the two files out of the list in Project settings, RTL "
+     "inputs, or give one of the two packages another name."),
+])
+async def test_the_run_says_what_to_do_about_a_syntax_error(tmp_path, text, line, hint):
+    """Run output shows the reason that the run keeps, with its hint, as for Verilator."""
+    service = ProjectService()
+    project = service.create(str(tmp_path), "Syntax", "counter")
+    Path(project.root, "src", "a.sv").write_text(PACKAGE.format(3), encoding="utf-8")
+    Path(project.root, "src", "b.sv").write_text(text, encoding="utf-8")
+    project.descriptor["design"]["sources"] += ["src/a.sv", "src/b.sv"]
+    runtime = SpeakingIcarus([f"src/b.sv:{line}: syntax error", "I give up."], code=2)
+    manager = JobManager(IcarusAdapter(runtime, service), EventHub(), service)
+    job = await manager.wait((await manager.create_simulation(project)).id)
+    details = saved_failure(project, job.id)
+    assert (details["file"], details["line"], details["hint"]) == ("src/b.sv", line, hint)
+    assert job.status == "failed" and job.error == (
+        f"src/b.sv, line {line}: The Verilog text has a mistake here or just before: syntax error. "
+        "(Icarus compilation failed with exit code 2)")
 
 
 async def test_icarus_names_a_missing_listed_file(tmp_path):
@@ -244,3 +272,82 @@ async def test_a_design_without_a_test_is_not_simulated_without_end(tmp_path):
     project.descriptor["design"]["sources"].append("src/self.sv")
     project.descriptor["simulation"]["top"] = "self_test"
     assert no_test(project.root, project.descriptor, "verilator") is None
+
+
+READS_SEED = """module counter_tb;
+  integer seed;
+  initial begin
+    if (!$value$plusargs("seed=%d", seed)) seed = 1;
+    $display("%0d", $random(seed));
+    $finish;
+  end
+endmodule
+"""
+
+
+class NumberedIcarus(FakeRuntime):
+    async def tool_version(self, name):
+        return "Icarus Verilog 12.0" if name in {"iverilog", "vvp"} else None
+
+
+async def numbered(tmp_path, bench=None, adapter=None, **simulation):
+    service = ProjectService()
+    project = service.create(str(tmp_path), "Numbered", "counter")
+    if bench is not None:
+        Path(project.root, "tb/counter_tb.sv").write_text(bench, encoding="utf-8")
+    project.descriptor["simulation"] |= {"engine": "icarus"} | simulation
+    manager = JobManager(IcarusAdapter(NumberedIcarus(), service), EventHub(), service)
+    return await manager.wait((await manager.create_simulation(project, adapter=adapter)).id)
+
+
+async def test_the_number_and_the_options_reach_the_simulator(tmp_path):
+    job = await numbered(tmp_path, READS_SEED, seed=1234, plusargs=["+LEN=20"])
+    assert job.status == "succeeded", job.error
+    assert job.commands[-1] == ["vvp", "-N", "simulation.vvp", "+LEN=20", "+seed=1234"]
+    assert (job.test, job.remarks) == ({"seed": 1234, "plusargs": ["+LEN=20"]}, [])
+    assert list(job.toolVersions) == ["iverilog"]   # what "Run again with this number" starts
+
+
+@pytest.mark.parametrize(("bench", "said"), [
+    (READS_SEED, False), (None, True),
+    ('// $value$plusargs("seed=%d", seed)\nmodule counter_tb; initial $finish; endmodule\n', True),
+    ("module counter_tb;\n  `include \"number.vh\"\nendmodule\n", False),
+    ('module counter_tb; int n; initial begin\n  void\'($value$plusargs("LEN=%d", n));\n'
+     '  $display("seed is fixed");\nend endmodule\n', True),
+    ('module counter_tb; int n; initial void\'($value$plusargs("seeds=%d", n)); endmodule\n', True),
+    ('module counter_tb; int n; initial void\'($value$plusargs ( "seed=%d", n)); endmodule\n',
+     False),
+    ('module counter_tb; initial if ($test$plusargs("seed")) $finish; endmodule\n', False)],
+    ids=["read", "of the template", "only in a comment", "in an included file", "another text",
+         "another option", "with blanks", "only asked for"])
+async def test_an_unread_number_is_said(tmp_path, monkeypatch, bench, said):
+    """Icarus gives $random the same values whatever the number is, so the test has to read it."""
+    real = ProjectService.create
+
+    def create(self, *given):
+        project = real(self, *given)
+        Path(project.root, "tb/number.vh").write_text(
+            'initial begin : number\n  integer n;\n  void\'($value$plusargs("seed=%d", n));\nend\n',
+            encoding="utf-8")
+        return project
+    monkeypatch.setattr(ProjectService, "create", create)
+    job = await numbered(tmp_path, bench, seed=5)
+    assert job.remarks == ([{"id": "seed", "text": "The test does not read +seed, so the random "
+                             "number changes nothing in Icarus."}] if said else [])
+    plain = tmp_path / "none"
+    plain.mkdir()
+    assert (await numbered(plain, bench)).remarks == []    # no number, no word
+
+
+async def test_the_simulator_of_the_run_decides_what_is_said(tmp_path):
+    """A test for Verilator can be run in Icarus once, and the other way round."""
+    from nanomuckd.adapters import VerilatorAdapter
+    other = VerilatorAdapter(FakeRuntime(), ProjectService())
+    assert (await numbered(tmp_path, adapter=other, seed=5)).remarks == []
+    service = ProjectService()
+    project = service.create(str(tmp_path), "Once", "counter")
+    project.descriptor["simulation"]["seed"] = 5
+    manager = JobManager(other, EventHub(), service)
+    job = await manager.wait((await manager.create_simulation(
+        project, adapter=IcarusAdapter(NumberedIcarus(), service))).id)
+    assert [one["id"] for one in job.remarks] == ["seed"]

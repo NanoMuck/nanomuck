@@ -1,10 +1,11 @@
 import type { Job, Problem } from "../types";
 import { knownRepairs } from "./repairFixes";
 import type { StartPoint } from "./startQuestion";
+import { isFurtherTest } from "./testList";
 
 /** What one press can do about a problem: check it again, list its places, or open the settings that change it. */
 export type ProblemFix = { label: string; title: string } & ({ kind: "recheck" } | { kind: "locate" } | { kind: "settings"; section: string; /** The setting to put the cursor in. */ field?: string } | { kind: "parameter"; name: string } | { kind: "command"; command: string; file?: string } | { kind: "use-file"; file: string; useFor?: FileOffer["useFor"] } | { kind: "use-top"; at: string; name: string } | { kind: "clocks" }
-  | { kind: "size"; size: [number, number] } | { kind: "clock-port"; name: string } | { kind: "keep-file"; module: string; file: string; /** They leave the project's lists. */ others: string[]; /** The modules that go with them. */ lost: string[] });
+  | { kind: "size"; size: [number, number] } | { kind: "clock-port"; name: string } | { kind: "keep-file"; module: string; file: string; /** They leave the project's lists. */ others: string[]; /** What goes with them: a module by its name, others as "package x" and "interface x". */ lost: string[] });
 
 /** True for an entry that this run found, also when a newer run found the same and the entry is in its words. */
 export const foundBy = ({ job, seen }: Pick<Problem, "job" | "seen">, run: string | undefined) => job === run || Boolean(seen?.some(item => item.job === run));
@@ -17,6 +18,11 @@ const FINISHING: ProblemFix = { kind: "settings", section: "chip", label: "Open 
 const PINS: ProblemFix = { kind: "command", command: "tools.chip", label: "Open Chip & pads", title: "Shows the pins of the chip. The timing file needs their names with _pad at the end, such as clk_pad." };
 /** For a build that the plan or the size of the chip has stopped: the service names this command (daemon/nanomuckd/adapters/librelane.py). */
 const PLAN: ProblemFix = { kind: "command", command: "tools.chip", label: "Open Chip & pads", title: "Opens the pads and the size of the chip. Change them there, press Save chip plan and build again." };
+/** The same for a target that gives the chip a fixed place. */
+const TILE: ProblemFix = { kind: "command", command: "tools.tinytapeout", label: "Open Tiny Tapeout", title: "Opens the settings of the tile, such as its size. Change them there and build again." };
+const SLOT: ProblemFix = { kind: "command", command: "tools.waferspace", label: "Open wafer.space settings", title: "Opens the settings of the slot, such as its size. Change them there and build again." };
+/** For a build that a tool of this PC has stopped: it is missing, gives no answer, was stopped or crashed. */
+const SETUP: ProblemFix = { kind: "command", command: "tools.readiness", label: "Open Setup and health", title: "Shows what is ready on this PC and what is not. Set that up there, then build again." };
 /** For a test that printed itself that it failed: no tool names a line, so what it printed is the place to look. */
 const RUN_OUTPUT: ProblemFix = { kind: "command", command: "run.log", label: "Open Run output", title: "Shows what the test printed. Nothing runs." };
 const CLOCKS: ProblemFix = { kind: "clocks", label: "Make the clocks equal", title: "Asks which of the two periods the chip shall have and shows what changes before it is saved." };
@@ -28,7 +34,7 @@ export const useFileFix = (file: string, useFor?: FileOffer["useFor"]): ProblemF
 const TOPS: Record<string, string> = { "design.top": "the design", "simulation.top": "the simulation", "digitalVerification.formal.top": "the proof" };
 /** For a top module that is in no file: one button for each module that fits there, the best one first. */
 export const useTopFixes = ({ at, names }: NonNullable<FileOffer["useTop"]>): ProblemFix[] => names.map(name => ({ kind: "use-top", at, name, label: `Use ${name} as top`,
-  title: `Writes ${name} into the project settings as the top module of ${TOPS[at] ?? "the comparison"}. Nothing runs.` }));
+  title: `Writes ${name} into the project settings as the top module of ${TOPS[at] ?? (isFurtherTest(at) ? "the test" : "the comparison")}. Nothing runs.` }));
 const NEW_TIMING: ProblemFix = { kind: "command", command: "tools.sdc", label: "Create timing constraints", title: "Writes a new file with a line for each port of your design. Nothing runs." };
 const settings = (section: string, label = "Open settings", field?: string): Settings => ({ kind: "settings", section, ...(field && { field }), label, title: "Opens the project settings at this place. Nothing runs." });
 /** How many inputs have a button of their own; the field in the settings lists every one. */
@@ -45,7 +51,7 @@ export function offerFixes({ useFile, useFor, useTop, useSize, choose, processes
   if (processes) return [settings("analog", "Analog settings", "analog.pdk"), settings("asic", "Chip settings", "asic.pdk")];
   if (newTiming) return [NEW_TIMING];
   if (!clockPort) return [];
-  const likely = (name: string) => /cl(oc)?k/i.test(name), inputs = [...clockPort.inputs.filter(likely), ...clockPort.inputs.filter(name => !likely(name))];
+  const { inputs } = clockPort;
   return [...inputs.slice(0, CLOCKS_SHOWN).map((name): ProblemFix => ({ kind: "clock-port", name, label: `Use ${name}`, title: `Writes ${name} into the project settings as the clock input. Nothing runs.` })),
     ...(inputs.length && inputs.length <= CLOCKS_SHOWN ? [] : [settings("asic", undefined, "asic.clock.port")])];
 }
@@ -65,6 +71,11 @@ const build = (label: string, field?: string): Settings => ({ kind: "settings", 
 
 /** Opens one setting of the chip build in the ASIC flow panel, with the cursor in its field. `name`: one of PARAMETER_GROUPS (components/KeyParameters.tsx). */
 const parameter = (label: string, name: string): ProblemFix => ({ kind: "parameter", name, label, title: `Opens ${name} under Key parameters. Build again afterwards.` });
+/** The switch of the repair for slow wires and for wires with too much load. */
+const SLOW_WIRES: ProblemFix = { kind: "parameter", name: "RUN_POST_GRT_DESIGN_REPAIR", label: "Open repair switch", title: "Opens RUN_POST_GRT_DESIGN_REPAIR under Key parameters: the repair for slow wires after routing. Switch it on and build again." };
+
+/** For a build that needs more room, by its advice (daemon/nanomuckd/chip_size.py): where a variable fixes the room, another width and height change nothing. */
+export const sizeFix = (hint?: string | null): Settings => hint?.includes("of this build fixes the room") ? build("Open the build settings", "asic.overrides") : build("Open the size of the chip", "asic.dieArea");
 
 const PERIOD = "asic.clock.periodNs";
 /** The fixes of a build check, best first. A check without one keeps its hint and its evidence. */
@@ -72,7 +83,7 @@ export const CHECK_FIXES: Record<string, ProblemFix[]> = {
   magic_drc: [LOCATE], klayout_drc: [LOCATE], fill_drc: [LOCATE, FINISHING], illegal_overlap: [LOCATE], pad_rails: [],
   // A slower clock helps a path that is too slow, never one that is too fast.
   setup: [build("Change the clock", PERIOD), parameter("Open timing repair", "RUN_POST_GRT_RESIZER_TIMING")], hold: [parameter("Open hold repair", "GRT_RESIZER_HOLD_SLACK_MARGIN")],
-  max_slew: [parameter("Open repair switch", "RUN_POST_GRT_DESIGN_REPAIR")], max_cap: [parameter("Open repair switch", "RUN_POST_GRT_DESIGN_REPAIR")],
+  max_slew: [SLOW_WIRES], max_cap: [SLOW_WIRES],
   route_drc: [parameter("Change density", "PL_TARGET_DENSITY_PCT")], antenna: [build("Change antenna repair")], ir_drop: [build("Change power straps")], power_grid: [build("Change power settings")],
   constraints: [{ kind: "command", command: "tools.sdc", label: "Create timing constraints", title: "Writes a commented file with a line for each port of your design, and uses it for the next build. The build you have is out of date then." }],
   density: [FINISHING, parameter("Change density", "PL_TARGET_DENSITY_PCT")], metal_fill: [FINISHING], seal_ring: [FINISHING],
@@ -95,12 +106,17 @@ export function recheckResult(job: Pick<Job, "buildEvidence"> & Partial<Pick<Job
 }
 
 /** `chip`: the project has its own pad ring, whose findings can be checked again without a build. `sdc`: its file with the timing constraints. `target`: the profile it is built for. */
-export function fixesFor(problem: Pick<Problem, "check" | "job" | "scope" | "severity"> & Partial<Pick<Problem, "action" | "message" | "clocks" | "tried" | "wires" | "inputs">> & FileOffer, chip: boolean, sdc?: string, target?: string): ProblemFix[] {
+export function fixesFor(problem: Pick<Problem, "check" | "job" | "scope" | "severity"> & Partial<Pick<Problem, "action" | "message" | "hint" | "clocks" | "tried" | "wires" | "inputs" | "margin">> & FileOffer, chip: boolean, sdc?: string, target?: string): ProblemFix[] {
   const offers = problem.severity === "info" ? [] : offerFixes(problem);
   if (offers.length) return offers;
   if (problem.clocks) return [CLOCKS];
   if (!problem.check && problem.action === "run.log" && problem.severity !== "info") return [RUN_OUTPUT];
-  if (!problem.check && problem.job && problem.action === "tools.chip" && problem.severity !== "info") return [PLAN];
+  const stopped = !problem.check && problem.job && problem.severity !== "info" ? problem.action : undefined;
+  if (stopped === "tools.chip") return [PLAN];
+  if (stopped === "tools.readiness") return [SETUP];
+  if (stopped === "tools.tinytapeout") return [TILE];
+  if (stopped === "tools.waferspace") return [SLOT];
+  if (stopped === "settings.asic") return [sizeFix(problem.hint)];
   if (!problem.check || !problem.job || problem.severity === "info") return [];
   const fixes = problem.check === "constraints" && chip && sdc && problem.message?.includes(NOT_PINS) ? [PINS, { kind: "command", command: "open.file", file: sdc, label: "Open the constraints file", title: `Opens ${sdc}. Write every line with the names of the pins of the chip, remove the old names, and build again.` } satisfies ProblemFix]
     : problem.check === "constraints" && sdc ? [{ kind: "command", command: "open.file", file: sdc, label: "Open the constraints file", title: `Opens ${sdc}. Add a line for each port that the finding names, and build again.` } satisfies ProblemFix]

@@ -76,7 +76,7 @@ test("the plus button makes a circuit and its testbench, and a file from this co
   await expect(dialog(page).getByRole("alert")).toContainText("tools.zip is not a text file");
   await dialog(page).getByRole("button", { name: "Add 3 files" }).click();
   await expect(page.locator('.tree-row[title="table.hex"]')).toBeVisible();
-  expect(readFileSync(join(project.root, "table.hex"), "utf8")).toBe("00\r\n01\r\n");
+  expect(readFileSync(join(project.root, "table.hex"), "utf8")).toBe("00\n01\n"); // a new text gets plain line ends: the Linux tools read it
   expect(settings(project).design!.testbenches).toContain("tb/adder_tb.sv");
   expect([...readFileSync(join(project.root, "layout", "chip.gds"))]).toEqual([0, 6, 0, 2, 255, 254]); // a layout goes in as it is
   expect(existsSync(join(project.root, "tools.zip"))).toBe(false);
@@ -87,7 +87,7 @@ test("the plus button makes a circuit and its testbench, and a file from this co
   await expect(dialog(page).getByText("The project has a file with this name.")).toBeVisible();
   await dialog(page).getByRole("button", { name: "Add 2 files" }).click();
   await expect(page.locator('.tree-row[title="src/div.v"]')).toBeVisible();
-  await expect(page.getByText("Added src/mul.v, src/div.v and listed in the project settings, left out 1")).toBeVisible();
+  await expect(page.getByText("Added src/mul.v, src/div.v and listed in the project settings. Left out: adder.sv (The project has a file with this name.)")).toBeVisible();
   expect(readFileSync(join(project.root, "src", "adder.sv"), "utf8")).toContain("say here what this block does");
 
   // A second file with the same name is refused, and the one that is there stays.

@@ -20,6 +20,7 @@ from typing import Any
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.runtime import Runtime, RuntimeUnavailable
 from nanomuckd.runtime.base import nix_offline_reads
+from nanomuckd.tool_ready import why_not
 
 # Variable → where the user owns it instead.
 OWNED_ELSEWHERE = {
@@ -50,6 +51,27 @@ OWNED_ELSEWHERE = {
     "PAD_CORNER_SITE_NAME": "chip (pad planner)",
     "MACROS": "asic.macros",
     "PDN_MACRO_CONNECTIONS": "asic.macros",
+}
+_NO_LIMIT = ("without a buffer, 0 for no limit. With 0, a wire with a slow edge or too much load "
+             "gets a buffer all the same.")
+# LibreLane's own text is wrong for these. Checked with 3.0.14: it describes the switch of the
+# repair after routing with the text of the one after placement, calls the inputs of one signal the
+# load of the output ports, and says that a wire length of 0 puts in no buffers. The first sentence
+# alone is shown under Key parameters.
+OWN_WORDS: dict[str, dict[str, Any]] = {
+    "RUN_POST_GRT_DESIGN_REPAIR": {"description": (
+        "The repair for slow wires after routing: it puts in buffers and changes the size of gates "
+        "where an edge is too slow or a wire has too much load. LibreLane calls it experimental: "
+        "the build can take longer, and the step can hang. It is the step "
+        "OpenROAD.RepairDesignPostGRT.")},
+    "MAX_FANOUT_CONSTRAINT": {"units": None, "description": (
+        "How many inputs one signal may drive. The tools put amplifiers into a signal with more "
+        "inputs. In a project with a timing file of its own, the line set_max_fanout in that file "
+        "counts and not this number.")},
+    "DESIGN_REPAIR_MAX_WIRE_LENGTH": {"description": (
+        "The longest wire that the repair after placement leaves " + _NO_LIMIT)},
+    "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH": {"description": (
+        "The longest wire that the repair for slow wires after routing leaves " + _NO_LIMIT)},
 }
 NAME_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]*$")
 CATALOGUE_SCRIPT = "librelane-catalogue.py"
@@ -299,10 +321,12 @@ class LibreLaneCatalogue:
         gives up after ``TIME_LIMIT``."""
         async with self._lock:
             try:
-                version = await self.runtime.tool_version("librelane")
-                if not version:
-                    self.last_error = NOT_INSTALLED
+                answer = await self.runtime.tool_answer("librelane")
+                if answer.state != "ready":
+                    self.last_error = (NOT_INSTALLED if answer.state == "missing"
+                                       else why_not(self.runtime, "librelane", answer))
                     return None
+                version = answer.version
                 if not refresh and version in self._cache:
                     return self._cache[version]
                 catalogue = await self._load()
@@ -355,6 +379,7 @@ class LibreLaneCatalogue:
             self.last_error = (
                 f"{NOT_INSTALLED} The runtime said: {detail}"
                 if offline and READY_MARKER not in lines
+                and 0 < result.returncode < 256      # else wsl.exe itself failed
                 else f"Could not read the LibreLane catalogue: {detail}")
             return None
         try:
@@ -366,5 +391,6 @@ class LibreLaneCatalogue:
             for variable in flow["variables"]:
                 variable["editable"] = editable(variable["type"])
                 variable["ownedBy"] = OWNED_ELSEWHERE.get(variable["name"])
+                variable |= OWN_WORDS.get(variable["name"], {})
         self.last_error = None
         return catalogue

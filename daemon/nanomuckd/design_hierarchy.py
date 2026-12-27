@@ -9,7 +9,8 @@ otherwise) and, for wafer.space projects, ties each SRAM macro instance to its p
 ``target.srams`` and each own block to its placement in ``target.blocks``.
 
 It is an index for navigation and integration checks, not an elaborator: generate loops
-are shown once (marked), and parameter values are kept as written.
+are shown once (marked), an instance in a branch of the code (``if``, ``case``) says which one it
+is, and parameter values are kept as written.
 """
 
 from __future__ import annotations
@@ -23,8 +24,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from nanomuckd import project_tests
 from nanomuckd.hdl import HDL_FILES, include_target, included_files, posix_path
 from nanomuckd.models import ProjectInfo
+from nanomuckd.project_tests import first_view
 from nanomuckd.projects import ProjectError, ProjectService
 
 KEYWORDS = set("""
@@ -51,6 +54,17 @@ DECLARED = {"covergroup": "endgroup", "property": "endproperty", "sequence": "en
 # The ends of the parts behind which another statement of the module begins.
 ENDS = {"end", "endgenerate", "endcase", "endfunction", "endtask", "endclocking",
         "endinterface", *DECLARED.values()}
+# Behind these a statement begins too.
+STARTS = {";", "begin", "generate", "else", ")", "initial", "final", "fork", "forever",
+          "always_comb", "always_latch", *ENDS}
+HEADS = {"if", "for", "case", "casez", "casex"}
+GATES = {"and", "nand", "or", "nor", "xor", "xnor", "buf", "not", "bufif0", "bufif1", "notif0",
+         "notif1", "nmos", "pmos", "rnmos", "rpmos", "cmos", "rcmos", "tran", "tranif0", "tranif1",
+         "rtran", "rtranif0", "rtranif1", "pullup", "pulldown"}
+# The words in front of a property that stands in brackets.
+PROVES = {"assert", "assume", "cover", "restrict"}
+# $display and the others that only read what they get; the "$" is no part of a token here.
+PRINTS = re.compile(r"f?(?:display|write|strobe|monitor)[bho]?|error|warning|info|fatal|dump\w+")
 MAX_NODES = 20000
 MAX_INCLUDES = 60   # files that include each other, one inside the other
 # The search for a missing module in files that no list names: a project can hold thousands.
@@ -58,6 +72,15 @@ UNLISTED_FILES, UNLISTED_BYTES, UNLISTED_SECONDS = 400, 1_000_000, 2.0
 MODULE = re.compile(r"\b(?:macro)?module\s+(?:(?:automatic|static)\s+)?([A-Za-z_][\w$]*)")
 # The rule of kindOfFile in app/src/ide/addFiles.ts: a test never becomes part of the design.
 TEST_NAME = re.compile(r"(?:^|_)(?:tb|testbench|test)(?:_|\.)", re.I)
+
+# What the files of a run can have only once, and its end with the name that can stand behind it. A
+# port and a variable of such a type have one of the words in front, or no bracket or semicolon
+# behind the name.
+UNIT = re.compile(r"\bend(?:module|package|interface)\b(?:\s*:\s*[\w$]+)?"
+                  r"|(?:(\bvirtual|\bextern|[(,])\s*)?"
+                  r"\b(?:macro)?(module|package|interface)\s+(?:(?:automatic|static)\s+)?"
+                  r"([A-Za-z_][\w$]*)(?=\s*(?:[;(#]|import\b))")
+STRING = re.compile(r'"(?:\\.|[^"\\\n])*"')
 
 TOKEN = re.compile(r"""
     (?P<ws>\s+)
@@ -96,6 +119,12 @@ class Instance:
     connections: dict[str, str] = field(default_factory=dict)
     positional: list[str] = field(default_factory=list)
     generated: bool = False
+    branch: str = ""   # the conditions around it, as written: "if (FAST)", "else of if (FAST)"
+    # The same to compare: each condition with its branch. Of two instances with different
+    # branches of one condition never more than one is built. Where each copy of a loop chooses
+    # for itself, every branch counts as a condition of its own, so that nobody takes the
+    # instance for one that is always there.
+    under: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -106,6 +135,9 @@ class Module:
     ports: list[Port] = field(default_factory=list)
     instances: list[Instance] = field(default_factory=list)
     kind: str = "module"   # or one of UNITS
+    assigned: set[str] = field(default_factory=set)   # names that its own code gives a value
+    # The branches of each "case", under its name in Instance.under.
+    cases: dict[str, list[str]] = field(default_factory=dict)
 
 
 def strip_comments(text: str) -> str:
@@ -264,6 +296,100 @@ def _ports_from_header(tokens: list[Token]) -> tuple[list[Port], list[str]]:
     return ports, names
 
 
+@dataclass
+class Around:
+    """A part of a module that is open where the reader stands: a "begin" block, a "case", or the
+    one statement behind a head, an "if" or another "body"."""
+
+    kind: str
+    words: str = ""      # the branch that the statement is
+    loop: bool = False   # it stands in a genvar loop
+    copies: bool = False   # it is the body of any "for"
+    choice: tuple[str, str] | None = None   # what it adds to Instance.under
+    each: bool = False   # and each copy of a loop chooses for itself
+
+
+def _choice(word: str, condition: list[Token], number: int,
+            local: set[str]) -> tuple[str, str]:
+    """The name of a condition, and the branch behind it: "!(FAST)" is the other one of "FAST".
+    Two places with one text have one value, but not with a name that a block or a loop gives its
+    own value (``local``): there each place counts for itself."""
+    own = _varies(condition, local)
+    if word != "if":   # "8" of one case and "8, 16" of another one can both be right
+        return f"#{number}", ""
+    branch, other = "yes", "no"
+    while condition:
+        if condition[0].text == "(" and _balanced(condition, 0) == len(condition):
+            condition = condition[1:-1]
+        elif condition[0].text == "!" and (len(condition) == 2 or (
+                condition[1].text == "(" and _balanced(condition, 1) == len(condition))):
+            condition, branch, other = condition[1:], other, branch
+        else:
+            break
+    return f"#{number}" if own else _text(condition), branch
+
+
+def _varies(tokens: list[Token], local: set[str]) -> bool:
+    return any(one.kind == "macro" or one.text in local for one in tokens)
+
+
+def _given(tokens: list[Token], index: int) -> set[str]:
+    """The names that the "=", "<=", "++" or "--" at this place gives a value; none when it
+    compares."""
+    names, depth, counts = set(), 0, tokens[index].text in {"+", "-"}
+    while index := index - 1:
+        text = tokens[index].text
+        if not depth and text in {"=", "(", "[", "{"}:
+            return names if counts else set()
+        if not depth and text in {";", ",", ":", ")", "begin", "end", "else"}:
+            break
+        depth += (text in {")", "]", "}"}) - (text in {"(", "[", "{"})
+        if tokens[index].kind == "id":
+            names.add(text)
+    return names
+
+
+def _changed(tokens: list[Token], index: int, begins: bool) -> set[str]:
+    """The name that the "++" or "--" at this place changes; none in "a + +b" and "a - -1", with a
+    value on both sides. ``begins``: a statement can begin here, "if (a) ++b"."""
+    def value(at: int, brackets: str) -> bool:
+        return any(one.text in brackets or one.kind != "op" and one.text not in KEYWORDS
+                   for one in tokens[at:at + 1])
+    if not value(index + 2, "({"):
+        return _given(tokens, index)
+    return set() if value(index - 1, ")]}") and not begins else {tokens[index + 2].text}
+
+
+def _begins(tokens: list[Token], index: int) -> bool:
+    """Whether a statement goes on here that can give a value: behind "@clk", "#1" or "void'(", and
+    not behind the "#1" of "w <= #1 f(y)" or the "@clk" of "w = @clk f(y)"."""
+    before = [one.text for one in tokens[max(index - 3, 0):index]]
+    return before == ["void", "'", "("] or len(before) == 3 and before[2] != "(" and (
+        before[1] == "@" and before[0] not in {"=", "<="}
+        or before[1] == "#" and before[0] in STARTS | {"always"})
+
+
+def _closed(around: list[Around], follows: str) -> None:
+    """A statement has ended: so have the heads that it belongs to, up to an "if" with an else."""
+    while around and around[-1].kind in {"if", "body"}:
+        head = around.pop()
+        if head.kind == "if" and follows == "else":
+            around.append(Around("body", f"else of {head.words}", each=head.each, choice=(
+                head.choice and (head.choice[0], "no" if head.choice[1] == "yes" else "yes"))))
+            break
+
+
+def _close(around: list[Around], kind: str) -> None:
+    if any(one.kind == kind for one in around):
+        while around.pop().kind != kind:
+            pass
+
+
+def _branch(around: list[Around]) -> str:
+    words = [one.words for one in around if one.words and one.kind != "case"]
+    return ", ".join([*(["..."] if len(words) > 3 else []), *words[-3:]])
+
+
 def _parse_instance(tokens: list[Token], index: int,
                     generated: bool) -> tuple[list[Instance], int] | None:
     """`type [#(params)] name [range] (connections) [, name (...)]* ;` at tokens[index]."""
@@ -346,10 +472,56 @@ def parse(text: str, file: str, defines: set[str],
 
 def modules_of(tokens: list[Token], file: str, units: list[Module] | None = None) -> list[Module]:
     """The same for a text that is taken apart already."""
+    def text_at(at: int) -> str:
+        return tokens[at].text if at < len(tokens) else ""
+
+    def past(at: int, strangers: set[str]) -> int:
+        """Just past the bracket group at this place. The end of the text when a word stands in it
+        that cannot: its bracket is still open, and the next one belongs to something else."""
+        end = _balanced(tokens, at)
+        return len(tokens) if any(one.text in strangers for one in tokens[at:end]) else end
+
+    def declared_at(at: int) -> set[str]:
+        """The names that the localparam or the function at this place declares, not those that it
+        uses: in each part the last one in front of the "=" or of the "("."""
+        end = next((one for one in range(at, len(tokens)) if tokens[one].text == ";"), len(tokens))
+        found = set()
+        for part in _split_commas(tokens[at + 1:end]):
+            depth, name = 0, ""
+            for one in part:
+                if one.text in {"=", "("} and not depth:
+                    break
+                depth += (one.text in {"[", "{"}) - (one.text in {"]", "}"})
+                if one.kind == "id" and not depth:
+                    name = one.text
+            found.add(name)
+        return found - {""}
+
+    def proof(at: int) -> int:
+        """The end of the property or sequence at this place; 0 when it is none, or still open."""
+        end = 0
+        if tokens[at - 1].text in PROVES and text_at(at + 1) == "(":
+            end = past(at + 1, {";", "endmodule"})
+        elif tokens[at].text in declared:
+            ends = {DECLARED[tokens[at].text], "endmodule"}
+            end = next((one for one in range(at, len(tokens)) if tokens[one].text in ends), 0)
+        return end if text_at(end) not in {"", "endmodule"} else 0
+
+    def names(at: int, last: str) -> set[str]:
+        """The names from this place to the first of these signs."""
+        found = set()
+        while text_at(at) not in {"", *last}:
+            if tokens[at].kind == "id":
+                found.add(tokens[at].text)
+            at += 1
+        return found
+
     if units is not None:
         units += _units(tokens, file)
     words = {token.text for token in tokens}
     declared = {word for word, closed in DECLARED.items() if closed in words}
+    tasks = {tokens[at + 1 + (text_at(at + 1) in {"automatic", "static"})].text
+             for at, one in enumerate(tokens[:-2]) if one.text == "task"}
     modules, index = [], 0
     while index < len(tokens):
         if tokens[index].text not in {"module", "macromodule"}:
@@ -374,22 +546,62 @@ def modules_of(tokens: list[Token], file: str, units: list[Module] | None = None
             end = _balanced(tokens, index)
             module.ports, bare = _ports_from_header(tokens[index + 1:end - 1])
             index = end
-        depth_generate = 0
-        blocks: list[bool] = []  # open begin blocks: True for the body of a genvar loop
-        loop_end = -1            # where the head of the last genvar loop ends
+        depth_generate = conditions = proved = 0
+        around: list[Around] = []
+        local: set[str] = set()   # loop variables, and what the blocks in the module declare
         statement_start = True
         while index < len(tokens) and tokens[index].text != "endmodule":
             token = tokens[index]
+            if around and around[-1].kind == "case" and token.text != "endcase":   # "8, 16:"
+                end = index
+                while text_at(end) not in {"", ":", ";", "begin", "endcase", "endmodule"}:
+                    end = (past(end, {";", "module", "endmodule"})
+                           if text_at(end) in {"(", "[", "{"} else end + 1)
+                    if token.text == "default":
+                        break
+                if text_at(end) == ":" or token.text == "default":   # else its endcase is missing
+                    head, item = around[-1], tokens[index:end]
+                    if _varies(item, local) and any(one.copies for one in around):
+                        head.each = True   # nor is it known when the items behind it are built
+                    around.append(Around("body", f"{head.words} {_text(item)}", each=head.each,
+                                         choice=head.choice and (head.choice[0], _text(item))))
+                    if head.choice:
+                        module.cases.setdefault(head.choice[0], []).append(_text(item))
+                    index, statement_start = end + (text_at(end) == ":"), True
+                    continue
+            if (token.text in HEADS and text_at(index + 1) == "("
+                    and (end := past(index + 1, {"module", "endmodule"} | (
+                        set() if token.text == "for" else {";"}))) < len(tokens)):
+                conditions += 1
+                if token.text == "for":
+                    loop = names(index + 2, "=;")   # it can begin without a value
+                    local |= loop
+                    module.assigned |= loop
+                    around.append(Around("body", copies=True, loop=text_at(
+                        index + 2) == "genvar"))   # needs no "generate" around it
+                else:
+                    condition = tokens[index + 2:end - 1]
+                    around.append(Around(
+                        token.text[:4], f"{token.text} {_text(tokens[index + 1:end])}",
+                        choice=_choice(token.text, condition, conditions, local),
+                        each=_varies(condition, local) and any(one.copies for one in around)))
+                index, statement_start = end + (text_at(end) == "inside"), True
+                continue
             if token.text == "generate":
                 depth_generate += 1
             elif token.text == "endgenerate":
                 depth_generate = max(0, depth_generate - 1)
-            elif [part.text for part in tokens[index:index + 3]] == ["for", "(", "genvar"]:
-                loop_end = _balanced(tokens, index + 1)  # a loop of the module needs no "generate"
             elif token.text == "begin":
-                blocks.append(index == loop_end)
-            elif token.text == "end" and blocks:
-                blocks.pop()
+                around.append(Around("begin"))
+            elif token.text in {";", "end", "endcase"}:
+                if token.text != ";":
+                    _close(around, "begin" if token.text == "end" else "case")
+                named = (token.text != ";" and text_at(index + 1) == ":"   # "end : name"
+                         and text_at(index + 2) not in KEYWORDS)
+                index += 3 if named else 1
+                _closed(around, text_at(index))
+                statement_start = True
+                continue
             if statement_start and token.text in DIRECTIONS and bare:
                 end = index
                 while end < len(tokens) and tokens[end].text != ";":
@@ -399,18 +611,50 @@ def modules_of(tokens: list[Token], file: str, units: list[Module] | None = None
                 index, statement_start = end + 1, True
                 continue
             if (statement_start and token.kind == "id" and token.text not in KEYWORDS
-                    and token.text not in declared and not token.text.startswith("\\")):
+                    and token.text not in declared and not token.text.startswith("\\")
+                    # An assumption for a proof, and no part with the name property.
+                    and (token.text, text_at(index + 1)) != ("restrict", "property")):
                 result = _parse_instance(tokens, index,
-                                         depth_generate > 0 or any(blocks) or index == loop_end)
+                                         depth_generate > 0 or any(one.loop for one in around))
                 if result:
                     instances, index = result
+                    for instance in instances:
+                        instance.branch = _branch(around)
+                        instance.under = [(" ".join(one.choice), "") if one.each else one.choice
+                                          for one in around if one.choice and one.kind != "case"]
                     module.instances += instances
+                    _closed(around, text_at(index))
                     statement_start = True
                     continue
+            if token.text in {"property", "sequence"}:
+                proved = max(proved, proof(index))
+            if around and token.text in {"localparam", "parameter", "function"}:
+                local |= declared_at(index)
+            elif index < proved:
+                pass   # what a property says about the signals drives none of them
+            elif statement_start and token.text in GATES:
+                module.assigned |= names(index, ";")
+            elif (token.kind in {"id", "macro"} and token.text not in KEYWORDS
+                    and text_at(index + 1) in {"(", "::", "."}
+                    and (statement_start or _begins(tokens, index))
+                    and (token.text in tasks or not PRINTS.fullmatch(token.text))):
+                call = index + 1   # a task, or a macro that can hold one: go(y), pack::go(y)
+                while text_at(call) in {"::", "."}:
+                    call += 2
+                if text_at(call) == "(" and (end := past(call, {";", "endmodule"})) < len(tokens):
+                    module.assigned |= {one.text for one in tokens[call:end] if one.kind == "id"}
+            elif token.text in {"+", "-"} and text_at(index + 1) == token.text:
+                module.assigned |= _changed(
+                    tokens, index, statement_start or _begins(tokens, index))
+            elif (token.text == "=" and text_at(index + 1) != "="
+                    and (tokens[index - 1].text not in {"=", "!", ">"}
+                         or tokens[index - 2].text == ">")):   # y >>= 1, not y >= 1
+                module.assigned |= _given(tokens, index)
             # An instantiation starts a statement: after ';', block keywords, a generate
             # condition's ')' or a block label (`begin : name`). Gate primitives (and, or…)
             # are keywords, so they never count as hierarchy.
-            statement_start = token.text in {";", "begin", "generate", "else", ")", *ENDS}
+            statement_start = token.text in STARTS or (
+                token.text == "*" and tokens[index - 1].text == "@")
             if (token.kind == "id" and index >= 2 and tokens[index - 1].text == ":"
                     and tokens[index - 2].text in {"begin", *ENDS}):
                 statement_start = True
@@ -473,13 +717,15 @@ def _named_modules(path: Path, _changed: int, _size: int) -> frozenset[str]:
 
 
 def _which_define(project: ProjectInfo, names: Collection[str], files: Iterable[str],
-                  view: str) -> dict[str, list[str]]:
+                  view: str, of_others: bool = False) -> dict[str, list[str]]:
     """The modules of ``names`` with the files among these that define them. What a limit leaves
-    out is not found."""
+    out is not found, nor, without ``of_others``, what stands in a file that only another test of
+    the project has: whoever offers to add a file would offer one that is used already."""
     design = project.descriptor.get("design") or {}
+    skipped = () if of_others else {name.casefold() for name in getattr(project, "leftOut", ())}
     root, until = Path(project.root), time.monotonic() + UNLISTED_SECONDS
     found: dict[str, list[str]] = {}
-    for name in list(files)[:UNLISTED_FILES]:
+    for name in [one for one in files if one.casefold() not in skipped][:UNLISTED_FILES]:
         if time.monotonic() > until:
             break
         path = root / name
@@ -544,16 +790,35 @@ def two_files_said(module: str, files: list[str]) -> str:
             f"{'two' if len(files) == 2 else 'texts'} are different.")
 
 
-def choice(root: str | Path, module: str, files: list[str]) -> dict[str, Any]:
+def units_of(text: str) -> list[tuple[str, str, str]]:
+    """The modules, packages and interfaces of a text that stand in nothing else: kind, name and
+    text."""
+    found, open_ = [], []
+    for one in UNIT.finditer(STRING.sub(lambda words: " " * len(words[0]), text)):
+        if one[2] and not one[1]:
+            open_.append(one)
+        elif not one[2] and open_:
+            begin = open_.pop()
+            if not open_:
+                found.append((begin[2], begin[3], text[begin.start():one.end()]))
+    return found
+
+
+def choice(project: ProjectInfo, module: str, files: list[str],
+           kind: str = "module") -> dict[str, Any]:
     """What the window needs to let a person choose one of the files: which one counts now, and
-    which other modules would go with each of the others."""
-    also = {}
+    what else would go with each of the others. ``also`` names a module as it is, and the others as
+    "package x" and "interface x". ``kind``: what stands in the files, also under ``module``."""
+    given, also = (project.descriptor.get("design") or {}).get("defines") or {}, {}
     for name in files:
         try:
-            text = (Path(root) / name).read_text(encoding="utf-8", errors="replace")
+            text = preprocess((Path(project.root) / name).read_text(
+                encoding="utf-8", errors="replace"), set(given))
         except OSError:
             continue
-        if more := sorted(module_texts(text, set()).keys() - {module}):
+        there = {*MODULE.findall(text), *(f"{what} {one}" for what, one, _ in units_of(text)
+                                          if what != "module")}
+        if more := sorted(there - {module if kind == "module" else f"{kind} {module}"}):
             also[name] = more
     return {"module": module, "files": files, "used": files[0], "also": also}
 
@@ -630,11 +895,15 @@ def wrong_top(project: ProjectInfo, projects: ProjectService,
         return None
     test = ""
     real = holders(modules, core)
-    if not real and (test := _test_top(descriptor, "simulation")):
-        tested = index_project(project, projects, "simulation")[0]
-        reached = below(tested, test)
-        if core in reached or core not in tested:
+    if not real and descriptor.get("simulation"):
+        seen = [(one.settings["top"], index_project(
+            project_tests.view(project, one), projects, "simulation")[0])
+            for one in project_tests.tests_of(descriptor)]
+        # One test that reaches the top is enough.
+        if any(core in below(tested, name) or core not in tested for name, tested in seen):
             return None
+        test, tested = seen[0]
+        reached = below(tested, test)
         used = {one.module for name in reached - modules.keys() for one in tested[name].instances}
         real = sorted(name for name in used & modules.keys() - inside if modules[name].ports)
     if not real:
@@ -665,6 +934,7 @@ def unlisted_modules(project: ProjectInfo, projects: ProjectService, names: Coll
     design = project.descriptor.get("design") or {}
     listed = [posix_path(name) for name in (
         *(design.get("sources") or []), *(design.get("testbenches") or []),
+        *getattr(project, "leftOut", ()),   # by another test
         *block_sources(project.descriptor), *_declared_hdl(design))]
     taken = {name.casefold() for name in listed}
     found = _which_define(project, names, [
@@ -678,6 +948,18 @@ def unlisted_modules(project: ProjectInfo, projects: ProjectService, names: Coll
     kept = {module: [file for file in files if file.casefold() not in taken]
             for module, files in found.items()}
     return {module: files for module, files in kept.items() if files}
+
+
+OF_THIS_TEST = "Add it to the files of this test too."
+
+
+def of_other_tests(project: ProjectInfo, names: Collection[str], view: str) -> dict[str, str]:
+    """Goes on after "The module x is", for modules in files that only other tests of the project
+    have. ``OF_THIS_TEST`` is the way out: the project uses these files already."""
+    left = getattr(project, "leftOut", {}) if names else {}
+    return {module: f"in {files[0]}, which only the test{'s' * (len(left[files[0]]) > 1)} "
+                    f"{_and(left[files[0]])} use{'s' * (len(left[files[0]]) == 1)}"
+            for module, files in _which_define(project, names, left, view, True).items()}
 
 
 def _listed_elsewhere(project: ProjectInfo, names: Collection[str], view: str) -> dict[str, str]:
@@ -717,12 +999,13 @@ def index_project(project: ProjectInfo, projects: ProjectService,
                   view: str) -> tuple[dict[str, Module], dict[str, Module], list[str]]:
     """(modules of the design's sources and of what these include, what else can be placed: the
     modules of the own blocks' frames and the UNITS of the same files, warnings). For a
-    simulation the files of the test belong to them.
+    simulation the files of the first test belong to them.
 
     A frame only shows the pins of a block, so it is no module of the design, also when a source
     list names its file."""
     from nanomuckd.blocks import frame_files
 
+    project = first_view(project, view)
     design = project.descriptor.get("design") or {}
     cells_of = frame_files(project.descriptor)
     defines = _defines(design, view)
@@ -899,10 +1182,15 @@ def clock_point(project: ProjectInfo, projects: ProjectService,
             "clockPort": {"port": port, "inputs": _one_bit_inputs(top), "used": used}}
 
 
+# The names that the process kits give their cells, pads and memories.
+CELL = re.compile(r"\\?(?:(?:gf180mcu|sky130|sg13g2|sg13cmos5l|asap7|bondpad|RM_IHPSG13|fakeram\d*)"
+                  r"_|\w+_ASAP7_\d+t_)")
+
+
 def _macro_kind(name: str, macros: set[str]) -> str:
     if name in macros:
         return "macro"
-    if re.match(r"(gf180mcu|sky130|sg13g2|sg13cmos5l|asap7)_", name):
+    if CELL.match(name):
         return "cell"
     return "missing"
 
@@ -911,6 +1199,7 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
               view: str = "synthesis") -> dict[str, Any]:
     from nanomuckd.targets import wafer_space
 
+    project = first_view(project, view)
     modules, frames, warnings = index_project(project, projects, view)
     known = {**frames, **modules}   # as in the checks, a model of a block wins over its frame
     design = project.descriptor.get("design") or {}
@@ -934,7 +1223,9 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
         own_blocks = {block["cell"]: set(block.get("power") or ("VDD", "VSS"))
                       for block in block_places.values()}
         macros |= set(own_blocks)
-    macros |= set((project.descriptor.get("blocks") or {}).keys())
+    blocks = project.descriptor.get("blocks") or {}   # built on their own, each with a place here
+    macros |= set(blocks)
+    own_places = (project.descriptor.get("asic") or {}).get("macros") or {}
     count = 0
 
     def node(instance: str, module_name: str, path: str, parent_line: int | None,
@@ -952,12 +1243,20 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
         }
         chip = chip or (path if module_name == core else "")
         relative = path[len(chip) + 1:] if chip else ""
-        placed = placements.get(relative) or block_places.get(relative)
+        placed = placements.get(relative) or block_places.get(relative) or (
+            own_places.get(relative) if module_name in blocks else None)
         if placed:
             entry["placement"] = {key: placed.get(key) for key in ("location", "orientation")}
         if module:
             entry.update(file=module.file, line=module.line,
                          ports=[port.__dict__ for port in module.ports])
+            if own := [port.name for port in module.ports
+                       if port.direction == "output" and port.name in module.assigned]:
+                entry["assigned"] = own   # another block at such a pin does not have to drive it
+            here = {key.partition(" ")[0] for child in module.instances for key, _ in child.under}
+            if cases := {name: branches for name, branches in module.cases.items()
+                         if name in here and "default" in branches}:
+                entry["cases"] = cases   # one of these is always built
             if module_name in stack:
                 entry["kind"] = "recursive"
                 return entry
@@ -970,29 +1269,41 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
                 links = dict(child.connections)
                 for position, expression in enumerate(child.positional):
                     links[names[position] if position < len(names) else f"#{position}"] = expression
-                entry["children"].append(node(child.name, child.module, f"{path}.{child.name}",
-                                              child.line, links, child.params, child.generated,
-                                              (*stack, module_name), chip))
+                inner = node(child.name, child.module, f"{path}.{child.name}", child.line, links,
+                             child.params, child.generated, (*stack, module_name), chip)
+                if child.branch:
+                    inner["branch"] = child.branch
+                if child.under:
+                    inner["under"] = [list(one) for one in child.under]
+                entry["children"].append(inner)
         return entry
 
     tree = node(top, top, top, None, {}, {}, False, ()) if top in modules else None
     seen: set[str] = set()
-    paths: dict[str, str] = {}
+    paths: dict[str, str] = {}   # of two with one name, in two branches of the code, the last one
     sites: dict[str, tuple[str | None, int | None]] = {}   # instance -> where it is written
+    absent: list[tuple[dict[str, Any], str | None, str]] = []   # what no source defines
 
-    def walk(entry: dict[str, Any], parent_file: str | None = None) -> None:
+    def walk(entry: dict[str, Any], parent_file: str | None = None, branch: str = "") -> None:
         seen.add(entry["module"])
         paths[entry["path"]] = entry["module"]
+        branch = entry.get("branch") or branch
+        if entry["kind"] == "missing":
+            absent.append((entry, parent_file, branch))
         sites[entry["path"]] = (parent_file, entry["instantiatedAt"])
         for child in entry["children"]:
-            walk(child, entry.get("file"))
+            walk(child, entry.get("file"), branch)
     if tree:
         walk(tree)
     missing = sorted({path for path, module in paths.items()
                       if module not in known and _macro_kind(module, macros) == "missing"})
-    lost = {paths[path] for path in missing} | ({top} if top and tree is None else set())
+    # The ones before the last of their name: another branch of the code has another module there.
+    others = [one for one in absent if paths[one[0]["path"]] != one[0]["module"]]
+    lost = {one[0]["module"] for one in absent} | ({top} if top and tree is None else set())
     unlisted = unlisted_modules(project, projects, lost, view) if lost else {}
     elsewhere = _listed_elsewhere(project, lost - unlisted.keys(), view) if lost else {}
+    by_others = of_other_tests(project, lost - unlisted.keys() - elsewhere.keys(), view)
+    elsewhere |= by_others
 
     def place(module: str, otherwise: str) -> str:
         files = unlisted.get(module)
@@ -1002,6 +1313,8 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
         """The file that one press can add, always for the design; with two of them the person
         chooses."""
         files = unlisted.get(module, [])
+        if module in by_others:
+            return {"hint": OF_THIS_TEST}
         return ({"useFile": files[0], "useFor": "design"} if len(files) == 1 else
                 {"hint": "The design is built only from its sources. Move the module there: "
                          "Project settings, RTL inputs."} if module in elsewhere else {})
@@ -1024,6 +1337,15 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
         {"severity": "error", "message": f"Module {paths[path]} {place(paths[path], nowhere)}",
          "instance": path, "file": sites[path][0], "line": sites[path][1], **use(paths[path])}
         for path in missing]
+    for entry, file, branch in others:
+        module = entry["module"]
+        said = place(module, nowhere) + (
+            f". This branch of the code uses it: {branch}" if branch else "")
+        issues.append(f"{entry['path']}: module {module} {said}")
+        problems.append({
+            "severity": "warning" if branch and entry["path"] not in missing else "error",
+            "message": f"Module {module} {said}", "instance": entry["path"], "file": file,
+            "line": entry["instantiatedAt"], **use(module)})
     # Input ports an instance leaves unconnected (outputs may be left open on purpose).
     unconnected: list[str] = []
 
@@ -1107,7 +1429,7 @@ def hierarchy(project: ProjectInfo, projects: ProjectService,
                            ("", []))
         return {"severity": "warning", "message": warning} | ({
             "message": f"{two_files_said(name, files)} The first one counts: {files[0]}.",
-            "file": files[0], "choose": choice(project.root, name, files)} if name else {})
+            "file": files[0], "choose": choice(project, name, files)} if name else {})
 
     problems += map(told, warnings)
     # Every module's definition, for editor navigation (go to definition, hover ports).

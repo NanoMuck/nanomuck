@@ -22,7 +22,8 @@ from nanomuckd.adapters.digital import DigitalAdapter
 from nanomuckd.adapters.icarus import IcarusAdapter
 from nanomuckd.adapters.lint import RtlLintAdapter
 from nanomuckd.adapters.verilator import SimulationFailed, VerilatorAdapter
-from nanomuckd.chip.service import ChipPlanError, ChipService
+from nanomuckd.chip.planner import ChipPlanError
+from nanomuckd.chip.service import ChipService
 from nanomuckd.freshness import settings_digest
 from nanomuckd.models import Job, ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService

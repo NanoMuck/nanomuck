@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
+import { daemonUpdates } from "./api/updatesClient";
 import type { RuntimeSetupState } from "./types";
 
 const h = vi.hoisted(() => {
@@ -86,7 +87,7 @@ it("asks only for the setup record while setup works, one question at a time, an
   await start();
   const before = count("toolchainStatus");                          // the one question per connection
   await openDialog();
-  expect(dialog()!.textContent).toContain("Installing base packages");
+  expect(dialog()!.textContent).toContain("the basic Linux programs");
   expect(h.preflight).not.toHaveBeenCalled();
   let open = 0, most = 0;
   h.impl.runtimeSetupStatus = () => { open += 1; most = Math.max(most, open); return new Promise(resolve => window.setTimeout(() => { open -= 1; resolve(current); }, 7000)); };
@@ -148,4 +149,220 @@ it("does not open while the restart is still to come", async () => {
   await start();
   expect(count("runtimeSetupStatus")).toBe(1);
   expect(dialog()).toBeNull();
+});
+
+// How a person sees that setup works, how far it is and when it has ended, also with its window closed.
+const plan = (tools = "--full", sky = "--sky130") => [["wsl.exe", "--install", "--no-distribution"], ["wsl.exe", "--update"],
+  ["wsl.exe", "--install", "Ubuntu-24.04", "--name", "NanoMuck", "--location", roomy], ["wsl.exe", "--exec", "bash", "provision-eda.sh", sky, tools]];
+const working = (patch: Partial<RuntimeSetupState> = {}) => record({ status: "installing_distribution", detail: "Downloading Ubuntu into the selected location", commands: plan(), updatedAt: new Date().toISOString(), ...patch });
+const ready = () => record({ status: "ready", distributionInstalled: true, installLocation: roomy, detail: "WSL2 and the open-source EDA toolchain are ready.", commands: plan() });
+const bottom = () => document.querySelector("[data-testid=runtime-status]")!.textContent;
+const message = () => document.querySelector(".toast.setup-end");
+const press = async (name: string) => { await act(async () => [...document.querySelectorAll<HTMLElement>("button")].find(found => found.textContent?.trim() === name || found.getAttribute("aria-label") === name)!.click()); await settle(50); };
+/** NanoMuck is closed and opened again. */
+const reopen = async () => { act(() => root.unmount()); document.body.replaceChildren(); await start(); };
+
+it("follows setup with its window closed, names the step at the bottom, and says once that it has ended", async () => {
+  await start();
+  await openDialog();
+  h.impl.startRuntimeSetup = async () => current = working({ status: "starting", detail: "Requesting administrator approval for WSL setup…" });
+  await press("Install runtime");
+  expect(document.querySelector(".setup-now")!.textContent).toContain("Step 1 of 5: Check Windows");
+  await press("Close dialog");
+  expect(dialog()).toBeNull();
+  current = working();
+  await settle(6000);
+  expect(bottom()).toBe("Setting up runtime, step 3 of 5");
+  expect(message()).toBeNull();
+  current = ready();
+  const tools = count("toolchainStatus");
+  await settle(6000);
+  expect(message()!.textContent).toContain("Runtime setup is finished. The chip tools are ready.");
+  expect(message()!.getAttribute("role")).toBe("status");
+  expect(count("toolchainStatus")).toBe(tools + 1);
+  const asked = count("runtimeSetupStatus");
+  await settle(60_000);
+  expect(message()).not.toBeNull();                                 // somebody who was away still finds it
+  expect(count("runtimeSetupStatus")).toBe(asked);
+  await press("Open Runtime setup");
+  expect(dialog()!.textContent).toContain("make your first project");
+  expect(message()).toBeNull();
+  await press("Close dialog");
+  await reopen();
+  await settle(6000);
+  expect(message()).toBeNull();                                     // once for each run
+});
+
+it("does not measure a finished setup by what the tools answered before it", async () => {
+  const ten = Array.from({ length: 10 }, (_, index) => ({ id: `t${index}`, name: `T${index}`, domain: "digital", available: false, version: null, detail: "" }));
+  h.impl.toolchainStatus = async () => ({ ...tools, ready: false, tools: ten });
+  await start();
+  await openDialog();
+  h.impl.startRuntimeSetup = async () => current = working({ status: "starting", detail: "Checking WSL (can take a minute)" });
+  await press("Install runtime");
+  h.impl.toolchainStatus = () => new Promise(() => undefined);      // the tools take a while for their first answer
+  current = working({ status: "verifying", detail: "Verifying the managed environment" });
+  await settle(3000);
+  // The end is known; the question that follows it takes a while.
+  const end = ready();
+  let asked = 0;
+  h.impl.runtimeSetupStatus = () => asked++ ? new Promise(() => undefined) : Promise.resolve(end);
+  await settle(3000);
+  expect(asked).toBeGreaterThan(1);
+  expect(document.querySelector(".runtime-state strong")!.textContent).toBe("ready");
+  expect(dialog()!.textContent).not.toContain("did not answer");
+});
+
+it("looks at the PC again after each stop, and on Refresh", async () => {
+  await start();
+  await openDialog();
+  const asked = h.preflight.mock.calls.length;
+  h.impl.startRuntimeSetup = async () => current = record({ status: "failed", installLocation: roomy, detail: "Setup did not start.", error: "Drive C: had 465 MB free, and WSL, the part of Windows that runs Linux, alone needs more than that.", updatedAt: "2026-12-15T10:05:00Z" });
+  await press("Install runtime");
+  expect(h.preflight.mock.calls.length).toBe(asked + 1);
+  h.impl.startRuntimeSetup = async () => current = { ...current, updatedAt: "2026-12-15T10:06:00Z" };
+  await press("Resume setup");
+  expect(h.preflight.mock.calls.length).toBe(asked + 2);
+  await press("Refresh");
+  expect(h.preflight.mock.calls.length).toBe(asked + 3);
+});
+
+it("goes on with the new folder after a stop at the recorded one", async () => {
+  current = record({ status: "failed", installLocation: "D:\\nanomuck", error: "x" });
+  await start();
+  await openDialog();
+  expect(folder().value).toBe("D:\\nanomuck");
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(folder(), "D:\\nanomuck-linux"); folder().dispatchEvent(new Event("input", { bubbles: true })); });
+  const given: string[] = [];
+  // Even a record that still names the old folder does not bring it back.
+  h.impl.startRuntimeSetup = async (request: { installLocation: string }) => { given.push(request.installLocation); return current = { ...current, updatedAt: "2026-12-15T10:07:00Z" }; };
+  await press("Resume setup");
+  await press("Refresh");
+  await press("Resume setup");
+  expect(given).toEqual(["D:\\nanomuck-linux", "D:\\nanomuck-linux"]);
+  expect(folder().value).toBe("D:\\nanomuck-linux");
+});
+
+it("says nothing beside its open window: that one shows the end", async () => {
+  current = working();
+  await start();
+  await openDialog();
+  current = record({ status: "failed", detail: "Runtime setup failed.", error: "Updating WSL failed with exit code 1" });
+  await settle(6000);
+  expect(dialog()!.textContent).toContain("Updating WSL failed with exit code 1");
+  await press("Close dialog");
+  await settle(1000);
+  expect(message()).toBeNull();
+});
+
+it("follows a setup that this window did not start", async () => {
+  current = working({ startedAt: null });
+  h.readiness.mockImplementation(async () => { const state = current.status === "ready" ? "attention" : "working"; return { overall: state, ready: false, checkedAt: "", components: ["app", "daemon", "runtime", "tools", "pdk"].map(id => ({ id, label: "", state: id === "runtime" ? state : "ready", summary: "Setup is running", detail: "", evidence: [], actions: [] })) }; });
+  await start();
+  expect(bottom()).toBe("Setting up runtime, step 3 of 5");
+  expect(dialog()).toBeNull();
+  current = ready();
+  await settle(6000);
+  expect(message()!.textContent).toContain("Runtime setup is finished.");
+});
+
+it("says at the next start how a setup ended that went on without NanoMuck", async () => {
+  current = working();
+  await start();
+  await openDialog();
+  current = record({ status: "failed", detail: "Setup was interrupted.", error: "Setup stopped before it finished (the app, the service or the PC stopped)." });
+  await reopen();
+  await settle(1000);
+  expect(message()!.textContent).toContain("Runtime setup has stopped before it was finished.");
+  expect(message()!.getAttribute("role")).toBe("alert");
+  await press("Dismiss");
+  await reopen();
+  await settle(1000);
+  expect(message()).toBeNull();
+});
+
+it("asks for the restart that setup needs, and leaves the time after it to the setup window", async () => {
+  current = working({ status: "installing_wsl", detail: "Installing Windows Subsystem for Linux" });
+  await start();
+  await openDialog();
+  await press("Close dialog");
+  current = record({ status: "reboot_required", detail: "Windows enabled WSL components." });
+  await settle(6000);
+  expect(message()!.textContent).toContain("Windows must restart before runtime setup can go on. Choose Restart, not Shut down. Then open NanoMuck again.");
+  // NanoMuck was closed before it could say so, and Windows has restarted: the setup window opens, and nothing is said twice.
+  await openDialog();
+  current = working({ status: "installing_wsl" });
+  await press("Refresh");
+  current = record({ status: "reboot_required", windowsRestarted: true, detail: "Windows has restarted. Choose Resume setup to continue." });
+  await reopen();
+  await settle(1000);
+  expect(dialog()!.textContent).toContain("Windows has restarted.");
+  await press("Close dialog");
+  await settle(1000);
+  expect(message()).toBeNull();
+});
+
+it("waits with the end of setup while a dialog is open", async () => {
+  current = working();
+  await start();
+  await openDialog();
+  await press("Close dialog");
+  await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "P", code: "KeyP", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); });
+  await settle(100);
+  const open = () => document.querySelector("[role=dialog]");
+  expect(open()).not.toBeNull();
+  current = ready();
+  await settle(6000);
+  expect(message()).toBeNull();
+  await act(async () => { open()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  await settle(1000);
+  expect(open()).toBeNull();
+  expect(message()).not.toBeNull();
+});
+
+it("says the end at the next start when a dialog hid it until NanoMuck was closed", async () => {
+  current = working();
+  await start();
+  await openDialog();
+  await press("Close dialog");
+  await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "P", code: "KeyP", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })); });
+  await settle(100);
+  current = ready();
+  await settle(6000);
+  expect(document.querySelector("[role=dialog]")).not.toBeNull();
+  expect(message()).toBeNull();
+  await reopen();
+  await settle(1000);
+  expect(message()!.textContent).toContain("Runtime setup is finished.");
+  await reopen();                                                   // shown now, so it is over
+  await settle(1000);
+  expect(message()).toBeNull();
+});
+
+it("does not call an old finished setup new", async () => {
+  current = ready();
+  await start();
+  await openDialog();
+  await press("Close dialog");
+  await settle(6000);
+  expect(message()).toBeNull();
+});
+
+it("asks what runs when setup starts and when it has ended, so closing NanoMuck can speak of it", async () => {
+  const asked = vi.spyOn(daemonUpdates, "getActivity").mockResolvedValue({ idle: true, reasons: [], checkedAt: "" });
+  try {
+    await start();
+    await openDialog();
+    await settle(5000);
+    const before = asked.mock.calls.length;
+    await settle(10_000);
+    expect(asked.mock.calls.length).toBe(before);
+    h.impl.startRuntimeSetup = async () => current = working();
+    await press("Install runtime");
+    await settle(1000);
+    expect(asked.mock.calls.length).toBe(before + 1);
+    current = ready();
+    await settle(6000);
+    expect(asked.mock.calls.length).toBe(before + 2);
+  } finally { asked.mockRestore(); }
 });

@@ -22,6 +22,7 @@ import pytest
 from nanomuckd import pdks
 from nanomuckd.adapters import NgSpiceAdapter
 from nanomuckd.adapters.cace import CaceAdapter
+from nanomuckd.adapters.drawn_values import PLAIN_LINE, PLAIN_SCRIPT
 from nanomuckd.adapters.monte_carlo import MonteCarloAdapter
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.events import EventHub
@@ -129,15 +130,17 @@ def test_sky130_deck_and_commands_are_the_recorded_ones(tmp_path: Path, corner: 
          "simulation.cir"]]
 
 
-@pytest.mark.parametrize(("variation", "switches"), [
-    ("mismatch", ".param mc_mm_switch=1\n.param mc_pr_switch=0\n"),
-    ("process", ".param mc_mm_switch=0\n.param mc_pr_switch=1\n"),
-    ("combined", ".param mc_mm_switch=1\n.param mc_pr_switch=1\n")])
-def test_sky130_statistics_are_the_recorded_ones(tmp_path: Path, variation: str,
+@pytest.mark.parametrize(("variation", "section", "switches"), [
+    ("mismatch", "tt", ".param mc_mm_switch=1\n.param mc_pr_switch=0\n"),
+    ("process", "mc", ".param mc_mm_switch=0\n.param mc_pr_switch=1\n"),
+    ("combined", "mc", ".param mc_mm_switch=1\n.param mc_pr_switch=1\n")])
+def test_sky130_statistics_are_the_recorded_ones(tmp_path: Path, variation: str, section: str,
                                                  switches: str) -> None:
+    """In the section tt the switch for process spread changes nothing."""
     tools, sample = monte_carlo(tmp_path, SKY130, variation)
+    title, models = SKY130_HEADER.format(corner="tt").splitlines()
     assert (sample / "simulation.cir").read_text(encoding="utf-8") == (
-        SKY130_HEADER.format(corner="tt") + switches + SKY130_NETLIST
+        f"{title}\n{models.removesuffix(' tt')} {section}\n" + switches + SKY130_NETLIST
         + "\n.control\nset wr_vecnames\nset wr_singlescale\nsetseed 695425565\nreset\n"
           "tran 1n 1\nwrdata waveforms.dat v(out)\nquit\n.endc\n.end\n")
     assert (sample / ".spiceinit").read_text(encoding="utf-8") == (
@@ -145,8 +148,8 @@ def test_sky130_statistics_are_the_recorded_ones(tmp_path: Path, variation: str,
     assert [command[0] for command in tools.commands] == ["cp", "env"]
 
 
-def test_sky130_draws_process_spread_at_any_corner(tmp_path: Path) -> None:
-    _, sample = monte_carlo(tmp_path, SKY130, "process", corner="ss")
+def test_sky130_draws_mismatch_at_any_corner(tmp_path: Path) -> None:
+    _, sample = monte_carlo(tmp_path, SKY130, "mismatch", corner="ss")
     assert 'sky130.lib.spice" ss\n.param' in (sample / "simulation.cir").read_text("utf-8")
 
 
@@ -297,14 +300,15 @@ def test_each_missing_compiled_model_stops_the_run_and_names_the_step(tmp_path: 
     with pytest.raises(SimulationFailed) as caught:
         run(NgSpiceAdapter(tools, ProjectService()), project(tmp_path, pdk))
     assert f"compiled model {model} is missing" in str(caught.value)
-    assert f"install-pdk-nodes.sh osdi {pdk}" in str(caught.value)
+    assert "no button that compiles the models. The command stands in the guide" in str(
+        caught.value)
     assert tools.commands == []
 
 
 @pytest.mark.parametrize(("pdk", "absent", "step"), [
     (SKY130, "sky130.lib.spice", "Runtime setup"),
-    (GF180, "smbb000149.ngspice", "install-pdk-nodes.sh gf180mcu"),
-    (SG13G2, "cornerHBT.lib", "install-pdk-nodes.sh ihp-sg13g2"),
+    (GF180, "smbb000149.ngspice", "press How to install"),
+    (SG13G2, "cornerHBT.lib", "press How to install"),
     (SG13CMOS5L, "cornerPNP.lib", "first ASIC build")])
 def test_a_missing_model_file_names_the_step_that_brings_it(tmp_path: Path, pdk: str, absent: str,
                                                             step: str) -> None:
@@ -325,7 +329,7 @@ def test_installation_of_sg13cmos5l_keeps_tiles_and_circuits_apart(tmp_path, mon
 
     state = asyncio.run(pdks.installation(profile, Kit(absent=".osdi")))
     assert state["pinMatches"] and state["missing"] == [] and not state["analogReady"]
-    assert "install-pdk-nodes.sh osdi ihp-sg13cmos5l" in state["detail"]
+    assert "no button that compiles the models" in state["detail"]
     state = asyncio.run(pdks.installation(profile, Kit(absent="cornerPNP.lib")))
     assert state["missing"] == ["model library cornerPNP.lib"] and not state["analogReady"]
     state = asyncio.run(pdks.installation(profile, Kit()))
@@ -348,6 +352,8 @@ def test_statistics_lines_come_after_the_models_and_before_the_circuit(tmp_path:
     (SG13G2, "process", "tt", "supports: tolerance, mismatch"),
     (SG13CMOS5L, "combined", "tt", "supports: tolerance, mismatch"),
     (GF180, "process", "ff", "typical corner only"),
+    (SKY130, "process", "ss", "typical corner only"),
+    (SKY130, "combined", "sf", "typical corner only"),
     ("asap7", "mismatch", "tt", "no analog model support")])
 def test_refused_statistics_start_nothing(tmp_path: Path, pdk: str | None, kind: str, corner: str,
                                           reason: str) -> None:
@@ -371,6 +377,69 @@ def test_samples_outside_their_limits_fail_the_run_and_keep_the_report(tmp_path:
         asyncio.run(MonteCarloAdapter(Tools(), ProjectService()).run(
             job, info, asyncio.Event(), ignore, ignore))
     assert {"monte-carlo.json", "samples.csv"} <= {item.name for item in job.artifacts}
+
+
+class Drawing(Tools):
+    """Xschem writes this netlist."""
+
+    async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+        if "xschem" in command:
+            folder = cwd / command[command.index("--netlist_path") + 1]
+            (folder / f"{Path(command[-1]).stem}.spice").write_text(
+                "** sch_path: a drawing\n" + NETLIST.replace("Rl vdd out 10k",
+                    ".param r=1\nRl vdd out {r} ad=\"expr('1+1')\""), encoding="utf-8")
+        return await super().run(command, cwd, on_output, cancel)
+
+
+def drawn(tmp_path: Path, *, netlist: bool, pdk: str | None = None) -> tuple[Drawing, list, str]:
+    """Two samples of a project with a drawing: the commands, the log and the first sample."""
+    info = project(tmp_path, pdk, monteCarlo={
+        "samples": 2, "seed": 7, "variation": "tolerance",
+        "parameters": {"r": {"distribution": "uniform", "minimum": 1, "maximum": 2}},
+        "measurements": [{"name": "final", "signal": "v(out)"}]},
+        netlist=NETLIST.replace("Rl vdd out 10k", ".param r=9\nRwritten vdd out {r}"))
+    (tmp_path / "top.sch").write_text("v {xschem version=3.4.6}\n", encoding="utf-8")
+    info.descriptor["analog"]["schematic"] = "top.sch"
+    if not netlist:
+        del info.descriptor["analog"]["netlist"]
+    tools, log = Drawing(), []
+
+    async def heard(line: str) -> None:
+        log.append(line)
+
+    asyncio.run(MonteCarloAdapter(tools, ProjectService()).run(
+        Job(id="run", projectRoot=info.root, projectName="p"), info, asyncio.Event(), ignore,
+        heard))
+    sample = tmp_path / ".wafersmith" / "runs" / "run" / "sample-0001" / "bench.cir"
+    return tools, log, sample.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("pdk", [None, SKY130, GF180])
+def test_the_samples_of_a_drawing_come_from_the_drawing(tmp_path: Path, pdk: str | None) -> None:
+    tools, log, sample = drawn(tmp_path, netlist=False, pdk=pdk)
+    exports = [command for command in tools.commands if "xschem" in command]
+    assert len(exports) == 1 and exports[0][-1] == "top.sch"  # once for all samples
+    assert ("--rcfile" in exports[0]) == (pdk is not None)
+    assert "Rl vdd out {r} ad=\"'1+1'\"" in sample and ".param r=1." in sample
+    assert log[0] == "The samples are made from top.sch."
+
+
+def test_a_netlist_beside_a_drawing_is_a_test_of_its_own(tmp_path: Path) -> None:
+    tools, log, sample = drawn(tmp_path, netlist=True)
+    assert not any("xschem" in command for command in tools.commands)
+    assert "Rwritten vdd out {r}" in sample
+    assert log[0] == "The samples are made from bench.cir, not the drawing top.sch."
+
+
+def test_a_drawing_with_missing_symbols_of_the_kit_starts_nothing(tmp_path: Path) -> None:
+    info = project(tmp_path, GF180, monteCarlo={
+        "samples": 1, "seed": 7, "variation": "mismatch",
+        "measurements": [{"name": "final", "signal": "v(out)"}]})
+    info.descriptor["analog"] |= {"schematic": "top.sch", "netlist": None}
+    tools = Tools(absent="xschemrc")
+    with pytest.raises(SimulationFailed, match="is missing"):
+        run(MonteCarloAdapter(tools, ProjectService()), info)
+    assert tools.commands == []
 
 
 class Curves(Tools):
@@ -506,10 +575,19 @@ CACE = ["cace", "sheet.yaml", "--source", "schematic", "--run-path",
         ".wafersmith/runs/run/cace", "--no-progress-bar", "--sequential"]
 
 
-def test_cace_without_a_node_stays_as_it_was(tmp_path: Path) -> None:
+@pytest.fixture(autouse=True)
+def one_case_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The commands below do not depend on the memory that is free on this computer."""
+    monkeypatch.setattr("nanomuckd.adapters.cace.cases_at_once", lambda: (1, "a test"))
+
+
+def test_cace_without_a_node_runs_sky130_without_its_start_up_file(tmp_path: Path) -> None:
     tools = Tools()
     run(CaceAdapter(tools, ProjectService()), datasheet(tmp_path, None))
-    assert tools.commands == [["env", f"PDK_ROOT={ROOT}", "PDK=sky130A", *CACE]]
+    (characterize,) = tools.commands
+    assert characterize[5:] == ["env", f"PDK_ROOT={ROOT}", "PDK=sky130A", *CACE]
+    startup = (tmp_path / characterize[4] / ".spiceinit").read_text(encoding="utf-8")
+    assert startup.split("\n") == ["", PLAIN_LINE, ""]
 
 
 @pytest.mark.parametrize(("pdk", "root", "startup"), [
@@ -549,11 +627,13 @@ def test_the_start_up_folder_reaches_the_tool_as_a_full_path(tmp_path: Path) -> 
     run(CaceAdapter(tools, ProjectService()), datasheet(tmp_path, SKY130))
     words = tools.commands[-1][:5]
     assert BASH is not None
-    shown = subprocess.run([BASH[0], *words[1:], "bash", "-c", 'echo "$SPICE_USERINIT_DIR|$1"',
+    shown = subprocess.run([BASH[0], *words[1:], "bash", "-c",
+                            'echo "$SPICE_USERINIT_DIR|$1|${NANOMUCK_PLAIN_VALUES:0:3}"',
                             "x", "a b"], cwd=tmp_path, capture_output=True, text=True, check=True,
                            env={**os.environ, "PATH": str(Path(BASH[0]).parent)},
                            **background_process_kwargs()).stdout.strip()
-    folder, argument = shown.split("|")
+    folder, argument, script = shown.split("|")
+    assert script == PLAIN_SCRIPT[:3]
     assert folder.startswith("/") and folder.endswith("/.wafersmith/runs/run/init")
     assert argument == "a b"
 

@@ -515,7 +515,7 @@
     },
     {
       "file": "docs/evidence/sbom-daemon-environment.cdx.json",
-      "sha256": "37843569b3b33f8e2fbb0250280cea2c62630db602081b1c2b36331fe60d48ab",
+      "sha256": "5768595516b17e15c0f0efabce92309812758f2447bb17d43d41892a87f65f30",
       "hashing": "lf-normalized",
       "kind": "inventory",
       "entries": [],

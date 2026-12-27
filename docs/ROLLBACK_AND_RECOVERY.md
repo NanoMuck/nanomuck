@@ -123,8 +123,8 @@ runs, the setup record or the Linux environment.
 | Your work in the Learn course, and the IDE preferences (projects folder, theme, recent project, saved layouts) | `%LOCALAPPDATA%\dev.nanomuck.app`, the data folder of the window; the uninstaller's "Delete the application data" box deletes it | Your chips from the course are nowhere else. **Export my work** in the course saves them as one file. The preferences can be set again |
 
 **Where the Linux disk is.** Runtime Setup fills in `%LOCALAPPDATA%\NanoMuck-Linux`
-(`daemon/nanomuckd/readiness.py:1019`), or `C:\NanoMuck\wsl` when that path would be too long
-(`daemon/nanomuckd/readiness.py:1021`), or `NanoMuck\wsl` on a drive with more room. All of them are outside the
+(`daemon/nanomuckd/readiness.py:1081`), or `C:\NanoMuck\wsl` when that path would be too long
+(`daemon/nanomuckd/readiness.py:1083`), or `NanoMuck\wsl` on a drive with more room. All of them are outside the
 folder the app installs into. **The 0.5.0 betas, when the program was called SiliconBench, suggested
 `%LOCALAPPDATA%\SiliconBench\wsl`, which is inside the folder of that program**, and an environment that exists stays where
 it is. Look at the line `installLocation` in `%LOCALAPPDATA%\SiliconBench\runtime-setup.json`. If your Linux
@@ -147,8 +147,8 @@ Work down this list. Steps 1 and 2 only look. Steps 3 to 5 change something, eac
    you which is the first to fix ([FIRST_RUN.md](user-guide/FIRST_RUN.md)). A part that says *Not checked* means a
    check timed out or failed, not that the part is fine.
 2. **Check again** (a part's button) looks only. If every tool answers, it records *ready* in the setup record.
-3. **Resume setup** (in Runtime Setup) is for a setup that was interrupted or needs a restart: finished steps are
-   not repeated destructively ([RUNTIME_SETUP.md](user-guide/RUNTIME_SETUP.md)).
+3. **Resume setup** (in Runtime Setup) is for a setup that was interrupted or needs a restart: what is already
+   installed stays ([RUNTIME_SETUP.md](user-guide/RUNTIME_SETUP.md)).
 4. **Repair the runtime** opens the repair plan: what is wrong, and what fixes it. Four of its fixes run from there after
    you confirm them; the others say what you do ([TROUBLESHOOTING_TOOLS.md](user-guide/TROUBLESHOOTING_TOOLS.md#repair)).
 5. **Repair / verify** in Runtime Setup runs the setup script again. The button is called **Repair (re-run setup)** while
@@ -181,7 +181,7 @@ when you open NanoMuck. **Not built:** setup that goes on without a click.
 What the source guarantees (evidence class S):
 
 * **Opening never rewrites a project file or a lock.** Writes happen on an explicit Save, Apply or Pin, through a
-  temporary file that replaces the old one (`daemon/nanomuckd/projects/service.py:600-627`). When another program or window has
+  temporary file that replaces the old one (`daemon/nanomuckd/projects/service.py:634-661`). When another program or window has
   changed the file since it was read, the editor asks first, and a settings form refuses the save once
   ([T-48](TROUBLESHOOTING.md#t-48-project-settings-changed-on-disk)).
 * **A simulation or an ASIC build copies its inputs into `.wafersmith/runs/<job>/` and works there**; it does
@@ -189,10 +189,10 @@ What the source guarantees (evidence class S):
   generate project files (the chip planner's `chip/generated/*`, a lab's script that regenerates test
   vectors) say so in their own guides.
 * **A failed or cancelled run never passes.** A run that was still going when the service stopped is shown as
-  interrupted, its outcome called unknown (`daemon/nanomuckd/pipeline.py:220-242`; the pipeline's own text is
-  "The daemon stopped during this run; its outcome is unknown." at `daemon/nanomuckd/pipeline.py:1045`).
+  interrupted, its outcome called unknown (`daemon/nanomuckd/pipeline.py:255-261`; the pipeline's own text is
+  "The daemon stopped during this run; its outcome is unknown." at `daemon/nanomuckd/pipeline.py:1185`).
 * **Import never overwrites.** The portable ZIP is imported into a new folder, and a half-done import is removed
-  (`daemon/nanomuckd/design_suite.py:475-537`).
+  (`daemon/nanomuckd/design_suite.py:495-558`).
 * **Uninstalling does not remove the WSL distribution** and the installer never unregisters one
   ([RUNTIME_SETUP.md](user-guide/RUNTIME_SETUP.md)).
 * **A project that this version did not make here from a template runs nothing before you say yes**, once for each folder. A

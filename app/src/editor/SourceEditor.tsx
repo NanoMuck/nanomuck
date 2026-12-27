@@ -1,9 +1,11 @@
-import Editor, { type EditorProps, type Monaco } from "@monaco-editor/react";
+import Editor, { type EditorProps, type Monaco, type OnMount } from "@monaco-editor/react";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useTabLeaves, useTextOnScreen } from "./editorKeys";
 import { modelUri } from "./hdlIndex";
 import { marksAfter, type LineMark } from "./marks";
+import type { ReachedSpan } from "../ide/reachedLines";
+import "../components/reached-lines.css";
 
 /** Which showing of a project the editors belong to: the app raises it each time it puts a project on screen. */
 export const EditorLoad = createContext(0);
@@ -32,7 +34,7 @@ function dropStale(monaco: Monaco, path: string, load: number, text: string) {
 }
 
 /** `path` is the file: without one, files would share a model, and Undo in one would bring another's text. */
-type Props = Omit<EditorProps, "value" | "onChange" | "path"> & { path: string; value: string; onChange: (value: string) => void; /** The cursor came to another line. */ onLine?: (line: number) => void; /** Lines that the last run complains about. */ marks?: readonly LineMark[] };
+type Props = Omit<EditorProps, "value" | "onChange" | "path"> & { path: string; value: string; onChange: (value: string) => void; /** The cursor came to another line. */ onLine?: (line: number) => void; /** Lines that the last run complains about. */ marks?: readonly LineMark[]; /** Lines that the tests did not reach. */ reached?: readonly ReachedSpan[] };
 
 const MARKS = "nanomuck-run"; // the owner: the marks that Monaco makes itself stay
 /** Red or yellow under the whole line, a sign in the scroll bar, F8 goes from one to the next, and the text comes with the mouse. */
@@ -40,6 +42,15 @@ function showMarks(monaco: Monaco, path: string, marks: readonly LineMark[]) {
   const model = monaco.editor.getModel(monaco.Uri.parse(modelUri(path)));
   if (model) monaco.editor.setModelMarkers(model, MARKS, marks.filter(mark => mark.line <= model.getLineCount()).map(mark => ({ startLineNumber: mark.line, endLineNumber: mark.line,
     startColumn: model.getLineFirstNonWhitespaceColumn(mark.line) || 1, endColumn: model.getLineMaxColumn(mark.line), message: mark.text, severity: monaco.MarkerSeverity[mark.severity === "error" ? "Error" : "Warning"] })));
+}
+
+type CodeEditor = Parameters<OnMount>[0];
+/** A bar beside each line that no test reached, whole or broken. A line that was not reached is no mistake: so it is no mark, and F8 passes it by. */
+function showReached(monaco: Monaco, editor: CodeEditor, spans: readonly ReachedSpan[]) {
+  const count = editor.getModel()?.getLineCount() ?? 0;
+  return editor.createDecorationsCollection(spans.filter(({ line }) => line <= count).map(({ line, last, text, part }) => ({ range: new monaco.Range(line, 1, Math.min(last, count), 1),
+    options: { isWholeLine: true, linesDecorationsClassName: part ? "partly-reached-gutter" : "never-reached-gutter", linesDecorationsTooltip: text, hoverMessage: { value: text },
+      overviewRuler: { color: { id: "editorOverviewRuler.warningForeground" }, position: monaco.editor.OverviewRulerLane.Left } } })));
 }
 
 /**
@@ -50,7 +61,7 @@ function showMarks(monaco: Monaco, path: string, marks: readonly LineMark[]) {
  * - Monaco never asks about unusual line terminators: it asks with `window.confirm`, which the desktop window reads as yes,
  *   and the characters are then removed from the text.
  */
-export function SourceEditor({ value, onChange, onLine, marks, path, options, beforeMount, onMount, ...rest }: Props) {
+export function SourceEditor({ value, onChange, onLine, marks, reached, path, options, beforeMount, onMount, ...rest }: Props) {
   const load = useContext(EditorLoad);
   const tabFocusMode = useTabLeaves();
   useTextOnScreen();
@@ -63,6 +74,12 @@ export function SourceEditor({ value, onChange, onLine, marks, path, options, be
   const shown = useRef<readonly LineMark[]>([]), wanted = JSON.stringify(marks ?? []);
   const mark = useCallback((next: readonly LineMark[]) => { shown.current = next; if (monacoRef.current) showMarks(monacoRef.current, latest.current.path, next); }, []);
   useEffect(() => mark(JSON.parse(wanted) as LineMark[]), [mark, wanted, path, load]);
+  const editorRef = useRef<CodeEditor | null>(null), unreached = useRef<readonly ReachedSpan[]>([]), bars = useRef<{ clear: () => void } | null>(null), spans = JSON.stringify(reached ?? []);
+  const bar = useCallback((next: readonly ReachedSpan[]) => {
+    unreached.current = next; bars.current?.clear();
+    bars.current = next.length && editorRef.current && monacoRef.current ? showReached(monacoRef.current, editorRef.current, next) : null;
+  }, []);
+  useEffect(() => bar(JSON.parse(spans) as ReachedSpan[]), [bar, spans, path, load]);
   return <Editor
     {...rest}
     key={load}
@@ -80,6 +97,8 @@ export function SourceEditor({ value, onChange, onLine, marks, path, options, be
       note();
       editor.onDidChangeModel(note);
       mark(shown.current);
+      editorRef.current = editor; bars.current = null;
+      bar(unreached.current);
       editor.onDidChangeModelContent(({ changes }) => { if (shown.current.length) mark(marksAfter(shown.current, changes)); });
       if (onLine) {
         let line = 0;

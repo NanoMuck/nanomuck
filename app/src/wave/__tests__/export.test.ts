@@ -161,6 +161,11 @@ describe("W6-A5 PNG export", () => {
     expect(sheet!.images).toEqual([[512, 44], [512, 44]]);
     expect([wave!.width, wave!.height, over!.width]).toEqual([800, 184, 800]);
     expect(over!.written.join(" ")).toContain("Failure");
+    // A bus drawn as a curve has its height and its range in the picture as well.
+    made.length = 0;
+    const curve = await digitalPng({ ...input, views: viewsOf(m, [signal("top.clk"), { type: "signal", path: "top.count", curve: "steps", height: 96 }]), cursors: { ...input.cursors, a: null } });
+    expect(curve.height).toBe((22 + 28 + 32 + 96) * 2);
+    expect(made[0]!.written).toEqual(["counter.vcd 0 s to 200 ns", "clk", "count [3:0]", "11", "1"]);
     const bare = await digitalPng({ ...input, caption: null, waveWidth: 9000 });
     expect(bare).toMatchObject({ width: PNG_MAX_SIDE, height: (28 + 2 * 32) * 2, cut: true });
   });

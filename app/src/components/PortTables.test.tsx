@@ -57,11 +57,24 @@ async function saved(): Promise<Verification> {
 }
 
 describe("Times outside the chip", () => {
+  it("shows the times of a port whose name every object has already", async () => {
+    const ports = [port("clk", "input"), port("constructor", "input"), port("toString", "input")];
+    await open(owner({ constraints: { ioDelays: { constructor: { minNs: 1, maxNs: 3 } } } }), answer({ ports }));
+    expect([field("Min in ns, constructor").value, field("Max in ns, constructor").value]).toEqual(["1", "3"]);
+    expect([field("Min in ns, toString").value, held()]).toEqual(["", ""]);
+  });
+  it("says that saved times of such a port are no numbers", async () => {
+    await open(owner({ constraints: { ioDelays: { constructor: { minNs: "1", maxNs: 3 } } } }), answer({ ports: [port("clk", "input"), port("constructor", "input")] }));
+    expect(held()).toContain("constructor: Its two times are no numbers.");
+  });
   it("has a row for each port of the design, without the clock, and fills all inputs with one press", async () => {
     await open(owner({ constraints: { ioDelays: {} } }));
     const rows = [...table("Times outside the chip")!.querySelectorAll("tbody tr")].map(row => [...row.querySelectorAll("th,td")].slice(0, 3).map(cell => cell.textContent));
     expect(rows).toEqual([["The same for all inputs", "", ""], ["sys_rst", "1", "Input"], ["din", "16", "Input"], ["dout", "16", "Output"]]);
     expect(page()).toContain("Usual start values: 0 and 20 % of the clock period, here 2 ns.");
+    expect(page()).not.toContain("a new value arrives Min to Max after the edge");
+    await press("About Min and Max");
+    expect(page()).toContain("Inputs: a new value arrives Min to Max after the edge.");
     expect(field("Max in ns, all inputs").value).toBe("2");
     await write("Min in ns, all inputs", "0,2");
     await press("Fill in all inputs");
@@ -182,6 +195,8 @@ describe("Clock of each input", () => {
     await open(owner({ cdc: { inputDomains: {} } }));
     expect([...table("Clock of each input")!.querySelectorAll("tbody th")].map(cell => cell.textContent)).toEqual(["sys_rst", "din"]);
     expect([...field<HTMLSelectElement>("Clock of din").options].map(option => option.textContent)).toEqual(["Not chosen", "clk", "No clock (asynchronous)"]);
+    await press("About an input without a clock");
+    expect(page()).toContain("for example a button: the check then looks for a synchronizer behind it.");
     await press("All inputs follow clk"); await write("Clock of sys_rst", "async");
     expect((await saved()).cdc!.inputDomains).toEqual({ sys_rst: "async", din: "clk" });
     await write("Clock of din", "");

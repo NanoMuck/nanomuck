@@ -34,7 +34,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from fastapi import HTTPException
+
 from nanomuckd.resource_files import shipped_file
+from nanomuckd.runtime.base import NoAnswer, ToolAnswer
 
 PDK_ASSETS = Path("targets") / "pdks"
 OWN_TOOLCHAIN_SCRIPT = "ll-run.sh"
@@ -78,16 +81,30 @@ class Analog:
     include: str | None = None  # extra .include before the model files
     spinit: str | None = None  # startup file copied into each run as .spiceinit
     xschemrc: str | None = None
+    # What Xschem is told for a drawing that a layout is compared with. The symbols of SKY130 have
+    # a form of their own for Netgen. Those of GF180MCU have one too, but it writes transistors as
+    # M..., and Netgen then finds no part of the layout (X...) in it.
+    block_form: str = "set top_is_subckt 1"
     needs_osdi: tuple[str, ...] = ()  # compiled Verilog-A models the spinit loads
     # Statistics of the kit that work here: kind -> lines to write after the model files.
     variation: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # Transistors and resistors take part in mismatch only when their own line says this.
     # None: every device does.
     mismatch_mark: str | None = None
+    # The transistor that is fast in the corner sf; in fs it is the other one. "p" is measured for
+    # GF180MCU, and read for IHP in cornerMOSlv.lib: a thinner oxide of the p transistor.
+    fast_in_sf: str = "p"
+    # What a person can take when the section for process spread knows only some sizes.
+    process_sizes: str = ""
 
     @property
     def corners(self) -> tuple[str, ...]:
         return tuple(self.model_files[0].corners)
+
+    @property
+    def fast_transistor(self) -> dict[str, str]:
+        """Which transistor, n or p, is the fast one in each mixed corner."""
+        return {"sf": self.fast_in_sf, "fs": "p" if self.fast_in_sf == "n" else "n"}
 
 
 @dataclass(frozen=True)
@@ -148,6 +165,8 @@ class Magic:
     program: str = "magic"
     version: str | None = None  # None: the runtime's own, which says it itself
     warning: str | None = None  # for the person who draws
+    # What it said when it was asked for its version. The one who starts it need not ask again.
+    answer: ToolAnswer | None = field(default=None, compare=False)
 
     @property
     def newer(self) -> bool:
@@ -187,6 +206,7 @@ class Node:
             "librelanePin": self.librelane_pin, "defaultScl": self.default_scl,
             "scls": list(self.scls), "supplies": self.supplies,
             "analogCorners": sorted(self.analog.corners) if self.analog else [],
+            "fastTransistor": self.analog.fast_transistor if self.analog else {},
             "domains": {name: {"status": d.status, "detail": d.detail}
                         for name, d in self.domains.items()},
             "notes": list(self.notes),
@@ -204,8 +224,17 @@ NODES: dict[str, Node] = {
         default_scl="sky130_fd_sc_hd", scls=("sky130_fd_sc_hd", "sky130_fd_sc_hvl"),
         supplies="1.8 V core, 3.3 V I/O", core_volts=1.8,
         analog=Analog(  # recorded runs; one file holds every device
-            model_files=(ModelFile("libs.tech/ngspice/sky130.lib.spice", _transistors("tt")),),
+            # The switch for process spread works in the section mc only: in tt every sample is the
+            # same. mc has every transistor, but one model for each size that was measured, where
+            # tt has ranges.
+            model_files=(ModelFile("libs.tech/ngspice/sky130.lib.spice", _transistors("tt"),
+                                   process="mc"),),
+            # Against tt, sf gives n transistors 14 % more current and p transistors 32 % less.
+            fast_in_sf="n",
+            process_sizes="Take w 1, 3, 5 or 7 (the width of one finger) and l 0.5 or 1; the usual "
+                          "1.8 V transistors have it with l 0.15, too.",
             spinit="libs.tech/ngspice/spinit", xschemrc="libs.tech/xschem/xschemrc",
+            block_form="set lvs_netlist 1",
             variation={
                 "mismatch": (".param mc_mm_switch=1", ".param mc_pr_switch=0"),
                 "process": (".param mc_mm_switch=0", ".param mc_pr_switch=1"),
@@ -507,17 +536,19 @@ async def magic_for(pdk: str, runtime: Any) -> Magic:
         # is. Should it answer before the run starts, the run must not hide which Magic it takes.
         return replace(own, warning=newer.warning if newer else None)
     if named:
-        version = await runtime.tool_version("magic")
+        answer = await runtime.tool_answer("magic")
+        version = answer.version if answer.state == "ready" else None
         old = newer is not None and newer.faulty in (version or "")
-        return replace(own, version=version, warning=newer.warning if old else None)
+        return replace(own, version=version, warning=newer.warning if old else None,
+                       answer=answer)
     if runtime.project_wish("magic") in (None, newer.version):
         kit_file = f"{newer.kit}/{pdk}/{profile.physical.magicrc}"
         there, _ = await runtime.look([newer.program, kit_file], [], [])
         if {newer.program, kit_file} <= there:
             return Magic(kit_file, newer.kit, newer.program, newer.version)
-    if newer.faulty in (await runtime.own_version("magic") or ""):
-        return replace(own, warning=newer.warning)
-    return own
+    answer = await runtime.own_answer("magic")
+    return replace(own, warning=newer.warning if newer.faulty in (answer.version or "") else None,
+                   answer=answer if runtime.project_wish("magic") is None else None)
 
 
 def own_toolchain_command(profile: Node, *arguments: str,
@@ -617,7 +648,8 @@ def check_variation(pdk: str | None, variation: str, corner: str) -> None:
     if (variation != "mismatch" and corner != "tt"
             and any(models.process for models in analog.model_files)):
         raise ValueError(f"{profile.title} draws process spread around the typical corner only: "
-                         f"set analog.corner to tt (it is {corner}).")
+                         "choose Typical (tt) as PDK corner in Analysis settings "
+                         f"(it is {corner}).")
 
 
 def unmarked_mismatch(pdk: str, netlist: str) -> str | None:
@@ -688,22 +720,25 @@ async def missing_analog_files(pdk: str, runtime: Any, *,
                                schematic: bool = False) -> dict[str, str]:
     """The entries of ``analog_requirements`` that are not in the runtime."""
     required = analog_requirements(pdk, pdk_root(pdk, runtime), schematic=schematic)
-    found = await asyncio.gather(*(runtime.path_is_file(path) for path in required.values()))
-    return {label: path for (label, path), there in zip(required.items(), found, strict=True)
-            if not there}
+    there, _ = await runtime.look([*required.values()], [], [])
+    return {label: path for label, path in required.items() if path not in there}
 
 
 def install_hint(profile: Node, label: str = "") -> str:
-    """How to get a missing file of an installable node; ``label`` as in ``analog_requirements``."""
-    script = "runtime/linux/install-pdk-nodes.sh"
+    """How to get a missing file of an installable node; ``label`` as in ``analog_requirements``.
+
+    For a person who has only the installed program: no button installs these two kits or compiles
+    the models, but the page with the commands (docs/PDKS.md) opens in the window."""
     if label.startswith("compiled model"):
-        return (f"Compile the PDK's Verilog-A models with OpenVAF: {script} osdi {profile.id} "
-                "(see docs/PDKS.md).")
+        return ("NanoMuck has no button that compiles the models. The command stands in the "
+                "guide: search (Ctrl+Shift+P) for First run guide, press All pages, and open "
+                "Process nodes (PDKs).")
     if profile.toolchain:
-        return "The first ASIC build on this node downloads the PDK (see docs/PDKS.md)."
+        return "The first ASIC build on this node downloads the PDK."
     if profile.family == "sky130":
         return "Install the PDK in Runtime setup."
-    return f"Install the PDK: {script} {profile.family} (see docs/PDKS.md)."
+    return ("NanoMuck has no button that installs this kit. The commands stand in the guide: "
+            "search (Ctrl+Shift+P) for Process nodes, open All details, and press How to install.")
 
 
 def physical_files(pdk: str, runtime: Any) -> dict[str, str]:
@@ -757,6 +792,12 @@ class _Looked:
             return path in self._there
         return await self._runtime.path_is_dir(path)
 
+    async def look(self, files: list[str], folders: list[str],
+                   texts: list[str]) -> tuple[set[str], dict[str, str]]:
+        if self._asked.issuperset([*files, *folders, *texts]):
+            return self._there, self._texts
+        return await self._runtime.look(files, folders, texts)
+
     async def read_text(self, path: str, limit: int = 65536) -> str | None:
         if path in self._asked:
             return self._texts.get(path)
@@ -785,19 +826,27 @@ async def _look_up(profiles: list[Node], runtime: Any) -> Any:
 
 
 async def installations(runtime: Any) -> list[dict[str, Any]]:
-    """``installation`` of every node, in the order of NODES."""
-    runtime = await _look_up(list(NODES.values()), runtime)
-    return [await installation(profile, runtime) for profile in NODES.values()]
+    """``installation`` of every node, in the order of NODES, for the window: without an answer it
+    shows the reason with "Try again", and no list in which every kit is missing."""
+    try:
+        runtime = await _look_up(list(NODES.values()), runtime)
+        return [await installation(profile, runtime) for profile in NODES.values()]
+    except NoAnswer as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
 
 
 async def installation(profile: Node, runtime: Any) -> dict[str, Any]:
-    """What of a node is installed in the runtime, and whether it matches the LibreLane pin."""
+    """What of a node is installed in the runtime, and whether it matches the LibreLane pin.
+    ``NoAnswer`` when nobody can say it now."""
     if not isinstance(runtime, _Looked):
         runtime = await _look_up([profile], runtime)
     root = pdk_root(profile.id, runtime)
     base = f"{root}/{profile.id}"
     status = getattr(runtime, "status", None)
-    available = status is None or (await asyncio.to_thread(status)).status == "available"
+    now = status and await asyncio.to_thread(status)
+    if now and now.status == "unknown" and profile.librelane_pin is not None:
+        raise NoAnswer(now.detail)
+    available = now is None or now.status == "available"
     if profile.librelane_pin is None or not available:
         return {"installed": False, "pdkRoot": root, "sourceCommits": [],
                 "pinMatches": None, "scls": {}, "analogReady": False, "missing": [],
@@ -830,7 +879,9 @@ async def installation(profile: Node, runtime: Any) -> dict[str, Any]:
         detail = (f"Not downloaded yet. The first build downloads it with its own LibreLane "
                   f"{profile.toolchain.librelane} ({profile.toolchain.download}).")
     elif not installed:
-        detail = f"Not installed at {base}. See docs/PDKS.md to enable it with ciel."
+        detail = f"Not installed at {base}. " + (
+            install_hint(profile) if profile.family == "sky130" else
+            "No button installs it: How to install opens the page with the commands.")
     elif missing:
         detail = "Installed; missing " + ", ".join(missing) + "."
     elif uncompiled:

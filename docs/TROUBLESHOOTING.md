@@ -16,7 +16,7 @@ How this page was made and what was checked stands at its end: [About this page]
 | *NanoMuck's service does not answer* | The window cannot talk to the program in the background | Wait a minute, then press **Retry** in the status bar ([T-01](#t-01-cannot-reach-the-nanomuck-service)) |
 | *Windows says the publisher is unknown* | The installer is not signed | Compare the file with the published checksum; never turn off Windows security ([T-53](#t-53-windows-says-the-publisher-is-unknown)) |
 | *Hardware virtualization is off* | Linux cannot start on this PC yet | Turn on Intel VT-x or AMD SVM in the settings of the PC's firmware ([T-09](#t-09-hardware-virtualization-is-off)) |
-| *Setup needs at least 20 GB free* | The drive is too full for the Linux environment | Free some space, or choose another drive ([T-10](#t-10-not-enough-free-disk-space)) |
+| *Setup needs at least 20 GB free* (22 or 25 GB when Windows is on that drive too) | The drive is too full for the Linux environment, or the drive of Windows is too full for WSL | Free some space on the drive that is named; for the Linux disk you can also choose another drive ([T-10](#t-10-not-enough-free-disk-space)) |
 | *Windows has to restart* | Windows turned on a part that needs a restart | Choose **Restart**, not **Shut down**, then open NanoMuck again ([T-16](#t-16-windows-has-to-restart)) |
 | *Runtime setup failed* | One step of the setup stopped | Read the log in **Runtime Setup**, repair the cause, choose **Resume setup** ([T-19](#t-19-runtime-setup-failed)) |
 | *Installed, not verified* | The Linux tools are there, but nobody has checked them | Choose **Verify** ([T-20](#t-20-installed-but-not-verified)) |
@@ -105,7 +105,7 @@ then warnings and errors. If the dialog says that the service stopped and names 
 diagnostics bundle is made by the service, so it cannot be saved while the service is down: attach this file instead.
 Requests are not listed in it and the secrets of terminals are blanked, but an error message can name a file or folder,
 so read it before you send it. The dialogs are tested in source only, not yet on an installed app. Source:
-`app/src/api/endpoints.ts:19`; `daemon/nanomuckd/__main__.py:80`; `src-tauri/src/launch_trust.rs:977`;
+`app/src/api/endpoints.ts:19`; `daemon/nanomuckd/__main__.py:82`; `src-tauri/src/launch_trust.rs:977`;
 `src-tauri/src/launch_trust.rs:1022`.
 
 ### T-02: Blocked, Background service
@@ -119,7 +119,7 @@ part of the readiness panel then reads *Not checked*.
 after the window closes. If it still stays, run the newest installer (it replaces the window and the service
 together); your projects and recorded runs are kept.
 
-**Evidence:** the readiness panel and the log in T-01. Source: `app/src/ide/readiness.ts:209`.
+**Evidence:** the readiness panel and the log in T-01. Source: `app/src/ide/readiness.ts:228`.
 
 ### T-03: The window never opens or stays blank
 
@@ -137,7 +137,7 @@ service alone does not keep the window from opening.
 3. Look for the file: `%LOCALAPPDATA%\NanoMuck\nanomuckd.exe`.
 
 **Evidence:** the install folder. The dialog is tested in source only, not yet on an installed app. Source:
-`src-tauri/src/launch_trust.rs:1051`; `src-tauri/src/lib.rs:126`; `src-tauri/src/main.rs:2`.
+`src-tauri/src/launch_trust.rs:1051`; `src-tauri/src/lib.rs:143`; `src-tauri/src/main.rs:2`.
 
 ### T-04: The window and the service are different builds
 
@@ -172,8 +172,8 @@ your projects and recorded runs are kept. Without a restart:
 4. Reopen the app.
 
 **Evidence:** the readiness panel's app part lists both versions and builds. The dialog is tested in source only, not
-yet on an installed app. Source: `daemon/nanomuckd/readiness.py:443`; `src-tauri/src/launch_trust.rs:998`;
-`src-tauri/src/lib.rs:20`.
+yet on an installed app. Source: `daemon/nanomuckd/readiness.py:447`; `src-tauri/src/launch_trust.rs:998`;
+`src-tauri/src/lib.rs:21`.
 
 ### T-05: The installer says the service is still running
 
@@ -242,27 +242,33 @@ stops with `Virtualization is turned off in this PC's firmware`, or, after a res
 PC** again, or **Resume setup**.
 
 **Evidence:** the check line shows its basis (for example "a hypervisor is running"). Source:
-`daemon/nanomuckd/readiness.py:1120`; `daemon/nanomuckd/runtime/setup.py:40`;
+`daemon/nanomuckd/readiness.py:1171`; `daemon/nanomuckd/runtime/setup.py:54`;
 `runtime/windows/setup-wsl.ps1:228`.
 
 ### T-10: Not enough free disk space
 
-**You see:** `Setup needs at least` 20 GB `free and this drive has` less.
+**You see:** `Setup needs at least` 20 GB free and a drive that has less, or for the drive of Windows `and setup needs at least`
+5 GB there, or `has too little free space` with the letter of the drive. A setup that did not start for this reason says
+`alone needs more than that.`
 
-**It means:** The drive holding the Linux disk is too full. 20 GB is the measured size (about 17.6 GB) rounded up; 40 GB
-is recommended. How much setup needs while it downloads was **never measured**, so a drive near 20 GB can still run
-out.
+**It means:** The drive holding the Linux disk is too full, or the drive of Windows is. 20 GB for the Linux disk is the
+measured size (about 17.6 GB) rounded up; 40 GB is recommended. How much setup needs while it downloads was **never
+measured**, so a drive near 20 GB can still run out. The drive of Windows needs 5 GB besides that, or 2 GB when WSL is
+there already, also when the Linux disk is on another drive.
 
-**Try:** Free space or choose a roomier drive (the check suggests one). To look:
+**Try:** Free space on the drive that is named. For the Linux disk you can also choose a roomier drive (the check suggests
+one); for the drive of Windows that does not help. To look:
 
 ```powershell
-Get-PSDrive C
+Get-PSDrive C, D
 ```
 
-If setup stops for lack of space, free space and choose **Resume setup**.
+If setup stops for lack of space, free space and choose **Resume setup**. When WSL is not there yet and the drive of
+Windows has less room than WSL alone takes (1.1 GB), setup does not start at all, also not with **Install anyway**.
 
-**Evidence:** the line "How the disk minimum was worked out" in the panel. Source: `daemon/nanomuckd/readiness.py:1193`;
-`daemon/nanomuckd/readiness.py:97`.
+**Evidence:** the line "How the disk minimum was worked out" in the panel. Source: `daemon/nanomuckd/readiness.py:1263`;
+`daemon/nanomuckd/readiness.py:1337`; `daemon/nanomuckd/readiness.py:114`; `daemon/nanomuckd/runtime/stops.py:100`;
+`daemon/nanomuckd/runtime/setup.py:451`.
 
 ### T-11: The folder path for the Linux disk is too long
 
@@ -273,7 +279,7 @@ WSL adds).
 
 **Try:** Use a short folder such as `C:\NanoMuck\wsl`.
 
-**Evidence:** the check line shows the character count. Source: `daemon/nanomuckd/readiness.py:1150`.
+**Evidence:** the check line shows the character count. Source: `daemon/nanomuckd/readiness.py:1197`.
 
 ### T-12: The project path would be too long
 
@@ -285,20 +291,23 @@ misleading "file not found". Builds add their own depth under `.wafersmith`.
 **Try:** Create the project in a short folder such as `C:\chips` instead of the one that is filled in, or give it a shorter
 name. **Create this folder** makes `C:\chips` when it does not exist yet.
 
-**Evidence:** the message gives the needed length. Source: `daemon/nanomuckd/projects/service.py:257`.
+**Evidence:** the message gives the needed length. Source: `daemon/nanomuckd/projects/service.py:267`.
 
 ### T-13: The folder is not empty
 
-**You see:** `That folder is not empty.` (also `The selected install location must be empty`). The setup script itself
+**You see:** The folder is named, and that it `is not empty`, or `There is already a Linux disk in the folder`. The setup script itself
 says `is not empty and the NanoMuck Linux environment is not installed there` and names the folder.
 
-**It means:** The Linux-disk folder must be empty, or already belong to the managed distribution. Setup never deletes
-what is in a folder.
+**It means:** The Linux disk needs a new or an empty folder. Setup never deletes what is in a folder. A setup that was cut off can
+leave the file `ext4.vhdx` there.
 
-**Try:** Choose an empty or new folder. A download that was cut off can leave a file there too.
+**Try:** Leave the folder as it is and choose a new one; the check names one that works. Do not empty it: the program NanoMuck
+itself, or another Linux system, can be in it. After a setup that stopped, the check can say instead that WSL has not
+said yet whether the disk is the one of NanoMuck. Then go on with setup: it asks WSL first, and uses the disk only when it
+is its own.
 
-**Evidence:** the check line. Source: `daemon/nanomuckd/readiness.py:1159`; `daemon/nanomuckd/runtime/setup.py:408`;
-`runtime/windows/setup-wsl.ps1:254`.
+**Evidence:** the check line. Source: `daemon/nanomuckd/runtime/drives.py:224`; `daemon/nanomuckd/readiness.py:1204`;
+`runtime/windows/setup-wsl.ps1:262`.
 
 ### T-14: The drive is a network share or not NTFS
 
@@ -309,8 +318,8 @@ environment disappears when it is unplugged.
 
 **Try:** Choose a folder on a drive inside this PC.
 
-**Evidence:** the check line names the drive type. Source: `daemon/nanomuckd/readiness.py:1141`;
-`daemon/nanomuckd/readiness.py:1169`.
+**Evidence:** the check line names the drive type. Source: `daemon/nanomuckd/readiness.py:1216`;
+`daemon/nanomuckd/readiness.py:1188`.
 
 ### T-15: A drive root or a relative path
 
@@ -321,7 +330,7 @@ environment disappears when it is unplugged.
 **Try:** Enter a full path to a folder, such as `C:\NanoMuck\wsl`.
 
 **Evidence:** the error shown in Runtime Setup. Source: `runtime/windows/setup-wsl.ps1:206`;
-`daemon/nanomuckd/runtime/setup.py:400`.
+`daemon/nanomuckd/runtime/setup.py:410`.
 
 ### T-16: Windows has to restart
 
@@ -334,12 +343,12 @@ setup.
 **Try:** Restart Windows: choose **Restart**, not **Shut down** (with fast startup on, *Shut down* does not count as a
 restart). Open NanoMuck again: Runtime Setup opens once and says `Windows has restarted. Choose Resume setup to continue.`
 While you type or have a dialog open, the message `Windows has restarted: runtime setup can go on.` offers it instead.
-Setup does **not** go on by itself. Finished steps are not repeated destructively. Setup normally asks for one restart.
+Setup does **not** go on by itself. What is already installed stays. Setup normally asks for one restart.
 It can ask again when Windows itself still has a restart pending. If WSL still does not work after the restart, it says
 `Windows has restarted, but WSL still does not work` and what WSL says.
 
-**Evidence:** the setup record's status `reboot_required`. Source: `daemon/nanomuckd/readiness.py:548`;
-`runtime/windows/setup-wsl.ps1:236`; `runtime/windows/setup-wsl.ps1:232`; `app/src/App.tsx:1796`.
+**Evidence:** the setup record's status `reboot_required`. Source: `daemon/nanomuckd/readiness.py:575`;
+`runtime/windows/setup-wsl.ps1:236`; `runtime/windows/setup-wsl.ps1:232`; `app/src/App.tsx:1980`.
 
 ### T-17: Administrator approval was declined
 
@@ -365,8 +374,8 @@ since the last line was written or nothing was written for 30 minutes. So the ap
 
 **Try:** Choose **Resume setup**. A very long silent step after a service restart can be called interrupted too early.
 
-**Evidence:** the record's `updatedAt`. Source: `daemon/nanomuckd/runtime/setup.py:303`;
-`daemon/nanomuckd/runtime/setup.py:27`.
+**Evidence:** the record's `updatedAt`. Source: `daemon/nanomuckd/runtime/setup.py:295`;
+`daemon/nanomuckd/runtime/setup.py:41`.
 
 ### T-19: Runtime setup failed
 
@@ -380,7 +389,7 @@ last lines of the log and quotes the line it is based on. Without such a line th
 **Resume setup**. For a WSL that is too old, run `wsl --update` in a terminal first. For downloads behind a proxy see T-23.
 
 **Evidence:** `runtime-setup.json`; the log in Runtime Setup. Source: `runtime/windows/setup-wsl.ps1:261`; `runtime/windows/setup-wsl.ps1:307`;
-`runtime/windows/setup-wsl.ps1:169`; `runtime/windows/setup-wsl.ps1:30`; `daemon/nanomuckd/runtime/setup.py:462`.
+`runtime/windows/setup-wsl.ps1:169`; `runtime/windows/setup-wsl.ps1:30`; `daemon/nanomuckd/runtime/setup.py:472`.
 
 ### T-20: Installed but not verified
 
@@ -396,8 +405,8 @@ the repair plan, which says what is wrong and what fixes it. Missing tools are i
 tools were verified (the repair plan always uses that name) and **Resume setup** after a setup that failed. The entries
 below that name **Repair the runtime** mean this way.
 
-**Evidence:** the tool list with each tool's printed version. Source: `daemon/nanomuckd/runtime/setup.py:35`;
-`daemon/nanomuckd/readiness.py:599`.
+**Evidence:** the tool list with each tool's printed version. Source: `daemon/nanomuckd/runtime/setup.py:49`;
+`daemon/nanomuckd/readiness.py:631`.
 
 ### T-21: Protections for large builds are missing
 
@@ -414,7 +423,7 @@ wsl -d NanoMuck -- cat /proc/swaps
 wsl -d NanoMuck -- cat /etc/systemd/system.conf.d/siliconbench.conf
 ```
 
-**Evidence:** the two lines in the runtime part's details. Source: `daemon/nanomuckd/readiness.py:613`;
+**Evidence:** the two lines in the runtime part's details. Source: `daemon/nanomuckd/readiness.py:640`;
 `daemon/nanomuckd/toolchain.py:89`; `runtime/windows/provision-eda.sh:79`.
 
 ### T-22: Less memory than the largest tutorial asks for
@@ -434,8 +443,8 @@ That stops **every** WSL distribution: save work and let builds finish first. Ra
 (about 1.8 GB per DRC worker on the large GF180 design) and can make a run slower or killed:
 [BUILD_PERFORMANCE.md](BUILD_PERFORMANCE.md).
 
-**Evidence:** the check line shows installed memory and the limit WSL gets. Source: `daemon/nanomuckd/readiness.py:1225`;
-`daemon/nanomuckd/readiness.py:1227`; `docs/BUILD_PERFORMANCE.md:15`.
+**Evidence:** the check line shows installed memory and the limit WSL gets. Source: `daemon/nanomuckd/readiness.py:1295`;
+`daemon/nanomuckd/readiness.py:132`; `docs/BUILD_PERFORMANCE.md:15`.
 
 ### T-23: A proxy is configured
 
@@ -448,7 +457,7 @@ The check sees only proxy *environment variables* (shown without user names or p
 **Try:** Allow the hosts listed in [FIRST_RUN.md](user-guide/FIRST_RUN.md#proxies-and-restricted-networks) and keep WSL's
 `autoProxy` on. **Not tested behind a proxy.**
 
-**Evidence:** the check line. Source: `daemon/nanomuckd/readiness.py:1247`.
+**Evidence:** the check line. Source: `daemon/nanomuckd/readiness.py:1317`.
 
 ### T-24: An untested Windows or processor
 
@@ -461,8 +470,8 @@ run WSL2 but is untested; older builds, ARM and Server are not supported.
 
 **Try:** Use Windows 11 x64, or continue at your own risk. See [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
 
-**Evidence:** the check line shows the build number. Source: `daemon/nanomuckd/readiness.py:1079`;
-`daemon/nanomuckd/readiness.py:1063`; `daemon/nanomuckd/readiness.py:1069`; `daemon/nanomuckd/readiness.py:1074`.
+**Evidence:** the check line shows the build number. Source: `daemon/nanomuckd/readiness.py:1131`;
+`daemon/nanomuckd/readiness.py:1115`; `daemon/nanomuckd/readiness.py:1121`; `daemon/nanomuckd/readiness.py:1126`.
 
 ### T-25: The managed Linux distribution is not installed
 
@@ -478,7 +487,7 @@ Your projects are not affected. To see what WSL has:
 wsl -l -v
 ```
 
-**Evidence:** `wsl -l -v` lists the distributions. Source: `daemon/nanomuckd/runtime/wsl.py:305`.
+**Evidence:** `wsl -l -v` lists the distributions. Source: `daemon/nanomuckd/runtime/wsl.py:349`.
 
 ### T-26: The distribution is gone although setup said ready
 
@@ -490,7 +499,7 @@ is no longer believed.
 **Try:** Choose **Install runtime** into a new empty folder. Never unregister the distribution as routine cleanup: it
 holds the tools and the PDK.
 
-**Evidence:** the setup record against `wsl -l -v`. Source: `daemon/nanomuckd/runtime/setup.py:229`.
+**Evidence:** the setup record against `wsl -l -v`. Source: `daemon/nanomuckd/runtime/setup.py:218`.
 
 ### T-27: Cannot map a Windows path into WSL
 
@@ -501,7 +510,7 @@ is a network share, or WSL has stopped.
 
 **Try:** Keep the project on a local drive. Choose **Check again** in the readiness panel.
 
-**Evidence:** the path in the message. Source: `daemon/nanomuckd/runtime/wsl.py:451`.
+**Evidence:** the path in the message. Source: `daemon/nanomuckd/runtime/wsl.py:556`.
 
 ### T-28: Runtime setup is already running
 
@@ -511,24 +520,26 @@ is a network share, or WSL has stopped.
 
 **Try:** Choose **Watch progress**. If nothing has changed for 30 minutes, see T-18.
 
-**Evidence:** the setup record's progress. Source: `daemon/nanomuckd/runtime/setup.py:413`.
+**Evidence:** the setup record's progress. Source: `daemon/nanomuckd/runtime/setup.py:425`.
 
 ## 3. Simulations and builds
 
 ### T-29: LibreLane is not available
 
-**You see:** A build will not start: `LibreLane is not available. Install it from Setup and health.`
+**You see:** A build will not start: LibreLane `was not found.` `Install it from Setup and health.`
 
-**It means:** The build tool is not found in the Linux environment.
+**It means:** The build tool is not found in the Linux environment. When a tool `gave no answer` instead, nothing is
+missing: Linux may be busy. NanoMuck has asked several times by then. Try again.
 
 **Try:** Open the readiness panel, its **tools** part: it names what is missing. Choose **Repair the runtime**.
 
-**Evidence:** the tools part lists each tool's version or "not found". Source: `daemon/nanomuckd/adapters/librelane.py:211`.
+**Evidence:** the tools part lists each tool's version or "not found". Source: `daemon/nanomuckd/tool_ready.py:35`.
 
 ### T-30: The process kit (PDK) is missing
 
 **You see:** `LibreLane is ready, but` the PDK `was not found under` its folder. In the process-node list (command palette, **Process
-nodes (PDKs)**), the same case reads `Not installed at` a folder, then `See docs/PDKS.md to enable it with ciel.`
+nodes (PDKs)**), the same case reads `Not installed at` a folder, then `Install the PDK in Runtime setup.` or
+`No button installs it: How to install opens the page with the commands.`
 
 **It means:** The process kit the project uses is not installed in the Linux environment. SKY130 is installed by setup if
 ticked; GF180MCU and IHP SG13G2 are optional downloads (583 MB and 407 MB). IHP SG13CMOS5L is downloaded by the first
@@ -538,7 +549,8 @@ build that uses it, so for that one the panel says `Not downloaded yet` and you 
 [PDKS.md](PDKS.md#installing-gf180mcu-and-ihp-sg13g2). Check the project's `asic.pdk`.
 
 **Evidence:** the PDK part of the readiness panel lists the pinned and installed revisions. Source:
-`daemon/nanomuckd/adapters/librelane.py:221`; `daemon/nanomuckd/pdks.py:823`.
+`daemon/nanomuckd/adapters/librelane.py:276`; `daemon/nanomuckd/pdks.py:882`;
+`daemon/nanomuckd/pdks.py:739`.
 
 ### T-31: Timing failed, setup violations
 
@@ -557,8 +569,8 @@ corners fail and the build is *failed*.
 2. Rebuild. The older passing run is then marked out of date, not deleted.
 
 **Evidence:** the pipeline record and the step folder's `max.rpt`. The recorded failure is in
-`docs/evidence/rtl-to-gds-counter.json:412`. Source: `daemon/nanomuckd/pipeline.py:638`;
-`daemon/nanomuckd/overview.py:64`.
+`docs/evidence/rtl-to-gds-counter.json:412`. Source: `daemon/nanomuckd/pipeline.py:651`;
+`daemon/nanomuckd/overview.py:93`.
 
 ### T-32: A hold check failed
 
@@ -569,7 +581,7 @@ corners fail and the build is *failed*.
 **Try:** Open the failing path in the step's `min.rpt`. Declare an input asynchronous only if the RTL really synchronizes
 it, or raise the hold-repair margin.
 
-**Evidence:** the step's `min.rpt`. Source: `daemon/nanomuckd/overview.py:67`.
+**Evidence:** the step's `min.rpt`. Source: `daemon/nanomuckd/overview.py:96`.
 
 ### T-33: A DRC or LVS check failed
 
@@ -583,23 +595,27 @@ layout; LVS usually means an unconnected or shorted net, or a macro without its 
 placement density or add routing layers; for LVS open the LVS report in the step. **Run review** lists every violation
 with its rule and cell.
 
-**Evidence:** **Run review, violations and reports**; the step folders. Source: `daemon/nanomuckd/overview.py:71`;
-`daemon/nanomuckd/overview.py:74`; `daemon/nanomuckd/overview.py:78`.
+**Evidence:** **Run review, violations and reports**; the step folders. Source: `daemon/nanomuckd/overview.py:100`;
+`daemon/nanomuckd/overview.py:103`; `daemon/nanomuckd/overview.py:107`.
 
 ### T-34: LibreLane exited with an error code
 
-**You see:** `LibreLane exited with code` followed by a number. If the cells did not fit, you see `The design does not fit in` or
-`The design is too full for` instead, with how much of the room they need.
+**You see:** `LibreLane exited with code` followed by a number. If the gates did not fit, you see `The design does not fit in` or
+`The design is too full for` instead, with how much of the room they need and what the last step added, or that detailed
+placement found no place for some of the gates.
 
 **It means:** A flow step failed. The failed stage and step are named in the run, with the tool's own words after
 `LibreLane says:`.
 
 **Try:** Search (Ctrl+Shift+P) for **Inspect ASIC run steps** and open the failed step's log. Fix the cause and rerun. For a kill or a very slow
-run see T-22. For a design that does not fit, choose a larger tile (Tiny Tapeout), give the chip more area, or make the design
-smaller. Between about 60 % and 90 % a design can still be built, but routing takes longer and may fail.
+run see T-22. For a design that does not fit, take the size that the advice under the message names (for Tiny Tapeout a larger
+tile, for wafer.space a larger slot), or make the design smaller. The button beside the message in **Problems** leads to that
+setting; the size of a block of your own stands in the project file. The room is the area inside the edge of the chip, without
+the hard blocks and without the fixed cells at the ends of the rows. Between about 60 % and 90 % a design can still be built, but
+routing takes longer and may fail.
 
-**Evidence:** `<job>\job.json` (`errorDetails`); the step's log. Source: `daemon/nanomuckd/adapters/librelane.py:704`;
-`daemon/nanomuckd/adapters/librelane.py:120`.
+**Evidence:** `<job>\job.json` (`errorDetails`); the step's log. Source: `daemon/nanomuckd/adapters/librelane.py:795`;
+`daemon/nanomuckd/adapters/librelane.py:167`.
 
 ### T-35: Magic reported unexpected errors
 
@@ -609,7 +625,7 @@ smaller. Between about 60 % and 90 % a design can still be built, but routing ta
 
 **Try:** Open **Run review**, choose **events** there and then **Open source log** at the Magic step. Known issues are logged as `Accepted known PDK issue`.
 
-**Evidence:** the Magic step log. Source: `daemon/nanomuckd/adapters/librelane.py:676`.
+**Evidence:** the Magic step log. Source: `daemon/nanomuckd/adapters/librelane.py:764`.
 
 ### T-36: No final GDS was produced
 
@@ -620,7 +636,7 @@ judged for acceptance either.
 
 **Try:** Run the whole flow (not "to step"). Read `flow.log`.
 
-**Evidence:** `flow.log` among the run's outputs. Source: `daemon/nanomuckd/adapters/librelane.py:741`.
+**Evidence:** `flow.log` among the run's outputs. Source: `daemon/nanomuckd/adapters/librelane.py:827`.
 
 ### T-37: The WSL flow workspace could not be prepared or copied
 
@@ -631,8 +647,8 @@ is full, WSL stopped, or a file was locked by security software.
 
 **Try:** Check free space (T-10) and choose **Check again**; rerun. The scratch folder is `/tmp/nanomuck-flow-<job>`. It stays when the copy back fails.
 
-**Evidence:** the run's log lines. Source: `daemon/nanomuckd/adapters/librelane.py:627`;
-`daemon/nanomuckd/adapters/librelane.py:660`.
+**Evidence:** the run's log lines. Source: `daemon/nanomuckd/adapters/librelane.py:716`;
+`daemon/nanomuckd/adapters/librelane.py:737`.
 
 ### T-38: Unresolved HDL dependencies
 
@@ -646,8 +662,8 @@ not use.
 **Try:** Put the file beside the source, or add its folder to **Include folders** (project switcher, **Project settings**,
 **RTL inputs**).
 
-**Evidence:** the names listed in the message. Source: `daemon/nanomuckd/adapters/librelane.py:252`,
-`daemon/nanomuckd/interop.py:350`.
+**Evidence:** the names listed in the message. Source: `daemon/nanomuckd/adapters/librelane.py:313`,
+`daemon/nanomuckd/interop.py:354`.
 
 ### T-39: The simulation failed
 
@@ -660,12 +676,12 @@ installation problem. A warning does not stop a simulation; warnings are in **Pr
 **Try:** Press **Open** with the file and line in **Run output**, or click the entry in **Problems**. Repair the first
 error first. Without a file and a line, read the end of **Technical command and log**.
 
-**Evidence:** the simulation job's log. Source: `daemon/nanomuckd/adapters/verilator.py:334`;
-`daemon/nanomuckd/adapters/verilator.py:357`.
+**Evidence:** the simulation job's log. Source: `daemon/nanomuckd/adapters/verilator.py:399`;
+`daemon/nanomuckd/adapters/verilator.py:430`.
 
 ### T-40: A simulation will not start
 
-**You see:** `Verilator simulation cannot start.` (or, for analog, `ngspice simulation cannot start.`) or
+**You see:** `Verilator simulation cannot start.` (or, for analog, ngspice `cannot start.`) or
 `Simulation input does not exist`. Or, for any run: `Nothing was started: you did not trust this project.` or
 `Nothing was started: NanoMuck has no record of making this project on this PC`.
 
@@ -677,13 +693,14 @@ from this project?** ([Trusting a project](user-guide/WORKSPACE.md#trusting-a-pr
 take it off the list. After *Nothing was started*, start the run again in the window and choose **Trust this project**,
 but only if you trust who made it: its code can read and change your Windows files.
 
-**Evidence:** the message names the file. Source: `daemon/nanomuckd/adapters/verilator.py:282`;
-`daemon/nanomuckd/adapters/verilator.py:306`; `daemon/nanomuckd/adapters/ngspice.py:59`;
+**Evidence:** the message names the file. Source: `daemon/nanomuckd/adapters/verilator.py:306`;
+`daemon/nanomuckd/adapters/verilator.py:330`; `daemon/nanomuckd/tool_ready.py:34`;
 `app/src/ide/projectTrust.ts:9`; `daemon/nanomuckd/project_trust.py:34`.
 
 ### T-41: A lab script fails
 
-**You see:** `python3 is not available in the managed runtime`, or `Script timed out after` N `s and was killed`, or
+**You see:** Python 3 `was not found.` `Install it from Setup and health.`, or
+`Script timed out after` N `s and was killed`, or
 `Script exited with status` followed by a number, or `Script output exceeded` a size.
 
 **It means:** Some labs run a project script (for example one that regenerates test vectors) in the Linux environment.
@@ -691,11 +708,11 @@ It runs only when you start it, for at most 60 seconds unless the lab asks for m
 capped. A script is not a sandbox: it runs with your permissions and can read your Windows files.
 
 **Try:** Read the last lines of the script's output, which the message repeats. A timeout usually means a loop or a very
-large design; shorten the work. If `python3` is missing, choose **Repair the runtime**.
+large design; shorten the work. If Python 3 was not found, choose **Repair the runtime**.
 
 **Evidence:** `script-manifest.json` and `output.log` beside the run record. Source:
-`daemon/nanomuckd/script_runner.py:263`; `daemon/nanomuckd/script_runner.py:348`;
-`daemon/nanomuckd/script_runner.py:350`; `daemon/nanomuckd/script_runner.py:346`.
+`daemon/nanomuckd/tool_ready.py:35`; `daemon/nanomuckd/script_runner.py:344`;
+`daemon/nanomuckd/script_runner.py:346`; `daemon/nanomuckd/script_runner.py:342`.
 
 ### T-42: A native tool window will not open
 
@@ -708,21 +725,21 @@ virtual display. Only one can be open at a time, and the display helpers come fr
 **Try:** Close the open tool, then try again. If the display helpers or the tool are missing, choose **Repair the runtime**
 (the message itself says to run the updated setup).
 
-**Evidence:** the Tools list in the readiness panel. Source: `daemon/nanomuckd/tools.py:574`;
-`daemon/nanomuckd/tools.py:572`; `daemon/nanomuckd/tools.py:585`; `daemon/nanomuckd/tools.py:596`.
+**Evidence:** the Tools list in the readiness panel. Source: `daemon/nanomuckd/tools.py:580`;
+`daemon/nanomuckd/tools.py:578`; `daemon/nanomuckd/tools.py:591`; `daemon/nanomuckd/tools.py:615`.
 
 ### T-43: The service stopped during a build
 
 **You see:** `The daemon stopped during this build; its outcome is unknown.` (a saved run says
-`Saved run has no attached owner; outcome unknown.`)
+`NanoMuck stopped while this was running: outcome unknown. Start it again.`)
 
 **It means:** The service stopped while the run was recorded as running: a restart, a crash, an installer, or
 `Stop-Process`. The outcome is **unknown, and never shown as passed**.
 
 **Try:** Read the run's log before deciding anything, then rerun on purpose. Nothing reruns by itself.
 
-**Evidence:** the run's files under `.wafersmith`. Source: `daemon/nanomuckd/pipeline.py:810`;
-`daemon/nanomuckd/jobs/manager.py:22`.
+**Evidence:** the run's files under `.wafersmith`. Source: `daemon/nanomuckd/pipeline.py:919`;
+`daemon/nanomuckd/jobs/manager.py:24`.
 
 ### T-44: The pipeline cannot start
 
@@ -733,8 +750,8 @@ time.
 
 **Try:** Add them under **Project settings** (project switcher), or wait for or cancel the active run.
 
-**Evidence:** the project file. Source: `daemon/nanomuckd/pipeline_runs.py:86`;
-`daemon/nanomuckd/pipeline_runs.py:89`.
+**Evidence:** the project file. Source: `daemon/nanomuckd/pipeline_runs.py:105`;
+`daemon/nanomuckd/pipeline_runs.py:108`.
 
 ## 4. Toolchain pins
 
@@ -752,7 +769,7 @@ on both sides).
 on** rewrites only the lock file. **Run once with this PC's tools** is recorded as custom and unverified: it does not
 reproduce the sender's result. Do not delete the lock just to get past it unless you accept an unpinned run. The pipeline
 panel and the build experiments show the message as text: start **Build ASIC** to get the dialog. While no Linux tools
-are installed the build says `LibreLane is not available` instead, without a dialog: open **Runtime Setup** first.
+are installed the build says that LibreLane was not found instead, without a dialog: open **Runtime Setup** first.
 See [TOOLCHAIN_PINNING.md](TOOLCHAIN_PINNING.md#6-a-refused-run).
 
 **Evidence:** `environment.json` of the run (after a custom run); the message. Source:
@@ -787,7 +804,7 @@ or another program saved it in another form than UTF-8.
 there ([A project that does not open](user-guide/PROJECTS.md#a-project-that-does-not-open)). A project from a newer NanoMuck says `1 was expected` at
 `schemaVersion`: update the app. See [PROJECT_FORMAT_AND_UPGRADE_POLICY.md](PROJECT_FORMAT_AND_UPGRADE_POLICY.md).
 
-**Evidence:** the schema; the message. Source: `daemon/nanomuckd/projects/service.py:125`; `daemon/nanomuckd/projects/plain_errors.py:70`.
+**Evidence:** the schema; the message. Source: `daemon/nanomuckd/projects/service.py:128`; `daemon/nanomuckd/projects/plain_errors.py:70`.
 
 ### T-48: Project settings changed on disk
 
@@ -805,8 +822,8 @@ it.
 read again: check the values and save once more. In the editor, **Keep my text** replaces the file with your text, **Load the file**
 drops your text, and **Cancel** changes nothing.
 
-**Evidence:** the file's modified time. Source: `daemon/nanomuckd/projects/service.py:96`; `app/src/App.tsx:1307`;
-`app/src/App.tsx:1351`.
+**Evidence:** the file's modified time. Source: `daemon/nanomuckd/projects/service.py:99`; `app/src/App.tsx:1418`;
+`app/src/App.tsx:1461`.
 
 ### T-49: Choose a NanoMuck project
 
@@ -816,7 +833,7 @@ drops your text, and **Cancel** changes nothing.
 
 **Try:** Open the project file inside the project folder. It ends in `.nanomuck` or `.sbproj`.
 
-**Evidence:** the file name. Source: `daemon/nanomuckd/projects/service.py:303`.
+**Evidence:** the file name. Source: `daemon/nanomuckd/projects/service.py:313`.
 
 ### T-50: Importing a shared ZIP fails
 
@@ -824,23 +841,26 @@ drops your text, and **Cancel** changes nothing.
 `This ZIP was not made with Share project in NanoMuck`, `There is no NanoMuck project in this ZIP`,
 `… in this ZIP was changed or damaged`,
 `The project file … cannot be used by this version of NanoMuck`, `… exists already. Choose a new folder`,
-`There is no folder …`, `NanoMuck cannot write to …`, or `The project path would be too long for Windows`.
+`There is no folder …`, `… belongs to the project …`, `NanoMuck cannot write to …`, or
+`The project path would be too long for Windows`.
 
 **It means:** The ZIP or the place for it failed a check, and the message names the file or folder. Nothing was left behind.
 
 **Try:** For a damaged or changed ZIP, copy it again and compare its SHA-256 with the sender's. A ZIP that was not made with
 **Share project…** is an ordinary one: extract it and open its project file. When there is no project in it, ask the sender
 to use **Share project…**. A project file that cannot be used can come
-from a newer NanoMuck: ask the sender which version they have. Otherwise choose a **new** folder name, or a shorter
-folder that exists, for example `C:\chips`.
+from a newer NanoMuck: ask the sender which version they have. A project cannot stand inside another one: choose the
+folder that the message names. Otherwise choose a **new** folder name, or a shorter folder that exists, for example
+`C:\chips`.
 
 ```powershell
 Get-FileHash .\project.zip -Algorithm SHA256
 ```
 
-**Evidence:** the sender's checksum. Source: `daemon/nanomuckd/design_suite.py:565`;
-`daemon/nanomuckd/design_suite.py:519`; `daemon/nanomuckd/design_suite.py:528`;
-`daemon/nanomuckd/design_suite.py:495`; `daemon/nanomuckd/design_suite.py:645`.
+**Evidence:** the sender's checksum. Source: `daemon/nanomuckd/design_suite.py:573`;
+`daemon/nanomuckd/design_suite.py:527`; `daemon/nanomuckd/design_suite.py:502`;
+`daemon/nanomuckd/design_suite.py:507`; `daemon/nanomuckd/design_suite.py:661`;
+`daemon/nanomuckd/projects/parent_folder.py:102`.
 
 ### T-51: Creating a shared ZIP fails
 
@@ -854,8 +874,9 @@ files; or you did not tick the review box.
 the selection. A hidden file or a key that the project needs is marked `cannot be shared` in the list. See
 [section 6 of the policy](PROJECT_FORMAT_AND_UPGRADE_POLICY.md#6-sharing-a-project-so-another-user-can-reproduce-it).
 
-**Evidence:** the panel's file list. Source: `daemon/nanomuckd/design_suite.py:296`;
-`daemon/nanomuckd/design_suite.py:441`; `daemon/nanomuckd/design_suite.py:419`.
+**Evidence:** the panel's file list. Source: `daemon/nanomuckd/design_suite.py:293`;
+`daemon/nanomuckd/design_suite.py:295`; `daemon/nanomuckd/design_suite.py:448`;
+`daemon/nanomuckd/design_suite.py:430`; `daemon/nanomuckd/design_suite.py:425`.
 
 ### T-52: The runs of a copied or moved project do not count
 
@@ -969,26 +990,29 @@ that was started goes on in the background service.
 ### T-56: The parent folder cannot be used
 
 **You see:** Creating a project says one of these: `does not exist.` after the name of a folder,
-`Windows does not allow NanoMuck to write in` a folder, `There is not enough free space on the disk of` a folder, or
-`Enter the full path of the parent folder`.
+`Windows does not allow NanoMuck to write in` a folder, `There is not enough free space on the disk of` a folder,
+`belongs to the project` after the name of a folder, or `Enter the full path of the parent folder`. **Import RTL / FPGA →
+ASIC** says `belongs to the project` too.
 
-**It means:** The project goes into a new folder inside the parent folder, and NanoMuck cannot write there. Nothing was
-created.
+**It means:** The project goes into a new folder inside the parent folder, and NanoMuck cannot write there, or the parent
+folder is inside another project: the new files would belong to both. Nothing was created.
 
 **Try:** Choose **Create this folder** when the card offers it: it makes that one folder and nothing above it. Otherwise use
 **Browse** and pick a folder of your own. The folder that is filled in at the first start, `NanoMuck` in your home
-folder, needs no step: it is made with the first project.
+folder, needs no step: it is made with the first project. For a folder inside another project, choose the folder that the
+message names. RTL that lies inside another project: copy its folder to a place outside, and import the copy. The message
+also names the project file: if it only lies there by mistake, move it to another folder.
 
-**Evidence:** the folder in Windows Explorer. Source: `daemon/nanomuckd/projects/parent_folder.py:23`;
-`daemon/nanomuckd/projects/parent_folder.py:34`; `daemon/nanomuckd/projects/parent_folder.py:37`;
-`daemon/nanomuckd/projects/parent_folder.py:52`.
+**Evidence:** the folder in Windows Explorer. Source: `daemon/nanomuckd/projects/parent_folder.py:28`;
+`daemon/nanomuckd/projects/parent_folder.py:39`; `daemon/nanomuckd/projects/parent_folder.py:42`;
+`daemon/nanomuckd/projects/parent_folder.py:102`; `daemon/nanomuckd/projects/parent_folder.py:119`.
 
 ## What this page does not cover
 
 * **A PC without Microsoft's WebView2.** The app needs it and Windows 11 normally has it. If it is missing, the installer
   downloads it from Microsoft and installs it, so the PC needs the Internet then. If that fails, the installer stops
   and says that it failed to install WebView2; connect to the Internet and run it again. The installer is configured
-  that way (`src-tauri/tauri.conf.json:44`). *Not yet verified* on a PC without WebView2 (checklist item INS-10).
+  that way (`src-tauri/tauri.conf.json:45`). *Not yet verified* on a PC without WebView2 (checklist item INS-10).
 * Anything that needs a clean machine to confirm: a restart in the middle of setup, virtualization turned off, a full
   disk, a real proxy, a non-English Windows ([FIRST_RUN.md](user-guide/FIRST_RUN.md#what-has-and-has-not-been-checked)).
 * The repair plan and the diagnostics bundle (checklist item INS-8) are described in

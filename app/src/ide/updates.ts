@@ -82,7 +82,7 @@ export const DEFAULT_MODE: UpdateMode = "notify";
 /**
  * Plain-language words for each choice: what happens, and what never does. `caution` is a limit the
  * person should know before choosing it (checklist UPD-4, going back after a failed installation, is
- * not built yet).
+ * built, but was not tried with a real update yet).
  */
 export const MODE_INFO: Record<UpdateMode, { label: string; sentence: string; caution?: string }> = {
   notify: {
@@ -92,7 +92,7 @@ export const MODE_INFO: Record<UpdateMode, { label: string; sentence: string; ca
   install_when_idle: {
     label: "Install updates when NanoMuck is idle",
     sentence: "NanoMuck looks for updates, downloads one and installs it by itself, but only while no build, simulation, terminal or tool session is running and nothing is unsaved. It restarts to finish.",
-    caution: "Going back automatically after a failed installation is not built yet: if one fails, you install the newest build by hand.",
+    caution: "If an update does not finish or does not work, NanoMuck asks at the next start what to do. This was not tried with a real update yet: if it does not help, install NanoMuck again by hand. Your projects are kept.",
   },
   off: {
     label: "Never check for updates",
@@ -313,6 +313,12 @@ const MAX_FILES_LISTED = 3;
 /** The daemon's side of a decision that only the editor can hold back (the daemon was asked a moment ago). */
 const NOTHING_RUNNING: Activity = { idle: true, reasons: [], checkedAt: null };
 
+/** One line for one thing: the build inside a pipeline run, the tests of a list and the runs of an experiment are not listed again. */
+export function wholeWork(reasons: readonly ActivityReason[]): ActivityReason[] {
+  const parts = new Set(reasons.flatMap(item => item.includes ?? []));
+  return reasons.filter(item => !parts.has(item.id));
+}
+
 export function describeReason(reason: DeferReason): string { return reason.text; }
 
 function deferReasons(activity: Activity | null, unsaved: UnsavedState): DeferReason[] {
@@ -321,7 +327,9 @@ function deferReasons(activity: Activity | null, unsaved: UnsavedState): DeferRe
     reasons.push({ source: "service", kind: "unreadable", text: "NanoMuck could not ask the background service whether anything is running, so it assumes something is." });
   } else if (!activity.idle) {
     if (activity.reasons.length === 0) reasons.push({ source: "service", kind: "unknown", text: "The background service says it is busy." });
-    for (const item of activity.reasons) reasons.push({ source: "service", kind: item.kind, text: `${REASON_LABEL[item.kind]}: ${item.summary}` });
+    const whole = wholeWork(activity.reasons);
+    // An answer in which each one is part of another names them all: something runs, so it is never read as idle.
+    for (const item of whole.length ? whole : activity.reasons) reasons.push({ source: "service", kind: item.kind, text: `${REASON_LABEL[item.kind]}: ${item.summary}` });
   }
   const files = unsaved.files;
   if (files.length > 0) {

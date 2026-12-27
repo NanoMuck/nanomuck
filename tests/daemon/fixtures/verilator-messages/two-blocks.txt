@@ -1,0 +1,13 @@
+%Warning-UNUSEDSIGNAL: rtl/m.v:1:28: Signal is not used: 's'
+                                   : ... note: In instance 'm'
+    1 | module m (input clk, input s, input [3:0] a, output reg [3:0] q);
+      |                            ^
+                       ... For warning description see https://verilator.org/warn/UNUSEDSIGNAL?v=5.020
+                       ... Use "/* verilator lint_off UNUSEDSIGNAL */" and lint_on around source to disable this message.
+%Warning-MULTIDRIVEN: rtl/m.v:1:63: Signal has multiple driving blocks with different clocking: 'q'
+                      rtl/m.v:3:25: ... Location of first driving block
+    3 |   always @(negedge clk) q <= 4'd0;
+      |                         ^
+                      rtl/m.v:2:25: ... Location of other driving block
+    2 |   always @(posedge clk) q <= a;
+      |                         ^

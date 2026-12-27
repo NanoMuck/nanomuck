@@ -193,7 +193,7 @@ test("a syntax error: one click opens the file at the line, and Problems says wh
   const made = await project(page, "Walk syntax");
   record(made, "syntax-error", "sim-walk00000001");
   await open(page, made);
-  await expect(next(page)).toContainText("The last simulation failed.");
+  await expect(next(page)).toContainText("The simulation failed: The Verilog text has a mistake");
   await next(page).getByRole("button", { name: "Open failing check" }).click();
   await expect(page.locator(".dv-tab, [role=tab]").filter({ hasText: "counter.sv" }).first()).toBeVisible();
   await expect(cursorLine(page)).toHaveText("11");

@@ -17,6 +17,7 @@ describe("the words for results", () => {
       { status: "failed", label: "Rule broken" }, { status: "needs-review", label: "Not decided" }, { status: "needs-review", label: "Not checked" }]);
     expect(errorOf({ error: "src/a.v, line 3: The rule is broken. (Native formal failed or was unproven; see tool log)" })).toBe("src/a.v, line 3: The rule is broken.");
     expect([errorOf({ error: null }), errorOf({ error: "Nothing was started (see above)" })]).toEqual([null, "Nothing was started (see above)"]);
+    expect(resultWord({ state: "review", kind: "digital_verification", ending: "not_decided" })).toEqual({ status: "needs-review", label: "Not decided" });
     // A run that is out of date or was cancelled keeps its own word.
     expect(resultWord({ state: "stale", ending: "rule_broken" }).label).toBe("Out of date");
     expect(resultWord({ state: "failed", status: "cancelled", ending: "not_decided" }).label).toBe("Cancelled");

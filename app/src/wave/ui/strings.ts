@@ -34,6 +34,9 @@ export const ACTION_LABELS: Readonly<Record<StateActionId, string>> = {
   setupTools: "Set up tools", expand: "Expand",
 };
 
+/** A panel under this size shows only N1 (4.1). */
+export const MIN_DOCUMENT = { width: 300, height: 160 } as const;
+
 export interface StateText {
   title: string;
   line: string;
@@ -68,7 +71,7 @@ export const STATES: Readonly<Record<StateId, StateText>> = {
   M5: { title: "{name} has {n} rows", line: "The limit is 20 million rows.", actions: ["raw"] },
   M6: { title: "{name} has {n} columns", line: "The limit is 512 traces.", actions: ["raw"] },
   M7: { title: "GTKWave is not installed", line: "Set up the tools to open this file there.", actions: ["setupTools"] },
-  N1: { title: "Make this panel larger", line: "The waveform needs 360 by 240 pixels.", actions: ["expand"] },
+  N1: { title: "Make this panel larger", line: `The waveform needs ${MIN_DOCUMENT.width} by ${MIN_DOCUMENT.height} pixels.`, actions: ["expand"] },
 };
 
 /** M3 has a second line when the reason is the signal count and not the size. */
@@ -76,9 +79,6 @@ export const M3_SIGNALS_LINE = "More than 500,000 signals.";
 
 /** An empty result of a circuit simulation: no testbench wrote it. */
 export const R7_ANALOG_LINE = "{name} has no content. Run the simulation again.";
-
-/** A panel under this size shows only N1 (4.1). */
-export const MIN_DOCUMENT = { width: 300, height: 160 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The document
@@ -105,7 +105,6 @@ export const S = {
   noEarlierChange: "No earlier change",
   notDumped: "not dumped",
   notInFile: "not in this run",
-  sharesStore: "shares a store",
   aliasOf: "same signal as {path}",
   scopeBadge: "in {scope}",
   scopeBadgeTitle: "Every signal shown is in this scope.",
@@ -183,7 +182,7 @@ export const S = {
     browser: "Signal browser",
     treeName: "Signal tree",
     filter: "Filter signals",
-    placeholder: "Name, * and ?, or /regex/",
+    placeholder: "Signal or scope, * ?, /regex/",
     invalid: "Not a valid pattern",
     count: "{k} of {n}",
     hideConstants: "Hide constants",
@@ -207,7 +206,7 @@ export const S = {
     alreadyShown: "Already shown",
     addedOne: "Added {name}",
     added: "Added {n} {n|signal|signals}",
-    addedOf: "Added {n} of {total}",
+    addedOf: "Added {n} of {total}. At most {limit} at once: choose a smaller scope, or add again.",
     nothingToAdd: "Nothing to add",
   },
   /** The Choose signals dialog (PRF-05). */
@@ -280,6 +279,7 @@ export const S = {
       find: "Find value", findNext: "Next match", findPrev: "Previous match", goTo: "Go to time",
       addMarker: "Add marker", prevMarker: "Previous marker", nextMarker: "Next marker", markerTable: "Marker table", removeMarker: "Remove marker",
       rename: "Rename", group: "Group rows", ungroup: "Ungroup", divider: "Add divider", expand: "Expand or collapse bus", names: "Value names",
+      curve: "Bus as numbers or curve", curveSigned: "Curve with or without sign", higher: "Higher row", lower: "Lower row",
       measure: "Measure panel",
     },
     disabled: {
@@ -293,6 +293,8 @@ export const S = {
       selectSignals: "Select signals to group",
       noGroup: "No group selected",
       selectBus: "Select a bus first",
+      curveBus: "Select a bus of 2 to 256 bits", noCurve: "Draw the bus as a curve first",
+      highest: "This is the greatest height", lowest: "This is the smallest height",
     },
     say: {
       rising: "rising", falling: "falling",
@@ -325,6 +327,12 @@ export const S = {
       cannotExpand: "Only buses expand",
       tooManyChanges: "Too many changes to expand this bus",
       collapseToHide: "Collapse the bus to hide its bits",
+    },
+    /** A bus drawn as a curve: the choices of the row menu (what a key did reads the same), the range beside it and what a screen reader hears. */
+    curve: {
+      heading: "Draw as", numbers: "Numbers", steps: "Curve with steps", line: "Curve with lines", signed: "With sign",
+      signOn: "Curve with sign", signOff: "Curve without sign", height: "Row height {n} px",
+      range: "In view: {min} to {max}", spoken: "{kind}, from {min} to {max}", spokenNone: "{kind}, no known value here",
     },
     row: {
       openGroup: "Open {name}", closeGroup: "Close {name}",

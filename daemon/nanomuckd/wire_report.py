@@ -23,6 +23,7 @@ MAX_KEPT_BYTES = 20_000_000
 # A list in Problems must not wait for the netlist of a very large chip that has no saved list.
 QUICK_NETLIST_BYTES = 30_000_000
 MAX_REMEMBERED = 8
+STRICTER = 0.95      # single cells have limits of their own, a little below that of the library
 
 _lock = threading.Lock()
 _remembered: OrderedDict[tuple, dict[str, Any]] = OrderedDict()
@@ -114,7 +115,8 @@ def core_words(run: Path, check: str, pins: Collection[str], unit: str) -> str |
     that goes wrong here may cost a finished build its result."""
     try:
         found = _found(run, _stamp(run, wire_load.netlist_file(run)))
-        said = found and in_words(found, check, pins, unit)
+        said = found and in_words(found, check, pins, unit,
+                                  wire_load.library_slew(run) if check == "max_slew" else None)
         if said:
             part = run / f"{KEPT}.part"
             part.write_text(json.dumps(_as_dict(found), indent=1) + "\n", encoding="utf-8")
@@ -125,8 +127,10 @@ def core_words(run: Path, check: str, pins: Collection[str], unit: str) -> str |
 
 
 def in_words(found: wire_load.Overloaded, check: str, pins: Collection[str],
-             unit: str) -> str | None:
-    """"93 pins on 6 wires are over the limit. The worst: ...", for the listed ``pins`` only."""
+             unit: str, library: float | None = None) -> str | None:
+    """"93 pins on 6 wires are over the limit. The worst: ...", for the listed ``pins`` only.
+    ``library``: what the cell library itself allows. A limit of the build that is stricter leaves
+    open how bad the wire is, so both are said."""
     wires = [(wire, on_it) for wire in found.wires
              if (on_it := len(wire.pins.get(check, set()).intersection(pins)))]
     if not wires:
@@ -139,6 +143,9 @@ def in_words(found: wire_load.Overloaded, check: str, pins: Collection[str],
             f"{'is' if count == 1 else 'are'} over the limit. The worst: "
             f"{wire_load.sentence(worst)}; {value:.3g} {unit}, and {limit:.3g} {unit} is allowed "
             f"({corner_words(corner)})")
+    if library and limit < STRICTER * library:
+        said += (f". The cell library allows {library:.3g} {unit} in general, and the worst wire "
+                 f"{'is over that too' if value > library else 'keeps that'}")
     if rest:
         said += (f". {rest} more pin{'s are' if rest > 1 else ' is'} over it, and the netlist does "
                  f"not name {'their wires' if rest > 1 else 'its wire'}")

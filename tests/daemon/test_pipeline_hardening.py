@@ -806,7 +806,7 @@ class Sims:
         await asyncio.sleep(0.01)
         return SimpleNamespace(available=True, detail="")
 
-    async def create_simulation(self, project):
+    async def create_simulation(self, project, **_):
         await asyncio.sleep(self.create_delay)
         self.created += 1
         job_id = f"sim-{self.created:012d}"
@@ -837,7 +837,7 @@ class Builds:
         self.created, self.cancelled = 0, []
         self._events: dict[str, asyncio.Event] = {}
 
-    async def create(self, project, *, options=None):
+    async def create(self, project, *, options=None, **_):
         await asyncio.sleep(self.create_delay)
         self.created += 1
         job_id = f"asic-{self.created:012d}"
@@ -1163,6 +1163,33 @@ def test_an_odd_manifest_cannot_break_the_pipeline_routes(tmp_path: Path) -> Non
     # every route still answers
     assert build_pipeline(project, projects, live_job_ids=set())["id"] == "pl-ffffffffffff"
     assert {run["id"] for run in list_runs(project, projects)} >= {BUILD, "pl-ffffffffffff"}
+
+
+@pytest.mark.parametrize("strange", [
+    "Reset", {"name": "Reset", "jobId": None}, [], [["Reset", None]], [{"name": "Reset"}],
+    [{"name": 7, "jobId": None}], [{"name": "", "jobId": None}],
+    [{"name": "x" * 61, "jobId": None}], [{"name": "Reset", "jobId": 7}],
+    [{"name": "Reset", "jobId": "../../elsewhere"}],
+    [{"name": "Reset", "jobId": None}, None], [{"name": "Reset", "jobId": None}] * 65])
+def test_a_record_with_strange_tests_is_read_without_them(tmp_path: Path, strange) -> None:
+    projects, project = new_project(tmp_path)
+    write_manifest(project, "pl-aaaaaaaaaaaa", minutes=1, status="failed", tests=strange)
+    [seen] = manifests(Path(project.root))
+    assert "tests" not in seen and seen["status"] == "failed"
+    assert build_pipeline(project, projects, live_job_ids=set())["id"] == "pl-aaaaaaaaaaaa"
+    several = project.model_copy(update={"descriptor": {**project.descriptor, "simulation": {
+        **project.descriptor["simulation"], "moreTests": [{"name": "Reset", "top": "reset_tb"}]}}})
+    stage = next(one for one in build_pipeline(several, projects, live_job_ids=set())["stages"]
+                 if one["id"] == "simulation")
+    assert [test["jobId"] for test in stage["tests"]] == [None, None]
+
+
+def test_only_the_name_and_the_run_of_a_test_are_read(tmp_path: Path) -> None:
+    _projects, project = new_project(tmp_path)
+    write_manifest(project, "pl-aaaaaaaaaaaa", minutes=1, status="failed", tests=[
+        {"name": "Reset", "jobId": "sim-1", "pad": "p" * 5000}, {"name": "x" * 60, "jobId": None}])
+    assert manifests(Path(project.root))[0]["tests"] == [
+        {"name": "Reset", "jobId": "sim-1"}, {"name": "x" * 60, "jobId": None}]
 
 
 def test_a_manifest_of_another_folder_or_another_name_is_not_this_projects(

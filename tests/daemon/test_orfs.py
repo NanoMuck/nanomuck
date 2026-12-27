@@ -7,6 +7,7 @@ from pathlib import Path
 
 from nanomuckd.adapters.orfs import OrfsAdapter
 from nanomuckd.projects import ProjectService
+from nanomuckd.runtime.base import ToolAnswer
 
 
 def _descriptor(tmp_path: Path) -> dict:
@@ -44,8 +45,8 @@ def test_learning_evidence_is_never_a_tapeout() -> None:
 
 async def test_probe_is_asap7_only() -> None:
     class Runtime:
-        async def tool_version(self, name):
-            return "OpenROAD dcf36133"
+        async def tool_answer(self, name):
+            return ToolAnswer("ready", "OpenROAD dcf36133")
 
     adapter = OrfsAdapter(Runtime(), ProjectService())
     assert (await adapter.probe("asap7", "asap7sc7p5t")).available

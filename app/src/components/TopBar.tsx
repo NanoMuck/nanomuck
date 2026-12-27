@@ -13,6 +13,8 @@ const OPEN_ICONS: Partial<Record<NextState, LucideIcon>> = { "build-failed": Fil
 export interface TopBarProps {
   /** The open project, or none (the stage bar then stays out of the way). */
   project: { name: string; dirty: boolean } | null;
+  /** The name of the project that is being opened, while none is open. */
+  opening?: string | null;
   /** The menu button's entries (File, View, Help) and the project switcher's. Both come from the command registry. */
   menu: MenuEntry[];
   projectMenu: MenuEntry[];
@@ -31,15 +33,16 @@ export interface TopBarProps {
  * The one top bar (44 px, docs/UI_DESIGN_V2.md sections 2 and 3): brand mark, the menu button, the project switcher, the stage bar,
  * search, the split primary button and Settings. It holds no behaviour of its own; every entry is a registry command.
  */
-export function TopBar({ project, menu, projectMenu, stage, marks, stageReason, onStage, primary, onSearch, onSettings }: TopBarProps) {
-  const name = project?.name ?? "No project open";
+export function TopBar({ project, opening, menu, projectMenu, stage, marks, stageReason, onStage, primary, onSearch, onSettings }: TopBarProps) {
+  const name = project?.name ?? (opening ? `Opening ${opening}…` : "No project open");
   const cannotRun: DisabledState = primary.reason === true ? {} : { disabled: true, disabledReason: primary.reason };
   const PrimaryIcon = primary.starts === false ? (primary.state && OPEN_ICONS[primary.state]) || ArrowRight : Play;
   return <header className="topbar" data-testid="topbar">
     <div className="topbar-side">
       <img className="topbar-brand" src={logo} alt="NanoMuck" />
       <Menu label="Main menu" trigger={<MenuIcon size={16} aria-hidden="true" />} entries={menu} align="start" triggerClassName="topbar-icon" testId="app-menu" />
-      <Menu label={`Project: ${name}${project?.dirty ? " (unsaved changes)" : ""}`} testId="project-switcher" align="start" triggerClassName="project-switcher" entries={projectMenu}
+      {/* While a project is only being opened the button has another id: the release checks and the browser tests read the name of the open project here. */}
+      <Menu label={`Project: ${name}${project?.dirty ? " (unsaved changes)" : ""}`} testId={!project && opening ? "project-opening" : "project-switcher"} align="start" triggerClassName="project-switcher" entries={projectMenu}
         trigger={<><span className="project-name">{name}</span>{project?.dirty && <span aria-hidden="true">•</span>}<ChevronDown size={14} aria-hidden="true" /></>} />
     </div>
     <nav className="stagebar" aria-label="Stages">

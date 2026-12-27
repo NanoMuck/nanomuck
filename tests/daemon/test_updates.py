@@ -45,7 +45,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from nanomuckd import __version__, build_info, design_suite, readiness
 from nanomuckd import app as daemon_app
-from nanomuckd.models import HealthResponse, Job, ToolLaunch
+from nanomuckd.models import HealthResponse, Job, ProjectInfo, ToolLaunch
+from nanomuckd.tests_run import Listed, ListManager
 from nanomuckd.updates import activity as act
 from nanomuckd.updates import compat, policy
 from nanomuckd.updates.api import build_router
@@ -451,6 +452,7 @@ class World:
                                  "descriptorPath": "C:/work/Counter Lab/counter.sbproj",
                                  "createdAt": "2026-11-24T08:30:00+00:00",
                                  "simulationJobId": None, "asicJobId": "asic-7"}})
+        self.test_lists: ListManager | None = None
         self.live_experiments: set[str] = set()
         self.experiments = SimpleNamespace(
             _records={"exp-1": SimpleNamespace(
@@ -460,6 +462,7 @@ class World:
                 candidates=[SimpleNamespace(jobId="sim-1"), SimpleNamespace(jobId=None)])},
             is_live=lambda ident: ident in self.live_experiments)
         self.sessions: list[dict[str, Any]] = []
+        self.layout_starts: list[str] = []
         self.terminals = SimpleNamespace(list=lambda: list(self.sessions))
         self.interactive = SimpleNamespace(_launches={})
         self.embedded = SimpleNamespace(_launch=None)
@@ -473,10 +476,11 @@ class World:
     def monitor(self) -> act.ActivityMonitor:
         return act.ActivityMonitor(act.manager_sources(
             job_managers=lambda: [self.jobs, self.install_jobs], install_jobs=self.install_jobs,
-            extra_job_managers=(self.orfs,), pipelines=self.pipelines,
+            extra_job_managers=(self.orfs,), pipelines=self.pipelines, test_lists=self.test_lists,
             experiments=self.experiments, terminals=self.terminals,
             interactive_tools=self.interactive, embedded_tools=self.embedded,
-            installation_gate=self.gate, runtime_setup=self.runtime_setup), now=lambda: T0)
+            installation_gate=self.gate, runtime_setup=self.runtime_setup,
+            layout_starts=lambda: self.layout_starts), now=lambda: T0)
 
 
 def job(ident: str = "job-1", kind: str = "asic_flow", status: str = "running",
@@ -493,6 +497,15 @@ def launch(status: str = "running", tool: str = "klayout", ident: str = "tool-1"
 
 def kinds(world: World) -> list[tuple[str, str]]:
     return [(reason.kind, reason.id) for reason in world.monitor().report().reasons]
+
+
+def test_a_layout_that_is_being_started_holds_the_update() -> None:
+    """Magic works for a minute then, and no job says so."""
+    world = World()
+    assert kinds(world) == []
+    world.layout_starts = ["C:/work/Counter Lab"]
+    (reason,) = world.monitor().report().reasons
+    assert (reason.kind, reason.summary) == ("job", "start of the layout for Counter Lab")
 
 
 def test_nothing_running_is_idle():
@@ -561,6 +574,48 @@ def test_the_work_names_its_project_and_a_whole_names_its_parts():
         "Counter Lab", "experiment", ["sim-1"])
     assert (tool.tool, tool.path, tool.projectRoot, tool.projectName) == (
         "magic", "layout/top.mag", "C:/work/Counter Lab", "Counter Lab")
+
+
+def whole(world: World) -> list[tuple[str, str]]:
+    """What the window shows: nothing that is a part of something else (ide/runningWork.ts)."""
+    reasons = world.monitor().report().reasons
+    parts = {part for reason in reasons for part in reason.includes}
+    return [(reason.id, reason.summary) for reason in reasons if reason.id not in parts]
+
+
+@pytest.mark.parametrize("pipeline", [None, "pl-1"])
+def test_a_list_is_one_line(pipeline):
+    """The tests of a project, one after the other: from the question to the simulators to the
+    last test, also between two of them and as a part of a pipeline run."""
+    world, root = World(), "C:/work/Counter Lab"
+    project = ProjectInfo(root=root, descriptorPath=f"{root}/counter.sbproj",
+                          descriptor={"name": "Counter Lab"})
+    world.jobs._starting, world.jobs.job_kind = {}, "simulation"
+    world.test_lists = ListManager(world.jobs, None, None)
+    listed = Listed("tl-1", project, asyncio.Event(), pipeline)
+    world.test_lists._at_work[root] = listed
+    line = [("tl-1", "The tests of Counter Lab are running")]
+    if pipeline:
+        world.pipeline_ids.add(pipeline)
+        line = [("pl-1", "RTL-to-GDS run for Counter Lab (synthesis)")]
+    assert whole(world) == line, "the simulators are being asked"
+    listed.record = {"createdAt": "2026-11-24T08:30:00+00:00", "tests": [
+        {"jobId": None, "state": "running"}, {"jobId": None, "state": "waiting"}]}
+    world.jobs._starting["sim-1"] = project
+    assert whole(world) == line, "the first one is being created"
+    world.jobs._starting.clear()
+    world.jobs._jobs["sim-1"] = job("sim-1", kind="simulation")
+    assert whole(world) == line, "before the list has its id"
+    listed.record["tests"][0]["jobId"] = "sim-1"
+    assert whole(world) == line
+    world.jobs._jobs["sim-1"].status = "succeeded"
+    assert whole(world) == line, "between two tests"
+    seen = next(item for item in world.monitor().report().reasons if item.id == "tl-1")
+    assert (seen.kind, seen.jobKind, seen.projectRoot, seen.projectName, seen.descriptorPath) == (
+        "job", "simulation", root, "Counter Lab", f"{root}/counter.sbproj")
+    assert seen.startedAt == datetime(2026, 11, 24, 8, 30, tzinfo=UTC)
+    world.jobs._jobs["sim-9"] = job("sim-9", kind="simulation", project="Other")
+    assert len(whole(world)) == 2, "another project is a line of its own"
 
 
 def test_a_tool_names_the_project_file_when_its_folder_holds_exactly_one(tmp_path):
@@ -646,7 +701,7 @@ def test_runtime_setup_is_a_reason_while_it_runs_or_its_record_says_it_just_did(
     report = world.monitor().report()
     assert [(item.kind, item.id) for item in report.reasons] == [("runtime_setup", "runtime-setup")]
     assert report.reasons[0].summary == (
-        "The Linux runtime setup is installing toolchain: Installing LibreLane")
+        "The Linux runtime setup is installing the chip tools")
     # A record nobody touched for longer than the interrupted limit, with no run behind it, is
     # not running; the same record with a run of this very service behind it is.
     old = datetime.now(UTC) - timedelta(minutes=45)
@@ -722,7 +777,8 @@ def test_the_real_managers_are_all_readable_by_the_activity_sources():
     report = daemon_app.updates_api.monitor.report()
     assert not [reason for reason in report.reasons if reason.kind == "unknown"], report.reasons
     assert set(daemon_app.updates_api.monitor.sources) == {
-        "jobs", "tool installations", "pipelines", "experiments", "terminals", "native tools",
+        "jobs", "tool installations", "pipelines", "tests", "experiments", "terminals",
+        "native tools", "layout starts",
         "runtime setup"}
 
 

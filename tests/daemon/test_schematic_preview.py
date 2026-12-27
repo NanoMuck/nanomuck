@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from nanomuckd import app as service
 from nanomuckd.project_trust import record_trust
 from nanomuckd.projects import ProjectError
-from nanomuckd.runtime.base import ProcessResult
+from nanomuckd.runtime.base import ProcessResult, ToolAnswer
 from nanomuckd.schematic_preview import render
 
 ROUTE = "/api/v1/projects/schematic"
@@ -28,9 +28,9 @@ class XschemRuntime:
         self.commands: list[list[str]] = []
         self.asked: list[str] = []
 
-    async def tool_version(self, executable: str) -> str:
+    async def tool_answer(self, executable: str) -> ToolAnswer:
         self.asked.append(executable)
-        return "Xschem 3.test"
+        return ToolAnswer("ready", "Xschem 3.test")
 
     def default_pdk_root(self) -> str:
         return "/kits"

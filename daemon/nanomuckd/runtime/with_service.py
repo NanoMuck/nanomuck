@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import ctypes
 import os
+import subprocess
 import threading
+from typing import Any
 
 KILL_ON_JOB_CLOSE = 0x2000
 EXTENDED_LIMITS = 9                  # JobObjectExtendedLimitInformation
@@ -74,3 +76,19 @@ def ends_with_service(pid: int) -> bool:
         return bool(kernel32.AssignProcessToJobObject(_job, process))
     finally:
         kernel32.CloseHandle(process)
+
+
+def run_with_service(command: list[str], timeout: float,
+                     **options: Any) -> subprocess.CompletedProcess[bytes]:
+    """``subprocess.run`` for a short question that must not outlive this service: the question
+    to Windows for its Linux systems hangs, too, when Linux hangs."""
+    with subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, **options) as process:
+        ends_with_service(process.pid)
+        try:
+            output, errors = process.communicate(timeout=timeout)
+        except BaseException:           # the time is over: as in subprocess.run
+            process.kill()
+            process.communicate()
+            raise
+    return subprocess.CompletedProcess(command, process.returncode, output, errors)

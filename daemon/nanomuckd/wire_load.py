@@ -23,6 +23,7 @@ STEP = "*-openroad-stapostpnr"
 MAX_NETLIST_BYTES = 120_000_000
 MAX_CONE = 4000      # cells that are followed back from one wire to the registers before it
 MAX_NAMES = 6        # signal names that a sentence about one wire holds
+LIBRARY_HEAD = 20_000    # characters: the general numbers stand before the first cell
 _ROW = re.compile(r"(\S+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+\(VIOLATED\)")
 _CELL = re.compile(r"^\s*([A-Za-z_]\w*)\s+(\\\S+ |[A-Za-z_][\w$]*)\s*\(\s*(\..*)\)\s*$", re.S)
 _PIN = re.compile(r"\.\s*(\\\S+ |\w+)\s*\(\s*([^()]*?)\s*\)")
@@ -248,6 +249,29 @@ def netlist_file(run: Path) -> Path | None:
             file = run / parts[-2] / parts[-1]
             if ".." not in parts[-2:] and file.is_file():
                 return file
+    return None
+
+
+def library_slew(run: Path) -> float | None:
+    """The slowest edge in ns that the cell library itself allows, from the copy that LibreLane
+    keeps in the run. The limit of a build is often stricter. None: the run does not hold it."""
+    try:
+        used = json.loads((run / "resolved.json").read_text(encoding="utf-8"))
+        library = used.get("STD_CELL_LIBRARY")
+        files = sorted((run / "tmp").glob("*.lib")) if isinstance(library, str) and library else []
+    except (OSError, ValueError, AttributeError):
+        return None
+    for file in files:     # pads and blocks have libraries of their own there
+        try:
+            with file.open(encoding="utf-8", errors="replace") as lines:
+                head = lines.read(LIBRARY_HEAD)
+        except OSError:
+            continue
+        name = re.search(r'^\s*library\s*\(\s*"?([^")]+)', head, re.M)
+        limit = re.search(r"^\s*default_max_transition\s*:\s*([\d.]+)\s*;", head, re.M)
+        if (name and limit and name[1].strip().startswith(library)
+                and re.search(r'^\s*time_unit\s*:\s*"1ns"', head, re.M)):
+            return float(limit[1])
     return None
 
 

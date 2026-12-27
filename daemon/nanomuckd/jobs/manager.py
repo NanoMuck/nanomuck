@@ -6,21 +6,22 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
-from nanomuckd import failures
+from nanomuckd import failures, project_tests, tests_row, windows_wait
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.events import EventHub
 from nanomuckd.freshness import settings_digest
 from nanomuckd.models import EventEnvelope, FlowError, Job, ProjectInfo
 from nanomuckd.projects import ProjectService
-from nanomuckd.runtime.base import RuntimeUnavailable
+from nanomuckd.runtime.base import RuntimeUnavailable, unless_stopped
 from nanomuckd.runtime.suite import project_suite
-from nanomuckd.start_checks import remarks
+from nanomuckd.start_checks import remarks, unread_number
 
 # What is said of a saved record that reads queued or running and that nobody is executing.
 UNOWNED_STAGE = "owner_unavailable"
-UNOWNED_ERROR = "Saved run has no attached owner; outcome unknown. Inspect logs before rerunning."
+UNOWNED_ERROR = "NanoMuck stopped while this was running: outcome unknown. Start it again."
 
 
 def bench_id(descriptor: dict, kind: str) -> str | None:
@@ -63,13 +64,14 @@ def copies(jobs: Iterable[Job], root: str | None = None, logs: int | None = None
 
 
 @contextmanager
-def starting(manager, project: ProjectInfo) -> Iterator[str]:
+def starting(manager, project: ProjectInfo, stop: asyncio.Event | None = None) -> Iterator[str]:
     """The id of a job that ``manager`` (JobManager or FlowJobManager) begins to create. The tools
     are asked and the inputs are read before the job exists: until then ``_starting`` says that
-    something begins, and a cancel is kept for it."""
+    something begins, and a cancel is kept for it. ``stop``: that of the list or the pipeline to
+    which the job belongs; it is the job's own, too."""
     job_id = f"{manager.job_prefix}-{uuid4().hex[:12]}"
     manager._starting[job_id] = project  # noqa: SLF001
-    manager._cancel[job_id] = asyncio.Event()  # noqa: SLF001
+    manager._cancel[job_id] = stop or asyncio.Event()  # noqa: SLF001
     try:
         yield job_id
     finally:
@@ -89,6 +91,8 @@ class JobManager:
         job_kind: str = "simulation",
     ) -> None:
         self.adapter = adapter
+        # The other simulators, by the word that a project file has for them. A test can name one.
+        self.adapters: dict[str, Any] = {}
         self.events = events
         self.projects = projects
         self.job_prefix = job_prefix
@@ -100,36 +104,93 @@ class JobManager:
 
     @project_suite
     async def create_simulation(
-        self, project: ProjectInfo, *, experiment: dict[str, str] | None = None, adapter=None
+        self, project: ProjectInfo, *, experiment: dict[str, str] | None = None, adapter=None,
+        test: str | None = None, stop: asyncio.Event | None = None, seed: int | None = None,
+        measure: bool = False
     ) -> Job:
-        with starting(self, project) as job_id:
-            return await self._create(job_id, project, experiment, adapter or self.adapter)
+        """``test``: the name of the one to run, else it is the first. The run gets the project as
+        this test sees it, so nothing behind here knows that there are others. ``stop``: see
+        ``starting``. ``seed``: the random number of this one run, in place of the one that the
+        settings of the test give. ``measure``: count which lines of the design the test reaches,
+        when its simulator can."""
+        whole, chosen = project, None
+        if self.job_kind == "simulation" and (tests := project_tests.tests_of(project.descriptor)):
+            chosen = tests[0] if test is None else project_tests.named(project.descriptor, test)
+            if chosen is None:
+                raise SimulationFailed(project_tests.unknown(test))
+            adapter = adapter or self.adapters.get(chosen.settings.get("engine"))
+            project = project_tests.view(project, chosen)
+        with starting(self, project, stop) as job_id:
+            self.load_history(project)
+            record = chosen and project_tests.record_of(
+                whole.descriptor, chosen, await self._number(whole, chosen, seed))
+            return await self._create(job_id, project, experiment, adapter or self.adapter, record,
+                                      measure)
+
+    async def _number(self, project: ProjectInfo, test: project_tests.ProjectTest,
+                      asked: int | None) -> int | None:
+        """The random number of a run that begins now, None for a test without one."""
+        wanted = test.settings.get("seed") if asked is None else asked
+        if wanted != "new":
+            return None if wanted is None else int(wanted)   # JSON can say 5.0
+        done = sorted((job for job in self._jobs.values() if job.projectRoot == project.root
+                       and job.status in {"succeeded", "failed"} and job.stage != UNOWNED_STAGE),
+                      key=lambda job: job.createdAt, reverse=True)
+        again = await asyncio.to_thread(
+            tests_row.number_again, done, project.descriptor, test, Path(project.root))
+        return again or project_tests.new_number()
 
     async def _create(self, job_id: str, project: ProjectInfo,
-                      experiment: dict[str, str] | None, selected_adapter) -> Job:
-        self.load_history(project)
-        tool = await selected_adapter.probe()
-        if not tool.available:
-            raise SimulationFailed(tool.detail)
+                      experiment: dict[str, str] | None, selected_adapter,
+                      test: dict[str, Any] | None = None, measure: bool = False) -> Job:
+        cancel = self._cancel[job_id]
+        # Until Windows has said which Linux it has, no tool can be asked: the run waits for it with
+        # its log and Stop (``_run``), and not in front of a button that does nothing. One that was
+        # stopped has no tool either: its job is there, and it ends as cancelled.
+        tool = None if await windows_wait.is_silent(
+            getattr(selected_adapter, "runtime", None)) else await unless_stopped(
+                cancel, self._tool(selected_adapter, project))
+        options = getattr(selected_adapter, "run_options", None)  # of a run with choices of its own
         job = Job(
             id=job_id,
             kind=self.job_kind,
             projectRoot=project.root,
             projectName=project.descriptor["name"],
-            toolVersions={tool.name: tool.version or "unknown"},
+            toolVersions={tool.name: tool.version or "unknown"} if tool else {},
             inputFingerprint=await asyncio.to_thread(self.projects.input_fingerprint, project),
             settingsDigest=settings_digest(project.descriptor, self.job_kind),
             benchId=bench_id(project.descriptor, self.job_kind),
             experiment=experiment,
-            remarks=await asyncio.to_thread(remarks, project, self.projects, self.job_kind),
+            test=test,
+            runOptions=options(project) if options else {"measure": True} if measure and getattr(
+                selected_adapter, "measures", False) else None,
+            remarks=await asyncio.to_thread(self._remarks, project, selected_adapter, test),
         )
-        cancel = self._cancel[job.id]
         self.projects.keep_good(project)
         self._jobs[job.id] = job
         await self._save(job)
         await self._emit("job.created", job)
         self._tasks[job.id] = asyncio.create_task(self._run(job, project, cancel, selected_adapter))
         return job.model_copy(deep=True)
+
+    def _remarks(self, project: ProjectInfo, adapter,
+                 test: dict[str, Any] | None) -> list[dict[str, str]]:
+        """What the run has to say with its result. ``adapter``: the simulator that this run has,
+        which can be another one than its test names."""
+        numbered = test and test.get("seed") and getattr(adapter, "engine", None) == "icarus"
+        # The digital checks share a kind, and not each of them uses the values of the parameters.
+        kind = self.job_prefix if self.job_kind == "digital_verification" else self.job_kind
+        return remarks(project, self.projects, kind) + (
+            unread_number(project, self.projects) if numbered else [])
+
+    @staticmethod
+    async def _tool(adapter, project: ProjectInfo):
+        # Each kit brings some of the tools for its layouts: only those of this one count.
+        tool = await (adapter.probe((project.descriptor.get("layout") or {}).get("pdk"))
+                      if getattr(adapter, "by_kit", False) else adapter.probe())
+        if not tool.available:
+            raise SimulationFailed(tool.detail)
+        return tool
 
     def load_history(self, project: ProjectInfo) -> None:
         """Restore this manager's records without touching another process's files."""
@@ -194,7 +255,9 @@ class JobManager:
             return None
         if job.status in {"queued", "running"}:
             self._cancel[job_id].set()
-            await self._append_log(job, "[nanomuck] Cancellation requested")
+            # A run of a list is stopped by the list, too: once is enough to read.
+            if (said := "[nanomuck] Cancellation requested") not in job.logs:
+                await self._append_log(job, said)
         return job.model_copy(deep=True)
 
     async def _run(
@@ -219,8 +282,21 @@ class JobManager:
         async def on_log(line: str) -> None:
             await self._append_log(job, line)
 
+        async def on_wait(what: str) -> None:
+            await on_log(f"[nanomuck] {windows_wait.text(what)} Stop ends the run.")
+            await self._update(job)
+
         try:
-            artifacts = await adapter.run(job, project, cancel, on_stage, on_log)
+            if not job.toolVersions and (tool := await windows_wait.ask(
+                    adapter.runtime, lambda: self._tool(adapter, project), cancel.is_set,
+                    on_wait)):
+                job.toolVersions = {tool.name: tool.version or "unknown"}
+                # The files that it reads are those of now.
+                job.inputFingerprint = await asyncio.to_thread(
+                    self.projects.input_fingerprint, project)
+            # After a Stop during the waiting there is no tool that could be started.
+            artifacts = await adapter.run(
+                job, project, cancel, on_stage, on_log) if job.toolVersions else []
             if cancel.is_set():
                 job.status = "cancelled"
                 job.error = "Cancelled by user"

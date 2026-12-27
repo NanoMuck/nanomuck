@@ -4,8 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import schema from "../../../schemas/project.schema.json";
 import { api } from "../api/client";
+import { circuitNames } from "../ide/circuitNodes";
 import type { ProjectInfo } from "../types";
-import { limitHint, limitProblem, otherSpread } from "./CurveLimits";
+import { CurveLimits, limitHint, limitProblem, otherSpread } from "./CurveLimits";
 import { ProjectSettingsPanel, type SettingSchema } from "./ProjectSettingsPanel";
 
 vi.mock("../api/client", () => ({ api: { settingsSchema: vi.fn(), openProject: vi.fn(), saveSettings: vi.fn(), readFile: vi.fn(), writeFile: vi.fn(), files: vi.fn() } }));
@@ -55,6 +56,8 @@ describe("limits and Monte Carlo in the project settings", () => {
     await click("Add a limit");
     expect([field("Name, limit 1").value, field("Signal, limit 1").value]).toEqual(["Limit 1", "v(out)"]);
     expect(held()).toContain("Limit 1: Say at which point, for example 5m.");
+    expect(document.querySelector(".curve-limit")!.textContent).toContain("Say at which point"); // it says so, and not in red: nothing is wrong yet
+    expect(document.querySelector(".curve-limit .runtime-error")).toBeNull();
     await write("At, limit 1", "5ms");
     expect(held()).toContain("Limit 1: Fill in At least or At most. One of them is enough.");
     expect(button("Validate & apply").getAttribute("aria-disabled")).toBe("true");
@@ -72,6 +75,34 @@ describe("limits and Monte Carlo in the project settings", () => {
     expect(document.querySelectorAll('[aria-label^="Measurement "][role="group"]')).toHaveLength(descriptor.monteCarlo?.measurements.length ?? 0);
     expect(document.body.textContent).not.toContain("Requires rerun after applying");
     expect(document.querySelectorAll(".curve-limit .settings-warning, .curve-limit .runtime-error")).toHaveLength(0);
+  });
+
+  it("a range that is typed turns red when its field is left, not after the first digit", async () => {
+    const descriptor = rc();
+    descriptor.analog.checks = [{ name: "Stays high", signal: "v(out)", from: "0", to: "5m", statistic: "minimum", minimum: 0.9 }];
+    await open(descriptor);
+    const from = field("From, limit 1") as HTMLInputElement, red = () => document.querySelector(".curve-limit .runtime-error")?.textContent ?? "";
+    await act(async () => { from.focus(); }); await write("From, limit 1", "1");
+    expect(held()).toContain("The range must end after its beginning.");
+    expect(red()).toBe("");
+    await act(async () => { from.blur(); });
+    expect(red()).toBe("The range must end after its beginning.");
+    await act(async () => { from.focus(); }); await write("From, limit 1", "1m"); await act(async () => { from.blur(); });
+    expect([held(), red()]).toEqual(["", ""]);
+  });
+
+  it("a list takes the choice as a browser reports it: first input, then change", async () => {
+    const descriptor = rc();
+    descriptor.analog.checks = [{ name: "Settled", signal: "v(out)", at: "5m", minimum: 0.9 }];
+    await open(descriptor);
+    for (const [label, value] of [["What is read, limit 1", "minimum"], ["Analysis, limit 1", "dc"]]) {
+      const list = field(label) as unknown as HTMLSelectElement;
+      await act(async () => { list.focus(); });
+      list.value = value;
+      await act(async () => { list.dispatchEvent(new Event("input", { bubbles: true })); });
+      await act(async () => { list.dispatchEvent(new Event("change", { bubbles: true })); });
+      expect((field(label) as unknown as HTMLSelectElement).value).toBe(value);
+    }
   });
 
   it("a row that is wrong when the settings open holds them back from the start", async () => {
@@ -230,6 +261,53 @@ describe("limits and Monte Carlo in the project settings", () => {
     expect(row("Limit")).not.toContain("= -3 dB");
     await write("Analysis, limit 1", "transient");
     expect(row("Limit")).toContain("At least (V)");
+  });
+
+  it("a limit on the frequency of a curve is in hertz, over a range and only for a curve over time", async () => {
+    const descriptor = rc();
+    descriptor.analog.checks = [{ name: "Clock", signal: "v(out)", at: "5m", minimum: 0.9 }];
+    descriptor.monteCarlo.measurements = [{ name: "clock", signal: "v(out)", statistic: "final" }];
+    await open(descriptor);
+    const row = (name: string) => document.querySelector(`[aria-label="${name} 1"][role="group"]`)!.textContent;
+    await write("What is read, limit 1", "frequency");
+    await write("What is read, measurement 1", "frequency");
+    expect(row("Limit")).toContain("At least (Hz)");
+    expect(row("Measurement")).toContain("At most (Hz)");
+    await write("At least, limit 1", "900");
+    expect([held(), document.querySelector(".curve-limit .settings-warning")]).toEqual(["", null]);
+    await write("Analysis, limit 1", "ac");
+    expect(held()).toContain("Limit 1: Only a curve over time has a frequency. Set Analysis to Transient.");
+    await write("Analysis, limit 1", "transient");
+    const kept = await saved();
+    expect(kept.analog.checks).toEqual([{ name: "Clock", signal: "v(out)", from: "0", to: "30m", statistic: "frequency", minimum: 900 }]);
+    expect(kept.monteCarlo.measurements).toEqual([{ name: "clock", signal: "v(out)", statistic: "frequency" }]);
+    expect(limitProblem({ name: "a", signal: "v(out)", statistic: "frequency" }, [], "samples", "dc")).toBe("Only a curve over time has a frequency. Set the analysis to Transient.");
+  });
+
+  it("a limit on a signal that is not recorded offers to record it, when the circuit has it for certain", async () => {
+    const place = document.createElement("div"); document.body.append(place);
+    root = createRoot(place);
+    const record = vi.fn(), circuit = circuitNames("* a bias\nV1 in 0 1\nR1 in bias 1k\nR2 bias out 1k\n");
+    const show = (signal: string, more: object, signals = ["v(in)", "v(out)"]) => act(async () => root!.render(
+      <CurveLimits use="limits" value={[{ name: "Bias", signal, at: "1m", minimum: 0.5 }]} recorded={{ type: "transient", stop: "30m", signals }} change={() => {}} onProblem={() => {}} {...more} />));
+    const said = () => document.querySelector(".curve-limit .settings-warning")?.textContent, offers = () => [...document.querySelectorAll("button")].filter(item => item.textContent!.startsWith("Record"));
+    await show("v(bias)", { record, circuit });
+    expect(said()).toBe("The simulation does not record v(bias). Record v(bias)");
+    await click("Record v(bias)");
+    expect(record.mock.calls).toEqual([["v(bias)"]]);
+    await show("v(bias)", { record, circuit }, ["v(in)", "v(BIAS)"]);
+    expect(said()).toBeUndefined();
+    await show("v(bias)", { circuit }); // the project file takes no more
+    expect([said(), offers()]).toEqual(["The simulation does not record v(bias). Its list of signals is full (2): take one out first.", []]);
+    // A signal that the circuit does not have would stop the run: it is never offered.
+    await show("v(vout)", { record, circuit });
+    expect([said(), offers()]).toEqual(["The circuit has no node vout. Did you mean v(out)?", []]);
+    await show("i(vdd)", { record, circuit });
+    expect([said(), offers()]).toEqual(["The circuit has no voltage source vdd.", []]);
+    await show("v(x1.mid)", { record, circuit });
+    expect([said(), offers()]).toEqual(["The simulation does not record v(x1.mid). If the circuit has this node, add it to the signals of the analysis.", []]);
+    await show("i(v2)", { record });
+    expect([said(), offers()]).toEqual(["The simulation does not record i(v2). If the circuit has this voltage source, add it to the signals of the analysis.", []]);
   });
 
   it("says what is wrong with a row, and what will surprise in one that can be saved", () => {

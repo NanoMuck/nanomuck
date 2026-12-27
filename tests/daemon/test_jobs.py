@@ -7,15 +7,19 @@ from pathlib import Path
 
 import pytest
 from nanomuckd.adapters import VerilatorAdapter
+from nanomuckd.adapters.icarus import IcarusAdapter
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.events import EventHub
 from nanomuckd.failures import Reason
 from nanomuckd.flows import FlowFailed
+from nanomuckd.freshness import settings_digest, staleness
 from nanomuckd.hdl import stage_data_files
 from nanomuckd.jobs import FlowJobManager, JobManager
-from nanomuckd.models import FlowAdapterStatus, Job, RuntimeStatus
+from nanomuckd.models import FlowAdapterStatus, Job, RuntimeStatus, ToolStatus
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime, RuntimeUnavailable
+from nanomuckd.runtime.wsl import WslRuntime
+from test_windows_answer import windows  # noqa: F401
 
 
 class FakeRuntime(Runtime):
@@ -74,6 +78,22 @@ async def test_simulation_job_records_commands_logs_events_and_artifacts(tmp_pat
     while not queue.empty():
         event_types.add(queue.get_nowait().type)
     assert {"job.created", "job.updated", "job.log", "job.completed"} <= event_types
+
+
+def test_a_run_that_nanomuck_left_behind_says_so_in_plain_words(tmp_path: Path) -> None:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Left", "counter")
+    folder = Path(project.root) / ".wafersmith" / "runs" / "sim-0123456789ab"
+    folder.mkdir(parents=True)
+    job = Job(id=folder.name, kind="simulation", projectName="Left", projectRoot=project.root,
+              status="running", stage="simulating")
+    (folder / "job.json").write_text(job.model_dump_json(), encoding="utf-8")
+    manager = JobManager(VerilatorAdapter(FakeRuntime(), projects), EventHub(), projects)
+    manager.load_history(project)
+    left = manager.get(folder.name)
+    assert (left.status, left.stage) == ("failed", "owner_unavailable")
+    assert left.error == ("NanoMuck stopped while this was running: outcome unknown. "
+                          "Start it again.")
 
 
 class FailingVerilator(FakeRuntime):
@@ -457,3 +477,275 @@ async def test_a_simulation_keeps_the_last_line_of_its_test(tmp_path: Path) -> N
     report = json.loads((root / ".wafersmith" / "runs" / job.id / "simulation-report.json")
                         .read_text(encoding="utf-8"))
     assert report == {"schemaVersion": 1, "lastLine": "42 checks, 0 wrong", "frames": []}
+
+
+class LinuxTool:
+    """A tool in Linux, of which Windows has not said yet whether it is there (``windows``)."""
+
+    def __init__(self, there: bool = True) -> None:
+        self.runtime, self.there, self.probed, self.ran = WslRuntime("NanoMuck"), there, 0, 0
+
+    async def probe(self) -> ToolStatus:
+        self.probed += 1
+        return ToolStatus(name="ngspice", available=self.there,
+                          version="46" if self.there else None, detail="ngspice is missing")
+
+    async def run(self, job, project, cancel, on_stage, on_log) -> list:
+        self.ran += 1
+        return []
+
+
+def spice_jobs(tmp_path: Path, tool: LinuxTool):
+    projects = ProjectService()
+    return JobManager(tool, EventHub(), projects, job_prefix="spice",
+                      job_kind="analog_simulation"), projects.create(
+                          str(tmp_path), "Spice", "rc-transient")
+
+
+async def test_a_run_waits_for_windows_with_a_log_and_not_before_it_exists(
+        windows, tmp_path: Path) -> None:  # noqa: F811
+    tool = LinuxTool()
+    manager, project = spice_jobs(tmp_path, tool)
+    job = await asyncio.wait_for(manager.create_simulation(project), 3)
+    await asyncio.sleep(0.3)
+    now = manager.get(job.id)
+    assert now.status == "running" and "Waiting for Windows" in now.logs[-1]
+    assert not tool.probed and not tool.ran
+    circuit = Path(project.root) / project.descriptor["analog"]["netlist"]
+    circuit.write_text(circuit.read_text(encoding="utf-8") + "* new\n", encoding="utf-8")
+    windows.list = ["NanoMuck"]
+    done = await asyncio.wait_for(manager.wait(job.id), 5)
+    assert (done.status, done.toolVersions, tool.ran) == ("succeeded", {"ngspice": "46"}, 1)
+    # A file that was saved while the run waited is one that it read.
+    assert staleness(done.model_dump(mode="json"), project.descriptor,
+                     manager.projects.input_fingerprint(project)) is None
+
+
+async def test_stop_ends_the_waiting_for_windows(windows, tmp_path: Path) -> None:  # noqa: F811
+    tool = LinuxTool()
+    manager, project = spice_jobs(tmp_path, tool)
+    job = await asyncio.wait_for(manager.create_simulation(project), 3)
+    await asyncio.sleep(0.1)
+    await manager.cancel(job.id)
+    done = await asyncio.wait_for(manager.wait(job.id), 5)
+    assert done.status == "cancelled" and not tool.probed and not tool.ran
+
+
+async def test_a_run_that_waited_for_nothing_says_what_is_missing(
+        windows, tmp_path: Path) -> None:  # noqa: F811
+    tool = LinuxTool(there=False)
+    manager, project = spice_jobs(tmp_path, tool)
+    job = await asyncio.wait_for(manager.create_simulation(project), 3)
+    windows.list = []
+    done = await asyncio.wait_for(manager.wait(job.id), 5)
+    assert (done.status, done.error, tool.ran) == ("failed", "ngspice is missing", 0)
+    # When Windows has answered, a missing tool is said before there is a run, as ever.
+    with pytest.raises(SimulationFailed, match="ngspice is missing"):
+        await manager.create_simulation(project)
+    assert len(manager.list()) == 1
+
+
+# ------------------------------------------------------------------------ several tests
+
+
+class TwoSimulators(FakeRuntime):
+    """Has both simulators and keeps what it was asked to run."""
+
+    def __init__(self) -> None:
+        self.asked: list[list[str]] = []
+
+    async def tool_version(self, executable: str) -> str | None:
+        return f"{executable} 1.0"
+
+    async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+        self.asked.append(command)
+        return await super().run(command, cwd, on_output, cancel)
+
+
+def with_tests(tmp_path: Path, **first):
+    """A counter with a second test in the other simulator."""
+    projects, runtime = ProjectService(), TwoSimulators()
+    project = projects.create(str(tmp_path), "Several", "counter")
+    Path(project.root, "tb/reset_tb.sv").write_text(
+        "module reset_tb;\n  initial $finish;\nendmodule\n", encoding="utf-8")
+    project.descriptor["design"]["testbenches"].append("tb/reset_tb.sv")
+    project.descriptor["simulation"] |= first | {"moreTests": [
+        {"name": "Reset", "engine": "icarus", "top": "reset_tb", "files": ["tb/reset_tb.sv"]}]}
+    manager = JobManager(VerilatorAdapter(runtime, projects), EventHub(), projects)
+    manager.adapters["icarus"] = IcarusAdapter(runtime, projects)
+    return manager, project, runtime
+
+
+async def test_a_run_names_its_test(tmp_path: Path) -> None:
+    manager, project, runtime = with_tests(tmp_path, name="Counts up", files=["tb/counter_tb.sv"])
+    job = await manager.wait((await manager.create_simulation(project, test="Reset")).id)
+    assert (job.status, job.test, job.benchId) == ("succeeded", {"name": "Reset"}, "reset_tb")
+    assert " · RTL simulation / Reset · " in job.runName
+    saved = json.loads(Path(project.root, ".wafersmith/runs", job.id, "job.json")
+                       .read_text(encoding="utf-8"))
+    assert saved["test"] == {"name": "Reset"} and saved["runName"] == job.runName
+    # Without a name it is the first test, with its own files only.
+    first = await manager.wait((await manager.create_simulation(project)).id)
+    assert (first.test, first.benchId) == ({"name": "Counts up"}, "counter_tb")
+    compiled = next(command for command in runtime.asked if command[0] == "verilator")
+    assert "tb/counter_tb.sv" in " ".join(compiled)
+    assert "tb/reset_tb.sv" not in " ".join(compiled)
+    # Both stand for themselves: what one was given is not what the other reads.
+    now = manager.projects.input_fingerprint(project)
+    for run in (job, first):
+        assert staleness(run.model_dump(), project.descriptor, now) is None
+
+
+async def test_a_further_test_runs_in_its_own_simulator(tmp_path: Path) -> None:
+    manager, project, runtime = with_tests(tmp_path)
+    job = await manager.wait((await manager.create_simulation(project, test="Reset")).id)
+    assert list(job.toolVersions) == ["iverilog"]
+    assert [command[0] for command in runtime.asked] == ["iverilog", "vvp"]
+    assert runtime.asked[0][:4] == ["iverilog", "-g2012", "-s", "reset_tb"]
+    # The simulator that the caller chose for this one run comes first.
+    job = await manager.wait((await manager.create_simulation(
+        project, test="Reset", adapter=manager.adapter)).id)
+    assert list(job.toolVersions) == ["verilator"]
+
+
+async def test_an_unknown_test_starts_nothing(tmp_path: Path) -> None:
+    manager, project, runtime = with_tests(tmp_path)
+    with pytest.raises(SimulationFailed, match='^This project has no test with the name "Gone".$'):
+        await manager.create_simulation(project, test="Gone")
+    assert not manager.list() and not runtime.asked
+
+
+async def test_the_record_of_a_project_with_one_test_is_as_before(tmp_path: Path) -> None:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "One", "counter")
+    manager = JobManager(VerilatorAdapter(FakeRuntime(), projects), EventHub(), projects)
+    for name in (None, "counter_tb"):
+        job = await manager.wait((await manager.create_simulation(project, test=name)).id)
+        saved = json.loads(Path(project.root, ".wafersmith/runs", job.id, "job.json")
+                           .read_text(encoding="utf-8"))
+        assert "test" not in saved and "test" not in job.model_dump()
+        assert " · RTL simulation · " in saved["runName"]
+        assert saved["inputFingerprint"] == projects.input_fingerprint(project)
+        assert saved["settingsDigest"] == settings_digest(project.descriptor, "simulation")
+
+
+class Numbers(FakeRuntime):
+    """A test that fails while ``bad`` is set. ``given`` are the options of each run."""
+
+    def __init__(self) -> None:
+        self.given: list[list[str]] = []
+        self.bad = self.stopped = False
+
+    async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+        result = await super().run(command, cwd, on_output, cancel)
+        if command[0] == "verilator":
+            return result
+        self.given.append(command[1:])
+        return ProcessResult(134 if self.bad else 0, cancelled=self.stopped)
+
+
+def with_number(tmp_path: Path, monkeypatch, **simulation):
+    """A counter whose test has these settings, and 1, 2, 3, ... as the new numbers."""
+    projects, runtime, new = ProjectService(), Numbers(), iter(range(100))
+    project = projects.create(str(tmp_path), "Numbers", "counter")
+    project.descriptor["simulation"] |= simulation
+    manager = JobManager(VerilatorAdapter(runtime, projects), EventHub(), projects)
+    monkeypatch.setattr("nanomuckd.project_tests.secrets.randbelow", lambda _below: next(new))
+
+    async def run(**how) -> Job:
+        return await manager.wait((await manager.create_simulation(project, **how)).id)
+    return manager, project, runtime, run
+
+
+async def test_a_new_number_is_taken_for_every_run(tmp_path: Path, monkeypatch) -> None:
+    manager, project, runtime, run = with_number(
+        tmp_path, monkeypatch, seed="new", plusargs=["+LEN=20"])
+    first, second = await run(), await run()
+    assert [job.test for job in (first, second)] == [
+        {"seed": 1, "plusargs": ["+LEN=20"]}, {"seed": 2, "plusargs": ["+LEN=20"]}]
+    assert runtime.given == [["+LEN=20", "+verilator+seed+1", "+seed=1"],
+                             ["+LEN=20", "+verilator+seed+2", "+seed=2"]]
+    assert first.commands[-1][1:] == runtime.given[0]
+    assert f"$ {' '.join(first.commands[-1])}" in first.logs
+    saved = json.loads(Path(project.root, ".wafersmith/runs", first.id, "job.json")
+                       .read_text(encoding="utf-8"))
+    assert saved["test"] == first.test
+    assert " · RTL simulation · " in first.runName          # the one test of a project has no name
+    now = manager.projects.input_fingerprint(project)
+    assert staleness(second.model_dump(), project.descriptor, now) is None
+    # The number that was asked for goes before the one of the settings.
+    assert (await run(seed=48213)).test["seed"] == 48213
+
+
+async def test_the_same_number_each_time(tmp_path: Path, monkeypatch) -> None:
+    _, _, runtime, run = with_number(tmp_path, monkeypatch, seed=1234)
+    await run(), await run()
+    assert runtime.given == [["+verilator+seed+1234", "+seed=1234"]] * 2
+
+
+async def test_a_failed_number_is_taken_again_until_it_passes(tmp_path: Path,
+                                                              monkeypatch) -> None:
+    manager, project, runtime, run = with_number(tmp_path, monkeypatch, seed="new")
+    assert (await run()).test == {"seed": 1}
+    runtime.bad = True
+    failed = await run()
+    assert (failed.status, failed.test) == ("failed", {"seed": 2})
+    source = Path(project.root, "tb/counter_tb.sv")
+    source.write_text(source.read_text(encoding="utf-8") + "// corrected\n", encoding="utf-8")
+    assert (await run()).test == {"seed": 2}
+    # Another process reads the runs from the folder first.
+    fresh = JobManager(manager.adapter, EventHub(), manager.projects)
+    runtime.bad = False
+    passed = await fresh.wait((await fresh.create_simulation(project)).id)
+    assert (passed.status, passed.test) == ("succeeded", {"seed": 2})
+    assert (await fresh.wait((await fresh.create_simulation(project)).id)).test == {"seed": 3}
+
+
+async def test_a_test_that_says_that_it_failed_keeps_its_number(tmp_path: Path,
+                                                                monkeypatch) -> None:
+    """It ends with 0, and its result is failed: by what it prints (run_verdict.py)."""
+    _, _, runtime, run = with_number(tmp_path, monkeypatch, seed="new")
+    inner = Numbers.run
+
+    async def says(self, command, cwd, on_output, cancel) -> ProcessResult:
+        result = await inner(self, command, cwd, on_output, cancel)
+        if command[0] != "verilator":
+            await on_output(said)
+        return result
+    monkeypatch.setattr(Numbers, "run", says)
+    said = "FAIL: expected 4, got 5"
+    assert [(await run()).status, (await run()).test] == ["succeeded", {"seed": 1}]
+    said = "PASS"
+    assert [(await run()).test, (await run()).test] == [{"seed": 1}, {"seed": 2}]
+    assert len(runtime.given) == 4
+
+
+async def test_a_stopped_run_changes_no_number(tmp_path: Path, monkeypatch) -> None:
+    manager, project, runtime, run = with_number(tmp_path, monkeypatch, seed="new")
+    runtime.bad = True
+    assert (await run()).test == {"seed": 1}
+    runtime.stopped = True
+    stopped = await manager.create_simulation(project, seed=9)
+    await manager.cancel(stopped.id)
+    assert (await manager.wait(stopped.id)).status == "cancelled"
+    # Neither does one whose end nobody has seen, nor one that a person did for a trial.
+    lost = Path(project.root, ".wafersmith/runs", stopped.id, "job.json")
+    record = json.loads(lost.read_text(encoding="utf-8"))
+    lost.write_text(json.dumps(record | {"status": "running", "completedAt": None}), "utf-8")
+    del manager._jobs[stopped.id]
+    runtime.stopped = False
+    assert (await run(experiment={"id": "ex-1", "point": "a"}, seed=11)).test == {"seed": 11}
+    assert (await run()).test == {"seed": 1}
+
+
+async def test_each_test_has_a_number_of_its_own(tmp_path: Path, monkeypatch) -> None:
+    manager, project, runtime = with_tests(tmp_path, name="Counts up", files=["tb/counter_tb.sv"],
+                                           seed="new")
+    new = iter(range(100))
+    monkeypatch.setattr("nanomuckd.project_tests.secrets.randbelow", lambda _below: next(new))
+    project.descriptor["simulation"]["moreTests"][0] |= {"seed": "new", "plusargs": ["+LEN=3"]}
+    first = await manager.wait((await manager.create_simulation(project)).id)
+    further = await manager.wait((await manager.create_simulation(project, test="Reset")).id)
+    assert [first.test, further.test] == [
+        {"name": "Counts up", "seed": 1}, {"name": "Reset", "seed": 2, "plusargs": ["+LEN=3"]}]
+    assert further.commands[-1][-3:] == ["simulation.vvp", "+LEN=3", "+seed=2"]

@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useId, useRef, useState, type ChangeEvent } from "react";
 import "./pad-picker.css";
 
 const GROUPS = [["Reset", /^rst/], ["Inputs", /^input_/], ["Both ways", /^bidir_/], ["Other", /^/]] as const;
@@ -19,9 +19,12 @@ export function padRanges(pads: string[]): string[] {
   return runs.map((run) => typeof run === "string" ? run : `${run.name}[${run.from}]${run.to > run.from ? ` to [${run.to}]` : ""}`);
 }
 
+/** What takes the value of a pad, in one line. */
+export const readBy = (signals: string[] | undefined): string => !signals ? "" : !signals.length ? "nothing reads it" : signals.length > 2 ? `${signals.slice(0, 2).join(", ")} and ${signals.length - 2} more` : signals.join(", ");
+
 /** Tick boxes for many pads: the chosen ones stand on top, a long group is folded, and a range is ticked at once. */
-export function PadPicker({ pads, chosen, onChange }: { pads: string[]; chosen: string[]; onChange: (chosen: string[]) => void }) {
-  const ticked = new Set(chosen), groups = padGroups(pads);
+export function PadPicker({ pads, signals = {}, chosen, onChange }: { pads: string[]; /** What reads a pad in the design. A pad that is missing: not known. */ signals?: Record<string, string[]>; chosen: string[]; onChange: (chosen: string[]) => void }) {
+  const ticked = new Set(chosen), groups = padGroups(pads), ids = useId();
   /** The pad of the last click, from which a click with Shift counts. */
   const last = useRef<string | null>(null);
   // Only at the start: a group must not close under the hand of the person who takes its last tick away.
@@ -37,7 +40,7 @@ export function PadPicker({ pads, chosen, onChange }: { pads: string[]; chosen: 
     {groups.map((group) => { const count = group.pads.filter((pad) => ticked.has(pad)).length; return <details key={group.name} open={open.has(group.name)}>
       <summary>{group.name} ({group.pads.length === 1 ? "1 pad" : `${group.pads.length} pads`}, {count || "none"} chosen)</summary>
       {group.pads.length > 2 && <Range name={group.name} pads={group.pads} set={set} />}
-      <div className="ws-pads">{group.pads.map((pad) => <label key={pad} className="ws-check"><input type="checkbox" checked={ticked.has(pad)} onChange={(event) => click(event, pad, group.pads)} />{pad}</label>)}</div>
+      <div className={group.pads.some((pad) => signals[pad]) ? "ws-pads with-signals" : "ws-pads"}>{group.pads.map((pad) => { const said = readBy(signals[pad]), id = `${ids}-${pad}`; return <div key={pad}><label className="ws-check"><input type="checkbox" aria-describedby={said ? id : undefined} checked={ticked.has(pad)} onChange={(event) => click(event, pad, group.pads)} />{pad}</label>{said && <small id={id}>{said}</small>}</div>; })}</div>
     </details>; })}
   </div>;
 }

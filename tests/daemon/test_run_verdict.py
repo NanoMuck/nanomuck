@@ -56,6 +56,21 @@ SYNC = [{"firstStage": "s1", "secondStage": "s2", "releaseBits": [7]}]
      "50 of 50 samples inside the limits."),
     ("monte-carlo.json", "monte_carlo", "mc-1", {"samples": 50, "passed": 43}, "review", True,
      "43 of 50 samples inside the limits."),
+    ("monte-carlo.json", "monte_carlo", "mc-1",
+     {"samples": 5, "passed": 5, "noSpread": "All 5 samples gave exactly the same values."},
+     "passed", False, "All 5 samples gave exactly the same values."),
+    ("monte-carlo.json", "monte_carlo", "mc-1",
+     {"samples": 60, "passed": 60, "summary": {"offset": {"limits": {
+         "minimum": None, "maximum": None}}}}, "passed", False,
+     "60 samples measured. No limits are set, so nothing was checked."),
+    ("monte-carlo.json", "monte_carlo", "mc-1",
+     {"samples": 60, "passed": 60, "summary": {
+         "offset": {"limits": {"minimum": None, "maximum": None}},
+         "delay": {"limits": {"minimum": None, "maximum": 0}}}}, "passed", True,
+     "60 of 60 samples inside the limits."),
+    ("monte-carlo.json", "monte_carlo", "mc-1",
+     {"samples": 60, "passed": 60, "summary": {"offset": {"mean": 1}}}, "passed", True,
+     "60 of 60 samples inside the limits."),
     ("simulation-report.json", "simulation", "sim-1",
      {"lastLine": "42 checks, 0 wrong", "frames": ["vref is an empty frame in this simulation."]},
      "passed", True, "RTL simulation passed. Last line of the test: 42 checks, 0 wrong. vref is an "
@@ -326,3 +341,130 @@ def test_a_long_log_says_how_much_of_it_was_read(tmp_path):
     said = verdict(job, tmp_path)
     assert said.state == "passed" and said.detail.endswith(
         "The log is long: only its last 5000 lines were read.")
+
+
+# ------------------------------------------------- rules of a test that the simulator left out
+
+MESSAGES = Path(__file__).parent / "fixtures" / "verilator-messages"
+TWO_RULES = (MESSAGES / "constraint.txt").read_text(encoding="utf-8").splitlines()  # on one line
+LIMITS = ("Write the limits yourself, for example value = 10 + $urandom_range(20) for 10 to 30.")
+RULES = [{"code": "CONSTRAINTIGN", "file": "tb/tb.sv", "line": line, "column": 14}
+         for line in (12, 20)]
+
+
+def in_verilator(root: Path, printed: list[str], compiler: list[str], **more) -> dict:
+    """The record of a run in Verilator. ``compiler``: what it said while it compiled."""
+    job = simulated(root, printed, "$fatal(1);", command="obj_dir/sim-tb")
+    job["commands"][0] = ["verilator", "--binary", "tb/tb.sv"]
+    job["logs"] = ["$ verilator --binary tb/tb.sv", *compiler, "$ obj_dir/sim-tb", *printed]
+    folder = root / ".wafersmith" / "runs" / "sim-1"
+    (folder / "job.json").write_text(json.dumps(job), encoding="utf-8")
+    if more:
+        report = {"schemaVersion": 1, "lastLine": printed[-1] if printed else "", "frames": []}
+        (folder / "simulation-report.json").write_text(json.dumps(report | more), encoding="utf-8")
+    return job
+
+
+@pytest.mark.parametrize(("ignored", "detail"), [
+    (RULES[:1], "The simulator ignored 1 rule for random numbers: tb/tb.sv, line 12. The random "
+     f"values can break it, so this run does not count as passed. {LIMITS}"),
+    (RULES, "The simulator ignored 2 rules for random numbers, the first in tb/tb.sv, line 12. The "
+     f"random values can break them, so this run does not count as passed. {LIMITS}"),
+])
+@pytest.mark.parametrize("printed", [["x 2037806020", "PASS"], ["x 2037806020"], []])
+def test_a_run_with_ignored_rules_has_not_passed(tmp_path, printed, ignored, detail):
+    """x < 10 was the rule, x was 2037806020, and the test printed PASS."""
+    said = verdict(in_verilator(tmp_path, printed, [], ignored=ignored), tmp_path)
+    assert (said.state, said.checked, said.short) == ("review", False, "Rules ignored")
+    assert said.detail == detail
+
+
+def calls(*names: str) -> list[dict]:
+    return [{"code": "CONSTRAINTIGN", "file": "tb/tb.sv", "line": line, "column": 5, "call": name}
+            for line, name in enumerate(names, 6)]
+
+
+NOT_PASSED = ". This run does not count as passed. "
+LEFT = "this version of Verilator leaves out the rule"
+CHOOSE = "Use an if in the test to choose which limits count."
+KEEP = "To keep a value, write it again after randomize()."
+
+
+@pytest.mark.parametrize(("ignored", "short", "detail"), [
+    (calls("constraint_mode"), "Calls ignored",
+     "1 call of constraint_mode: tb/tb.sv, line 6. The call does nothing: "
+     f"{LEFT} itself, too{NOT_PASSED}{CHOOSE}"),
+    (calls("constraint_mode", "constraint_mode"), "Calls ignored",
+     "2 calls of constraint_mode, the first in tb/tb.sv, line 6. The calls do nothing: "
+     f"{LEFT}s themselves, too{NOT_PASSED}{CHOOSE}"),
+    (calls("rand_mode"), "Calls ignored",
+     "1 call of rand_mode: tb/tb.sv, line 6. The call does nothing, so the variable stays random "
+     f"or fixed as it was{NOT_PASSED}{KEEP}"),
+    (calls("rand_mode", "rand_mode"), "Calls ignored",
+     "2 calls of rand_mode, the first in tb/tb.sv, line 6. The calls do nothing, so the variables "
+     f"stay random or fixed as they were{NOT_PASSED}{KEEP}"),
+    (calls("constraint_mode", "rand_mode"), "Calls ignored",
+     "1 call of constraint_mode and 1 call of rand_mode, the first in tb/tb.sv, line 6. The "
+     f"calls do nothing: {LEFT} itself, too, and the variable stays random or fixed as it "
+     f"was{NOT_PASSED}{CHOOSE} {KEEP}"),
+    ([*calls("constraint_mode"), RULES[0]], "Rules ignored",
+     "1 rule for random numbers and 1 call of constraint_mode, the first in tb/tb.sv, line 12. The "
+     "random values can break the rule. The call does nothing: "
+     f"{LEFT} itself, too{NOT_PASSED}{LIMITS}"),
+    ([*calls("constraint_mode", "rand_mode"), *RULES], "Rules ignored",
+     "2 rules for random numbers, 1 call of constraint_mode and 1 call of rand_mode, the first in "
+     "tb/tb.sv, line 12. The random values can break the rules. The calls do nothing: "
+     f"{LEFT} itself, too, and the variable stays random or fixed as it was{NOT_PASSED}{LIMITS}")],
+    ids=["a rule", "rules", "a variable", "variables", "both", "a rule and a call",
+         "rules and calls"])
+def test_an_ignored_call_is_not_counted_as_a_rule(tmp_path, ignored, short, detail):
+    """It is no pass either: the test wanted other random values than it got."""
+    said = verdict(in_verilator(tmp_path, ["x 196", "PASS"], [], ignored=ignored), tmp_path)
+    assert (said.state, said.checked, said.short) == ("review", False, short)
+    assert said.detail == f"The simulator ignored {detail}"
+
+
+def test_a_failed_test_stays_failed_beside_ignored_rules(tmp_path):
+    said = verdict(in_verilator(tmp_path, ["FAIL: x is 2037806020"], TWO_RULES, ignored=RULES),
+                   tmp_path)
+    assert (said.state, said.short) == ("failed", "The test says that it failed")
+
+
+def test_an_older_run_with_ignored_rules_is_found_in_its_log(tmp_path):
+    job = in_verilator(tmp_path, ["x 2037806020", "PASS"], TWO_RULES)
+    said = verdict(job, tmp_path)
+    assert (said.state, said.checked) == ("review", False)
+    assert said.detail.startswith(  # both rules stand on line 1, and are two
+        "The simulator ignored 2 rules for random numbers, the first in c.sv, line 1. ")
+    without = {key: value for key, value in job.items() if key != "logs"}
+    assert verdict(without, tmp_path) == said                         # as the pipeline has it
+    (tmp_path / ".wafersmith" / "runs" / "sim-1" / "simulation-report.json").unlink()
+    assert verdict(job, tmp_path) == said                     # a run from before the report
+
+
+def test_an_older_run_with_ignored_calls_is_found_in_its_log(tmp_path):
+    three = (MESSAGES / "constraint-mode.txt").read_text(encoding="utf-8").splitlines()
+    said = verdict(in_verilator(tmp_path, ["x 196", "PASS"], three), tmp_path)
+    assert said.short == "Rules ignored" and said.detail.startswith(
+        "The simulator ignored 1 rule for random numbers, 1 call of constraint_mode and 1 call of "
+        "rand_mode, the first in mode.sv, line 2. ")
+    calls_only = verdict(in_verilator(tmp_path / "b", ["PASS"], three[:2]), tmp_path / "b")
+    assert (calls_only.state, calls_only.short) == ("review", "Calls ignored")
+
+
+def test_a_long_log_has_the_ignored_rules_at_its_end(tmp_path):
+    """The lines of the compiler fell out of it, and were said again."""
+    job = in_verilator(tmp_path, ["x = 1"] * 5000 + ["PASS"], [])
+    job["logs"] = [*job["logs"], "[nanomuck] The test printed a long log. The compiler said "
+                   "before:", *TWO_RULES][-5000:]
+    said = verdict(job, tmp_path)
+    assert (said.state, said.short) == ("review", "Rules ignored")
+    assert said.detail.count("rules for random numbers") == 1 and "ignored 2 rules" in said.detail
+
+
+def test_other_warnings_leave_a_pass_a_pass(tmp_path):
+    width = (MESSAGES / "width.txt").read_text(encoding="utf-8").splitlines()
+    assert verdict(in_verilator(tmp_path, ["PASS"], width), tmp_path).state == "passed"
+    # A report that names no rule was made by a run that looked for them.
+    known = verdict(in_verilator(tmp_path, ["CONSTRAINTIGN", "PASS"], [], ignored=[]), tmp_path)
+    assert (known.state, known.checked) == ("passed", True)

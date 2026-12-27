@@ -49,6 +49,14 @@ function dashboard(patch: Partial<React.ComponentProps<typeof Dashboard>> = {}) 
 }
 
 describe("dashboard", () => {
+  it("says the clock in the words of the other pages, and no number for an impossible one", async () => {
+    const host = await mount(dashboard()), clock = () => [...host.querySelectorAll("dt")].find(item => item.textContent === "Clock")!.nextElementSibling!.textContent;
+    expect(clock()).toBe("150 ns (6.67 MHz)");
+    for (const [clockNs, said] of [[0.025, "0.025 ns (far too fast for any chip here)"], [0.5, "0.5 ns (2 GHz)"], [undefined, "—"]] as const) {
+      await act(async () => { root!.render(dashboard({ overview: { ...overview, technology: { ...overview.technology, clockNs } } })); });
+      expect(clock()).toBe(said);
+    }
+  });
   it("offers the layout of a build that recorded one, and of no other", async () => {
     const onOpenLayout = vi.fn();
     const built = (layout: string | null): ProjectOverview => ({ ...overview, results: [overview.results[0], { ...overview.results[1], layout }] });
@@ -67,6 +75,34 @@ describe("dashboard", () => {
     expect([...host.querySelectorAll("button")].some(item => item.textContent === "Waveform")).toBe(false);
     await act(async () => button(host, "Open log").click());
     expect(onAction).toHaveBeenCalledWith("run.log");
+  });
+  it("says of several tests once which of them failed, also when that is the next step", async () => {
+    const parts = [{ mode: "Reset", label: "Reset", state: "failed" as const, detail: "It says no." }], row = { ...overview.results[0]!, state: "failed" as const, detail: "1 of 2 tests failed: Reset.", parts };
+    const next: NextStep = { state: "simulation-failed", label: "Open failing check", detail: row.detail, command: "run.failure", starts: false, row: row.kind };
+    const host = await mount(dashboard({ overview: { ...overview, results: [row] }, next })), said = () => host.querySelector(".dash-next-row .dash-detail")!.textContent;
+    expect(said()).toBe("1 of 2 tests failed: Reset.");
+    await act(async () => { root!.render(dashboard({ overview: { ...overview, results: [row] }, next: { ...next, detail: "A file is missing." } })); });
+    expect(said()).toBe("1 of 2 tests failed: Reset.A file is missing."); // the second one is a line of its own
+  });
+  it("says of several tests which of them failed, shows them and runs them all", async () => {
+    const onAction = vi.fn(), part = (label: string, more: object = {}) => ({ mode: label, label, state: "passed" as const, detail: "Passed.", ...more });
+    const row = { ...overview.results[0]!, state: "failed" as const, detail: "1 of 2 tests failed: Reset.", parts: [part("Counts up", { job: "sim-1" }), part("Reset", { job: "sim-2", state: "failed" })] };
+    const host = await mount(dashboard({ overview: { ...overview, results: [row] }, onAction })), line = () => host.querySelector(".dash-results tbody tr")!;
+    const buttons = () => [...line().querySelectorAll("button")].map(item => item.textContent);
+    expect(line().textContent).toContain("1 of 2 tests failed: Reset.");
+    expect(buttons()).toEqual(["Show the tests", "Outputs", "Run all tests"]);
+    await act(async () => button(host, "Show the tests").click());
+    await act(async () => button(host, "Run all tests").click());
+    expect(onAction.mock.calls).toEqual([["run.log"], ["run.simulate", { job: "sim-1" }]]);
+    // One test has not run: the row names no run of its own.
+    const open = { ...row, state: "not_run" as const, detail: "1 of 2 tests has not run yet: Reset.", job: undefined, waveform: undefined, parts: [part("Counts up", { job: "sim-1" }), part("Reset", { state: "not_run" })] };
+    await act(async () => { root!.render(dashboard({ overview: { ...overview, results: [open] } })); });
+    expect([line().textContent!.includes(open.detail), buttons()]).toEqual([true, ["Show the tests", "Run all tests"]]);
+    await act(async () => { root!.render(dashboard({ overview: { ...overview, results: [{ ...open, parts: [part("Counts up", { state: "not_run" })] }] } })); });
+    expect(buttons()).toEqual(["Run all tests"]);
+    // The digital checks have parts, too, and stay as they were.
+    await act(async () => { root!.render(dashboard({ overview: { ...overview, technology: {}, results: [{ ...row, kind: "digital_verification", label: "Digital checks" }] } })); });
+    expect([line().textContent!.includes(row.detail), buttons()]).toEqual([false, ["Outputs", "Open"]]);
   });
   it("opens the view that starts the run, for each run of a drawing and for SPICE", async () => {
     const onAction = vi.fn(), row = (kind: string) => ({ kind, label: kind, state: "not_run", detail: "Not run yet." }) as ProjectOverview["results"][number];

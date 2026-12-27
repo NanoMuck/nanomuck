@@ -31,14 +31,18 @@ UNITS = re.compile(r"(?:^|(?<=[;{\[]))[ \t]*set_(?:cmd_)?units\b", re.MULTILINE)
 ELSEWHERE = re.compile(r"(?:^|(?<=[;{\[]))[ \t]*source\b", re.MULTILINE)   # another file
 PERIOD = re.compile(r"""-period\s+[{"]?((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)[}"]?"""
                     r"""(?=[\s;\]}]|$)""")
+NAMED = re.compile(r"""-name\s+[{"]?([^\s{}"\];]+)""")
+PORTS = re.compile(r"""\bget_ports\s+(?:-\w+\s+)*[{"]?\s*([^\s{}"\];]+)""")
+LAST = re.compile(r"""\s[{"]?([^\s{}"\];]+)[}"]?\s*$""")   # create_clock -period 10 clk
 RATE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)[ \t]*(GHz|MHz|kHz|ns|ps)(?!\w)", re.I)
 IN_NS = {"ghz": lambda rate: 1 / rate, "mhz": lambda rate: 1000 / rate,
          "khz": lambda rate: 1e6 / rate, "ns": float, "ps": lambda time: time / 1000}
 OUTSIDE = re.compile(r"^[ \t]*set_(?:in|out)put_delay\b(?![^\n]*CLOCK_PERIOD)", re.MULTILINE)
 # The comments that NanoMuck itself writes above the line: another period would make them wrong.
 OWN_COMMENT = re.compile(
-    r"# (?:Clock: (?P<mhz>[\d.eE+-]+) MHz on "
-    r"|The clock: one edge every (?P<ns>[\d.eE+-]+) ns(?:, which is (?P<same>[\d.eE+-]+) MHz)?\.)")
+    r"# (?:Clock: (?P<speed>[^#\r\n]{1,40}?) on "
+    r"|The clock: one edge every (?P<ns>[\d.eE+-]+) ns(?:, which is (?P<same>[^#\r\n]{1,40}?))?"
+    r"\.(?!\d))")
 LIMITS = {
     "transition": ("how slow an edge may be", r"set_max_transition"),
     "capacitance": ("how much one output may charge", r"set_max_capacitance"),
@@ -107,6 +111,14 @@ def _names(clock: ClockLine, port: str) -> bool:
     return bool(re.search(rf"(?<![\w.]){re.escape(port)}(?![\w.])", clock.text))
 
 
+def name_of(clock: ClockLine, port: str | None) -> str | None:
+    """What the timing tools call this clock: its name, else its first port. ``port``: what stands
+    for CLOCK_PORT. None: the file works it out."""
+    found = NAMED.search(clock.text) or PORTS.search(clock.text) or LAST.search(clock.text)
+    name = port if found and "CLOCK_PORT" in found[1] else found[1] if found else None
+    return name if name and "$" not in name and "[" not in name else None
+
+
 def the_clock(text: str, port: str | None) -> ClockLine | None:
     """The clock of the chip: the line that names its port, else the first one."""
     clocks = clock_lines(text)
@@ -151,6 +163,8 @@ def _written(number: float) -> str:
 
 def _own_comment(text: str, clock: ClockLine, period: float) -> list[tuple[int, int, str]]:
     """The numbers in NanoMuck's own comment directly above the line, and the new ones."""
+    from nanomuckd.timing_check import speed  # it needs this module itself
+
     above_end = text.rfind("\n", 0, clock.start)
     above = text.rfind("\n", 0, max(above_end, 0)) + 1
     found = OWN_COMMENT.match(text, above) if above_end > 0 else None
@@ -158,13 +172,19 @@ def _own_comment(text: str, clock: ClockLine, period: float) -> list[tuple[int, 
     for kind, number in (found.groupdict() if found else {}).items():
         if number is None:
             continue
-        old, new = ((one if kind == "ns" else 1000 / one) for one in (clock.period, period))
+        if kind != "ns":
+            rate = RATE.fullmatch(number)
+            if number != speed(clock.period) and not (rate and float(rate[1]) and math.isclose(
+                    IN_NS[rate[2].lower()](float(rate[1])), clock.period, rel_tol=1e-3)):
+                return []
+            edits.append((*found.span(kind), speed(period)))
+            continue
         try:
-            if not math.isclose(float(number), old, rel_tol=1e-3):
+            if not math.isclose(float(number), clock.period, rel_tol=1e-3):
                 return []   # it says something else already: the person's comment, not ours
         except ValueError:
             return []
-        edits.append((*found.span(kind), _written(new) if kind == "ns" else f"{new:.4g}"))
+        edits.append((*found.span(kind), _written(period)))
     return edits
 
 
@@ -304,6 +324,32 @@ def clock_source(project: ProjectInfo, text: str | None = None) -> dict[str, Any
     several = len(clock_lines(text or ""))
     return {"periodNs": None if unsure(text or "") else found.period, "source": "sdc",
             "file": file, "line": found.line} | ({"clocks": several} if several > 1 else {})
+
+
+def how_many(project: ProjectInfo) -> int:
+    """How many clocks the timing file makes that a build of the project takes."""
+    text = read(project)
+    return len(clock_lines(text)) if text and counts(project.descriptor, text) else 0
+
+
+def clocks_of(project: ProjectInfo, text: str | None = None) -> list[dict[str, Any]]:
+    """Every clock of the timing file that a build of the project takes, as ``clock_source`` says
+    the one of the settings, each with its ``name``. A name that no single line stands for is left
+    out. Empty when only the settings have a clock. ``text``: the file as a run took it."""
+    asic = project.descriptor.get("asic") or {}
+    text = read(project) if text is None else text
+    if not asic.get("sdc") or text is None or not counts(project.descriptor, text):
+        return []
+    clock, found = asic.get("clock") or {}, []
+    for one in clock_lines(text):
+        mine = follows_settings(one)
+        found.append({"name": name_of(one, clock.get("port")), "line": None if mine else one.line,
+                      "periodNs": clock.get("periodNs") if mine else
+                      None if unsure(text) else one.period,
+                      "source": "settings" if mine else "sdc",
+                      "file": None if mine else asic["sdc"]})
+    names = [one["name"] for one in found]
+    return [one for one in found if one["name"] and names.count(one["name"]) == 1]
 
 
 def _period(project: ProjectInfo) -> float | None:

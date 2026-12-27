@@ -59,6 +59,8 @@ afterEach(async () => {
 
 const ROUTES: [string, string, string, () => Promise<unknown>, Record<string, unknown>][] = [
   ["a simulation", "/api/v1/simulations", "Start the simulation?", () => api.startSimulation(PROJECT, "iverilog"), { engine: "iverilog" }],
+  ["one of several tests", "/api/v1/simulations", "Start the simulation?", () => api.startSimulation(PROJECT, undefined, "Reset"), { test: "Reset" }],
+  ["the tests of a project", "/api/v1/test-lists", "Start the tests?", () => api.startTests(PROJECT, "all"), { which: "all" }],
   ["the check of the code", "/api/v1/engineering/rtl-lint", "Check the code?", () => api.startRtlLint(PROJECT), {}],
   ["the timing check", "/api/v1/flows/asic", "Check the timing?", () => api.startAsicFlow(PROJECT, { toStep: "OpenROAD.STAPrePNR" }), { toStep: "OpenROAD.STAPrePNR" }],
   ["a chip build", "/api/v1/flows/asic", "Build the chip?", () => api.startAsicFlow(PROJECT, { again: true }), { again: true }],
@@ -155,8 +157,9 @@ describe("the ways out of a point", () => {
   it("has a button for every offer", () => {
     expect(labels({ useSize: [120, 100], action: "settings.asic" })).toEqual(["Use 120×100 µm"]);
     expect(labels({ processes: { analog: "sky130A", chip: "gf180mcuD" }, action: "settings.asic" })).toEqual(["Analog settings", "Chip settings"]);
-    expect(labels({ clockPort: { port: "clk", inputs: ["en", "clock", "rst"], used: true }, action: "settings.asic" })).toEqual(["Use clock", "Use en", "Use rst"]);
-    expect(labels({ clockPort: { port: "clk", inputs: ["a", "b", "c", "clk_i"], used: true }, action: "settings.asic" })).toEqual(["Use clk_i", "Use a", "Use b", "Open settings"]);
+    // The service names the inputs that clock registers first (start_checks.py). A name such as clk_en says less than that.
+    expect(labels({ clockPort: { port: "clk", inputs: ["osc", "clk_i"], used: true }, action: "settings.asic" })).toEqual(["Use osc", "Use clk_i"]);
+    expect(labels({ clockPort: { port: "clk", inputs: ["osc", "clk_i", "a", "b"], used: true }, action: "settings.asic" })).toEqual(["Use osc", "Use clk_i", "Use a", "Open settings"]);
     expect(labels({ clockPort: { port: "clk", inputs: [], used: true }, action: "settings.asic" })).toEqual(["Open settings"]);
     expect(labels({ newTiming: true, file: "asic/lab.sdc", action: "open.file" })).toEqual(["Create timing constraints", "Open the file"]);
     expect(labels({ action: "tools.timing" })).toEqual(["Show timing paths"]);

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from nanomuckd.blocks import check_sources
+from nanomuckd.chip.service import top_module, top_options
 from nanomuckd.clock_net import (
     AT_ONCE,
     FLOPS,
@@ -47,6 +48,7 @@ from nanomuckd.clock_net import (
 from nanomuckd.clock_net import constant as _constant
 from nanomuckd.clock_net import place as _place
 from nanomuckd.hdl import compiler_options, yosys_path
+from nanomuckd.module_parameters import for_chip
 
 RESET_PINS = ("ARST", "SRST", "ALOAD", "SET", "CLR")
 
@@ -310,9 +312,7 @@ def analyze_netlist(netlist: dict[str, Any], top: str,
                     own_blocks: Collection[str] = ()) -> dict[str, Any]:
     """``own_blocks`` are cells of which only the pins are known. What leaves one starts there: a
     way through it would be a guess."""
-    module = netlist["modules"].get(top) or next(
-        (body for name, body in netlist["modules"].items()
-         if name.startswith(f"$paramod\\{top}\\")), None)
+    module = top_module(netlist["modules"], top)
     if module is None:
         raise ValueError(f"No module {top} in the elaborated netlist")
     names: dict[int, str] = {}
@@ -635,9 +635,10 @@ def verdict(report: dict[str, Any]) -> tuple[str, str]:
     return "review" if judge else "passed", "; ".join([*parts, *judge]) + "."
 
 
-async def analyze(project_root: Path, descriptor: dict, runtime: Any,
-                  write: Any) -> dict[str, Any]:
-    """Elaborate the top with Yosys in the runtime and analyse it."""
+async def analyze(project_root: Path, descriptor: dict, runtime: Any, write: Any,
+                  cancel: asyncio.Event | None = None) -> dict[str, Any]:
+    """Elaborate the top with Yosys in the runtime and analyse it. ``cancel``: ends Yosys, for a
+    build that somebody stops."""
     design = descriptor["design"]
     sources = check_sources(str(project_root), descriptor, "yosys")
     names = " ".join(yosys_path(path) for path in sources.files)
@@ -647,7 +648,8 @@ async def analyze(project_root: Path, descriptor: dict, runtime: Any,
     output.unlink(missing_ok=True)
     options = " ".join(compiler_options(design))
     script = (f"read_verilog -sv {options} {names}\n"
-              f"hierarchy -top {design['top']}\nproc\nflatten\nopt_clean\n"
+              f"hierarchy -top {design['top']}{top_options(for_chip(descriptor))}\n"
+              "proc\nflatten\nopt_clean\n"
               f"write_json {output.relative_to(project_root).as_posix()}\n")
     write(work / "cdc.ys", script)
     lines: list[str] = []
@@ -657,7 +659,7 @@ async def analyze(project_root: Path, descriptor: dict, runtime: Any,
             lines.append(line)
 
     result = await runtime.run(["yosys", "-q", "-s", (work / "cdc.ys").relative_to(
-        project_root).as_posix()], project_root, collect, asyncio.Event())
+        project_root).as_posix()], project_root, collect, cancel or asyncio.Event())
     if result.returncode != 0 or not output.is_file():
         raise ValueError("Yosys could not elaborate the design: "
                          + " ".join(line for line in lines if "ERROR" in line.upper())[-400:])

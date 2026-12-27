@@ -453,8 +453,8 @@ Violator List
 
 
 @pytest.mark.parametrize(("kind", "slack", "said"), [
-    ("hold", -2.447, "2 pins change too early for the clock, worst bidir_PAD[2] by 2.447 ns "
-                     "(Worst hold slack -2.447 ns at "),
+    ("hold", -2.447, "2 pins change too early for the clock on 3 paths, worst bidir_PAD[2] "
+                     "by 2.447 ns (Worst hold slack -2.447 ns at "),
     ("setup", -3.981, "1 path arrives too late for the clock, worst _8394_/Q to _7584_/RN by "
                       "3.981 ns (Worst setup slack -3.981 ns at "),
 ])
@@ -469,6 +469,17 @@ def test_a_timing_fault_names_count_and_worst_pin(tmp_path: Path, kind: str, sla
     (folder / "violator_list.rpt").write_text(VIOLATORS, encoding="utf-8")
     assert check(evaluate(tmp_path), kind).detail == (
         said + f"{corner}, checked corners: {'*tt*' if kind == 'setup' else '*'}).")
+
+
+def test_one_late_pin_before_many_registers_names_its_paths(tmp_path: Path) -> None:
+    corner = "nom_tt_025C_1v80"
+    write_build_evidence(tmp_path, **{"timing__setup__ws": -4.689,
+                                      f"timing__setup__ws__corner:{corner}": -4.689})
+    folder = next(tmp_path.glob("*-openroad-stapostpnr")) / corner
+    (folder / "violator_list.rpt").write_text(VIOLATORS.split("[hold")[0] + "".join(
+        f"[setup in-reg] enable -> _{n}_/D : -4.{689 - n}\n" for n in range(81)), encoding="utf-8")
+    assert check(evaluate(tmp_path), "setup").detail.startswith(
+        "1 pin arrives too late for the clock on 81 paths, worst enable by 4.689 ns (")
 
 
 def test_a_timing_fault_without_the_list_has_the_number_of_the_metric(tmp_path: Path) -> None:

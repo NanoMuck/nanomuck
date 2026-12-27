@@ -4,11 +4,14 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import schema from "../../../schemas/project.schema.json";
 import { api } from "../api/client";
+import type { ModuleParameters } from "../api/moduleParametersClient";
 import { SETTING_HELP, SETTING_NAME } from "../ide/settingHelp";
 import type { ProjectFile, ProjectInfo } from "../types";
 import { initialSetting, kitNames, kitWarning, portablePathProblem, ProjectSettingsPanel, resolveSetting, settingProblem, unsupportedPattern, type SettingSchema } from "./ProjectSettingsPanel";
 
 vi.mock("../api/client", () => ({ api: { settingsSchema: vi.fn(), openProject: vi.fn(), saveSettings: vi.fn(), readFile: vi.fn(), writeFile: vi.fn(), projectModules: vi.fn(async () => null) } }));
+const COUNTER: ModuleParameters = { module: "counter", unread: null, blocked: null, gone: [], tests: [], parameters: [{ name: "WIDTH", type: "int", source: "8", number: 8, line: 4, why: null }] };
+vi.mock("../api/moduleParametersClient", () => ({ moduleParameters: vi.fn(async () => COUNTER) }));
 const project: ProjectInfo = { root: "demo", descriptorPath: "demo/counter.sbproj", descriptor: {
   schemaVersion: 1, name: "Demo", design: { top: "counter", sources: ["src/counter.sv"], testbenches: [] },
   simulation: { engine: "verilator", top: "counter_tb", trace: true },
@@ -21,14 +24,14 @@ function edit(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
   element.dispatchEvent(new Event("input", { bubbles: true }));
 }
 const button = (host: HTMLElement, text: string) => [...host.querySelectorAll("button")].find(item => item.textContent === text)!;
-async function mount(onClose = vi.fn(), opened = project, files?: ProjectFile[]) {
+async function mount(onClose = vi.fn(), opened = project, files?: ProjectFile[], onConditions?: () => void, initialSection?: string) {
   vi.mocked(api.settingsSchema).mockResolvedValue(schema as unknown as SettingSchema);
   vi.mocked(api.openProject).mockResolvedValue(opened);
   // The IDE must never fall back to a browser popup for discard confirmation.
   vi.spyOn(window, "confirm").mockImplementation(() => { throw new Error("window.confirm must not be used"); });
   const mountPoint = document.createElement("div"); document.body.append(mountPoint);
     const host = document.body; /* dialogs render in a portal on the body, so queries start there */ const root = createRoot(mountPoint);
-  await act(async () => root.render(<ProjectSettingsPanel project={opened} files={files} beforeSave={async () => {}} onSaved={async () => {}} onClose={onClose} />));
+  await act(async () => root.render(<ProjectSettingsPanel project={opened} files={files} initialSection={initialSection} beforeSave={async () => {}} onSaved={async () => {}} onClose={onClose} onConditions={onConditions} />));
   return { host, root, onClose };
 }
 const ticksIn = (host: HTMLElement, section: string) => [...host.querySelectorAll(`[data-settings-section="${section}"] .setting-enable`)].map(item => item.textContent);
@@ -57,6 +60,62 @@ describe("the size of the starting chip", () => {
     const other = await save(sized([0, 0, 300, 300]), top("cpu"));
     expect(other.sent.asic!.dieArea).toEqual([0, 0, 300, 300]);
     expect(other.host.textContent).not.toContain("chip size of the example");
+  });
+});
+describe("the values for the parameters of the top module", () => {
+  const field = (host: HTMLElement) => host.querySelector<HTMLInputElement>('[aria-label="Value of WIDTH"]');
+  it("have a field without a tick before it, and only another value than that of the source is saved", async () => {
+    vi.mocked(api.saveSettings).mockImplementation(async (from, descriptor) => ({ ...from, descriptor }));
+    const { host } = await mount();
+    const answered = () => act(async () => { await new Promise(done => setTimeout(done, 300)); }); // the service is asked a moment after a change
+    await answered();
+    const ticks = [...host.querySelectorAll("label")].map(label => label.textContent!).filter(text => text.startsWith("Set: "));
+    expect([ticks.some(text => text.includes(SETTING_NAME["design.defines"]!)), ticks.some(text => text.includes(SETTING_NAME["design.parameters"]!))]).toEqual([true, false]);
+    expect(host.textContent).not.toContain("· modified"); // looking at them changes nothing
+    await act(async () => edit(field(host)!, "1.5"));
+    expect(button(host, "Validate & apply").getAttribute("aria-disabled")).toBe("true");
+    await act(async () => edit(field(host)!, "16"));
+    await act(async () => button(host, "Validate & apply").click());
+    expect(vi.mocked(api.saveSettings).mock.calls[0]![1].design).toEqual({ ...project.descriptor.design, parameters: { WIDTH: 16 } });
+    await act(async () => edit(field(host)!, ""));
+    await act(async () => button(host, "Validate & apply").click());
+    expect(vi.mocked(api.saveSettings).mock.calls[1]![1].design).toEqual(project.descriptor.design);
+    await answered();
+  });
+  const given = (parameters: Record<string, number>) => ({ ...project, descriptor: { ...project.descriptor, design: { ...project.descriptor.design!, parameters } } }) as ProjectInfo;
+  const words = "Settings saved. The values of the parameters are gone, because the design starts with another module now.";
+  const top = (host: HTMLElement, name: string) => edit(host.querySelector<HTMLInputElement>('[aria-label="design.top"]')!, name);
+  const save = async (opened: ProjectInfo, change: (host: HTMLElement) => void) => {
+    vi.mocked(api.saveSettings).mockImplementation(async (from, descriptor) => ({ ...from, descriptor }));
+    const { host } = await mount(undefined, opened);
+    await act(async () => change(host));
+    await act(async () => button(host, "Validate & apply").click());
+    return { host, sent: vi.mocked(api.saveSettings).mock.calls[0]![1] };
+  };
+  it("are the place where the settings open when one of them is the cause", async () => {
+    const { host } = await mount(undefined, given({ WIDTH: 16 }), undefined, undefined, "design.parameters");
+    expect(document.activeElement!.className).toBe("module-parameters"); // the service has not answered yet: the form waits for its fields
+    expect(host.querySelector<HTMLDetailsElement>('[data-settings-section="design"]')!.open).toBe(true);
+  });
+  it("go away with the module that they were for, and the answer says so", async () => {
+    const { host, sent } = await save(given({ WIDTH: 16 }), host => top(host, "cpu"));
+    expect(sent.design).toEqual({ ...project.descriptor.design, top: "cpu" });
+    expect(host.textContent).toContain(words);
+    expect(host.textContent).not.toContain("chip size of the example");
+    expect(JSON.parse(host.querySelector("pre")!.textContent!).design).toEqual(sent.design); // the form has them no more either
+  });
+  it("stay with the same module, and no word is said about none", async () => {
+    expect((await save(given({ WIDTH: 16 }), host => edit(period(host), "30"))).sent.design!.parameters).toEqual({ WIDTH: 16 });
+    vi.clearAllMocks(); document.body.innerHTML = "";
+    expect((await save(project, host => top(host, "cpu"))).host.textContent).not.toContain("values of the parameters");
+  });
+  it("stay when they were typed together with the new module", async () => {
+    const { host, sent } = await save(given({ WIDTH: 16 }), host => {
+      top(host, "cpu");
+      edit(host.querySelector<HTMLTextAreaElement>('[aria-label="design.parameters as text"]')!, '{"DEPTH": 4}');
+    });
+    expect(sent.design).toMatchObject({ top: "cpu", parameters: { DEPTH: 4 } });
+    expect(host.textContent).not.toContain("values of the parameters are gone");
   });
 });
 describe("Project settings", () => {
@@ -96,7 +155,6 @@ describe("Project settings", () => {
       const section = host.querySelector<HTMLElement>('[data-settings-section="chip"]')!;
       expect(section.textContent).toContain("Chip finishing");
       expect(section.querySelector('[aria-label="chip.pins"]')).toBeNull(); // those belong to Chip & pads
-      expect(button(section, "Remove section")).toBeUndefined();
       expect(host.querySelector('[aria-label="Fields to correct"]')).toBeNull();
       const fill = host.querySelector<HTMLSelectElement>('[aria-label="chip.metalFill"]')!;
       expect([fill.value, [...fill.options].map(option => option.textContent)]).toEqual(["false", ["Default (on)", "On", "Off"]]);
@@ -106,9 +164,77 @@ describe("Project settings", () => {
       expect((vi.mocked(api.saveSettings).mock.calls[0][1] as unknown as { chip: unknown }).chip).toEqual({ ...chip, metalFill: true });
     } finally { await act(async () => root.unmount()); }
   });
+  it("removes the plan of the pads with its section, after a question that says so", async () => {
+    const chip = { dieArea: [0, 0, 2000, 2000], pins: [{ name: "clk", side: "south" }], supplies: [], metalFill: false };
+    const { host, root } = await mount(vi.fn(), { ...project, descriptor: { ...project.descriptor, chip } as unknown as ProjectInfo["descriptor"] });
+    try {
+      const section = () => host.querySelector<HTMLElement>('[data-settings-section="chip"]'), question = () => section()?.querySelector<HTMLElement>('[role="group"][aria-label="Remove the chip plan"]');
+      const press = (text: string) => act(async () => { const target = button(section()!, text); target.focus(); target.click(); });
+      await press("Remove section");
+      expect(question()!.textContent).toContain("This also removes the plan of Chip & pads: 1 pin, 0 supply pads and the size of the chip. A build then makes your circuit without pads. Nothing is saved before Validate & apply.");
+      expect(document.activeElement!.textContent).toBe("Keep the plan");
+      await press("Keep the plan");
+      expect(question()).toBeNull();
+      expect(document.activeElement).toBe(section()!.querySelector("summary"));
+      await press("Remove section"); await press("Remove the plan");
+      expect(section()).toBeNull();
+      expect(api.saveSettings).not.toHaveBeenCalled();
+      vi.mocked(api.saveSettings).mockResolvedValue(project);
+      await act(async () => button(host, "Validate & apply").click());
+      expect("chip" in vi.mocked(api.saveSettings).mock.calls[0][1]).toBe(false);
+    } finally { await act(async () => root.unmount()); }
+  });
+  it("the window is free as soon as the settings are saved, whatever is asked behind it", async () => {
+    vi.mocked(api.settingsSchema).mockResolvedValue(schema as unknown as SettingSchema);
+    vi.mocked(api.openProject).mockResolvedValue(project); vi.mocked(api.saveSettings).mockResolvedValue(project);
+    const root = createRoot(document.body.appendChild(document.createElement("div"))), onClose = vi.fn(), host = document.body;
+    await act(async () => root.render(<ProjectSettingsPanel project={project} beforeSave={async () => {}} onSaved={() => new Promise(() => undefined)} onClose={onClose} />));
+    try {
+      await act(async () => button(host, "Validate & apply").click());
+      expect(host.textContent).toContain("Settings saved.");
+      expect(button(host, "Validate & apply").getAttribute("aria-busy")).not.toBe("true");
+      const close = [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.getAttribute("aria-label") === "Close dialog")!;
+      expect(close.getAttribute("aria-disabled")).not.toBe("true");
+      await act(async () => close.click());
+      expect(onClose).toHaveBeenCalledOnce();
+    } finally { await act(async () => root.unmount()); }
+  });
+  it("names the run that the settings wait for, and says when it has ended", async () => {
+    vi.mocked(api.settingsSchema).mockResolvedValue(schema as unknown as SettingSchema);
+    vi.mocked(api.openProject).mockResolvedValue(project); vi.mocked(api.saveSettings).mockRejectedValue(new Error("Wait for this project's active runs before changing settings."));
+    const root = createRoot(document.body.appendChild(document.createElement("div"))), host = document.body;
+    const show = (runs?: string[]) => act(async () => root.render(<ProjectSettingsPanel project={project} runs={runs} beforeSave={async () => {}} onSaved={async () => {}} onClose={() => {}} />));
+    const said = () => host.querySelector('[role="alert"], [data-settings-wait]')?.textContent ?? "";
+    await show(["Demo: RTL simulation is running"]);
+    try {
+      await act(async () => button(host, "Validate & apply").click());
+      expect(said()).toContain("Not saved yet: a run of this project has to end first. Demo: RTL simulation is running. Wait for it, or stop it.");
+      await show(["The tests of Demo are running.", "Demo: chip build is running"]);
+      expect(said()).toContain("have to end first. The tests of Demo are running. Demo: chip build is running. Wait for them, or stop them.");
+      await show([]);
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.textContent).toContain("The run has ended. Press Validate & apply now.");
+      vi.mocked(api.saveSettings).mockResolvedValue(project);
+      await act(async () => button(host, "Validate & apply").click());
+      expect(host.textContent).toContain("Settings saved.");
+      expect(host.textContent).not.toContain("The run has ended.");
+      // Nobody could say what runs: the words of the service stand, and nothing is promised.
+      vi.mocked(api.saveSettings).mockRejectedValue(new Error("Wait for this project's active runs before changing settings."));
+      await act(async () => button(host, "Validate & apply").click());
+      expect(said()).toContain("Wait for this project's active runs before changing settings.");
+    } finally { await act(async () => root.unmount()); }
+  });
   it("shows no chip settings to a project without a chip", async () => {
     const { host, root } = await mount();
     try { expect(host.querySelector('[data-settings-section="chip"]')).toBeNull(); } finally { await act(async () => root.unmount()); }
+  });
+  it("sends nobody to Xschem for the size of a part: the sheet and the circuit file have it", async () => {
+    const { host, root } = await mount();
+    try {
+      const said = host.querySelector('[data-settings-section="analog"] > p')!.textContent;
+      expect(said).toContain("they stand in the drawing or in the circuit file.");
+      expect(said).not.toContain("Xschem");
+    } finally { await act(async () => root.unmount()); }
   });
   it("resolves portable paths and initializes only required properties", () => {
     const root = schema as unknown as SettingSchema;
@@ -330,6 +456,17 @@ describe("Project settings", () => {
       expect((vi.mocked(api.saveSettings).mock.calls[0]![1] as ProjectInfo["descriptor"]).simulation!.top).toBe("later_tb");
       await act(async () => root.unmount());
     });
+    it("offers the files of the proof, and a tick writes them into the field", async () => {
+      const { host, root } = await mount(vi.fn(), { ...project, descriptor: { ...project.descriptor, digitalVerification: { formal: { sources: ["src/counter.sv"], top: "rules", depth: 8 } } } }, [...files, { path: "formal/rules.sv", kind: "file" }]);
+      const field = host.querySelector<HTMLTextAreaElement>('[aria-label="digitalVerification.formal.sources"]')!, tick = (path: string) => host.querySelector<HTMLInputElement>(`.proof-files input[data-file="${path}"]`)!;
+      expect([field.value, tick("src/counter.sv").checked, tick("formal/rules.sv").checked]).toEqual(["src/counter.sv", true, false]);
+      await act(async () => tick("formal/rules.sv").click());
+      expect([field.value, tick("formal/rules.sv").checked]).toEqual(["src/counter.sv\nformal/rules.sv", true]);
+      vi.mocked(api.saveSettings).mockImplementation(async (opened, descriptor) => ({ ...opened, descriptor }));
+      await act(async () => button(host, "Validate & apply").click());
+      expect((vi.mocked(api.saveSettings).mock.calls[0]![1] as ProjectInfo["descriptor"]).digitalVerification!.formal!.sources).toEqual(["src/counter.sv", "formal/rules.sv"]);
+      await act(async () => root.unmount());
+    });
     it("makes no claim without the list", async () => {
       const { host, root } = await mount();
       await act(async () => edit(sources(host), "src/not_there.sv"));
@@ -365,9 +502,9 @@ describe("Project settings", () => {
       const found = resolveSetting(node, root);
       if (found.pattern && !seen.has(found.pattern)) {
         seen.add(found.pattern);
-        const said = settingProblem(node, root, "?? ??")!;
+        const wrong = settingProblem(node, root, "?? ??") ? "?? ??" : "?? ?? ", said = settingProblem(node, root, wrong)!; // the name of a test can have nearly every character
         expect(said, found.pattern).not.toContain(found.pattern);
-        expect(said, found.pattern).toMatch(/^"\?\? \?\?" does not fit\. [A-Z].*\.$/);
+        expect(said, found.pattern).toMatch(/^"\?\? \?\? ?" does not fit\. [A-Z].*\.$/);
       }
       Object.values(found.properties ?? {}).forEach(walk);
     };
@@ -417,15 +554,41 @@ describe("Project settings", () => {
     await act(async () => root.unmount());
   });
   it("has a plain name for every field, and the words of the schema for none", () => {
-    const root = schema as unknown as SettingSchema, chip = ["sealRing", "metalFill", "edgeSpacing", "resetPin", "resetActiveLow"];
+    // What another window changes has no field here: the pins of the chip, and the further tests with the names and files that go with them.
+    const root = schema as unknown as SettingSchema, shown: Record<string, string[] | undefined> = { chip: ["sealRing", "metalFill", "edgeSpacing", "resetPin", "resetActiveLow"], simulation: ["engine", "top", "trace", "traceDepth"] };
     const paths: string[] = [];
     const walk = (node: SettingSchema, path: string) => {
       const found = resolveSetting(node, root);
       if (path.includes(".")) { paths.push(path); expect(SETTING_NAME[path], path).toMatch(/^[A-Z]/); expect(SETTING_HELP[path] ?? found.description === undefined ? "said" : "schema", path).toBe("said"); }
-      Object.entries(found.properties ?? {}).forEach(([key, child]) => { if (path !== "chip" || chip.includes(key)) walk(child, `${path}.${key}`); });
+      Object.entries(found.properties ?? {}).forEach(([key, child]) => { if (shown[path]?.includes(key) ?? true) walk(child, `${path}.${key}`); });
     };
     ["microfabrication", "design", "simulation", "digitalVerification", "asic", "chip", "analog", "layout", "characterization", "monteCarlo", "target", "signoff"].forEach(key => walk(root.properties![key], key));
     expect(Object.keys(SETTING_NAME).filter(path => !paths.includes(path))).toEqual([]);
+  });
+  describe("the simulation", () => {
+    const section = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-settings-section="simulation"]')!;
+    const fields = (host: HTMLElement) => [...section(host).querySelectorAll<HTMLElement>("[data-setting]")].map(item => item.dataset.setting);
+    const usual = ["simulation.engine", "simulation.top", "simulation.trace", "simulation.traceDepth"], more = [{ name: "Reset", top: "reset_tb", files: ["tb/reset_tb.sv"] }, { name: "Long run", top: "long_tb", engine: "icarus" as const }];
+    const several = { ...project, descriptor: { ...project.descriptor, simulation: { ...project.descriptor.simulation!, name: "Counts up", files: ["tb/counter_tb.sv"], plusargs: ["+LEN=20"], seed: "new" as const, moreTests: more } } };
+    it("shows the simulation of a project with one test as before", async () => {
+      const { host } = await mount();
+      expect(fields(host)).toEqual(usual);
+      expect(section(host).querySelector(".setting-fixed")!.textContent).toBe("Simulator engine verilator");
+      expect(section(host).textContent).not.toMatch(/moreTests|tests are|first of/);
+    });
+    it("keeps the further tests, the options and the random number when another setting is saved, and says where they are changed", async () => {
+      const { host } = await mount(vi.fn(), several);
+      expect(fields(host)).toEqual(usual);
+      expect(section(host).textContent).toContain("This is the first of 3 tests. Change… beside a test in Run output changes its name and its files, and the other tests.");
+      vi.mocked(api.saveSettings).mockImplementation(async (held, descriptor) => ({ ...held, descriptor }));
+      await act(async () => edit(host.querySelector<HTMLInputElement>('[aria-label="simulation.top"]')!, "count_tb"));
+      await act(async () => button(host, "Validate & apply").click());
+      expect(vi.mocked(api.saveSettings).mock.calls[0]![1].simulation).toEqual({ ...several.descriptor.simulation, top: "count_tb" });
+    });
+    it("lets a project whose file names the other simulator keep it or go back", async () => {
+      const { host } = await mount(vi.fn(), { ...several, descriptor: { ...several.descriptor, simulation: { ...several.descriptor.simulation, engine: "icarus" } } });
+      expect([...host.querySelector<HTMLSelectElement>('[aria-label="simulation.engine"]')!.options].map(option => option.value)).toEqual(["verilator", "icarus"]);
+    });
   });
   it("speaks in plain names, keeps the name of the file beside them, and shows a fixed program as text", async () => {
     const analog = { engine: "ngspice", netlist: "analog/rc.spice", analysis: { type: "transient", stop: "5m", step: "1u", signals: ["v(out)"] } };
@@ -542,5 +705,216 @@ describe("Project settings", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(closing(host)?.textContent).toContain("fields that still need correction");
     await act(async () => root.unmount());
+  });
+});
+
+it("beside the limits a button opens the test in every corner, and waits while something is typed", async () => {
+  const analog = { engine: "ngspice", netlist: "a.cir", analysis: { type: "transient", step: "1u", stop: "2m", signals: ["v(out)"] }, checks: [{ name: "Level", signal: "v(out)", at: "1m", minimum: 0.5 }] };
+  const opened = { ...project, descriptor: { ...project.descriptor, analog } } as unknown as ProjectInfo, wanted = vi.fn(), NAME = "Test hot, cold, slow, fast…";
+  vi.mocked(api.readFile).mockResolvedValue("* a\nR1 in out 1k\n");
+  vi.mocked(api.saveSettings).mockImplementation(async (from, descriptor) => ({ ...from, descriptor }));
+  const without = await mount(undefined, opened);
+  expect(button(without.host, NAME)).toBeUndefined(); // nobody takes the way
+  await act(async () => without.root.unmount()); document.body.innerHTML = "";
+  const { host, onClose } = await mount(undefined, opened, undefined, wanted);
+  const test = () => [button(host, NAME).disabled, button(host, NAME).parentElement!.textContent];
+  expect(test()).toEqual([false, NAME]);
+  await act(async () => edit(host.querySelector<HTMLTextAreaElement>('[aria-label="analog.analysis.signals"]')!, "v(out)\nv(in)"));
+  expect(test()).toEqual([true, `${NAME} Apply your changes first.`]);
+  await act(async () => button(host, NAME).click());
+  expect(wanted).not.toHaveBeenCalled();
+  await act(async () => button(host, "Validate & apply").click());
+  expect(test()).toEqual([false, NAME]);
+  await act(async () => button(host, NAME).click());
+  expect([onClose, wanted].map(call => call.mock.calls.length)).toEqual([1, 1]);
+});
+
+describe("a limit on a signal that is not recorded", () => {
+  const limit = { name: "Bias", signal: "v(bias)", at: "1m", minimum: 0.5 };
+  const NETLIST = "* a bias\nV1 in 0 1\nR1 in bias 1k\nR2 bias out 1k\n";
+  const analog = { engine: "ngspice", netlist: "a.cir", analysis: { type: "transient", step: "1u", stop: "2m", signals: ["v(out)"] }, checks: [limit] };
+  const open = (descriptor: object, circuit = NETLIST) => {
+    vi.mocked(api.readFile).mockImplementation(async () => circuit);
+    vi.mocked(api.saveSettings).mockImplementation(async (from, next) => ({ ...from, descriptor: next }));
+    return mount(undefined, { ...project, descriptor: { ...project.descriptor, ...descriptor } } as ProjectInfo);
+  };
+  const offers = (host: HTMLElement) => [...host.querySelectorAll("button")].map(item => item.textContent!).filter(text => text.startsWith("Record "));
+  const said = (host: HTMLElement) => host.querySelector(".curve-limit .settings-warning")!.textContent;
+  it("records it with one press, and the list of signals shows it", async () => {
+    const { host } = await open({ analog });
+    expect(api.readFile).toHaveBeenCalledWith("demo", "a.cir");
+    const signals = () => host.querySelector<HTMLTextAreaElement>('[aria-label="analog.analysis.signals"]')!;
+    await act(async () => edit(signals(), "v(out)\nv(in)\n")); // an empty last line stays while somebody types
+    expect(signals().value).toBe("v(out)\nv(in)\n");
+    await act(async () => { button(host, "Record v(bias)").focus(); button(host, "Record v(bias)").click(); });
+    expect(signals().value).toBe("v(out)\nv(in)\nv(bias)");
+    expect(offers(host)).toEqual([]);
+    expect(document.activeElement!.getAttribute("aria-label")).toBe("Signal, limit 1"); // the pressed button is gone
+    await act(async () => button(host, "Validate & apply").click());
+    expect(vi.mocked(api.saveSettings).mock.calls[0]![1].analog!.analysis!.signals).toEqual(["v(out)", "v(in)", "v(bias)"]);
+  });
+  it("records it in the simulation of the layout, and adds nothing else there", async () => {
+    const analysis = { step: "1u", stop: "2m", signals: ["v(out)"] };
+    const { host } = await open({ layout: { engine: "magic", source: "layout/a.mag", cell: "a", pdk: "sky130A", postLayout: { bench: "test.cir", analysis, checks: [limit] } } });
+    expect(api.readFile).toHaveBeenCalledWith("demo", "test.cir");
+    await act(async () => button(host, "Record v(bias)").click());
+    expect(JSON.parse(host.querySelector<HTMLElement>("details:last-of-type > pre")!.textContent!).layout.postLayout.analysis).toEqual({ ...analysis, signals: ["v(out)", "v(bias)"] });
+  });
+  it("offers nothing that would stop the run", async () => {
+    const wrong = await open({ analog: { ...analog, checks: [{ ...limit, signal: "v(vout)" }] } });
+    expect([said(wrong.host), offers(wrong.host)]).toEqual(["The circuit has no node vout. Did you mean v(out)?", []]);
+    await act(async () => wrong.root.unmount()); document.body.innerHTML = "";
+    // The nets of a drawing are named only in the netlist that a run makes of it. Monte Carlo reads the circuit file, but both record the same signals.
+    vi.mocked(api.readFile).mockClear();
+    const drawn = await open({ analog: { ...analog, schematic: "a.sch" }, monteCarlo: { samples: 2, seed: 1, variation: "process", measurements: [{ name: "bias", signal: "v(bias)", statistic: "final" }] } });
+    expect(api.readFile).not.toHaveBeenCalled();
+    expect([said(drawn.host), offers(drawn.host)]).toEqual(["The simulation does not record v(bias). If the circuit has this node, add it to the signals of the analysis.", []]);
+  });
+  it("says that the list of signals is full", async () => {
+    const signals = Array.from({ length: 32 }, (_, index) => `v(n${index})`);
+    const { host } = await open({ analog: { ...analog, analysis: { ...analog.analysis, signals } } });
+    expect([said(host), offers(host)]).toEqual(["The simulation does not record v(bias). Its list of signals is full (32): take one out first.", []]);
+  });
+});
+
+describe("the places of memories and finished blocks", () => {
+  const LEF = "VERSION 5.7 ;\nMACRO ram\n  SIZE 100.000 BY 160.000 ;\n  PIN vdd\n    USE POWER ;\n  END vdd\n  PIN gnd\n    USE GROUND ;\n  END gnd\nEND ram\nEND LIBRARY\n";
+  const files = ["ip/ram.gds", "ip/ram.lef", "ip/ram.v", "src/counter.sv", "blocks/count4.v"].map(path => ({ path, kind: "file" }) as ProjectFile);
+  const open = async (descriptor: object, initialSection?: string) => {
+    vi.mocked(api.settingsSchema).mockResolvedValue(schema as unknown as SettingSchema);
+    vi.mocked(api.readFile).mockResolvedValue(LEF);
+    vi.mocked(api.saveSettings).mockImplementation(async (from, next) => ({ ...from, descriptor: next }));
+    const opened = { ...project, descriptor: { ...project.descriptor, ...descriptor } } as ProjectInfo;
+    vi.mocked(api.openProject).mockResolvedValue(opened);
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    const root = createRoot(mountPoint);
+    await act(async () => root.render(<ProjectSettingsPanel project={opened} files={files} initialSection={initialSection} beforeSave={async () => {}} onSaved={async () => {}} onClose={vi.fn()} />));
+    return document.body;
+  };
+  const at = <T extends HTMLElement = HTMLInputElement>(name: string) => document.querySelector<T>(`[aria-label="${name}"]`)!;
+  const type = (name: string, value: string) => act(async () => edit(at(name), value));
+  const pick = (name: string, value: string) => act(async () => { const select = at<HTMLSelectElement>(name); select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  const press = (text: string) => act(async () => { button(document.body, text).click(); await Promise.resolve(); });
+  const sent = async () => { await press("Validate & apply"); return vi.mocked(api.saveSettings).mock.calls.at(-1)![1] as unknown as { asic: { macros?: object }; blocks?: object; design: { sources: string[] }; target: { srams?: object[]; blocks?: object[] } }; };
+  const toCorrect = () => document.querySelector('[aria-label="Fields to correct"]')?.textContent ?? "";
+  const frame = { profile: "wafer-space-gf180-run3", slot: "1x1", domain: "5v" }, gf180 = { ...project.descriptor.asic!, pdk: "gf180mcuD", scl: "gf180mcu_fd_sc_mcu7t5v0" };
+
+  it("places a finished block of the frame with its files, its place, its turn and its power pins, and keeps the text", async () => {
+    await open({ asic: gf180, target: { ...frame, blocks: [] } });
+    await press("Add own block");
+    expect(toCorrect()).toContain("Block 1: write the name of its cell.");
+    await type("Block 1 instance", "u_ram");
+    const offered = document.getElementById(at("Block 1 LEF file").getAttribute("list")!)!;
+    expect([...offered.querySelectorAll("option")].map(option => option.value)).toEqual(["ip/ram.lef"]);
+    await type("Block 1 LEF file", "ip/ram.lef");
+    await act(async () => { await Promise.resolve(); });
+    expect([at("Block 1 cell").value, at("Block 1 power pin").value, at("Block 1 ground pin").value]).toEqual(["ram", "vdd", "gnd"]);
+    expect(document.body.textContent).toContain("100 × 160 µm · Cell and pins are as in the LEF.");
+    await type("Block 1 GDS file", "ip/ram.gds"); await type("Block 1 Verilog file", "ram.v");
+    expect(document.body.textContent).toContain("ram.v is not there. A file with this name is at ip/ram.v.");
+    await type("Block 1 Verilog file", "ip/ram.v");
+    await type("Block 1 x", "600"); await type("Block 1 y", "700,5"); await pick("Block 1 orientation", "FS");
+    const block = { instance: "u_ram", cell: "ram", gds: "ip/ram.gds", lef: "ip/ram.lef", verilog: "ip/ram.v", location: [600, 700.5], orientation: "FS", power: ["vdd", "gnd"] };
+    expect(JSON.parse(at<HTMLTextAreaElement>("target.blocks as text").value)).toEqual([block]);
+    expect((await sent()).target.blocks).toEqual([block]);
+  });
+  it("places the memories of the process in the frame, and refuses the same name twice", async () => {
+    await open({ asic: gf180, target: { ...frame, srams: [{ instance: "u_a", location: [500, 600] }] } });
+    await press("Add SRAM macro"); await type("SRAM 2 instance", "u_a");
+    expect(toCorrect()).toContain("SRAM 2: u_a is there twice.");
+    await type("SRAM 2 instance", "u_b"); await pick("SRAM 2 orientation", "E");
+    expect((await sent()).target.srams).toEqual([{ instance: "u_a", location: [500, 600] }, { instance: "u_b", location: [500, 500], orientation: "E" }]);
+  });
+  it("declares a block that the project builds itself, and places it", async () => {
+    await open({ design: { ...project.descriptor.design!, sources: ["src/counter.sv", "blocks/count4.v"] } }, "asic.macros");
+    const tick = document.querySelector<HTMLInputElement>('[data-setting="asic.macros"] input[type="checkbox"]')!;
+    expect(document.activeElement).toBe(tick); // the search opens the settings here
+    await act(async () => tick.click());
+    expect(at<HTMLButtonElement>("Add a place").disabled).toBe(true); // nothing to place yet
+    await type("Module of the new block", "count4"); await press("Add this block");
+    expect(toCorrect()).toContain("Choose the files of count4.");
+    await pick("Add a file to count4", "blocks/count4.v");
+    expect(toCorrect()).toContain("Write the width and the height of count4.");
+    await type("Width of count4", "60"); await type("Height of count4", "50"); await type("Clock period of count4", "12");
+    expect(document.body.textContent).toContain("blocks/count4.v is also a file of the circuit. A build then stops");
+    await press("Take it out of the circuit files");
+    await press("Add a place"); await type("Place 1 name", "u_a"); await type("Place 1 x", "30"); await type("Place 1 y", "50"); await pick("Place 1 turn", "FN");
+    await press("Add a place"); await type("Place 2 name", "u_a");
+    expect(toCorrect()).toContain("Place 2: u_a is there twice.");
+    await type("Place 2 name", "u_b"); await type("Place 2 x", "150");
+    const next = await sent();
+    expect(next.blocks).toEqual({ count4: { sources: ["blocks/count4.v"], clock: { port: "clk", periodNs: 12 }, dieArea: [0, 0, 60, 50] } });
+    expect(next.asic.macros).toEqual({ u_a: { block: "count4", location: [30, 50], orientation: "FN" }, u_b: { block: "count4", location: [150, 0], orientation: "N" } });
+    expect(next.design.sources).toEqual(["src/counter.sv"]);
+  });
+  it("takes a module whose name every object has already", async () => {
+    vi.mocked(api.projectModules).mockResolvedValue({ complete: true, included: [], modules: [{ name: "constructor", file: "blocks/c.v", line: 1, ports: 1, used: false, test: false }] });
+    await open({ blocks: { count4: { sources: ["blocks/count4.v"], clock: { port: "clk", periodNs: 12 }, dieArea: [0, 0, 60, 50] } } }, "asic.macros");
+    expect([...document.querySelectorAll(".new-build datalist option")].map(option => option.getAttribute("value"))).toContain("constructor");
+    await type("Module of the new block", "constructor");
+    const add = [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === "Add this block")!;
+    expect([add.disabled, add.title]).toEqual([false, ""]);
+    await type("Module of the new block", "count4");
+    expect(add.title).toBe("count4 is there already");
+  });
+  it("says where a memory or a block can stand at all", async () => {
+    const said = () => document.querySelector('[data-setting="asic.macros"]')!.textContent;
+    const page = async (descriptor: object) => { document.body.innerHTML = ""; await open(descriptor, "asic.macros"); return said(); };
+    expect(await page({})).not.toContain("wafer.space target");
+    expect(await page({ asic: { ...gf180, pdk: "ihp-sg13cmos5l" } })).toContain("A build places finished blocks only with sky130A, gf180mcuD and ihp-sg13g2. This project uses ihp-sg13cmos5l.");
+    expect(await page({ target: { profile: "tinytapeout-sky130-ttsky26d", tiles: "1x1" } })).toContain("A tile of Tiny Tapeout is one block. A build places no finished block in it.");
+    expect(await page({ asic: gf180, target: frame })).toContain("This project is made for wafer.space, which has its own lists for memories and finished blocks.");
+    expect(said()).not.toContain("A build stops");
+    expect(await page({ asic: { ...gf180, macros: {} }, target: frame })).not.toContain("A build stops"); // the tick alone stops nothing
+    await press("Show these lists");
+    expect(document.activeElement!.closest<HTMLElement>("[data-setting]")!.dataset.setting).toBe("target.srams");
+  });
+  const count4 = { sources: ["blocks/count4.v", "src/counter.sv"], clock: { port: "clk", periodNs: 12 }, dieArea: [0, 0, 60, 50] }, place = { block: "count4", location: [30, 50] };
+  it("takes what a build for wafer.space refuses out of the project with one press: the blocks that it builds itself, and their places", async () => {
+    for (const [left, said] of [[{ asic: { ...gf180, macros: { u_a: place } }, blocks: { count4 } }, "places of finished blocks and blocks that it builds itself (count4)"],
+      [{ asic: gf180, blocks: { count4 } }, "blocks that it builds itself (count4)"], [{ asic: { ...gf180, macros: { u_a: place } } }, "places of finished blocks"]] as const) {
+      document.body.innerHTML = ""; await open({ ...left, target: frame }, "asic.macros");
+      expect(document.querySelector('[data-setting="asic.macros"]')!.textContent).toContain(`This project also has ${said}. A build stops at that.`);
+      await pressed("Take them out of the project");
+      expect(document.activeElement!.textContent).toBe("Show these lists"); // the pressed button is gone
+      expect(document.body.textContent).not.toContain("A build stops at that.");
+      const next = await sent();
+      expect(["blocks" in next, "macros" in next.asic, next.target]).toEqual([false, false, frame]);
+    }
+  });
+  const pressed = (name: string) => act(async () => { const it = at<HTMLButtonElement>(name) ?? button(document.body, name); it.focus(); it.click(); await Promise.resolve(); });
+  const here = () => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent;
+  it("keeps the cursor in the form when a place, a file or a row is taken out", async () => {
+    await open({ asic: { ...project.descriptor.asic!, macros: { u_a: place, u_b: { ...place, location: [150, 50] }, u_c: { ...place, location: [250, 50] } } }, blocks: { count4 } }, "asic.macros");
+    await pressed("Remove place 2");
+    expect([here(), at("Place 2 name").value]).toEqual(["Remove place 2", "u_c"]);
+    await pressed("Remove place 2");
+    expect(here()).toBe("Remove place 1"); // the last row was taken out: the one before it
+    await pressed("Remove place 1");
+    expect(here()).toBe("Add a place");
+    await pressed("Take blocks/count4.v out of count4");
+    expect(here()).toBe("Add a file to count4");
+    await pressed("Take it out of the circuit files");
+    expect(here()).toBe("Add a file to count4");
+    expect(document.body.textContent).toContain("The build of the chip takes the newest build of the block. That one must have passed.");
+    document.body.innerHTML = "";
+    await open({ asic: gf180, target: { ...frame, srams: [{ instance: "u_a", location: [500, 600] }], blocks: [{ instance: "u_ram", cell: "ram", gds: "ip/ram.gds", lef: "ip/ram.lef", verilog: "ip/ram.v", location: [600, 700] }] } });
+    await pressed("Remove SRAM 1");
+    expect(here()).toBe("Add SRAM macro");
+    await pressed("Remove block 1");
+    expect(here()).toBe("Add own block");
+  });
+  it("keeps the lists wide enough to read, and lets only the table scroll sideways", async () => {
+    // @ts-ignore Node built-ins have no types here.
+    const { readFileSync } = await import("node:fs"), css = readFileSync("src/components/wafer-space.css", "utf8") as string;
+    expect(css).toMatch(/^\.placed-blocks \.ws-table select \{ min-width: 6rem; \}/m);
+    expect(css).toMatch(/^\.project-settings fieldset:has\(\.placed-blocks\) \{ min-width: 0; \}/m);
+    expect(css).toMatch(/^\.placed-blocks > \.table-scroll \{ overflow-x: auto; \}/m);
+  });
+  it("does not lose the cursor when the last place goes and none can be added", async () => {
+    await open({ asic: { ...project.descriptor.asic!, macros: { u_a: place } } }, "asic.macros"); // its block is not there any more
+    await pressed("Remove place 1");
+    expect(at<HTMLButtonElement>("Add a place").disabled).toBe(true);
+    expect(document.activeElement!.closest('[data-setting="asic.macros"]')).not.toBeNull();
   });
 });

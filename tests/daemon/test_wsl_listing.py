@@ -28,7 +28,7 @@ def answers(monkeypatch: pytest.MonkeyPatch, run) -> list[float]:  # noqa: ANN00
         asked.append(float(options["timeout"]))  # type: ignore[arg-type]
         return run()
 
-    monkeypatch.setattr(wsl.subprocess, "run", fake)
+    monkeypatch.setattr(wsl, "run_with_service", fake)
     return asked
 
 

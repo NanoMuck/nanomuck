@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 from nanomuckd.adapters.digital import plain_option
 from nanomuckd.adapters.verilator import SimulationFailed
-from nanomuckd.chip.service import ChipPlanError, ChipService
+from nanomuckd.chip.planner import ChipPlanError
+from nanomuckd.chip.service import ChipService
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime.base import ProcessResult, Runtime
 

@@ -66,7 +66,6 @@ from nanomuckd.readiness import (
     SystemHost,
     describe_error,
     gaps_sentence,
-    human_bytes,
     human_duration,
     join_names,
     plural,
@@ -75,8 +74,9 @@ from nanomuckd.readiness import (
 )
 from nanomuckd.runtime.awake import awake
 from nanomuckd.runtime.base import background_process_kwargs
-from nanomuckd.runtime.setup import ACTIVE_STATUSES
-from nanomuckd.runtime.wsl import _decode_windows_output
+from nanomuckd.runtime.drives import DriveNeed, free_words, setup_drives
+from nanomuckd.runtime.setup import ACTIVE_STATUSES, STEP_WORDS
+from nanomuckd.runtime.wsl import _decode_windows_output, linux_restarted
 from nanomuckd.toolchains.installed import RUNTIME_DOCTOR, capture
 
 REPAIR_LOG_FILE = "repair-log.json"
@@ -338,6 +338,7 @@ class Facts:
     report_problem: str | None = None
     disk_path: str | None = None
     disk_free: int | None = None
+    drives: list[DriveNeed] = field(default_factory=list)  # all that setup writes to
     # What the environment answered when asked (``None``: not asked, or it did not answer).
     environment_answers: bool | None = None
     doctor_present: bool | None = None
@@ -439,7 +440,7 @@ def derive_items(facts: Facts) -> list[RepairItem]:
             items.append(_item(
                 "stale-setup-record",
                 title="Mark the interrupted setup run as stopped",
-                problem=(f"The setup record says setup is {setup.status.replace('_', ' ')}, but "
+                problem=(f"The setup record says setup is {STEP_WORDS[setup.status]}, but "
                          "no process is running it: the last update was "
                          f"{human_duration(age.total_seconds())} ago. While the record says so, "
                          "Resume setup and Verify stay disabled."),
@@ -451,8 +452,8 @@ def derive_items(facts: Facts) -> list[RepairItem]:
                        "beside it.",
                        "Record the run as stopped in runtime-setup.json (status failed, with the "
                        "reason); its commands, its log and the install location are kept.",
-                       "Nothing is deleted. Then choose Resume setup in Runtime Setup: steps that "
-                       "already finished are not repeated destructively."],
+                       "Nothing is deleted. Then choose Resume setup in Runtime Setup. What is "
+                       "already installed stays."],
                 action=RepairAction(kind="run", label="Mark it stopped"),
                 executable=True,
                 dataSafety=("A copy of the old record is kept next to it. The Linux environment, "
@@ -463,20 +464,31 @@ def derive_items(facts: Facts) -> list[RepairItem]:
         NO_SPACE.search(setup.error or "")
         or any(NO_SPACE.search(line) for line in setup.logs[-40:])))
     low_disk = facts.disk_free is not None and facts.disk_free < LOW_DISK_BYTES and installed
-    if no_space or low_disk:
+    # The drive of Windows and the one of the temporary files can be the full one too. With room on
+    # all of them there is nothing to free: Resume setup is the next step then.
+    short = [drive for drive in facts.drives if drive.short]
+    not_told = facts.disk_free is None or any(drive.free is None for drive in facts.drives)
+    if (no_space and (short or not_told)) or low_disk:
         where = facts.disk_path or facts.state_folder.path
         evidence = [Evidence(label="Drive checked", value=where)]
         if facts.disk_free is not None:
-            evidence.append(Evidence(label="Free space", value=human_bytes(facts.disk_free)))
+            evidence.append(Evidence(label="Free space", value=free_words(facts.disk_free)))
+        evidence.extend(Evidence(label=drive.label, value=f"{free_words(drive.free or 0)} free")
+                        for drive in short if not drive.linux)
         if no_space:
             evidence.append(Evidence(label="Setup said", value="no space left on the device"))
         items.append(_item(
             "free-disk-space",
             title="Free up disk space",
-            problem=("The drive that holds the Linux disk is "
-                     + ("full: setup or a build stopped because there was no space left."
-                        if no_space else f"nearly full ({human_bytes(facts.disk_free or 0)} free): "
-                        "builds start failing when the disk fills up.")),
+            problem=(f"{'Drives' if len(short) > 1 else 'Drive'} "
+                     f"{join_names([drive.letter for drive in short])} "
+                     f"{'are' if len(short) > 1 else 'is'} full, or nearly: setup or a build "
+                     "stopped because there was no space left." if no_space and short else
+                     "Setup or a build stopped because there was no space left. How much is free "
+                     "now could not be read." if no_space and not low_disk else
+                     "The drive that holds the Linux disk is nearly full "
+                     f"({free_words(facts.disk_free or 0)} free): builds start failing when the "
+                     "disk fills up."),
             evidence=evidence,
             steps=["Free space in Windows (Settings, System, Storage, or move files you own "
                    "off the drive).",
@@ -631,7 +643,8 @@ def derive_items(facts: Facts) -> list[RepairItem]:
                 problem = (f"The NanoMuck Linux environment ('{setup.distributionName}') is "
                            "not installed. Setup installs it in a folder you choose, then the "
                            "tools.")
-            evidence = [Evidence(label="Setup record", value=setup.status.replace("_", " "))]
+            evidence = [Evidence(label="Setup record", value=STEP_WORDS.get(
+                setup.status, setup.status.replace("_", " ")))]
             if setup.installLocation:
                 evidence.append(Evidence(label="Install location", value=setup.installLocation))
             evidence.extend(Evidence(label="Setup log", value=line) for line in _last_lines(setup))
@@ -940,6 +953,9 @@ class RepairService:
         disk_path = (setup.installLocation if setup is not None and setup.installLocation
                      else str(self.state_root))
         disk_free = await asyncio.to_thread(self.host.disk_free, disk_path)
+        drives = await asyncio.to_thread(
+            setup_drives, self.host, disk_path, wsl=bool(setup is not None and setup.wslInstalled),
+            linux_bytes=LOW_DISK_BYTES)
         busy = list(self._activity())
         if active:
             if running_here:
@@ -955,7 +971,7 @@ class RepairService:
                 # No process was found, but the record changed a moment ago: setup may have only
                 # just stopped, or just be starting. Wait until it has been quiet for a minute.
                 busy.append(Busy("setup", (
-                    f"The setup record says setup is {setup.status.replace('_', ' ')} and was "
+                    f"The setup record says setup is {STEP_WORDS[setup.status]} and was "
                     f"updated {human_duration((now - aware(setup.updatedAt)).total_seconds())} "
                     "ago. No process was found, but repair waits until the record has been "
                     "quiet for a minute.")))
@@ -967,7 +983,8 @@ class RepairService:
             tools_timed_out=timed_out, last_answers=self._last_answers(),
             report=report, report_problem=report_problem,
             disk_path=disk_path, disk_free=disk_free, environment_answers=answers,
-            doctor_present=doctor, running_oom_policy=oom, swap_unit_present=swap, busy=busy)
+            doctor_present=doctor, running_oom_policy=oom, swap_unit_present=swap, busy=busy,
+            drives=drives)
 
     # ------------------------------------------------------------------------------- the plan
 
@@ -1170,14 +1187,14 @@ class RepairService:
         copy = await asyncio.to_thread(self._keep_copy, self.state_path, "before-repair")
         if copy is not None:
             details.append(f"Kept a copy of the record as {copy.name}")
-        reason = (f"Setup stopped before it finished: its record said '{state.status}' but no "
+        was = STEP_WORDS.get(state.status, state.status.replace("_", " "))
+        reason = (f"Setup stopped before it finished: its record said that it was {was}, but no "
                   "process was running it. Marked as stopped by Repair "
                   f"at {moment.strftime('%Y-%m-%d %H:%M')} UTC.")
-        was = state.status.replace("_", " ")
         stopped = state.model_copy(update={
             "status": "failed", "error": reason, "updatedAt": moment,
-            "detail": (f"Setup was interrupted while it was {was}. Choose Resume setup; steps "
-                       "that already finished are not repeated destructively."),
+            "detail": (f"Setup was interrupted while it was {was}. Choose Resume setup to go "
+                       "on. What is already installed stays."),
             "logs": [*state.logs, f"[repair] {reason}"][-500:]})
         await asyncio.to_thread(self._write_atomic, self.state_path,
                                 stopped.model_dump_json(indent=2) + "\n")
@@ -1202,6 +1219,7 @@ class RepairService:
                        + (f" ({said})" if said else ""))
         if not stopped:
             return "failed", f"WSL did not stop '{name}': {said or 'no reason given'}."
+        linux_restarted()  # what was asked before gets no answer any more
         # It starts again by itself; one cheap question shows whether it does.
         waited = 0.0
         while True:

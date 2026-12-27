@@ -32,6 +32,8 @@ ENDINGS = re.compile(r"fatal error in ngspice|^run simulation\(s\) aborted|^Simu
                      re.I)
 ON_LINE = re.compile(r"^Error on line (\d{1,9}) or its substitute", re.I)
 LINE_NUMBER = re.compile(r"^(?:Netlist|Original) line no\.?:? ?(\d{1,9})", re.I)
+# A number of its copy in the middle of other words: nobody can find that line.
+COPY_LINE = re.compile(r",? *\b(?:in|on|at) line(?: no\.?| number)?:? ?\d+", re.I)
 PARAMETER = re.compile(r"Undefined parameter \[(.+?)\]", re.I)
 COMMAND = re.compile(r"unimplemented (?:dot|control) (?:command|card)\W*(\.\w+)", re.I)
 CIRCUIT = re.compile(r"unknown subckt: (.+)", re.I)
@@ -40,6 +42,14 @@ MISSING_FILE = re.compile(r"Could not find (?:include|library) file (.+)", re.I)
 STOPPED = re.compile(r"^doAnalyses: *(.+)", re.I)
 NOTHING = re.compile(r"KLU Matrix is empty", re.I)
 NO_SIZE = re.compile(r"could not find a valid modelname", re.I)
+# A node without a way to ground. Often ngspice solves the circuit all the same, so it is the
+# reason only when no working point was found: before the first step in time.
+OPEN_NODE = re.compile(r"singular matrix: *check node (\S+)", re.I)
+NO_POINT = re.compile(r"timestep too small|\bop(?:erating point)?\b.*\b(?:failed|not)\b|"
+                      r"no convergence|iteration limit", re.I)
+LATER = re.compile(r"\btime = ", re.I)
+# It found the working point after all, by a way around: what it warned of is no reason then.
+SOLVED = re.compile(r"stepping completed|op finished successfully", re.I)
 ANY_ERROR = re.compile(r"\berror\b|PPerror", re.I)
 # How the names of a kit's parts begin, how its name in NanoMuck begins, and what people call it.
 PROCESSES = (
@@ -56,6 +66,13 @@ SIZES = {
     "gf180mcu": "GF180MCU needs the unit u for micrometres, for example w=1u l=0.28u. Its 3.3 V "
                 "transistors begin at w=0.22u and l=0.28u.",
 }
+# The transistors of a process for n and p, the smallest size of both in micrometres, the unit.
+TRANSISTORS = {
+    "sky130": ("sky130_fd_pr__{}fet_01v8", 0.42, 0.15, ""),
+    "gf180mcu": ("{}fet_03v3", 0.22, 0.28, "u"),
+    "ihp-sg13": ("sg13_lv_{}mos", 0.15, 0.13, "u"),
+}
+IN_MICRO = {"": 1e6, "u": 1, "n": 1e-3, "m": 1e3}
 
 
 class _Circuit:
@@ -89,16 +106,31 @@ class _Circuit:
         return next((item for item in found if _first(item[1]) == part.lower()),
                     found[0] if found else None)
 
+    def blocks(self) -> dict[str, list[tuple[int, str]]]:
+        """The lines of each .subckt by its name, and under "" those outside of every one."""
+        found: dict[str, list[tuple[int, str]]] = {"": []}
+        within = [""]
+        for number, line in self.lines:
+            words = line.lower().split()
+            if words[0] == ".subckt":
+                within.append(words[1] if words[1:] else words[0])
+                found.setdefault(within[-1], [])
+            elif words[0] == ".ends":
+                within = within[:-1] or [""]
+            else:
+                found[within[-1]].append((number, line))
+        return found
+
+    def top(self) -> list[tuple[int, str]]:
+        """The lines outside every .subckt."""
+        return self.blocks()[""]
+
     def signals(self) -> tuple[list[str], list[str]]:
         """The nodes outside every .subckt and the voltage sources there, in their order."""
         found: dict[str, None] = {}
-        sources, depth = [], 0
-        for _, line in self.lines:
-            name = line.split()[0]
-            depth += {".subckt": 1, ".ends": -1}.get(name.lower(), 0)
-            if depth:
-                continue
-            if name[0] in "vV":
+        sources = []
+        for _, line in self.top():
+            if (name := line.split()[0])[0] in "vV":
                 sources.append(name)
             found.update(dict.fromkeys(node for node in nodes(line) if node.lower() not in GROUND))
         return list(found), sources
@@ -150,6 +182,127 @@ def _no_such_size(echo: str, circuit: _Circuit, file: str, pdk: str | None) -> R
                   SIZES[kit] if kit else "Check w and l, and their units.")
 
 
+def _micro(size: str) -> float | None:
+    """A size in micrometres: "1u", "1e-6" and, as it is meant where no unit stands, "1"."""
+    found = re.fullmatch(r"([\d.]+(?:e[-+]?\d+)?)([unm]?)", size, re.I)
+    try:
+        value = float(found[1]) if found else 0
+    except ValueError:
+        return None
+    if not value:
+        return None
+    return value if not found[2] and value >= 1e-3 else value * IN_MICRO[found[2].lower()]
+
+
+def _no_model(number: int, line: str, circuit: _Circuit, file: str, pdk: str | None,
+              drawn: bool) -> Reason | None:
+    """A transistor (``M``) whose model nobody has. None for another part."""
+    words = PARAMETERS.split(line, maxsplit=1)[0].split()
+    if len(words) < 6 or words[0][0] not in "mM":
+        return None
+    part, name = words[0], words[5]
+    behind = line[len(PARAMETERS.split(line, maxsplit=1)[0]):]
+    size = {one.lower(): value for one, value in
+            re.findall(r"(?<![\w.])([wl])\s*=\s*(\S+)", behind, re.I)}
+    if any(re.match(rf"\.model\s+{re.escape(name)}(?:\.\d+)?\s", other, re.I)
+           for _, other in circuit.lines):
+        told = ", " + " ".join(f"{one}={value}" for one, value in size.items()) if size else ""
+        return Reason(f"The model {name} has no transistor of this size{told}.", file, number,
+                      "Check w and l, and their units.")
+    # Only a name that says it tells n from p: "power" is no p transistor.
+    kind = next((one for one in "np" if re.search(
+        rf"{one}(?:mos|fet)|(?<![a-z]){one}ch|^{one}$", name, re.I)), "")
+    ours = next((begins for begins in TRANSISTORS if (pdk or "").startswith(begins)), None)
+    if not ours:
+        other = "" if kind else ", or pmos for a p transistor"
+        hint = (f"Write a line .model {name} {kind or 'n'}mos into the circuit{other}, or include "
+                "the file that holds the model.")
+        if not pdk:
+            hint += " For a transistor of a process, choose the process first."
+    else:
+        called, least_w, least_l, unit = TRANSISTORS[ours]
+        title = next(title for _, begins, title in PROCESSES if begins == ours)
+        its_own = any(begins == ours and names.match(name) for names, begins, _ in PROCESSES)
+        right = name if its_own else called.format(kind or "n")
+        also = "" if kind or its_own else f" For a p transistor: {called.format('p')}."
+        if drawn:
+            hint = (f"Take a transistor of {title} in the drawing, for example {right}, in place "
+                    f"of {part}.{also}")
+        else:
+            sizes = [_micro(size[one]) if one in size else least
+                     for one, least in (("w", least_w), ("l", least_l))]
+            exact = bool((kind or its_own) and None not in sizes)
+            wide, long = (max(one, least) for one, least in zip(
+                sizes, (least_w, least_l), strict=True)) if exact else (least_w, least_l)
+            # Areas and edges stay out: they would keep a unit that the process may not take.
+            rest = re.sub(r"""(?<![\w.])(?:[wl]|[ap][ds])\s*=\s*(?:'[^']*'|"[^"]*"|\S+)\s*""", "",
+                          behind, flags=re.I).split()
+            new = " ".join([f"X{part}", *words[1:5], right, f"w={wide:g}{unit}",
+                            f"l={long:g}{unit}",
+                            *(rest if exact else [])])
+            hint = (f"A transistor of {title} is written with an X in front" + (
+                f". Write this line in place of it: {new}" if exact else
+                f", for example {new}.{also}"))
+    return Reason(f"There is no transistor model {name}: {_quoted(line)}", file, number, hint)
+
+
+def _name(place: tuple[int, str] | None, other: str) -> str:
+    """The part of this line as the person writes it; ngspice writes small letters."""
+    return place[1].split()[0] if place else other
+
+
+def node_words(way: str, circuit: _Circuit) -> tuple[str, str, str, tuple[int, str] | None]:
+    """A node by ngspice's way to it, for a person: what to call it, its name alone, the parts at
+    it, and its first line. For one in a block (x1.mid) that is the line of the block."""
+    block, _, name = way.rpartition(".")
+    if block:
+        first = block.split(".")[0]
+        there = [item for item in circuit.top() if _first(item[1]) == first.lower()][:1]
+        return (f"{name} in {there[0][1].split()[0] if there else first}", name, "",
+                there[0] if there else None)
+    there = [(number, line) for number, line in circuit.top()
+             if way.lower() in map(str.lower, nodes(line))]
+    parts = [line.split()[0] for _, line in there[:4]]
+    return (way, way, " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts),
+            there[0] if there else None)
+
+
+def _open_node(node: str, circuit: _Circuit, file: str) -> Reason:
+    """A node that hangs in the air, or "v2#branch": the current of a source in a loop."""
+    way, _, inner = node.partition("#")
+    if inner and inner.lower() != "branch":
+        # A point inside a part, by ngspice's way to it: m.x1.xm1.msky130_...#gate is xm1 in x1.
+        # Behind the letter of its kind the way begins outside of every block, and each part on it
+        # says in which block it goes on. A name that is there twice says too little: then the part
+        # around it is named.
+        names, blocks, place = way.lower().split("."), circuit.blocks(), None
+        every, here = [_first(line) for _, line in circuit.lines], blocks[""]
+        for name in names[len(names) > 1:]:
+            found = [item for item in here if _first(item[1]) == name]
+            if len(found) != 1:
+                break
+            if not place or every.count(name) == 1:
+                place = found[0]
+            block = PARAMETERS.split(found[0][1], maxsplit=1)[0].split()[-1].lower()
+            here = blocks.get(block, [])
+        return Reason(f"The simulator found no solution at {_name(place, way)}.",
+                      file if place else None, place[0] if place else None,
+                      "Look at its wires: one of them can hang in the air.")
+    if inner.lower() == "branch":
+        name = way.rsplit(".", 1)[-1]
+        place = circuit.place(name, part=name)
+        return Reason(f"{_name(place, name)} stands in a loop of only voltage "
+                      "sources or coils, so its current has no single value.",
+                      file if place else None, place[0] if place else None,
+                      "Take a part out of the loop, or put a small resistor into it, for example "
+                      "1m.")
+    shown, name, at, place = node_words(way, circuit)
+    return Reason(f"The node {shown} hangs in the air, so the simulator found no solution.",
+                  file if place else None, place[0] if place else None,
+                  (f"It is at {at}. " if at else "") + "Connect it, or give it a way to ground, "
+                  f"for example a resistor of 1G from {name} to 0.")
+
+
 def _signal(vector: str) -> tuple[str, str]:
     """What a name of ngspice means: "v1#branch" is i(v1), "out" and "v(out)" are v(out)."""
     wrapped = re.fullmatch(r"([vi])\((.+)\)", vector, re.I)
@@ -170,21 +323,31 @@ def _unknown_signal(vector: str, circuit: _Circuit, settings: str) -> Reason | N
 
 
 def spice_reason(lines: Iterable[str], source_text: str, source_path: str, header_lines: int,
-                 pdk: str | None, *, settings: str = "settings.analog") -> Reason | None:
+                 pdk: str | None, *, settings: str = "settings.analog",
+                 drawn: bool = False) -> Reason | None:
     """The first line of the log that says something, as a sentence with the line of the circuit.
 
     ``source_text`` begins in ngspice's file behind ``header_lines`` lines. ``settings``: where the
-    process and the signals of this run are chosen."""
+    process and the signals of this run are chosen. ``drawn``: the circuit comes from a drawing."""
     circuit = _Circuit(source_text, header_lines)
-    rows = [row.strip() for entry in lines for row in entry.splitlines()
-            if row.strip() and not row.startswith("Note:") and not ENDINGS.search(row)]
+    every = [row.strip() for entry in lines for row in entry.splitlines()
+             if row.strip() and not ENDINGS.search(row)]
+    rows = [row for row in every if not row.startswith("Note:")]
+    solved = any(SOLVED.search(row) for row in every)
 
     def located(message: str, place: tuple[int, str] | None, hint: str | None = None) -> Reason:
         return Reason(message, source_path if place else None, place[0] if place else None, hint)
 
     without_curve: str | None = None
+    open_node: str | None = None
     for index, row in enumerate(rows):
         after = rows[index + 1:index + 3]
+        if match := OPEN_NODE.search(row):
+            open_node = open_node or (None if solved else match[1])
+            continue
+        if open_node and NO_POINT.search(row) and not LATER.search(row) and (
+                not row.lower().startswith("warning")):
+            return _open_node(open_node, circuit, source_path)
         if match := ON_LINE.match(row):
             number = int(match[1])
             place = circuit.at(number)
@@ -192,10 +355,18 @@ def spice_reason(lines: Iterable[str], source_text: str, source_path: str, heade
             echo = after[0] if len(after) > 1 and not COMMAND.search(after[0]) else ""
             if echo and (place is None or _first(place[1]) != _first(echo)):
                 place = circuit.same(echo)
-            said = (after[1] if echo else after[0] if after else row).rstrip(":")
+            said = (after[1] if echo else after[0] if after else
+                    f"ngspice stopped at {'this' if place else 'one'} line and did not say why"
+                    ).rstrip(":")
             if NO_SIZE.search(said) and echo and (
                     size := _no_such_size(echo, circuit, source_path, pdk)):
                 return size
+            if NO_SIZE.search(said):
+                # In a block ngspice names the way to the part: m.x1.m2 out in 0 0 nch
+                part = place or next((item for item in circuit.lines if echo and _first(
+                    item[1]) == _first(echo).rsplit(".", 1)[-1]), None)
+                if part and (model := _no_model(*part, circuit, source_path, pdk, drawn)):
+                    return model
             if command := COMMAND.search(said):
                 return _unknown_command(command[1], circuit, number, located)
             quote = place[1] if place else echo
@@ -230,10 +401,12 @@ def spice_reason(lines: Iterable[str], source_text: str, source_path: str, heade
                 return unknown
             without_curve = without_curve or match[1]
         elif ANY_ERROR.search(row) and not row.lower().startswith("warning"):
-            said = re.sub(r"^error: *", "", row, flags=re.I)
+            said = COPY_LINE.sub("", re.sub(r"^error: *", "", row, flags=re.I))
             if after and re.search(r"(?::|\bline)$", said):
                 said = f"{said.rstrip(':')}: {_quoted(after[0])}"
             return Reason(said)
+    if open_node:
+        return _open_node(open_node, circuit, source_path)
     if not without_curve:
         return None
     kind, name = _signal(without_curve)
@@ -289,6 +462,61 @@ def drawing_reason(lines: Iterable[str], file: str) -> Reason | None:
             return Reason(f"One wire has two names: {found[1]} and {found[2]}.", file,
                           hint="Remove one of the two labels, or part the wire between them.")
     return None
+
+
+def _own_lines(circuit: str, file: str) -> list[str]:
+    """The lines of the drawing itself, without those of the blocks that it uses: each block has a
+    wire "in" and a "net1" of its own."""
+    blocks = _Circuit(circuit, 1).blocks()
+    return [line for _, line in blocks[""] + blocks.get(PurePosixPath(file).stem.lower(), [])]
+
+
+def _text_source(wire: str, lines: list[str], drawing: str) -> str | None:
+    """The source that gives the wire its voltage and stands in a text block of the drawing only.
+    Xschem looks at drawn pins. The first two nodes of a source are its output: the others of an E
+    source only listen."""
+    for line in lines:
+        name, *rest = line.split()
+        if (name[0] in "vVeEbBhH" and wire.lower() in (node.lower() for node in rest[:2])
+                and not re.search(rf"\bname={re.escape(name)}(?=[\s}}])", drawing, re.I)):
+            return name
+    return None
+
+
+def open_input(lines: Iterable[str], file: str, circuit: str, drawing: str) -> Reason | None:
+    """The inputs of a drawing that nothing drives, for example a gate without its wire. Xschem
+    calls the first one "undriven node: #net1", a name that stands nowhere in the drawing, and
+    ends with an error. ``circuit``: what it wrote all the same."""
+    open_ = list(dict.fromkeys(found[1] for line in lines
+                               if (found := re.search(r"undriven node: (\S+)", line))))
+    if not open_:
+        return None
+    wire = open_[0].removeprefix("#")
+    own = _own_lines(circuit, file)
+    parts = [line.split()[0] for line in own
+             if wire.lower() in {node.lower() for node in nodes(line)}]
+    source = None if open_[0].startswith("#") else _text_source(wire, own, drawing)
+    # The X in front of a transistor comes from its symbol: in the drawing it is M1, not XM1.
+    parts = [name[1:] if name[0] in "xX" and re.search(
+        rf"\bname={re.escape(name[1:])}(?=[\s}}])", drawing) else name for name in parts]
+    shown = ", ".join(parts[:4]) + (" and more" if len(parts) > 4 else "")
+    hint = ("Open the drawing and connect it with a wire, or give it the same label as the wire "
+            "that drives it.")
+    if source:
+        what = (f"Xschem sees nothing that gives the wire {wire} a voltage. The circuit has "
+                f"{source} there, but only as text.")
+        hint = (f"Draw {source} as a source, connect it to this wire and take its line out of "
+                "the text.")
+    elif open_[0].startswith("#"):
+        what = f"An input of {shown} is not connected." if parts else "An input is not connected."
+    else:
+        what = (f"Xschem sees nothing that gives the wire {wire} a voltage."
+                + (f" It leads to {shown}." if parts else ""))
+        hint += (" Xschem does not count a source that stands only as text or in an included "
+                 "file: draw it.")
+    if more := len(open_) - 1:
+        what += f" Xschem sees no voltage for {more} more wire{'s' if more > 1 else ''}."
+    return Reason(what, file, hint=hint)
 
 
 # Symbols of Xschem that write no part and no name into a circuit: without them it is the same.

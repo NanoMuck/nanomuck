@@ -1,0 +1,2 @@
+rtl/m.v:3: error: parameter `N` not found in `tb.dut.u`.
+2 error(s) during elaboration.

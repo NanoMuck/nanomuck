@@ -31,8 +31,10 @@ from nanomuckd.models import (
 )
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import Runtime
+from nanomuckd.runtime.base import stops_with_run
 from nanomuckd.targets import tt_carry
 from nanomuckd.targets.tinytapeout import runtime_script
+from nanomuckd.tool_ready import tool_status
 
 ORFS_COMMIT = "a0baaefbb57b81d5be93d47a0bbf876a87effc4c"
 SCRIPT = "orfs-run.sh"
@@ -59,18 +61,20 @@ class OrfsAdapter(FlowAdapter):
         self.projects = projects
 
     async def probe(self, pdk: str, scl: str) -> FlowAdapterStatus:
-        version = await self.runtime.tool_version("openroad")
+        tool = await tool_status(self.runtime, "openroad", "")
+        version = tool.version if tool.available else None
         supported = pdk == "asap7"
         if not supported:
             detail = "The ORFS adapter builds the ASAP7 learning node only."
         elif not version:
-            detail = "OpenROAD is not available in the runtime (it comes with LibreLane)."
+            detail = tool.detail
         else:
             detail = (f"OpenROAD ready; ORFS {ORFS_COMMIT[:7]} and the ASAP7 platform are "
                       "fetched on first use. ASAP7 is predictive: learning only, no fab.")
         return FlowAdapterStatus(
             id=self.id, name=self.name, available=bool(version and supported),
             toolAvailable=version is not None, pdkAvailable=supported, version=version,
+            state=tool.state if supported else None,
             detail=detail, pdk=pdk, scl=scl, pdkRoot="/opt/siliconbench/sources/orfs")
 
     @staticmethod
@@ -105,6 +109,7 @@ class OrfsAdapter(FlowAdapter):
                 f"set_output_delay [expr $clk_period * 0.2] -clock {clock['port']} "
                 f"[all_outputs]\n")
 
+    @stops_with_run
     async def run(self, job: Job, project: ProjectInfo, cancel: asyncio.Event,
                   on_stage: Callable[[str, str], Awaitable[None]],
                   on_log: Callable[[str], Awaitable[None]]) -> None:

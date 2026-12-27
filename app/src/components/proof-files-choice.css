@@ -1,0 +1,9 @@
+/* The Verilog files of the project below the files of a proof. Semantic tokens only.
+   With .project-settings in front, or its rules for labels in styles.css, which comes later, win. */
+.project-settings .proof-files { margin: var(--sp-1) 0 var(--sp-2); }
+.project-settings .proof-files p { margin: var(--sp-1) 0; font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.project-settings .proof-files ul { max-height: 14rem; margin: 0; padding: var(--sp-1) var(--sp-2); overflow: auto; border: 1px solid var(--border); border-radius: var(--r-box); list-style: none; }
+.project-settings .proof-files label { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0; padding: 2px 0; font-size: var(--fs-caption); }
+.project-settings .proof-files label > span { min-width: 0; overflow-wrap: anywhere; }
+.project-settings .proof-files small { display: inline; }
+.project-settings .proof-files p button { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-caption); }

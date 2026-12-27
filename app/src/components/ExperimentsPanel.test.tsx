@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { artifactSummary, candidateProblem, clockSaid, formatDelta, formatMetric, groupArtifacts, metricDelta, parseCandidateValues, splitColumns } from "../experiments/format";
 import type { Experiment, ExperimentCandidate, ExperimentCatalogue, ExperimentPlan, ProjectInfo } from "../types";
+import { NotStarted } from "../ide/startQuestion";
 import { ExperimentsPanel, sameNumbers } from "./ExperimentsPanel";
 
 vi.mock("../api/client", () => ({ api: {
@@ -238,6 +239,16 @@ describe("Experiments panel setup", () => {
     vi.mocked(api.listExperiments).mockResolvedValue([{ ...waits, status: "running", candidates: [candidate("baseline", { isBaseline: true, status: "running" })] }]);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 1600)); });
     expect(host.querySelector(".experiment-heading")!.textContent).not.toContain("waits for");
+    // The same word as at every other run.
+    vi.mocked(api.candidateAction).mockResolvedValue({ ...waits, status: "running" });
+    await act(async () => { host.querySelector<HTMLElement>(".candidate-status.running")!.closest("tr")!.click(); });
+    await act(async () => { button(host.querySelector<HTMLElement>(".candidate-detail")!, "Stop").click(); });
+    expect(vi.mocked(api.candidateAction).mock.calls.map(call => call.slice(1))).toEqual([[waits.id, "baseline", "cancel"]]);
+    // The whole experiment has the same word and says what it stops: both buttons can stand there together.
+    expect(host.textContent).not.toContain("Cancel");
+    vi.mocked(api.experimentAction).mockResolvedValue({ ...waits, status: "cancelled" });
+    await act(async () => { button(host.querySelector<HTMLElement>(".experiment-heading")!, "Stop the experiment").click(); });
+    expect(vi.mocked(api.experimentAction).mock.calls.map(call => call.slice(1))).toEqual([[waits.id, "cancel"]]);
   });
 
   it("previews every candidate configuration and the run count before starting", async () => {
@@ -310,6 +321,56 @@ describe("Experiments panel setup", () => {
     await act(async () => { button(host, "Start 3 runs").click(); });
     expect(handlers.beforeRun).toHaveBeenCalledOnce();
     expect([...host.querySelectorAll('[role="alert"]')].map((item) => item.textContent).join(" ")).toContain("LibreLane is not available");
+  });
+
+  /** A plan of three runs is on the screen. */
+  const planned = async () => {
+    vi.mocked(api.experimentCatalogue).mockResolvedValue(catalogue);
+    vi.mocked(api.listExperiments).mockResolvedValue([]);
+    vi.mocked(api.previewExperiment).mockResolvedValue(plan);
+    vi.mocked(api.createExperiment).mockResolvedValue(experiment());
+    const { host, handlers } = await render();
+    await act(async () => { host.querySelector<HTMLInputElement>('[aria-label="Vary Placement density"]')!.click(); });
+    await act(async () => { input(host.querySelector<HTMLInputElement>('[aria-label="Placement density candidates"]')!, "40, 60"); });
+    await waitForDebounce();
+    return { host, handlers, alerts: () => [...host.querySelectorAll('[role="alert"]')].map((item) => item.textContent).join(" "), start: () => act(async () => { button(host, "Start 3 runs").click(); }) };
+  };
+
+  it("says nothing when the person does not start the runs after all, and tells the window which runs they are", async () => {
+    const { host, handlers, alerts, start } = await planned();
+    handlers.beforeRun.mockImplementationOnce(async () => { (document.activeElement as HTMLElement | null)?.blur(); throw new NotStarted(); });
+    await start();
+    expect(document.activeElement).toBe(button(host, "Start 3 runs")); // the keyboard goes on where it was
+    expect([alerts(), vi.mocked(api.createExperiment).mock.calls.length]).toEqual(["", 0]);
+    expect(handlers.beforeRun).toHaveBeenLastCalledWith("asic");
+  });
+
+  it("starts only the plan that is on the screen: it is made again after the window has saved, and another one is shown first", async () => {
+    const { host, alerts, start } = await planned();
+    vi.mocked(api.previewExperiment).mockResolvedValue({ ...plan, warnings: ["The density of c01 is lower than the utilization."] });
+    await start();
+    expect(api.createExperiment).not.toHaveBeenCalled();
+    expect(alerts()).toContain("The project has changed, and the plan of the runs with it. Nothing was started.");
+    expect(host.textContent).toContain("The density of c01 is lower than the utilization.");
+
+    const baseline = { ...plan.candidates[0]!, label: "Baseline · Placement density 55 %", settings: { "asic.tuning.PL_TARGET_DENSITY_PCT": 55 } }; // the runs are compared with another value now
+    vi.mocked(api.previewExperiment).mockResolvedValue({ ...plan, candidates: [baseline, ...plan.candidates.slice(1)] });
+    await start();
+    expect(api.createExperiment).not.toHaveBeenCalled();
+    expect(host.querySelector(".experiment-preview")!.textContent).toContain("Baseline · Placement density 55 %");
+
+    vi.mocked(api.previewExperiment).mockResolvedValue({ ...plan, errors: ["The project has a fixed die area."] });
+    await start();
+    expect(api.createExperiment).not.toHaveBeenCalled();
+    expect(alerts()).toContain("The project has a fixed die area.");
+    expect(button(host, "Start 3 runs").disabled).toBe(true);
+
+    vi.mocked(api.previewExperiment).mockResolvedValue(plan);
+    await act(async () => { input(host.querySelector<HTMLInputElement>('[aria-label="Run limit"]')!, "9"); });
+    await waitForDebounce();
+    vi.mocked(api.previewExperiment).mockResolvedValue({ ...plan, candidates: plan.candidates.map((item) => ({ ...item, descriptorSha256: "9".repeat(64) })) }); // the same runs with a setting that was applied
+    await start();
+    expect(api.createExperiment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ maxRuns: 9 }));
   });
 });
 

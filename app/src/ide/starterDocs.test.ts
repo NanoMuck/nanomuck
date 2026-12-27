@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { filterCommands } from "../components/CommandPalette";
 import { PANELS, paletteEntries, type CommandContext, type CommandState, type PanelId } from "./commands";
-import { buildStarter, starterPreset, WORKFLOWS } from "./projectStarter";
+import { buildStarter, starterPreset, WORKFLOWS, type StarterPlan } from "./projectStarter";
 import { starterDocs } from "./starterDocs";
 
 const open = Object.fromEntries(PANELS.map(panel => [panel.id, false])) as Record<PanelId, boolean>;
@@ -42,6 +42,17 @@ describe("the README and the GUIDE of a project of one's own", () => {
     expect(make("layout").guide).toContain("**Check the layout**");
     expect(make("digital").guide).toContain("**Build chip**");
     expect(make("digital", false).guide).not.toContain("**Build chip**");
+  });
+
+  it("names the parts that the sheet has with the process of the project", () => {
+    const files = [{ path: "blink.sch", kind: "schematic", content: "" }] as unknown as StarterPlan["files"];
+    const said = (pdk?: string) => starterDocs("Blink", { files, settings: { analog: pdk ? { pdk } : undefined } } as unknown as StarterPlan)[1]!.content;
+    expect(said("sky130A")).toContain("choose the parts above it: R, C, V, GND, NMOS and PMOS. For any other part search for **Open xschem**.");
+    for (const pdk of [undefined, "ihp-sg13g2"]) expect(said(pdk)).toContain("choose the parts above it: R, C, V and GND. For transistors and other parts search for **Open xschem**.");
+  });
+
+  it("an empty project is told where the plus sign is", () => {
+    expect(starterDocs("Blink", { files: [], settings: {} })[1]!.content).toContain("Press the plus sign above the file list (**Add files**) and choose what you want to make");
   });
 
   it("writes a name with signs of the text format as it is", () => {

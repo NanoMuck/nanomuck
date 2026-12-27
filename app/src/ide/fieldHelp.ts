@@ -35,6 +35,10 @@ export const FIELD_HELP = {
   "analog.step": ["Step", "The distance between two points; a smaller step gives smoother curves and takes longer."],
   "analog.points": ["Points per decade", "How many frequencies are calculated between 1 and 10, 10 and 100, and so on."],
   "analog.signals": ["Signals", "The voltages and currents that are recorded and drawn."],
+  "analog.temperature": ["Temperature", "How warm the circuit is; only Run SPICE and Monte Carlo use it."],
+  "conditions.corners": ["Corners", "Each ticked one is a way the transistors can come out of the factory: typical, slow or fast."],
+  "conditions.temperatures": ["Temperatures", "The circuit is tested at each of them; an empty field is left out."],
+  "conditions.supply": ["Supply", "The source that is tried 10 % lower and higher; only one with a single constant value can be chosen."],
   "analog.corner": ["PDK corner", "How the transistors came out of the factory: typical, slow, fast, or one kind slow and the other fast."],
   // chip plan and build
   "chip.die": ["Die", "One edge of the whole chip with its pads; X runs to the right and Y runs up."],
@@ -152,6 +156,19 @@ export const FIELD_HELP = {
   "ws.blockFiles": ["Files", "Three files in the project, made from one layout: GDS (shapes), LEF (outline and pins) and a Verilog black box (ports)."],
   "ws.blockPins": ["Supply pin", "The name of this supply pin in the layout and the LEF: a vertical Metal4 strap that the build joins to the grid."],
   "ws.blockOrientation": ["Orientation", "N as drawn; S turned 180°; E and W turned 90°; F mirrors it first."],
+  "test.which": ["Test", "The test of the project that this window changes."],
+  "test.name": ["Name", "What the test is called in the list of results; every test needs a name of its own."],
+  "test.top": ["Top module", "The module of the test file with which this test starts; it has no ports of its own."],
+  "test.engine": ["Simulator", "The program that runs this test; Icarus Verilog also knows unknown values (x), and Verilator is faster on a large design."],
+  "test.options": ["Options", "What the test is given when it runs, one in each line; it reads +LEN=20 with $value$plusargs(\"LEN=%d\", len)."],
+  "test.seed": ["Random number", "What the random values of the test begin with; the same number gives the same values again."],
+  "test.number": ["The number", "A whole number from 1 to 2147483647; after a small one the first values are not very random."],
+  "block.module": ["Its module", "The name of the Verilog module that is built first, as a finished block, and then placed on the chip."],
+  "block.files": ["Add a file", "The Verilog files of this block; they become part of the block and not of the circuit around it."],
+  "block.clock": ["Clock input", "The input of this block's module that gets the clock, for example clk."],
+  "block.period": ["Clock period", "The time that the block has for one clock step; a shorter time is harder to reach."],
+  "block.width": ["Width", "How wide the finished block is, from left to right; its cells must fit into it."],
+  "block.height": ["Height", "How high the finished block is, from bottom to top; its cells must fit into it."],
   "ws.sramX": ["x", "The distance of the memory from the left edge of the core."],
   "ws.sramY": ["y", "The distance of the memory from the lower edge of the core."],
   "ws.sramOrientation": ["Orientation", "How the memory is turned: N is upright, S is upside down, and F means mirrored."],
@@ -165,6 +182,7 @@ export const FIELD_HELP = {
   // adding files
   "add.path": ["File name", "The folder and the name inside the project; a folder that is missing is made, and the ending is added for you."],
   "add.list": ["Use it in the project", "Writes the file into the project settings, so that simulation and build use it."],
+  "add.own": ["Run it as a test of its own", "Simulate then runs this test after the others and shows a result for each; without the tick the other tests only read the file."],
   "add.top": ["Start the design with", "The outermost module of your circuit; only this one and the modules inside it are checked and built."],
 } as const satisfies Record<string, readonly [string, string]>;
 

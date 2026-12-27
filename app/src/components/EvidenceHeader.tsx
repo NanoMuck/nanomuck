@@ -5,6 +5,9 @@ import { Chip } from "../ui";
 import { shortRunName } from "../ide/runName";
 import "./evidence.css";
 
+/** So many characters of a message stand in about one line. */
+const SHORT = 120;
+
 /** What to try when the tool's own words do not say it: it was stopped from outside, or only counted the errors of the design. */
 function whatToTry(evidence: RunEvidence): string | null {
   if (evidence.finding.kind === "step" && /\bSIGKILL\b|\bkilled\b|out of memory|\bbad_alloc\b/i.test(evidence.message)) {
@@ -38,6 +41,7 @@ export function EvidenceHeader({ evidence, onOpenEvidence, constraintLink, onGoT
   // A finding that failed needs its next step in view; the advice of one to review may wait under the report.
   const failed = evidence.finding.status === "failed";
   const advice = hint && <div className="ev-row"><dt className="ev-key">What to try:</dt> <dd>{hint}</dd></div>;
+  const quote = <pre className="ev-message" tabIndex={0} role="group" aria-label={`${evidence.tool}'s message`}>{evidence.message}</pre>;
   const exact = evidence.line.confidence === "exact" && evidence.report?.exists === true;
   // A person who asked for evidence lands on it: keyboard users start at the header, and the region's name carries
   // the one sentence about the line (a screen reader reads it on arrival).
@@ -66,11 +70,11 @@ export function EvidenceHeader({ evidence, onOpenEvidence, constraintLink, onGoT
         <div className="ev-row"><dt className="ev-key">Failing stage:</dt> <dd>{failingLine(evidence)} <Chip {...checkChip(evidence.finding.status)} /></dd></div>
         <div className="ev-row">
           <dt className="ev-key">{evidence.tool} says:</dt>{" "}
-          <dd>{evidence.message
-            // One line of the tool's words until it is asked for: the report below needs the height.
+          <dd>{evidence.message.includes("\n") || evidence.message.length > SHORT
+            // One line until the rest is asked for: the report below needs the height. A message that fits into about a line needs no fold.
             ? <details className="ev-quote"><summary><span className="ev-preview">{evidence.message.split("\n").join(" ")}</span><span className="ev-shown">Full message</span></summary>
-              <pre className="ev-message" tabIndex={0} role="group" aria-label={`${evidence.tool}'s message`}>{evidence.message}</pre></details>
-            : <span className="ev-none">{evidence.messageNote ?? "No message was recorded."}</span>}</dd>
+              {quote}</details>
+            : evidence.message ? quote : <span className="ev-none">{evidence.messageNote ?? "No message was recorded."}</span>}</dd>
         </div>
         {clock && (clock.recorded
           ? <div className="ev-row"><dt className="ev-key">Clock constraint:</dt> <dd><code>{clock.text}</code>{clock.where && <small className="ev-where"> ({clock.where})</small>}

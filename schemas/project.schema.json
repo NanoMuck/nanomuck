@@ -231,6 +231,17 @@
             "pattern": "^[A-Za-z0-9_'().+-]+$",
             "maxLength": 128
           }
+        },
+        "parameters": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(?!.*\\s)[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
         }
       }
     },
@@ -245,7 +256,8 @@
       "properties": {
         "engine": {
           "enum": [
-            "verilator"
+            "verilator",
+            "icarus"
           ]
         },
         "top": {
@@ -260,6 +272,95 @@
           "minimum": 1,
           "maximum": 99,
           "description": "Levels of hierarchy recorded in the waveform (Verilator --trace-depth): 1 is the top module only, 2 adds its instances. Without it every signal of the design is recorded, which on a large design or a long run makes very large files. Verilator ignores $dumpvars levels and scopes."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+          "description": "What this first test is called. Without it the top module is its name."
+        },
+        "files": {
+          "$ref": "#/$defs/relativePaths",
+          "description": "The files of design.testbenches that belong to this test. A test file that no test names is read with every test."
+        },
+        "plusargs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(?!.*\\s)\\+[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_.,:/@-]*)?$"
+          },
+          "description": "What the test is given when it runs, for example +LEN=20: it reads this with $value$plusargs. An option for the simulator itself, such as +verilator+..., is refused."
+        },
+        "seed": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 1,
+          "maximum": 2147483647,
+          "pattern": "^new$",
+          "maxLength": 3,
+          "description": "The random number of the test: always the same one, or \"new\" for a new one in every run. After a failure the same number is taken again until the test passes. Without it every run has the same values."
+        },
+        "moreTests": {
+          "type": "array",
+          "description": "The further tests. They run after the first one, in this order, and record their signals as it does.",
+          "minItems": 1,
+          "maxItems": 63,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "top"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+              },
+              "top": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"
+              },
+              "files": {
+                "$ref": "#/$defs/relativePaths"
+              },
+              "engine": {
+                "enum": [
+                  "verilator",
+                  "icarus"
+                ],
+                "description": "Without it the test runs with the simulator of the first one."
+              },
+              "plusargs": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^(?!.*\\s)\\+[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_.,:/@-]*)?$"
+                }
+              },
+              "seed": {
+                "type": [
+                  "integer",
+                  "string"
+                ],
+                "minimum": 1,
+                "maximum": 2147483647,
+                "pattern": "^new$",
+                "maxLength": 3
+              }
+            }
+          }
         }
       }
     },
@@ -612,6 +713,11 @@
               "minItems": 1,
               "maxItems": 32,
               "uniqueItems": true
+            },
+            "temperature": {
+              "type": "number",
+              "minimum": -100,
+              "maximum": 250
             }
           }
         }
@@ -784,7 +890,8 @@
                   "final",
                   "minimum",
                   "maximum",
-                  "mean"
+                  "mean",
+                  "frequency"
                 ]
               },
               "minimum": {
@@ -1695,9 +1802,10 @@
               "mean",
               "minimum",
               "maximum",
-              "peakToPeak"
+              "peakToPeak",
+              "frequency"
             ],
-            "description": "The mean is weighted with time: the simulator's points are not evenly spaced."
+            "description": "The mean is weighted with time: the simulator's points are not evenly spaced. The frequency, in Hz, comes from the last periods of a transient run."
           },
           "minimum": {
             "type": "number"

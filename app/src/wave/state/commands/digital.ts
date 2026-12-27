@@ -6,12 +6,14 @@
  */
 import { formatTime, timeDigits } from "../../model/time";
 import { STATE_CHARS, type Store } from "../../model/types";
+import { curveAllowed } from "../../query/curve";
 import { changeAt, detectLanguage, nextEdge, nextUnionTime, prevEdge, stopAt, type EdgeHit } from "../../query/digital";
 import { S, fill } from "../../ui/strings";
 import { MAX_EXPANDED_CHANGES, bitsShown, canExpand, expansionCost, setExpanded, showingText } from "../../ui/digital/bits";
 import { clockView } from "../../ui/digital/readout";
 import { findMessage, markerAfter, markerBefore, nextMarkerName, runFind } from "../../ui/digital/inputs";
 import { addDivider, groupSelected, nextName, ungroupSelected } from "../../ui/digital/rowsOps";
+import { CURVE_HEIGHT, CURVE_HEIGHTS } from "../../view/layout";
 import { addMarker, removeMarker } from "../../view/markers";
 import { KEYMAP } from "../keymap";
 import { digitalActions } from "../slices/digital";
@@ -100,6 +102,46 @@ function stepEdge(host: CommandHost, kind: "rise" | "fall", direction: 1 | -1): 
 
 const edgeCommand = (id: keyof typeof KEYMAP, title: string, kind: "rise" | "fall", direction: 1 | -1): Command => ({
   id, title, keys: KEYMAP[id], menu: [S.menu.cursors, title], modes: digital, enabled: edgeEnabled, run: (host) => stepEdge(host, kind, direction),
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A bus as a curve
+
+export type CurveKind = "numbers" | "steps" | "line";
+const KINDS: readonly CurveKind[] = ["numbers", "steps", "line"];
+export const curveKind = (view: RowView): CurveKind => (view.curve ? view.curve.line ? "line" : "steps" : "numbers");
+
+/** The buses of `views` that can be a curve; with `on`, those that are one. */
+export const curveRows = (views: readonly RowView[], on = false): RowView[] =>
+  views.filter((view) => view.kind === "signal" && !view.missing && view.bitOf === undefined && (on ? view.curve !== undefined : curveAllowed(view.store, view.width)));
+const keysOf = (views: readonly RowView[]): string[] => views.map((view) => view.key);
+
+export function setCurve(host: CommandHost, views: readonly RowView[], kind: CurveKind): void {
+  host.dispatch({ type: "rows/curve", keys: keysOf(views), curve: kind === "numbers" ? null : kind });
+  host.announce(D.curve[kind]);
+}
+
+export function setCurveSign(host: CommandHost, views: readonly RowView[], signed: boolean): void {
+  host.dispatch({ type: "rows/curve", keys: keysOf(views), signed });
+  host.announce(signed ? D.curve.signOn : D.curve.signOff);
+}
+
+/** The next height up or down for the selected curves; null when there is none. */
+function nextHeight(host: CommandHost, step: 1 | -1): number | null {
+  const now = curveRows(selectedSignals(host), true)[0]?.height ?? CURVE_HEIGHT;
+  return (step > 0 ? CURVE_HEIGHTS.find((height) => height > now) : [...CURVE_HEIGHTS].reverse().find((height) => height < now)) ?? null;
+}
+
+const curveEnabled = (host: CommandHost): Enabled => when(curveRows(selectedSignals(host), true).length > 0, D.disabled.noCurve);
+const heightCommand = (id: "rows.higher" | "rows.lower", title: string, step: 1 | -1): Command => ({
+  id, title, keys: KEYMAP[id], menu: [S.menu.rows, title], modes: digital,
+  enabled: (host) => { const curve = curveEnabled(host); return curve.ok ? when(nextHeight(host, step) !== null, step > 0 ? D.disabled.highest : D.disabled.lowest) : curve; },
+  run: (host) => {
+    const height = nextHeight(host, step);
+    if (height === null) return;
+    host.dispatch({ type: "rows/curve", keys: keysOf(curveRows(selectedSignals(host), true)), height });
+    host.announce(fill(D.curve.height, { n: height }));
+  },
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -356,6 +398,17 @@ export const DIGITAL_COMMANDS: readonly Command[] = [
     enabled: (host) => when(expandTargets(host).length > 0, D.disabled.selectBus),
     run: (host) => { for (const bus of expandTargets(host)) toggleExpand(host, bus.key); },
   },
+  {
+    id: "rows.curve", title: D.cmd.curve, keys: KEYMAP["rows.curve"], menu: [S.menu.rows, D.cmd.curve], modes: digital,
+    enabled: (host) => when(curveRows(selectedSignals(host)).length > 0, D.disabled.curveBus),
+    run: (host) => { const buses = curveRows(selectedSignals(host)); setCurve(host, buses, KINDS[(KINDS.indexOf(curveKind(buses[0]!)) + 1) % KINDS.length]!); },
+  },
+  {
+    id: "rows.curveSigned", title: D.cmd.curveSigned, keys: KEYMAP["rows.curveSigned"], menu: [S.menu.rows, D.cmd.curveSigned], modes: digital, enabled: curveEnabled,
+    run: (host) => { const buses = curveRows(selectedSignals(host), true); setCurveSign(host, buses, !buses[0]!.curve!.signed); },
+  },
+  heightCommand("rows.higher", D.cmd.higher, 1),
+  heightCommand("rows.lower", D.cmd.lower, -1),
   {
     id: "rows.names", title: D.cmd.names, keys: [], noKeyReason: S.sheet.menuOnly, menu: [S.menu.rows, D.cmd.names], modes: digital,
     enabled: (host) => (host.digital ? when(selectedSignals(host).some((view) => view.width > 1 && view.bitOf === undefined), D.disabled.selectBus) : { ok: false, reason: S.unavailable }),

@@ -9,14 +9,17 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from nanomuckd import project_tests
 from nanomuckd.app import app
 from nanomuckd.freshness import settings_digest
 from nanomuckd.guide import SECTIONS, chip_guide, wafer_space_build
+from nanomuckd.overview import overview
 from nanomuckd.projects import ProjectService
 from nanomuckd.projects.templates import RELEASE
 from nanomuckd.targets import tinytapeout as tt
 from nanomuckd.targets import wafer_space
 from nanomuckd.targets.tt_export import ExportError, export_repository
+from test_tests_row import ThreeTests
 
 ACCEPTED = {"accepted": True, "policy": "", "checks": [
     {"id": "max_slew", "label": "Max slew", "status": "review"}]}
@@ -565,3 +568,42 @@ def test_wafer_space_chip_is_ready_only_after_its_official_precheck(
     source = Path(project.root) / "src" / "chip_core.sv"
     source.write_text(source.read_text() + "\n// edited\n")
     assert _status(chip_guide(project, projects))[6] == "blocked"
+
+
+def test_the_test_stage_needs_every_test(tmp_path: Path) -> None:
+    lab = ThreeTests(tmp_path)
+
+    def step(project=None) -> tuple:
+        stage = chip_guide(project or lab.project, lab.projects)["stages"][2]
+        return stage["status"], stage["detail"], stage["evidence"]
+
+    assert step() == ("todo", "None of the 3 tests has run yet.", None)
+    for name in ("Counts up", "Reset"):
+        lab.run(name, ["PASS"])
+    assert step() == ("todo", "1 of 3 tests has not run yet: Random steps.", None)
+    lab.run("Random steps", ["y is 0"])
+    assert step()[:2] == ("todo", "2 of 3 tests passed. Random steps did not say whether it "
+                                  "passed.")
+    lab.run("Random steps", ["PASS"])
+    assert step() == ("done", "All 3 tests passed on the current sources and settings.", "sim-4")
+    lab.run("Reset", ["FAIL"])
+    assert step() == ("todo", "1 of 3 tests failed: Reset.", "sim-5")
+    # The overview hands its row on, and the guide says the same.
+    assert overview(lab.project, lab.projects)["guide"][2]["detail"] == step()[1]
+
+
+def test_all_tests_and_the_circuit_beside_them_finish_the_step(tmp_path: Path) -> None:
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Mixed", "pwm-analog-lab")
+    _job(project, projects, "sim-01", "simulation", **_printed("PWM PASS: 5 high"))
+    _limits(project, "spice-02", True)
+    _job(project, projects, "spice-02", "analog_simulation")
+    project.descriptor["simulation"] |= {"moreTests": [{"name": "Reset", "top": "reset_tb"}]}
+    stage = chip_guide(project, projects)["stages"][2]
+    assert (stage["status"], stage["detail"]) == ("todo", "1 of 2 tests has not run yet: Reset.")
+    seen = project_tests.view(project, project_tests.tests_of(project.descriptor)[1])
+    _job(seen, projects, "sim-03", "simulation", test={"name": "Reset"}, **_printed("PASS"))
+    stage = chip_guide(project, projects)["stages"][2]
+    assert (stage["status"], stage["detail"]) == ("done", "Both tests and the latest SPICE "
+                                                  "simulation passed on the current sources and "
+                                                  "settings.")

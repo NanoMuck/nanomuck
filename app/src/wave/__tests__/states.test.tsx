@@ -40,7 +40,7 @@ const TABLE: [StateId, Record<string, string | number>, string, string, string[]
   ["M5", { name: "run.csv", n: "30,000,000" }, "run.csv has 30,000,000 rows", "The limit is 20 million rows.", ["Show raw output"]],
   ["M6", { name: "run.csv", n: 600 }, "run.csv has 600 columns", "The limit is 512 traces.", ["Show raw output"]],
   ["M7", {}, "GTKWave is not installed", "Set up the tools to open this file there.", ["Set up tools"]],
-  ["N1", {}, "Make this panel larger", "The waveform needs 360 by 240 pixels.", ["Expand"]],
+  ["N1", {}, "Make this panel larger", "The waveform needs 300 by 160 pixels.", ["Expand"]],
 ];
 
 const ACTION_OF: Record<string, StateActionId> = Object.fromEntries((Object.keys(ACTION_LABELS) as StateActionId[]).map((id) => [ACTION_LABELS[id], id]));

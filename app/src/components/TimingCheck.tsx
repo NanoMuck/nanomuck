@@ -1,3 +1,4 @@
+import { timingSaid } from "../ide/nextStep";
 import type { ProjectResult } from "../types";
 import { Button, Chip, type DisabledState } from "../ui";
 import { resultChip } from "./Dashboard";
@@ -12,10 +13,15 @@ export function TimingCheck({ check, blocked, onRun, onShow, fix }: { /** What o
   if (!check) return null;
   const why = check.state === "running" ? "It is running." : blocked;
   const disabled: DisabledState = why ? { disabled: true, disabledReason: why } : {};
+  const { path, size, took } = timingSaid(check), now = check.state !== "running" && check.state !== "stale";
   return <section className="timing-check" aria-label="Timing before layout">
     <div className="timing-check-head"><strong>Timing before layout</strong><Chip {...resultChip(check)} /></div>
-    <p>Shows in seconds whether your logic fits into one clock period.</p>
+    <p>Does your logic fit into one clock period?</p>
+    <p>{took ? `The last check took ${took}.` : "A small design needs seconds, a large one minutes."}</p>
     {check.state !== "not_run" && <p>{check.detail}</p>}
+    {now && path?.text && <p>{path.text}</p>}
+    {now && path?.next && <p>{path.next}</p>}
+    {now && size && <p className={size.small ? "timing-check-size" : undefined}>{size.text}</p>}
     <div className="timing-check-actions"><Button size={28} variant="secondary" onClick={onRun} {...disabled}>Check the timing</Button>
       {fix && check.job && check.state !== "stale" && check.state !== "running" && <Button size={28} variant="secondary" title={fix.title} onClick={fix.onPress}>{fix.label}</Button>}
       {onShow && check.job && ["review", "passed", "stale"].includes(check.state) && <Button size={28} variant="ghost" onClick={onShow}>Show the paths</Button>}</div>

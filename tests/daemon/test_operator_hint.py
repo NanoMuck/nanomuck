@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from nanomuckd.failures import first_error, with_syntax_hint
+from nanomuckd.failures import SYNTAX_HINT, first_error, with_syntax_hint
 
 HEAD = "module t (input logic a, input logic b, output logic y); "
 
@@ -83,8 +83,8 @@ def test_without_a_column_only_one_place_of_the_line_may_fit(tmp_path: Path) -> 
 
     assert said("assign y = ( ~(a) ~(b) );") == (
         "Between ~(a) and ~(b) an operator is missing, such as & or |.")
-    assert said("assign y = a ~b; assign z = c ~d;") is None
-    assert said('assign y = "a ~ b)" == a;') is None
+    assert said("assign y = a ~b; assign z = c ~d;") == SYNTAX_HINT
+    assert said('assign y = "a ~ b)" == a;') == SYNTAX_HINT
 
 
 def test_long_parts_are_not_repeated(tmp_path: Path) -> None:

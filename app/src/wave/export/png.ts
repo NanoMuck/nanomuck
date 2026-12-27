@@ -5,6 +5,7 @@
  * DOM text on screen, and nothing is screenshotted). Signal names are drawn with `fillText` only.
  */
 import type { DigitalModel } from "../model/types";
+import { curveEnds, curveRange } from "../query/curve";
 import { formatTime } from "../model/time";
 import type { CanvasLike, DigitalRowDraw, FontSpec, Palette } from "../render/contract";
 import { LabelCache, drawDigitalRows } from "../render/digital";
@@ -12,10 +13,10 @@ import { drawAnalog, drawCursorDots, traceColor, type CursorDot } from "../rende
 import { drawOverlay } from "../render/overlay";
 import { buildRuler, drawRuler } from "../render/ruler";
 import type { AnalogSliceState } from "../state/slices/analog";
-import { geometryFor, rowValue, type RowView } from "../state/selectors";
+import { rowValue, viewsGeometry, type RowView } from "../state/selectors";
 import { GUTTER, buildPlotFrame, coordinate, layoutPlot, plotWidth, readAt, yOf, type PlotData } from "../ui/analog/plot";
 import { formatSI } from "../view/units";
-import { DEFAULT_ROW_HEIGHT, RULER_HEIGHT, layoutRows } from "../view/layout";
+import { DEFAULT_ROW_HEIGHT, RULER_HEIGHT, contentHeight, layoutRows } from "../view/layout";
 import { overlayInput, type Cursors, type Marker } from "../view/markers";
 import { RowCache, newBuildStats } from "../view/rows";
 import type { TimeRange } from "../view/viewport";
@@ -123,11 +124,12 @@ export function digitalPng(input: DigitalPngInput): Promise<PngResult> {
   const left = nameWidth + valueWidth;
   // Only the rows that can appear are drawn: the image is cut at 8,192 px.
   const rowLimit = Math.ceil(PNG_MAX_SIDE / PNG_RATIO / DEFAULT_ROW_HEIGHT);
-  const height = RULER_HEIGHT + Math.max(1, views.length) * DEFAULT_ROW_HEIGHT;
+  const all = viewsGeometry({ width: waveWidth, height: 0 }, 0, views);
+  const height = RULER_HEIGHT + Math.max(DEFAULT_ROW_HEIGHT, contentHeight(all));
   const sheet = page(input, left + waveWidth, height);
   const { ctx, factory, top } = sheet;
   const drawnHeight = Math.min(height, RULER_HEIGHT + rowLimit * DEFAULT_ROW_HEIGHT);
-  const geometry = geometryFor({ width: waveWidth, height: drawnHeight }, 0, Math.min(views.length, rowLimit));
+  const geometry = { ...all, height: drawnHeight };
   const waveSize = pngSize(waveWidth, drawnHeight);
   const wave = surface(factory, waveSize.width, waveSize.height), over = surface(factory, waveSize.width, waveSize.height);
   wave.ctx.fillStyle = palette.bg;
@@ -143,9 +145,14 @@ export function digitalPng(input: DigitalPngInput): Promise<PngResult> {
     write(ctx, input.labels[box.index] ?? v.label, indent, middle, nameWidth - indent - 6, v.kind === "signal" && !v.missing ? palette.text : palette.textMuted);
     if (v.kind !== "signal" || v.missing) continue;
     if (active !== null) { const value = rowValue(model, v, active); write(ctx, value.text, nameWidth + 6, middle, valueWidth - 12, value.unknown ? palette.x : palette.text); }
+    const scale = v.curve && v.store ? curveRange(model.times, v.store, v.width, v.curve, input.view) : null;
+    if (scale) {
+      write(ctx, curveEnds(scale).max, nameWidth + 6, top + box.y + 9, valueWidth - 12, palette.textMuted);
+      if (scale.min < scale.max) write(ctx, curveEnds(scale).min, nameWidth + 6, top + box.y + box.h - 9, valueWidth - 12, palette.textMuted);
+    }
     rows.push(cache.get(model, {
       store: v.store, width: v.width, selected: false, color: v.color, alt: box.index % 2 === 1, box,
-      ...(v.radix !== undefined ? { radix: v.radix } : {}), names: v.names,
+      ...(v.radix !== undefined ? { radix: v.radix } : {}), names: v.names, ...(v.curve ? { curve: v.curve } : {}),
     }, input.view, waveWidth, stats));
   }
   const mono = `${font.size}px ${font.mono}`;

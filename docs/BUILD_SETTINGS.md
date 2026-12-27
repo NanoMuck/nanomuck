@@ -21,6 +21,8 @@ A setting that starts with **Set** may be missing: without its tick the default 
   (or `synopsys`), and text under a name that LibreLane defines, such as `` `ifndef __librelane__ ``,
   `__pnr__`, `PDK_sky130A` or `SCL_sky130_fd_sc_hd`. `// pragma translate_off` leaves out nothing there.
   A missing `` `include `` file stops the build in such a text too: the first step of the build, the lint, looks for it.
+- Parameters of the top module: another whole number for each, without a change in the source
+  ([more](user-guide/PROJECTS.md#another-value-for-a-parameter)). They stand as `design.parameters` in the project file.
 - Simulation: testbench top and tracing.
 - The top module of the design, the simulation and the proof: below each field is a list of the
   modules in the listed files, the fitting ones first. Typing stays possible. A name that no listed

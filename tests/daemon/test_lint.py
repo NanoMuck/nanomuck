@@ -50,7 +50,8 @@ async def test_native_lint(tmp_path, code, cancelled):
         with pytest.raises(SimulationFailed) as failed:
             await adapter.run(job, project, asyncio.Event(), stage, stage)
         assert str(failed.value) == (
-            f"counter.sv, line 1: syntax error. (RTL lint failed: native exit code {code})")
+            "counter.sv, line 1: The Verilog text has a mistake here or just before: syntax "
+            f"error. (RTL lint failed: native exit code {code})")
         assert (failed.value.reason.file, failed.value.reason.line) == ("counter.sv", 1)
         assert job.artifacts[0].name == "rtl-lint.json"
     else:

@@ -49,6 +49,20 @@ describe("design hierarchy panel", () => {
     expect(onOpenSource).toHaveBeenCalledWith("rtl/chip_core.sv", 12);
   });
 
+  it("knows of a port with a name that JavaScript has too only what the design says", async () => {
+    const names = ["constructor", "toString", "__proto__"], ports = names.map((name) => ({ name, direction: "input", range: "" }));
+    vi.mocked(api.designHierarchy).mockResolvedValue({ ...data, tree: { ...tree, ports, children: [leaf("chip_core.u_open", "part", { ports }), leaf("chip_core.u_wired", "part", { ports, connections: { constructor: "reset" } as unknown as Record<string, string> })] } });
+    const host = await mount(<DesignHierarchyPanel project={{ ...project, descriptor: { ...project.descriptor, target: { profile: "wafer-space-gf180" } } } as unknown as ProjectInfo} onOpenSource={vi.fn()} onClose={vi.fn()} />);
+    const said = () => [...host.querySelectorAll(".hier-ports tbody tr")].map((row) => row.lastElementChild!.textContent);
+    await act(async () => { button(host, "chip_core").click(); });
+    expect(said()).toEqual(names.map(() => "top-level port"));
+    await act(async () => { button(host, "u_open").click(); });
+    expect(said()).toEqual(names.map(() => "unconnected"));
+    expect(host.querySelectorAll(".hier-open")).toHaveLength(3);
+    await act(async () => { button(host, "u_wired").click(); });
+    expect(said()).toEqual(["reset", "unconnected", "unconnected"]);
+  });
+
   it("starts the simulation view at the test, opens it there and says when there is none", async () => {
     const bench: DesignHierarchy = { ...data, top: "chip_tb", view: "simulation", instances: 4, tree: leaf("chip_tb", "chip_tb", { file: "tb/chip_tb.sv", line: 2, instantiatedAt: null, ports: [],
       children: [leaf("chip_tb.dut", "chip_core", { file: "rtl/chip_core.sv", line: 18 })] }) };

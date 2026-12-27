@@ -8,7 +8,7 @@ import type { ChipPlanResult, ProjectInfo } from "../types";
 import { click, typeText } from "../ui/testing";
 import { ChipPlanner } from "./ChipPlanner";
 
-vi.mock("../api/client", () => ({ api: { chipCorePorts: vi.fn(), chipPlan: vi.fn(), saveSettings: vi.fn(), fileOperation: vi.fn(), writeFile: vi.fn() } }));
+vi.mock("../api/client", () => ({ api: { chipCorePorts: vi.fn(), chipPlan: vi.fn(), saveSettings: vi.fn(), fileOperation: vi.fn(), writeFile: vi.fn(), designHierarchy: vi.fn() } }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const ports = { clk: { direction: "input" as const, width: 1 }, rst_n: { direction: "input" as const, width: 1 }, count: { direction: "output" as const, width: 4 } };
@@ -224,6 +224,32 @@ describe("Chip planner", () => {
     expect(width().value).toBe("1200"); // what is in the file now: the next save would write what stands here
   });
 
+  it("keeps what is typed while the plan is being saved, also a half-typed number", async () => {
+    vi.mocked(api.chipCorePorts).mockResolvedValue({ top: "counter", ports, ...reference });
+    vi.mocked(api.chipPlan).mockResolvedValue({ valid: false, error: "x", ...reference });
+    const chip = { dieArea: [0, 0, 1000, 1000], pins: [{ name: "clk", kind: "input", side: "south", signal: "clk" }], supplies: [] };
+    let answer!: () => void;
+    const saveProject = vi.fn();
+    function Window() { // as App does it: the project is shown before the save is answered
+      const [held, hold] = useState({ ...project, descriptor: { ...project.descriptor, chip } } as unknown as ProjectInfo);
+      saveProject.mockImplementation(async (from: ProjectInfo, descriptor: ProjectInfo["descriptor"]) => { await new Promise<void>(resolve => { answer = resolve; }); const next = { ...from, descriptor }; hold(next); return next; });
+      return <ChipPlanner project={held} beforeSave={async () => undefined} saveProject={saveProject} onSaved={async () => undefined} onBuild={vi.fn()} onClose={vi.fn()} />;
+    }
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    await act(async () => { root!.render(<Window />); });
+    const save = () => [...document.querySelectorAll("button")].find((item) => /^(Save chip plan|Saving…|Saved)$/.test(item.textContent!))!;
+    const answered = async () => { await act(async () => answer()); await act(async () => { await Promise.resolve(); }); };
+    await typeText(field("Die X max"), "1500"); await click(save());
+    await typeText(field("Die X max"), "1600"); await typeText(field("Pin 0 name"), "clock");
+    await answered();
+    expect(saveProject.mock.calls[0]![1].chip.dieArea).toEqual([0, 0, 1500, 1000]);
+    expect([field("Die X max").value, field("Pin 0 name").value, save().textContent]).toEqual(["1600", "clock", "Save chip plan"]);
+    await click(save());
+    await typeText(field("Die Y max"), "12x"); await answered(); // no number yet, and not thrown away
+    expect(field("Die Y max").value).toBe("12x");
+  });
+
   const field = (name: string) => document.querySelector<HTMLInputElement>(`input[aria-label="${name}"]`)!;
   const button = (text: string) => [...document.querySelectorAll("button")].find((item) => item.textContent!.startsWith(text))!;
   /** The planner with a saved plan; what it saves is what the project holds afterwards. */
@@ -324,9 +350,9 @@ describe("Chip planner", () => {
 
   const BUSY_PLAN = { top: "chip_top", die: [0, 0, 1000, 1000], coreArea: [241, 241, 759, 759], ringDepth: 210.965, sideUsage: {} as never, warnings: [], clockPort: "clk_pad", ties: {}, pads: [] };
   const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 600)); });
-  /** The planner with this plan, in a window that keeps what is saved. `gone`: what "Make the clocks equal" does to the project. */
-  async function page(chip: object, asic: object = {}, gone?: (held: ProjectInfo) => ProjectInfo) {
-    vi.mocked(api.chipCorePorts).mockResolvedValue({ top: "counter", ports, ...reference });
+  /** The planner with this plan, in a window that keeps what is saved. `gone`: what "Make the clocks equal" does to the project. `core`: the ports of its top module. */
+  async function page(chip: object, asic: object = {}, gone?: (held: ProjectInfo) => ProjectInfo, core: Parameters<typeof autoPlan>[0] = ports) {
+    vi.mocked(api.chipCorePorts).mockResolvedValue({ top: "counter", ports: core, ...reference });
     const now = { project: { ...project, descriptor: { ...project.descriptor, asic: { ...project.descriptor.asic, ...asic }, chip } } as unknown as ProjectInfo };
     function Window() {
       const [held, hold] = useState(now.project); now.project = held;
@@ -342,7 +368,7 @@ describe("Chip planner", () => {
   it("says below the size fields whether the pads fit, and the red box names the size of its button", async () => {
     const plan = autoPlan(cpu), fault = "Only 1 µm stay free between the pads clk and vssa at the bottom left corner, and NanoMuck keeps 5 µm there.";
     vi.mocked(api.chipPlan).mockImplementation(async (_path, chip) => chip?.dieArea[2] === 1375 ? { valid: false, ...reference, fault, size: [1375, 1375], error: `${fault} 1380 by 1380 µm is large enough for these pads: type it in Chip & pads, or press Fit die to pads there.` } : { valid: true, error: null, ...reference, plan: BUSY_PLAN });
-    await page({ ...plan, dieArea: [0, 0, 1375, 1375] });
+    await page({ ...plan, dieArea: [0, 0, 1375, 1375] }, {}, undefined, cpu);
     const verdict = () => document.querySelector<HTMLElement>(".chip-size-verdict")!, box = () => document.querySelector(".chip-validation")!;
     expect([verdict().textContent, verdict().dataset.fits]).toEqual(["1375 by 1375 µm is too small for these pads.", "false"]);
     expect(field("Die X max").closest("fieldset")).toBe(verdict().closest("fieldset"));
@@ -407,6 +433,75 @@ describe("Chip planner", () => {
     await click(button("Fit die to pads"));
     expect(field("Output load").value).toBe("1,000");
     expect(button("Save chip plan").disabled).toBe(true);
+  });
+
+  /** A plan that was made while `counter` stood at the top. Now it is `cpu`, whose ports are clk, sys_rst, din and dout. */
+  async function another(definitions: object = {}) {
+    vi.mocked(api.chipCorePorts).mockResolvedValue({ top: "cpu", ports: cpu, ...reference });
+    vi.mocked(api.designHierarchy).mockResolvedValue({ definitions } as never);
+    vi.mocked(api.chipPlan).mockImplementation(async (_path, plan) => plan!.pins.some((pin) => pin.signal === "count[0]") ? { valid: false, ...reference, fault: "The pads need more room.", size: [1000, 1000], error: "Pin count0: count[0] is no output of cpu" } : { valid: true, error: null, ...reference, plan: BUSY_PLAN });
+    const chip = { ...autoPlan(ports), dieArea: [0, 0, 700, 700], sealRing: false }, saves: ProjectInfo["descriptor"][] = [];
+    function Window() {
+      const [held, hold] = useState({ ...project, descriptor: { ...project.descriptor, design: { ...project.descriptor.design!, top: "cpu" }, chip } } as unknown as ProjectInfo);
+      return <ChipPlanner project={held} beforeSave={async () => undefined} saveProject={async (_, descriptor) => { saves.push(descriptor); return { ...held, descriptor }; }} onSaved={async (next) => hold(next)} onBuild={vi.fn()} onClose={vi.fn()} />;
+    }
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    await act(async () => { root!.render(<Window />); });
+    await settle();
+    return { saves, box: () => document.querySelector(".chip-validation")!, plan: (at: number) => (saves[at] as unknown as { chip?: ReturnType<typeof autoPlan> }).chip };
+  }
+
+  it("says whose plan it is when another module stands at the top, and offers no size for it", async () => {
+    const { box, saves, plan } = await another({ counter: { file: "src/counter.sv", line: 1, ports: ["clk", "rst_n", "count"].map((name) => ({ name, direction: "input", range: "" })) }, cpu: { file: "src/cpu.sv", line: 1, ports: [] } });
+    expect(box().textContent).toContain("This plan fits counter (src/counter.sv), not cpu.");
+    expect(box().textContent).toContain("cpu has no rst_n, count[0], count[1] and 2 more.");
+    expect(document.body.textContent).not.toMatch(/Fit die to pads|too small|need more room/); // no size helps here
+    expect(field("Pin 1 name").closest("tr")!.querySelector("select[aria-label='Pin rst_n signal']")!.textContent).toContain("rst_n (not in cpu)");
+    const make = [...box().querySelectorAll("button")].find((item) => item.textContent === "Make a new plan for cpu")!;
+    await click(make);
+    expect(document.activeElement).toBe(field("Die X max")); // the pressed button is gone
+    expect(saves).toEqual([]);
+    await settle();
+    expect(box().textContent).toContain("Plan is valid");
+    await click(button("Save chip plan"));
+    expect(plan(0)).toEqual(autoPlan(cpu, "chip_top", "clk"));
+  });
+
+  it("takes the plan over: what still fits stays, and the new signals get their pads", async () => {
+    const { box, plan } = await another();
+    expect(box().textContent).toContain("This plan does not fit cpu. It was made for another circuit, or the names or the widths of the ports were changed.");
+    await click([...box().querySelectorAll("button")].find((item) => item.textContent === "Take this plan over")!);
+    expect(document.body.textContent).toContain("Taken over: 1 pad for a signal and 6 supply pads stay, 5 pads went out, and 33 are new. The chip is 1290 by 1290 µm now, because the pads did not fit.");
+    await settle();
+    await click(button("Save chip plan"));
+    const saved = plan(0)!;
+    expect(saved.pins[0]).toMatchObject({ name: "clk", signal: "clk", side: "south" });
+    expect(new Set(saved.pins.map((pin) => pin.signal))).toEqual(new Set(portBits(cpu).map((bit) => bit.bit)));
+    expect(saved.pins.filter((pin) => pin.signal!.startsWith("dout")).every((pin) => pin.kind === "output" && pin.driveMode === "push_pull")).toBe(true);
+    expect(new Set(saved.pins.map((pin) => pin.name)).size).toBe(34);
+    expect([saved.supplies, (saved as unknown as { sealRing: boolean }).sealRing, saved.clockPin]).toEqual([autoPlan(ports).supplies, false, "clk"]);
+    expect(tooSmall(saved)).toBe(false);
+  });
+
+  it("removes a saved plan after one question, and puts it back while the page is open", async () => {
+    const chip = autoPlan(ports), now = await page(chip), question = () => document.querySelector<HTMLElement>('[role="group"][aria-label="Remove the chip plan"]');
+    const saved = () => (now.project.descriptor as unknown as { chip?: object }).chip;
+    await click(button("Remove chip plan"));
+    expect(question()!.textContent).toContain("A build then makes your circuit without pads and without a pad ring. The names, the sides and the drive of 6 pins, 6 supply pads and the size of the chip go away.");
+    expect(document.activeElement!.textContent).toBe("Keep the plan");
+    await click(button("Keep the plan"));
+    expect([question(), saved()]).toEqual([null, chip]);
+    expect(document.activeElement!.textContent).toBe("Remove chip plan");
+    await click(button("Remove chip plan"));
+    await click(button("Remove the plan"));
+    expect("chip" in now.project.descriptor).toBe(false);
+    expect(document.body.textContent).toContain("The chip plan is removed.");
+    expect(document.body.textContent).toContain("This project has no chip plan yet.");
+    await click(button("Put it back"));
+    expect(saved()).toEqual(chip);
+    expect(document.body.textContent).toContain("The chip plan is back.");
+    expect(button("Saved").disabled).toBe(true);
   });
 
   it("names the range of the load and of the delay, and saves a comma as a point", async () => {

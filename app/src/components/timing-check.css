@@ -9,3 +9,4 @@
 .slow-corner li > button { margin-top: var(--sp-1); }
 .slow-corner li > button + button { margin-left: var(--sp-2); }
 .flow-panel > .timing-check, .flow-panel > .slow-corner { margin: 0 var(--sp-4) var(--sp-3); }
+.timing-check .timing-check-size { color: var(--warn); }

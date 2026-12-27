@@ -1,0 +1,13 @@
+/* Run output: the box that measures which lines a test reaches, and the list of the lines that it never reached. */
+.rl-box { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-caption); cursor: pointer; }
+.rl-box input { margin: 0; }
+.rl-box input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.rl { font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.rl p, .rl ul { margin: var(--sp-1) 0 0; }
+.rl ul { padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.rl li { display: flex; flex-wrap: wrap; align-items: center; }
+
+/* The editor: a bar beside the line numbers, whole for a line that was never reached and broken for one that was reached in part. */
+.never-reached-gutter, .partly-reached-gutter { box-sizing: border-box; width: 0 !important; margin-left: var(--sp-1); border-left: 4px solid var(--warn); }
+.partly-reached-gutter { border-left-style: dashed; }
+@media (forced-colors: active) { .never-reached-gutter, .partly-reached-gutter { border-left-color: Highlight; } }

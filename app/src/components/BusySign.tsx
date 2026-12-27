@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useClearPlace } from "./Notice";
+import { dialogs, useClearPlace } from "./Notice";
 
 /** Something quick shows nothing; the seconds come when a person starts to wonder. */
 export const SIGN_AFTER_MS = 400;
@@ -7,7 +7,7 @@ export const SECONDS_AFTER = 5;
 const TICK_MS = 200;
 
 /** The program has a question open. Then it waits for the person and not the other way round. */
-const asking = () => document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"]') !== null;
+const asking = () => dialogs('[role="dialog"][aria-modal="true"], [role="alertdialog"]').length > 0;
 
 function Sign({ text, runs }: { text: string; runs: number }) {
   const box = useRef<HTMLDivElement>(null);

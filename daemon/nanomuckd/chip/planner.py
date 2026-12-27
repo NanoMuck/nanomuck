@@ -19,6 +19,7 @@ from typing import Any
 
 from nanomuckd.chip.finishing import DENSITY_RUNSET, FILL_DIR, SEAL_RING_BAND, SEAL_RING_DIR
 from nanomuckd.chip.lef import LefMacro, interface_liberty
+from nanomuckd.failures import Reason
 
 LIBRARY = "sky130_ef_io"
 GPIO = "sky130_ef_io__gpiov2_pad_wrapped"
@@ -114,11 +115,37 @@ GPIO_SUPPLIES = ("vccd", "vssd", "vddio", "vssio", "vdda", "vssa")
 
 
 class ChipPlanError(ValueError):
-    """``fault`` and ``size``: what is wrong with a chip that is too small and what is large enough.
+    """What stops a chip with pads before the first step of its build. Nothing makes this class
+    itself: each of the three below says where the fault is, and the build shows it there."""
+
+
+class PadPlanError(ChipPlanError):
+    """The plan of the pads. Chip & pads is the place to put it right.
+
+    ``fault`` and ``size``: what is wrong with a chip that is too small and what is large enough.
     The message says both for the log of a build. Chip & pads shows them beside its own fields."""
 
     fault: str | None = None
     size: tuple[float, float] | None = None
+
+
+class ChipCodeError(ChipPlanError):
+    """The circuit: a mistake in its code, or a setting of it that no tool may get. ``reason`` has
+    the file and the line, or the settings to open."""
+
+    def __init__(self, message: str, reason: Reason) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
+class ChipSetupError(ChipPlanError):
+    """The tools or the process kit of this PC: something is missing, gives no answer, was stopped
+    or crashed. ``category`` is that of ``Job.errorDetails``. ``silent``: Linux gave no answer,
+    so nothing is known to be wrong, and the words name the whole next step."""
+
+    def __init__(self, message: str, category: str, silent: bool = False) -> None:
+        super().__init__(message)
+        self.category, self.silent = category, silent
 
 
 @dataclass
@@ -164,14 +191,14 @@ class ChipPlan:
 def _bit(signal: str, ports: dict[str, dict[str, Any]]) -> tuple[str, int, str]:
     match = BIT.match(signal)
     if not match or match[1] not in ports:
-        raise ChipPlanError(f"Core signal {signal} is not a port of the core top module")
+        raise PadPlanError(f"Core signal {signal} is not a port of the core top module")
     port = ports[match[1]]
     width = port["width"]
     index = int(match[2]) if match[2] is not None else None
     if index is None and width != 1:
-        raise ChipPlanError(f"{signal} is {width} bits wide; name one bit, e.g. {signal}[0]")
+        raise PadPlanError(f"{signal} is {width} bits wide; name one bit, e.g. {signal}[0]")
     if index is not None and not 0 <= index < width:
-        raise ChipPlanError(f"{signal} is outside {match[1]}[{width - 1}:0]")
+        raise PadPlanError(f"{signal} is outside {match[1]}[{width - 1}:0]")
     key = match[1] if width == 1 else f"{match[1]}[{index}]"
     return key, width, port["direction"]
 
@@ -234,7 +261,7 @@ def _um(value: float) -> str:
 
 
 def _too_small(fault: str, pads: list[PlannedPad], die: list[float], edge: float,
-               corner: LefMacro, master: Callable[[str], LefMacro]) -> ChipPlanError:
+               corner: LefMacro, master: Callable[[str], LefMacro]) -> PadPlanError:
     """``fault``, and what to do about it with a size that is large enough.
 
     The size is no lower limit. The gap between the pads grows by whole micrometres, and each time
@@ -269,14 +296,14 @@ def _too_small(fault: str, pads: list[PlannedPad], die: list[float], edge: float
             if square:
                 width = height = max(width, height)
             if fits(width, height):
-                error = ChipPlanError(
+                error = PadPlanError(
                     f"{fault} {_um(width)} by {_um(height)} µm is large enough for these pads: "
                     "type it in Chip & pads, or press Fit die to pads there. Another size can be "
                     "too small again, also a larger one. Moving pads to a side with more room "
                     "helps, too.")
                 error.fault, error.size = fault, (round(width, 3), round(height, 3))
                 return error
-    return ChipPlanError(f"{fault} Enlarge the die, or move pads to a side with more room.")
+    return PadPlanError(f"{fault} Enlarge the die, or move pads to a side with more room.")
 
 
 def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, Any]],
@@ -291,15 +318,16 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
 
     def master(name: str) -> LefMacro:
         if name not in macros:
-            raise ChipPlanError(f"Pad cell {name} is not in the installed {LIBRARY} LEF")
+            raise ChipSetupError(f"The installed {LIBRARY} library has no pad cell {name}. "
+                                 "Run setup (Setup and health), then try again.", "pdk")
         return macros[name]
 
     for pin in chip.get("pins", []):
         name, kind, side = pin["name"], pin["kind"], pin["side"]
         if not IDENT.match(name):
-            raise ChipPlanError(f"Pin name {name} must be a Verilog identifier")
+            raise PadPlanError(f"Pin name {name} must be a Verilog identifier")
         if name in names:
-            raise ChipPlanError(f"Pin name {name} is used twice")
+            raise PadPlanError(f"Pin name {name} is used twice")
         names.add(name)
         core: dict[str, str] = {}
         detail = ""
@@ -308,7 +336,7 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
                    "analog": ["signal"]}[kind]
         for role in signals:
             if not pin.get(role):
-                raise ChipPlanError(f"Pin {name} ({kind}) needs a core '{role}' signal")
+                raise PadPlanError(f"Pin {name} ({kind}) needs a core '{role}' signal")
             key, _, direction = _bit(pin[role], ports)
             expected = {"input": "input", "in": "input", "output": "output", "out": "output",
                         "oe": "output", "signal": "output" if kind == "output" else "input"}
@@ -316,17 +344,17 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
             if kind == "analog":
                 want = direction  # analog nets keep the core port's declared direction
             if direction != want:
-                raise ChipPlanError(
+                raise PadPlanError(
                     f"Pin {name}: core port {pin[role]} is {direction}, a {kind} pad needs {want}"
                 )
             if key in used_bits:
-                raise ChipPlanError(f"Core bit {key} is used by both {used_bits[key]} and {name}")
+                raise PadPlanError(f"Core bit {key} is used by both {used_bits[key]} and {name}")
             used_bits[key] = name
             core[role] = pin[role]
         if kind == "analog":
             esd_choice = pin.get("esd", "esd")
             if esd_choice == "noesd" and not pin.get("acknowledgeNoEsd"):
-                raise ChipPlanError(
+                raise PadPlanError(
                     f"Pin {name} uses a pad without ESD protection; set acknowledgeNoEsd to confirm"
                 )
             cell = ANALOG[esd_choice]
@@ -345,11 +373,11 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
             else:
                 mode = pin.get("driveMode", "push_pull")
                 if mode not in DRIVE_MODES:
-                    raise ChipPlanError(f"Pin {name}: unknown drive mode {mode}")
+                    raise PadPlanError(f"Pin {name}: unknown drive mode {mode}")
                 dm, detail = DRIVE_MODES[mode]
                 detail = f"DM={dm}: {detail}."
         if side not in SIDES:
-            raise ChipPlanError(f"Pin {name}: side must be one of {', '.join(SIDES)}")
+            raise PadPlanError(f"Pin {name}: side must be one of {', '.join(SIDES)}")
         lef = master(cell)
         pads.append(PlannedPad(f"pad_{name}", cell, side, kind, f"{name}_pad", esd, detail,
                                lef.width, core, dm))
@@ -358,12 +386,12 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
     for supply in chip.get("supplies", []):
         name, kind, side = supply["name"], supply["kind"], supply["side"]
         if not IDENT.match(name) or name in names:
-            raise ChipPlanError(f"Supply pad name {name} is invalid or already used")
+            raise PadPlanError(f"Supply pad name {name} is invalid or already used")
         names.add(name)
         if kind not in SUPPLY:
-            raise ChipPlanError(f"Supply {name}: unknown kind {kind}")
+            raise PadPlanError(f"Supply {name}: unknown kind {kind}")
         if side not in SIDES:
-            raise ChipPlanError(f"Supply {name}: side must be one of {', '.join(SIDES)}")
+            raise PadPlanError(f"Supply {name}: side must be one of {', '.join(SIDES)}")
         cell, description = SUPPLY[kind]
         lef = master(cell)
         supplies_used[kind] = supplies_used.get(kind, 0) + 1
@@ -372,7 +400,7 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
     if any(pad.master == GPIO or pad.kind == "analog" for pad in pads):
         missing = [kind for kind in GPIO_SUPPLIES if kind not in supplies_used]
         if missing:
-            raise ChipPlanError(
+            raise PadPlanError(
                 "The sky130_ef_io ring carries core, I/O and analog rails; add supply pads for: "
                 + ", ".join(missing)
             )
@@ -381,11 +409,11 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
     for port_name, value in (chip.get("tieInputs") or {}).items():
         key, _, direction = _bit(port_name, ports)
         if direction != "input":
-            raise ChipPlanError(f"Only core inputs can be tied; {port_name} is {direction}")
+            raise PadPlanError(f"Only core inputs can be tied; {port_name} is {direction}")
         if key in used_bits:
-            raise ChipPlanError(f"{port_name} is both tied and connected to {used_bits[key]}")
+            raise PadPlanError(f"{port_name} is both tied and connected to {used_bits[key]}")
         if value not in (0, 1):
-            raise ChipPlanError(f"Tie value for {port_name} must be 0 or 1")
+            raise PadPlanError(f"Tie value for {port_name} must be 0 or 1")
         used_bits[key] = "tie"
         ties[port_name] = value
     for port_name, port in ports.items():
@@ -395,13 +423,13 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
         for bit in bits:
             if bit not in used_bits:
                 if port["direction"] == "input":
-                    raise ChipPlanError(
+                    raise PadPlanError(
                         f"Core input {bit} is unconnected; map it to a pin or tie it in tieInputs"
                     )
                 if port["direction"] == "output":
                     warnings.append(f"Core output {bit} is not brought to a pad")
                 else:
-                    raise ChipPlanError(f"Core inout {bit} must be mapped to an inout pin")
+                    raise PadPlanError(f"Core inout {bit} must be mapped to an inout pin")
 
     die = [float(value) for value in chip["dieArea"]]
     corner = master(CORNER)
@@ -431,23 +459,23 @@ def plan_chip(chip: dict[str, Any], core_top: str, ports: dict[str, dict[str, An
         core_area = [die[0] + inset, die[1] + inset, die[2] - inset, die[3] - inset]
     if (core_area[0] < die[0] + margin or core_area[1] < die[1] + margin
             or core_area[2] > die[2] - margin or core_area[3] > die[3] - margin):
-        raise ChipPlanError(
+        raise PadPlanError(
             f"Core area {core_area} overlaps the pad ring (ring depth {ring_depth:.3f} µm)"
         )
     if core_area[2] - core_area[0] < 20 or core_area[3] - core_area[1] < 20:
-        raise ChipPlanError("Core area is too small")
+        raise PadPlanError("Core area is too small")
     clock = chip.get("clockPin")
     clock_port = None
     if clock:
         pad = next((p for p in pads if p.instance == f"pad_{clock}"), None)
         if pad is None or pad.kind != "input":
-            raise ChipPlanError(f"clockPin {clock} must name an input pin")
+            raise PadPlanError(f"clockPin {clock} must name an input pin")
         clock_port = pad.port
     elif clock_signal:
         clock_port = next((pad.port for pad in pads if pad.kind == "input"
                            and _bit(pad.core["signal"], ports)[0] == clock_signal), None)
     if not any(pad.side for pad in pads):
-        raise ChipPlanError("Add at least one pad")
+        raise PadPlanError("Add at least one pad")
     return ChipPlan(chip.get("top", "chip_top"), pads, die, core_area, ring_depth, side_usage,
                     warnings, clock_port, ties)
 

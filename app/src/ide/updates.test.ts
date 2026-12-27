@@ -193,9 +193,9 @@ describe("reading what the service sends", () => {
     }
     expect(MODE_INFO.notify.sentence).toContain("until you choose Install");
     expect(MODE_INFO.off.sentence).toContain("no request");
-    // Going back after a failed installation (checklist UPD-4) is not built: the one mode that installs by
+    // Going back after a failed installation (checklist UPD-4) was not tried with a real update: the one mode that installs by
     // itself says so, and the others have nothing to warn about.
-    expect(MODE_INFO.install_when_idle.caution).toContain("not built yet");
+    expect(MODE_INFO.install_when_idle.caution).toContain("not tried with a real update yet");
     expect(MODE_INFO.notify.caution).toBeUndefined();
     expect(MODE_INFO.off.caution).toBeUndefined();
     expect(Object.keys(OUTCOME_LABEL).sort()).toEqual(["available", "failed", "skipped", "up_to_date"]);
@@ -277,7 +277,7 @@ describe("decideApply: one pure function decides apply or defer", () => {
       ["terminal", "Terminal 'bash' is open in C:/work"],
       ["native_tool", "klayout is open on top.gds"],
       ["toolchain_install", "A tool installation is running in the Linux runtime (Counter Lab)"],
-      ["runtime_setup", "The Linux runtime setup is installing toolchain"],
+      ["runtime_setup", "The Linux runtime setup is installing the chip tools"],
       ["unknown", "Could not tell whether pipelines is busy (RuntimeError: gone)"],
     ];
     expect(cases.map(([kind]) => kind).sort()).toEqual(Object.keys(REASON_LABEL).sort());     // none forgotten
@@ -323,6 +323,18 @@ describe("decideApply: one pure function decides apply or defer", () => {
     expect(decision.reasons.map(reason => reason.source)).toEqual(["service", "service", "editor"]);
     expect(decision.message).toBe("Not now. Running job: Counter Lab: RTL simulation is running (and 2 more). The update waits until nothing is running and everything is saved.");
     expect(deferMessage([])).toBe("");
+  });
+
+  it("names one piece of work once, however many runs it has", () => {
+    const reasons: Activity["reasons"] = [{ kind: "job", id: "sim-1", summary: "Several: simulation is running (run)" },
+      { kind: "pipeline", id: "pl-1", summary: "RTL-to-GDS run for Several (simulation)", includes: ["sim-1", "tl-1"] },
+      { kind: "job", id: "tl-1", summary: "The tests of Several are running", includes: ["sim-1"] }];
+    const decide = (list: Activity["reasons"]) => decideApply(input({ activity: { idle: false, checkedAt: null, reasons: list } }));
+    expect(decide(reasons)).toMatchObject({ action: "defer", reasons: [{ kind: "pipeline" }],
+      message: "Not now. RTL-to-GDS run: RTL-to-GDS run for Several (simulation). The update waits until nothing is running and everything is saved." });
+    expect(decide([reasons[0]!, reasons[2]!])).toMatchObject({ message: expect.stringMatching(/^Not now\. Running job: The tests of Several are running\. The update waits/) });
+    // An answer in which everything is a part of something else still says that something runs.
+    expect(decide(reasons.map((item, index) => ({ ...item, includes: [reasons[(index + 1) % 3]!.id] })))).toMatchObject({ action: "defer", reasons: [{}, {}, {}] });
   });
 
   it("is pure: the same input gives the same answer and nothing is changed", () => {

@@ -1,5 +1,6 @@
-import type { Health } from "../types";
+import type { Health, RuntimeSetupState } from "../types";
 import { bannerFor, unanswered, type OverallState, type ReadinessReport } from "./readiness";
+import { setupProgress } from "./setupSteps";
 
 /**
  * The one runtime item of the status bar. It replaces the title bar's "Runtime setup" button and "Connected" chip and the
@@ -23,15 +24,23 @@ export interface RuntimeInput {
   answered?: boolean;
   /** How many runs go on: a slow Linux has a reason then. */
   busyRuns?: number;
+  /** The setup record, when this window has it: it names the step. */
+  setup?: RuntimeSetupState | null;
 }
 
-export function runtimeItem({ connection, health, report, error, answered, busyRuns = 0 }: RuntimeInput): RuntimeItem {
+export function runtimeItem({ connection, health, report, error, answered, busyRuns = 0, setup }: RuntimeInput): RuntimeItem {
   if (connection === "offline") {
     return { label: "Runtime offline", tone: "blocked", title: "The NanoMuck service does not answer." };
   }
   // Tried and not answered, and never connected since the window opened: the service may still be starting.
   if (connection === "reconnecting" && !health && !answered) {
     return { label: "Checking runtime", tone: "unknown", title: "Waiting for the NanoMuck service.", note: "The service can take a minute on first start." };
+  }
+  // Before the health: on a new PC there is no Linux yet, and that reads "needs setup" while setup works on it.
+  const progress = connection === "connected" ? setupProgress(setup) : null;
+  if (progress) {
+    const step = `tep ${progress.current} of ${progress.steps.length}`;
+    return { label: `Setting up runtime, s${step}`, tone: "working", title: `S${step}: ${progress.steps[progress.current - 1].label}. ${progress.now}` };
   }
   if (connection !== "connected" || !health) {
     return { label: "Checking runtime", tone: "unknown", title: "Waiting for the NanoMuck service." };

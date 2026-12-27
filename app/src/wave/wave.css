@@ -258,6 +258,28 @@
   white-space: pre;
 }
 
+/* The range of a curve, at the height of its ends; the value at the cursor keeps the middle. */
+.wave-value-max,
+.wave-value-min {
+  position: absolute;
+  right: 0;
+  left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--wave-text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 15px;
+}
+
+.wave-value-max {
+  top: 1px;
+}
+
+.wave-value-min {
+  bottom: 1px;
+}
+
 .wave-value-full {
   position: fixed;
   z-index: 2000;
@@ -438,6 +460,25 @@
 .wave-statusbar > .wave-status-fit ~ .wave-chips,
 .wave-statusbar > .wave-status-fit ~ .wave-chip {
   flex: none;
+}
+
+/* The word about the saved view takes what a line has left; its whole text is the tooltip. */
+.wave-statusbar > .wave-chip[data-chip],
+.wave-analog-files > .wave-chip[data-chip] {
+  flex: 1 1 12ch;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* In the status line it has its width before the signal count, which shows when all of it fits. */
+.wave-statusbar > .wave-chip[data-chip] {
+  flex: 10000 1 12ch;
+}
+
+.wave-statusbar > .wave-status-fit:has(~ .wave-chip[data-chip]) {
+  flex: 100 1 0;
+  max-width: max-content;
 }
 
 .wave-status,
@@ -653,6 +694,7 @@
   flex: none;
   width: 260px;
   min-width: 0;
+  overflow: hidden auto;
   border-right: 1px solid var(--wave-lane-sep);
   background: var(--wave-bg);
   color: var(--wave-text);
@@ -666,7 +708,7 @@
   bottom: 0;
   left: 0;
   width: auto;
-  height: 60%;
+  height: max(60%, min(100%, 240px));
   border-top: 1px solid var(--wave-lane-sep);
   border-right: 0;
 }
@@ -688,6 +730,13 @@
 .wave-tree :focus-visible {
   outline: 2px solid var(--wave-focus);
   outline-offset: -2px;
+}
+
+/* In a low panel the list gives way first, down to one row; with less room than that the whole browser scrolls (.wave-panel). */
+.wave-tree-head,
+.wave-tree-opts,
+.wave-tree-foot {
+  flex: none;
 }
 
 .wave-tree-head,
@@ -742,7 +791,7 @@
 .wave-tree-list {
   position: relative;
   flex: 1;
-  min-height: 120px;
+  min-height: 28px;
   overflow-y: auto;
   border-top: 1px solid var(--wave-lane-sep);
 }
@@ -793,6 +842,10 @@
   color: inherit;
   font-weight: 600;
   text-decoration: underline;
+}
+
+@media (forced-colors: active) {
+  .wave-match { color: HighlightText; }
 }
 
 .wave-tree-check {
@@ -1691,21 +1744,14 @@
   vector-effect: non-scaling-stroke;
 }
 
-/* W6: the banner of a focus request, the saved-view chips, the run header and the unsaved mark. */
-.wave-notices {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  min-width: 0;
-}
+/* W6: the banner of a focus request, the run header and the unsaved mark. */
 .wave-banner {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 100%;
+  flex: none;
   min-width: 0;
+  margin: 2px 8px;
   padding: 2px 8px;
   border-left: 4px solid var(--wave-flag);
   color: var(--wave-text);
@@ -1748,6 +1794,8 @@
 .wave-analog-files {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 4px;
   padding: 2px 4px;

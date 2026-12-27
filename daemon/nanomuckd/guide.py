@@ -20,12 +20,14 @@ from nanomuckd.corner_table import missed, missed_said, named
 from nanomuckd.freshness import staleness
 from nanomuckd.job_records import readable
 from nanomuckd.models import ProjectInfo
+from nanomuckd.project_tests import several
 from nanomuckd.projects import ProjectService
 from nanomuckd.run_verdict import bench_files, current_run, is_open, verdict
 from nanomuckd.targets import tinytapeout as tt
 from nanomuckd.targets import tt_github, wafer_space
 from nanomuckd.targets.tt_export import export_status
 from nanomuckd.targets.tt_repo_checks import CHECKS, export_record
+from nanomuckd.tests_row import one_row, runs_of
 from nanomuckd.timing_check import corner_slacks, final_metrics, late, part_run, slow_corner
 from nanomuckd.timing_file import clock_source
 
@@ -164,7 +166,10 @@ def _not_passed(run: dict[str, Any] | None, test: str, reason: str | None,
         "The simulation finished.", f"The latest {test} finished.", 1)
 
 
-def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]:
+def chip_guide(project: ProjectInfo, projects: ProjectService,
+               tested: dict[str, Any] | None = None) -> dict[str, Any]:
+    """``tested``: the row of the simulation (``tests_row.one_row``) of a project with several
+    tests, when the caller has it."""
     descriptor = project.descriptor
     target = tt.target_of(descriptor)
     ws = wafer_space.target_of(descriptor)
@@ -249,8 +254,9 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
     # 3. Design and test. A proof or a clock and reset review is no simulation: a passed review
     # after a failed simulation made this stage done. A project with a circuit beside its Verilog
     # has two kinds of test, and one of them never speaks for the other.
-    runs = {name: current_run(job for job in jobs if job.get("kind") == name
-                              and not job.get("experiment"))
+    tests = [] if other else runs_of(jobs, descriptor)   # a test that is gone has none
+    runs = {name: current_run(tests[0][1] if tests and name == "simulation" else (
+                job for job in jobs if job.get("kind") == name and not job.get("experiment")))
             for name in ((kind,) if other or not descriptor.get("analog") else
                          (kind, "analog_simulation"))}
     latest = runs[kind]
@@ -267,12 +273,23 @@ def chip_guide(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]
                              latest["id"] if latest else None, "simulation"))
     else:
         names = {kind: test, "analog_simulation": "SPICE simulation"}
-        waits = [(name, run, said) for name, run in runs.items() if (said := _not_passed(
-            run, names[name], stale(run) if run else None, project))]
+        lacks = {name: _not_passed(run, names[name], stale(run) if run else None, project)
+                 for name, run in runs.items()}
+        good = f"Latest {' and latest '.join(names[name] for name in runs)}"
+        if several(descriptor):   # their one row speaks for the simulation
+            if tested is None:
+                from nanomuckd.overview import simulation_rows  # imports this module
+                tested = one_row(simulation_rows(project, jobs, files_now))
+            done = tested["state"] == "passed" and tested["checked"]
+            lacks[kind] = None if done else tested["detail"]
+            latest = runs[kind] = {"id": tested["job"], "status": tested["state"]} \
+                if tested.get("job") else None
+            good = " and the latest ".join([tested["detail"].removesuffix(" passed."), *(
+                names[name] for name in runs if name != kind)])
+        waits = [(name, runs[name], said) for name, said in lacks.items() if said]
         waits.sort(key=lambda item: (item[1] or {}).get("status") != "failed")   # it stops the most
         detail = " ".join(said for _name, _run, said in waits) or (
-            f"Latest {' and latest '.join(names[name] for name in runs)} passed on the current "
-            "sources and settings.")
+            f"{good} passed on the current sources and settings.")
         name, run, said = waits[0] if waits else (kind, latest, "")
         spice = name == "analog_simulation" and not other
         limits = spice and said.endswith("nothing was checked.")

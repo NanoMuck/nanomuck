@@ -302,6 +302,9 @@ describe("numbers, sizes and times", () => {
       buildJobId: "asic-1", simulationJobId: "sim-1", partial: false };
     expect(describeRun(run)).toBe("12 Oct 03:14 · pipeline · succeeded");
     expect(describeRun({ ...run, partial: true })).toBe("12 Oct 03:14 · pipeline · succeeded · partial");
+    expect(describeRun({ ...run, partial: true, toStep: "OpenROAD.CTS" })).toBe("12 Oct 03:14 · pipeline · succeeded · partial");
+    for (const source of ["pipeline", "build"] as const)
+      expect(describeRun({ ...run, source, partial: true, toStep: "OpenROAD.STAPrePNR" })).toBe("12 Oct 03:14 · timing check · succeeded");
     expect(describeRun({ ...run, source: "build", createdAt: null, status: null })).toBe("pl-0123456789ab · build · unknown");
   });
 
@@ -431,6 +434,7 @@ describe("saying how a run ended (UI-11)", () => {
     expect(describeOutcome({ ...counter, status: "passed" })).toBe("Run finished: Build checks passed.");
     expect(describeOutcome(counter)).toBe("Run finished: Build checks passed, needs review.");
     expect(describeOutcome({ ...counter, status: "incomplete" })).toBe("Run finished: Incomplete.");
+    expect(describeOutcome({ ...withManifest(counter, { options: { toStep: "OpenROAD.STAPrePNR" } as PipelineManifest["options"] }), status: "incomplete" })).toBe("The timing check is finished.");
     expect(describeOutcome(withManifest(counter, { status: "cancelled", error: "Cancelled." }))).toBe("Run cancelled.");
     expect(describeOutcome(withManifest(counter, { status: "interrupted" }))).toMatch(/^Run interrupted: .*unknown\.$/);
     expect(describeOutcome({ ...withManifest(fresh(counter), { status: "failed", error: "The simulation did not pass." }),

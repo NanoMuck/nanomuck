@@ -8,32 +8,36 @@ from nanomuckd.adapters.verilator import (
     MissingData,
     SbResultCapture,
     failed,
-    not_ready,
+    no_simulator,
     run_test,
 )
 from nanomuckd.blocks import check_sources, frame_notes, missing_files, no_test
-from nanomuckd.failures import first_error
+from nanomuckd.failures import first_error, with_syntax_hint
 from nanomuckd.hdl import beside_folders, compiler_options, stage_data_files
 from nanomuckd.models import ToolStatus
+from nanomuckd.module_parameters import flags, tested
+from nanomuckd.project_tests import options
 from nanomuckd.start_checks import TEST, before_start
 
 
 class IcarusAdapter:
+    engine = "icarus"
+
     def __init__(self, runtime, projects):
         self.runtime, self.projects = runtime, projects
 
     async def probe(self):
-        compiler = await self.runtime.tool_answer("iverilog")
-        runner = await self.runtime.tool_answer("vvp")
-        answer = compiler if compiler.state != "ready" else runner
+        compiler = answer = await self.runtime.tool_answer("iverilog")
+        if compiler.state == "ready":
+            answer = await self.runtime.tool_answer("vvp")
         if answer.state == "ready":
             detail = "Icarus and vvp are ready."
         elif compiler.state == "missing":
             detail = "Icarus is not installed. Install its programs iverilog and vvp."
         elif compiler.state != "ready":
-            detail = not_ready("Icarus", answer)
+            detail = no_simulator("Icarus", answer)
         else:
-            reason = not_ready("vvp", answer)
+            reason = no_simulator("vvp", answer)
             detail = f"Icarus needs vvp too, and {reason}"
         return ToolStatus(
             name="iverilog",
@@ -58,6 +62,7 @@ class IcarusAdapter:
             before_start, project, self.projects, sources.files, "icarus", TEST, top)
         if wrong:
             raise failed("Nothing was started", wrong)
+        given = await asyncio.to_thread(tested, project, self.projects)
         directory = root / ".wafersmith" / "runs" / job.id
         directory.mkdir(parents=True, exist_ok=True)
         output = directory.relative_to(root).as_posix() + "/simulation.vvp"
@@ -66,6 +71,7 @@ class IcarusAdapter:
             "-g2012",
             "-s",
             top,
+            *flags(given.taken, "icarus", top),
             "-o",
             output,
             *compiler_options(descriptor["design"],
@@ -82,10 +88,10 @@ class IcarusAdapter:
             return []
         if result.returncode:
             raise failed(f"Icarus compilation failed with exit code {result.returncode}",
-                         first_error(compiler.lines, sources.files))
+                         with_syntax_hint(root, first_error(compiler.lines, sources.files)))
         # -N: $stop ends the run with 1. Without it vvp waits at a prompt and then ends with 0,
         # so a test that stops itself because it found a mistake would count as passed.
-        command = ["vvp", "-N", "simulation.vvp"]
+        command = ["vvp", "-N", "simulation.vvp", *options(job.test, "icarus")]
         await on_stage("run", command)
         for note in await asyncio.to_thread(stage_data_files, project, self.projects, directory):
             await on_log(f"[nanomuck] {note}")

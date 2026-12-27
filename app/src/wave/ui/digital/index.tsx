@@ -8,7 +8,8 @@ import { useCallback, useMemo, useState, type ReactNode, type RefObject } from "
 import type { MenuEntry } from "../../../ui/Menu";
 import type { DigitalModel } from "../../model/types";
 import { commandById, runCommand } from "../../state/commands";
-import { toggleExpand } from "../../state/commands/digital";
+import { curveEnds, curveRange } from "../../query/curve";
+import { curveKind, curveRows, setCurve, setCurveSign, toggleExpand, type CurveKind } from "../../state/commands/digital";
 import type { CommandHost, DigitalHost } from "../../state/commands/types";
 import { describeKey } from "../../state/keymap";
 import { rowKeyOf, type RowView } from "../../state/selectors";
@@ -161,6 +162,16 @@ export function rowDecor(host: CommandHost, store: WaveStore, panels: DigitalCon
       ...(key ? { shortcut: describeKey(key) } : {}), onSelect: () => { runCommand(command, host); },
     };
   };
+  // A bus as numbers or as a curve; the sign and the height only while it is one.
+  const curveMenu = (view: RowView, keys: string[]): MenuEntry[] => {
+    if (curveRows([view]).length === 0) return [];
+    const buses = curveRows(host.views.filter((row) => keys.includes(row.key))), C = S.digital.curve;
+    const kinds = (["numbers", "steps", "line"] as const).map((kind: CurveKind): MenuEntry => ({ kind: "check", id: `curve-${kind}`, label: C[kind], checked: curveKind(view) === kind, onSelect: () => setCurve(host, buses, kind) }));
+    const more: (MenuEntry | null)[] = view.curve
+      ? [{ kind: "check", id: "curve-signed", label: C.signed, checked: view.curve.signed, onSelect: () => setCurveSign(host, curveRows(buses, true), !view.curve!.signed) }, item("rows.higher"), item("rows.lower")]
+      : [];
+    return [{ kind: "heading", id: "h-curve", label: C.heading }, ...kinds, ...more.filter((entry): entry is MenuEntry => entry !== null), { kind: "separator", id: "s-curve" }];
+  };
   const chevron = (open: boolean, label: string, kind: string, onClick: () => void): ReactNode => (
     <button
       type="button" className="wave-chevron" data-chevron={kind} aria-expanded={open} aria-label={label} tabIndex={-1}
@@ -178,16 +189,21 @@ export function rowDecor(host: CommandHost, store: WaveStore, panels: DigitalCon
       return null;
     },
     trail: (view) => {
+      if (view.curve && view.store && host.model) {
+        const range = curveRange(host.model.times, view.store, view.width, view.curve, store.getState().view);
+        const kind = S.digital.curve[curveKind(view)].toLowerCase();
+        return <span className="wave-sr-only">{range ? fill(S.digital.curve.spoken, { kind, ...curveEnds(range) }) : fill(S.digital.curve.spokenNone, { kind })}</span>;
+      }
       if (view.kind !== "group") return null;
       const group = store.getState().edits.present.rows.find((row) => rowKeyOf(row) === view.key);
       return <span className="wave-row-note">{plural(group ? groupSize(group) : 0, S.signal, S.signals)}</span>;
     },
     rename: renaming === null ? null : { key: renaming, onCommit: (text) => commitRow(renaming, text), onCancel: () => panels.setRenaming(null) },
-    extraMenu: (view) => {
+    extraMenu: (view, keys) => {
       const ids = view.kind === "group" ? ["rows.rename", "rows.ungroup"] : view.kind === "divider" ? ["rows.rename"]
         : [...(view.width > 1 && view.bitOf === undefined ? ["rows.expand", "rows.names"] : []), "rows.group"];
       const entries = [...ids, "rows.divider"].map(item).filter((entry): entry is MenuEntry => entry !== null);
-      return entries.length === 0 ? [] : [...entries, { kind: "separator", id: "s-digital" }];
+      return entries.length === 0 ? [] : [...curveMenu(view, keys), ...entries, { kind: "separator", id: "s-digital" }];
     },
   };
 }

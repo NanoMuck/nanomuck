@@ -13,6 +13,8 @@ export function artifactCategory(artifact: JobArtifact): string {
 
 /** A folder of a run with more files than this is folded: a chip build writes 15 timing reports for each case. */
 const LOOSE = 3;
+/** CACE writes three files for each case, with the same names every time: all cases of a value are one fold. */
+const foldOf = (folder: string) => folder.replace(/(\/parameters\/[^/]+)\/run_\d+$/, "$1/run_*");
 const stepOf = (folder: string) => Number.parseInt(folder, 10) || 0;
 
 /** The files a run wrote, for every list of them: the results first, then the large folders, each folded and named by its timing
@@ -22,7 +24,7 @@ export function RunOutputs({ job, artifacts = job.artifacts, open = false, onOpe
   onOpen: (artifact: JobArtifact) => void; /** A second button of a file. */ beside?: (artifact: JobArtifact) => ReactNode;
 }) {
   const folders = new Map<string, JobArtifact[]>();
-  for (const artifact of artifacts) { const folder = outputFolder(artifact.path); folders.set(folder, [...(folders.get(folder) ?? []), artifact]); }
+  for (const artifact of artifacts) { const folder = foldOf(outputFolder(artifact.path)); folders.set(folder, [...(folders.get(folder) ?? []), artifact]); }
   const large = [...folders].filter(([folder, found]) => folder && !/^final(\/|$)/.test(folder) && found.length > LOOSE)
     .sort(([a], [b]) => stepOf(b) - stepOf(a) || a.localeCompare(b));
   const inside = new Set(large.flatMap(([, found]) => found)), loose = orderOutputs(artifacts.filter(artifact => !inside.has(artifact)));
@@ -30,13 +32,13 @@ export function RunOutputs({ job, artifacts = job.artifacts, open = false, onOpe
     const folder = outputFolder(artifact.path), said = !folded && folderWords(folder);
     return <article key={artifact.path}>
       <button onClick={() => onOpen(artifact)} title={`${artifact.path}\n${runName(job)}\nInternal run ID: ${job.id}`}><strong>{artifact.name}</strong>
-        {said && <small>{said}</small>}{folder && <small className={folded ? "ui-sr-only" : undefined}>{folder}</small>}{!folded && <small>{artifactCategory(artifact)}</small>}</button>
+        {said && <small>{said}</small>}{folder && <small className={folded && foldOf(folder) === folder ? "ui-sr-only" : undefined}>{folder}</small>}{!folded && <small>{artifactCategory(artifact)}</small>}</button>
       {beside?.(artifact)}
     </article>;
   };
   return <>
     {loose.length > 0 && <div className="result-library-list">{loose.map(artifact => row(artifact, false))}</div>}
-    {large.map(([folder, found]) => { const said = folderWords(folder); return <details className="run-case" key={folder} open={open}>
+    {large.map(([folder, found]) => { const said = folder.endsWith("/run_*") ? "Files of the single cases" : folderWords(folder); return <details className="run-case" key={folder} open={open}>
       <summary><strong>{said ?? folder}</strong><small>{said && `${folder} · `}{found.length} files</small></summary>
       <div className="result-library-list">{found.map(artifact => row(artifact, true))}</div>
     </details>; })}

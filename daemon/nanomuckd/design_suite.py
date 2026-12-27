@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from nanomuckd import earlier_name
 from nanomuckd.default_folder import default_projects_folder
 from nanomuckd.projects import ProjectError, service
+from nanomuckd.projects.parent_folder import refuse_inside_project
 from nanomuckd.projects.project_file import is_project_file
 from nanomuckd.runtime.base import ToolAnswer
 
@@ -504,6 +505,7 @@ class DesignSuite:
         if not parent.is_dir() and os.path.normcase(parent) != os.path.normcase(
                 default_projects_folder().resolve()):
             raise ProjectError(f"There is no folder {parent}. Choose a folder that exists.")
+        refuse_inside_project(parent, default_projects_folder())
         source = Path(archive_path).expanduser()
         if not source.is_file():
             raise ProjectError(f"There is no file {source}. Choose the ZIP file you received.")

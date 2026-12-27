@@ -322,6 +322,35 @@ export interface FilterOptions {
    * whole query is matched against the name.
    */
   path?: boolean;
+  /** Everything inside these scopes is found as well. */
+  scopes?: NamedScopes | null;
+}
+
+export interface NamedScopes {
+  /** Per scope: 1 when the scope or one around it has the name. */
+  inside: Uint8Array;
+  /** Per scope: 1 when a signal directly in it was found by its own name (filled by the search). */
+  own: Uint8Array;
+  /** A scope that holds every signal of the file has the name. It would undo a search, so it counts only when nothing else is found. */
+  whole: boolean;
+}
+
+/** The scopes whose name passes the test, each name read once; null when there are none. */
+export function scopesNamed(header: PackedHeader, test: (name: string) => boolean): NamedScopes | null {
+  const count = scopeCount(header);
+  const named: number[] = [];
+  for (let scope = 0; scope < count; scope++) if (test(scopeNameAt(header, scope))) named.push(scope);
+  if (named.length === 0) return null;
+  const total = declCount(header);
+  const below = new Uint32Array(count);
+  for (let index = 0; index < total; index++) { const scope = header.scope[index]!; if (scope !== NO_PARENT) below[scope]!++; }
+  // A scope is declared inside its parent, so children have higher ids.
+  for (let scope = count - 1; scope >= 0; scope--) { const parent = header.scopeParent[scope]!; if (parent !== NO_PARENT) below[parent] = below[parent]! + below[scope]!; }
+  const inside = new Uint8Array(count);
+  let whole = false;
+  for (const scope of named) if (below[scope] === total) whole = true; else inside[scope] = 1;
+  for (let scope = 0; scope < count; scope++) { const parent = header.scopeParent[scope]!; if (parent !== NO_PARENT && inside[parent]) inside[scope] = 1; }
+  return { inside, own: new Uint8Array(count), whole };
 }
 
 /** Declaration ids whose name contains `query` (ASCII letters match without case), in declaration order. */
@@ -337,9 +366,14 @@ export function filterDecls(header: PackedHeader, query: string, options: Filter
   }
   const needle = foldedBytes(namePart);
   const scopeMatches = new Map<number, boolean>();
+  const scopes = options.scopes ?? null;
   for (let index = 0; index < count && hits.length < limit; index++) {
     if (options.scope !== undefined && header.scope[index] !== options.scope) continue;
-    if (!containsFolded(header.names, header.nameOff[index]!, header.nameOff[index + 1]!, needle)) continue;
+    if (!containsFolded(header.names, header.nameOff[index]!, header.nameOff[index + 1]!, needle)) {
+      if (scopes?.inside[header.scope[index]!]) hits.push(index);
+      continue;
+    }
+    if (scopes && header.scope[index] !== NO_PARENT) scopes.own[header.scope[index]!] = 1;
     if (scopePart !== null) {
       const scope = header.scope[index]!;
       let ok = scopeMatches.get(scope);
@@ -348,5 +382,6 @@ export function filterDecls(header: PackedHeader, query: string, options: Filter
     }
     hits.push(index);
   }
+  if (hits.length === 0 && scopes?.whole) return Uint32Array.from({ length: Math.min(limit, count) }, (_, index) => index);
   return Uint32Array.from(hits);
 }

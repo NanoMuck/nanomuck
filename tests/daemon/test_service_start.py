@@ -19,6 +19,7 @@ import sys
 import time
 import uuid
 from asyncio import proactor_events
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -458,12 +459,14 @@ def classes():
 def test_the_installer_brings_the_project_files_and_the_uninstaller_takes_only_ours_back(
         tmp_path, classes, before) -> None:
     """The two macros really run, each in a small program of the test's own."""
-    home = tmp_path / "O'Brien test ü"
+    home, turn = tmp_path / "O'Brien test ü", count(1)
 
     def run(macro: str, update: int = 0) -> dict:
+        # A file of its own each time: Windows can hold a program for a moment after its end.
+        stub = tmp_path / f"stub{next(turn)}.exe"
         (tmp_path / "stub.nsi").write_text(rf"""Unicode true
 Name "stub"
-OutFile "stub.exe"
+OutFile "{stub.name}"
 SilentInstall silent
 RequestExecutionLevel user
 !define NANOMUCK_CLASSES "{classes}"
@@ -478,7 +481,7 @@ Section
 SectionEnd
 """, encoding="utf-8-sig")
         subprocess.run([makensis(), "/V1", "stub.nsi"], cwd=tmp_path, timeout=120, check=True)
-        subprocess.run([tmp_path / "stub.exe"], timeout=60, check=True,
+        subprocess.run([stub], timeout=60, check=True,
                        env={**os.environ, "TEMP": str(tmp_path), "TMP": str(tmp_path)})
         return registry(classes)
 
@@ -527,8 +530,10 @@ def test_the_installer_brings_webview2_and_the_script_the_guide_names() -> None:
     source, target = "runtime/linux/install-pdk-nodes.sh", "runtime/linux/install-pdk-nodes.sh"
     assert bundle["resources"][f"../{source}"] == target
     guide = (REPO / "docs/PDKS.md").read_text(encoding="utf-8")
-    installed = "NanoMuck/" + target
-    assert "%LOCALAPPDATA%\\" + installed.replace("/", "\\") in guide
+    # The guide goes to the folder of the installed program and starts the script there.
+    folder, script = f"NanoMuck/{target}".rsplit("/", 1)
+    assert f'cd "$env:LOCALAPPDATA\\{folder}"'.replace("/", "\\") in guide
+    assert f"bash ./{script} " in guide
     assert "resources/runtime" not in guide
     # It runs inside Linux: the installer must not pack it with Windows line ends.
     assert b"\r" not in (REPO / source).read_bytes()
@@ -557,7 +562,8 @@ def test_the_shell_decides_as_before_and_only_reports() -> None:
         < start.index("log_stamp(") < start.index("start_without_token(") \
         < start.index("ServiceStart::Started(log_before)")
     setup = lib[lib.index(".setup("):lib.index(".build(context)")]
-    said = setup.split("launch_trust::report_start(app.handle(), start_daemon(app));", 1)[1]
+    reported = "launch_trust::report_start(app.handle(), start_daemon(app.handle()));"
+    said = setup.split(reported, 1)[1]
     assert said.split()[:1] == ["Ok(())"]
     trust = (REPO / "src-tauri/src/launch_trust.rs").read_text(encoding="utf-8")
     report = trust[trust.index("pub fn report_start("):trust.index("#[cfg(test)]")]

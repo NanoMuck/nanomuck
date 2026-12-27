@@ -26,7 +26,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from nanomuckd import corner_table, freshness, pdks, repair_advice
+from nanomuckd import (
+    corner_table,
+    freshness,
+    pdks,
+    project_tests,
+    repair_advice,
+    timing_check,
+    windows_wait,
+)
 from nanomuckd.adapters.librelane import LibreLaneAdapter
 from nanomuckd.build_evidence import early_timing, stopped_early, timed_slack
 from nanomuckd.constraints import NOT_PINS, unused_timing
@@ -40,12 +48,14 @@ from nanomuckd.flow_steps import (
 from nanomuckd.flows.base import doing_now
 from nanomuckd.job_records import read_record, readable
 from nanomuckd.jobs.flow_manager import waits_for
+from nanomuckd.jobs.manager import UNOWNED_STAGE
 from nanomuckd.models import ProjectInfo
-from nanomuckd.overview import CHECK_HINTS, check_hint
+from nanomuckd.overview import CHECK_HINTS, check_hint, simulation_rows
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.readiness import human_duration
 from nanomuckd.run_verdict import bench_files, current_run, verdict
 from nanomuckd.targets import tinytapeout, wafer_space
+from nanomuckd.tests_row import as_they_ended, one_row, runs_of, some_names
 from nanomuckd.timing_file import clock_source
 from nanomuckd.toolchains.record import run_environment
 
@@ -770,14 +780,89 @@ def _simulation_stage(descriptor: dict[str, Any], root: Path, sim: dict[str, Any
             descriptor, root, newest, newest["status"])[0]
         detail = "Passed with the files of this build. " + {
             "passed": "The newest test passed, too.", "running": "A newer test is running.",
-            "review": "The newest test did not say whether it passed.",
+            "review": "The newest test ended, but it does not count as passed.",
             "interrupted": "The newest test was interrupted."}.get(now, "The newest test failed.")
     return {**base, "state": state, "detail": detail + (f" ({stale}.)" if stale else "")}
 
 
-def _toolchain(sim: dict[str, Any] | None, build: dict[str, Any] | None) -> dict[str, str]:
+def _runs_of_tests(jobs: list[dict[str, Any]], manifest: dict[str, Any] | None,
+                   build: dict[str, Any] | None, files_now: freshness.Fingerprint,
+                   descriptor: dict[str, Any]) -> list[dict[str, Any] | None]:
+    """For each test of a project with several the run that belongs to this record: the one that it
+    names, else one of the files of the build, and without a build the one that counts now."""
+    named = {(manifest or {}).get("simulationJobId"), *(
+        test["jobId"] for test in (manifest or {}).get("tests") or ())}
+    found: list[dict[str, Any] | None] = []
+    for test, runs in runs_of(jobs, descriptor):
+        run = next((job for job in runs if job["id"] in named), None)
+        if run is None and manifest is None and build is None:
+            run = current_run(runs)
+        elif run is None and build is not None and "tests" not in (manifest or {}):
+            run = _associated_simulation(runs, build, files_now.of_test(test.name, descriptor),
+                                         project_tests.descriptor_of(descriptor, test))
+        found.append(run)
+    return found
+
+
+def _tests_stage(project: ProjectInfo, runs: list[dict[str, Any] | None],
+                 files_now: dict[str, str], live: set[str] | None, stopped: bool,
+                 at_work: dict[str, Any] | None) -> dict[str, Any]:
+    """The stage of the simulation of a project with several tests, from the row that also the
+    overview shows (tests_row.py). ``runs``: the one of each test. ``stopped``: the person stopped
+    the run of this record. ``at_work``: its list of tests, when it runs now."""
+    root = Path(project.root)
+    mine = [job for job in runs if job]
+    parts = simulation_rows(project, [
+        {**job, "logs": _with_logs(root, job).get("logs") or []}
+        | ({"status": "failed", "stage": UNOWNED_STAGE}
+           if _effective_status(job, live) == "interrupted" else {}) for job in mine], files_now)
+    old = [part for part in parts if part["state"] == "stale"]
+    row = one_row(parts := as_they_ended(parts), at_work)
+    if row["state"] == "running":
+        old = []   # that an earlier result is old is said when nothing runs any more
+    waits = {test["name"]: test["state"] for test in (at_work or {}).get("tests", ())}
+
+    def of(part: dict[str, Any]) -> dict[str, Any]:
+        state, detail = part["state"], part["detail"]
+        if state == "passed" and not part.get("checked", True):
+            state = "review"
+        elif part.get("status") == "cancelled":
+            state = "cancelled"
+        elif not part.get("job"):
+            detail = "This test did not run."
+            if waits.get(part["label"]) == "running":
+                state, detail = "running", "It is starting."
+            elif waits.get(part["label"]) == "waiting":
+                detail = "It waits for its turn."
+        return {"name": part["label"], "state": state, "detail": detail, "jobId": part.get("job")}
+
+    tests = [of(part) for part in parts]
+    state = "review" if row["state"] == "passed" and not row["checked"] else row["state"]
+    if state == "not_run" and (stopped or any(test["state"] == "cancelled" for test in tests)):
+        state = "cancelled"
+    stale = f" ({old[0]['staleReason']}.)" if old else ""
+    if old and len(old) < len(parts):
+        stale = f" ({some_names(old)}: {old[0]['staleReason']}.)"
+    artifacts = [
+        {"name": f"{test['name']}: {item['name']}", "step": None, "path": item["path"],
+         "bytes": None, "mediaType": item.get("mediaType", ""), "jobId": job["id"],
+         "role": "waveform" if item["name"].endswith(".vcd") else "log"}
+        for test, job in zip(tests, runs, strict=True) if job for item in job.get("artifacts", [])]
+    begun = [job["startedAt"] for job in mine if job.get("startedAt")]
+    ends = [job["completedAt"] for job in mine if job.get("completedAt")]
+    return {
+        "state": state, "detail": row["detail"] + stale, "tests": tests,
+        "jobId": next((test["jobId"] for test in tests if test["state"] == state), None),
+        "startedAt": min(begun, key=_stamp, default=None),
+        "completedAt": max(ends, key=_stamp, default=None) if state != "running" else None,
+        "artifacts": artifacts[:MAX_ARTIFACTS_PER_STAGE],
+        "artifactsTruncated": max(0, len(artifacts) - MAX_ARTIFACTS_PER_STAGE),
+        "stale": old[0]["staleReason"] if old else None}
+
+
+def _toolchain(*jobs: dict[str, Any] | None) -> dict[str, str]:
     tools: dict[str, str] = {}
-    for job in (sim, build):
+    for job in jobs:
         for name, version in ((job or {}).get("toolVersions") or {}).items():
             if name != "cpuResources" and version:
                 tools[name] = str(version)
@@ -996,12 +1081,20 @@ def _manifest_dir(root: Path, run_id: str) -> Path:
 
 MANIFEST_STATUSES = ("running", "succeeded", "failed", "cancelled", "interrupted")
 MAX_MANIFEST_BYTES = 256 * 1024
+MAX_TESTS = 64
 _RUN_ID = re.compile(r"pl-[0-9a-f]{12}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 def _short(value: Any, limit: int) -> str | None:
     return value[:limit] if isinstance(value, str) else None
+
+
+def _is_test(entry: Any) -> bool:
+    return (isinstance(entry, dict) and isinstance(entry.get("name"), str)
+            and 0 < len(entry["name"]) <= project_tests.NAME_LIMIT and "jobId" in entry
+            and (entry["jobId"] is None or isinstance(entry["jobId"], str)
+                 and bool(_JOB_ID.fullmatch(entry["jobId"]))))
 
 
 def _clean_manifest(data: dict[str, Any], run_id: str, root: Path) -> dict[str, Any] | None:
@@ -1038,11 +1131,19 @@ def _clean_manifest(data: dict[str, Any], run_id: str, root: Path) -> dict[str, 
     for key in ("simulationJobId", "asicJobId"):
         value = data.get(key)
         clean[key] = value if isinstance(value, str) and _JOB_ID.fullmatch(value) else None
+    tests = data.get("tests")   # of a project with several of them
+    if isinstance(tests, list) and 0 < len(tests) <= MAX_TESTS and all(map(_is_test, tests)):
+        clean["tests"] = [{"name": test["name"], "jobId": test["jobId"]} for test in tests]
     flow = data.get("flow")
     if isinstance(flow, str) and re.fullmatch(r"[a-z0-9_-]{1,40}", flow):
         clean["flow"] = flow
-    if data.get("cancelRequested") is True:
-        clean["cancelRequested"] = True  # a Cancel the run did not obey (it was already finished)
+    if data.get("cancelRequested") is True:  # the run did not obey: it was already finished
+        clean["cancelRequested"] = True
+    # A run that waits for Windows, and then for Linux.
+    waits = data.get("waits")
+    if (isinstance(waits, dict) and isinstance(waits.get("since"), str)
+            and waits.get("for") in (windows_wait.WINDOWS, windows_wait.LINUX)):
+        clean["waits"] = {"for": waits["for"], "since": waits["since"][:64]}
     if isinstance(data.get("environment"), dict):
         clean["environment"] = data["environment"]
     return clean
@@ -1086,11 +1187,11 @@ def _effective_manifest(manifest: dict[str, Any] | None,
 
 
 def _associated_simulation(jobs: list[dict[str, Any]], build: dict[str, Any],
-                           files_now: dict[str, str]) -> dict | None:
+                           files_now: dict[str, str], descriptor: dict[str, Any]) -> dict | None:
     """The simulation that counts of exactly the files the build used (none if it never ran), as
     far as a simulation reads them: the timing file, for example, is not one of them."""
     def read(job: dict[str, Any]) -> dict[str, str]:
-        return freshness.read_by("simulation", job.get("inputFingerprint"), files_now)
+        return freshness.read_by("simulation", job.get("inputFingerprint"), files_now, descriptor)
 
     wanted = read(build)
     return current_run(job for job in jobs if job.get("kind") == "simulation"
@@ -1135,7 +1236,8 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
                    live_job_ids: set[str] | None = None,
                    live_pipeline_ids: set[str] | None = None,
                    catalogue_steps: list[dict[str, str]] | None = None,
-                   scratch_root: Path | Callable[[], Path | None] | None = None
+                   scratch_root: Path | Callable[[], Path | None] | None = None,
+                   at_work: Callable[[], dict[str, Any] | None] | None = None
                    ) -> dict[str, Any]:
     """The record of one run. ``run_id`` is a pipeline id (``pl-…``), an ASIC build id
     (``asic-…``) or None for the newest run: the newest of the builds and the pipeline runs (a
@@ -1143,7 +1245,8 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
 
     ``scratch_root`` is where the runtime keeps running builds as a path this process can read
     (the same value ``GET /jobs/{id}/steps`` uses); it is only read, and only for a build that is
-    running or was lost before its output was copied into the project."""
+    running or was lost before its output was copied into the project. ``at_work`` gives the list
+    of tests that the project runs now (tests_run.py)."""
     root = Path(project.root)
     descriptor = project.descriptor
     jobs = load_jobs(project)
@@ -1186,23 +1289,45 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
         build = build or by_id.get(manifest.get("asicJobId") or "")
         link = "pipeline"
     files_now = projects.input_fingerprint(project)
-    if build is not None and sim is None:
-        sim = _associated_simulation(jobs, build, files_now)
-        link = "fingerprint" if sim is not None else link
-    if build is None and manifest is None:
-        # Nothing built yet: the simulation that counts, if any, still has a story to tell.
-        sim = current_run(job for job in jobs if job.get("kind") == "simulation"
-                          and not job.get("experiment"))
-
-    newest_sim = current_run(job for job in jobs if job.get("kind") == "simulation"
-                             and not job.get("experiment")) if build and sim else None
+    # A run of a test that is not in the project any more speaks for nothing.
+    own = next((found for _test, found in runs_of(jobs, descriptor)), [
+        job for job in jobs if job.get("kind") == "simulation" and not job.get("experiment")])
+    newest_sim: dict[str, Any] | None = None
+    tests_stage: dict[str, Any] = {}
+    listed: dict[str, Any] | None = None
+    if project_tests.several(descriptor):
+        sims = _runs_of_tests(jobs, manifest, build, files_now, descriptor)
+        listed = at_work() if at_work else None
+        if listed and (manifest or build) and (
+                manifest is None or listed["pipeline"] != manifest["id"]):
+            listed = None   # it belongs to another run than this one
+        tests_stage = _tests_stage(project, sims, files_now, live_job_ids,
+                                   (manifest or {}).get("status") == "cancelled", listed)
+        sim = by_id.get(tests_stage["jobId"] or "") or next(filter(None, sims), None)
+        link = "fingerprint" if sim and manifest is None and build is not None else link
+    else:
+        if manifest is not None and "tests" in manifest:   # the project had several tests then
+            named = {test["jobId"] for test in manifest["tests"]}
+            sim = next((job for job in own if job["id"] in named), None)
+        if build is not None and sim is None:
+            sim = _associated_simulation(own, build, files_now, descriptor)
+            link = "fingerprint" if sim is not None else link
+        if build is None and manifest is None:
+            # Nothing built yet: the simulation that counts, if any, still has a story to tell.
+            sim = current_run(own)
+        sims = [sim]
+        newest_sim = current_run(own) if build and sim else None
     if newest_sim:
         newest_sim = None if newest_sim["id"] == sim["id"] else {
             **newest_sim, "status": _effective_status(newest_sim, live_job_ids)}
     build_status = _effective_status(build, live_job_ids) if build else None
     sim_status = _effective_status(sim, live_job_ids) if sim else None
     build_stale = freshness.staleness(build, descriptor, files_now) if build else None
+    if build and timing_check.part_run(build):
+        build_stale = timing_check.out_of_date(project, build, build_stale)
     sim_stale = freshness.staleness(sim, descriptor, files_now) if sim else None
+    if tests_stage:
+        sim_status, sim_stale = tests_stage["state"], tests_stage.pop("stale")
 
     run = run_dir(root, build) if build else None
     has_project_run = bool(run and run.is_dir())
@@ -1243,7 +1368,9 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
                                  "jobId": None, "steps": [], "checks": [], "metrics": [],
                                  "artifacts": [], "artifactsTruncated": 0,
                                  "seconds": None, "startedAt": None, "completedAt": None}
-        if stage_id == "simulation":
+        if stage_id == "simulation" and tests_stage:
+            entry.update(tests_stage)
+        elif stage_id == "simulation":
             entry.update(_simulation_stage(descriptor, root, sim, sim_status, sim_stale,
                                            newest_sim))
             if sim:
@@ -1315,15 +1442,20 @@ def build_pipeline(project: ProjectInfo, projects: ProjectService, *,
         if build and build_status == "queued" else None,
         # What a build does after LibreLane's last step, when only its log says that it goes on.
         "now": doing_now(_with_logs(root, build)) if build and build_status == "running"
-        and build.get("stage") in {"drc_lvs", "gds"} else None,
+        and build.get("stage") in {"drc_lvs", "gds"} else
+        {"text": windows_wait.text(manifest["waits"]["for"]), "since": manifest["waits"]["since"]}
+        if manifest and manifest.get("waits") and manifest["status"] == "running" else None,
         "waitedSeconds": _waited(build),
         # Where the steps were read from: "project" (the saved run), "runtime" (the runtime's
         # scratch copy of a build that is still going or was lost) or "none" (nothing readable).
         "stepsSource": steps_source,
         "manifest": manifest,
         "stages": stages,
+        # The tests that run now: until the first of them has a run, "jobs" names one from before.
+        **({"testList": {"id": listed["id"], "createdAt": listed["createdAt"],
+                         "stopping": bool(listed.get("stopping"))}} if listed else {}),
         "outcomes": outcomes,
-        "tools": _toolchain(sim, build),
+        "tools": _toolchain(*sims, build),
         # The toolchain this run resolved (environment.json beside its artifacts): the bundle or
         # "unpinned", the lock, the exact versions. "unrecorded" for a run that predates locks.
         "environment": run_environment(root, build, manifest),
@@ -1404,6 +1536,7 @@ def list_runs(project: ProjectInfo, projects: ProjectService, *,
                      "simulationJobId": manifest.get("simulationJobId"),
                      "buildStatus": _effective_status(build, live_job_ids) if build else None,
                      "waitedSeconds": _waited(build),
+                     "toStep": manifest.get("options", {}).get("toStep"),
                      "partial": bool((build or {}).get("stage") == "partial")})
     for job in jobs:
         if _is_build(job) and job["id"] not in covered:
@@ -1411,5 +1544,6 @@ def list_runs(project: ProjectInfo, projects: ProjectService, *,
             runs.append({"id": job["id"], "source": "build", "createdAt": job.get("createdAt"),
                          "status": status, "buildJobId": job["id"], "simulationJobId": None,
                          "buildStatus": status, "waitedSeconds": _waited(job),
+                         "toStep": (job.get("runOptions") or {}).get("toStep"),
                          "partial": job.get("stage") == "partial"})
     return sorted(runs, key=lambda item: _stamp(item.get("createdAt")), reverse=True)

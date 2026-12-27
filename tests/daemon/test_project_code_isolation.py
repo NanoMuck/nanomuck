@@ -19,7 +19,7 @@ import pytest
 from nanomuckd import flow_steps
 from nanomuckd.librelane_vars import LibreLaneCatalogue
 from nanomuckd.projects import ProjectService
-from nanomuckd.runtime.base import ProcessResult
+from nanomuckd.runtime.base import ProcessResult, ToolAnswer
 from nanomuckd.terminals import TerminalManager
 
 LINUX = Path(__file__).resolve().parents[2] / "runtime" / "linux"
@@ -56,8 +56,8 @@ class HelperRuntime:
         self.folders: list[Path] = []
         self.output = ""
 
-    async def tool_version(self, executable: str) -> str:
-        return "LibreLane 3.test"
+    async def tool_answer(self, executable: str) -> ToolAnswer:
+        return ToolAnswer("ready", "LibreLane 3.test")
 
     async def run(self, command, cwd, on_output, cancel):
         script, output, *flows = command[4:]

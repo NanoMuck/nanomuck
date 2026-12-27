@@ -40,6 +40,14 @@ class FlowFailed(RuntimeError):
         self.code = code  # "librelane-exit-2": the tool itself ended with an error
 
 
+def cannot_start(status: FlowAdapterStatus) -> FlowFailed:
+    """The refusal of a build whose flow is not available. A tool that gave no answer is not
+    missing: then the runtime is in the way."""
+    return FlowFailed(status.detail, category=(
+        "runtime" if getattr(status, "state", None) == "no_answer" else
+        "pdk" if status.toolAvailable else "missing_dependency"))
+
+
 class FlowAdapter(ABC):
     id: str
     name: str

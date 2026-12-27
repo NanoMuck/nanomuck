@@ -82,12 +82,17 @@ describe("digital queries: search primitives, columns, activity", () => {
 
   it("the parser keeps up: at least 2 times faster than the legacy parseVcd on the same generated file, and at least 25 MB/s", () => {
     // docs/WAVEFORM_V2.md 6.3 step 2. The legacy parser is the oracle kept in __tests__/legacy.
-    const { text, records } = generateShape("mixed", 24000, 5);
+    // Measured so that a busy PC does not decide: a file large enough for steady times (about 27 MB), the two in turn, so that both get the
+    // quiet and the busy moments, and the best of five runs of each.
+    const { text, records } = generateShape("mixed", 120000, 5);
     const bytes = new TextEncoder().encode(text);
-    expect(records).toBeGreaterThan(300000);
-    const time = (run: () => void) => { const best: number[] = []; for (let k = 0; k < 3; k++) { const start = performance.now(); run(); best.push(performance.now() - start); } return Math.min(...best); };
-    const mine = time(() => { const outcome = parseChunked(bytes, 1 << 20); if (!outcome.ok) throw new Error("parse failed"); });
-    const legacy = time(() => { void legacyParse(text); });
+    expect(records).toBeGreaterThan(1500000);
+    let mine = Infinity, legacy = Infinity;
+    const time = (run: () => void) => { const start = performance.now(); run(); return performance.now() - start; };
+    for (let round = 0; round < 5; round++) {
+      mine = Math.min(mine, time(() => { const outcome = parseChunked(bytes, 1 << 20); if (!outcome.ok) throw new Error("parse failed"); }));
+      legacy = Math.min(legacy, time(() => { void legacyParse(text); }));
+    }
     expect(bytes.length / 1048576 / (mine / 1000), `${(bytes.length / 1048576 / (mine / 1000)).toFixed(0)} MB/s`).toBeGreaterThan(25);
     expect(legacy / mine, `legacy ${legacy.toFixed(0)} ms, new ${mine.toFixed(0)} ms`).toBeGreaterThan(2);
     expect(parseVcd("").signals).toEqual([]);

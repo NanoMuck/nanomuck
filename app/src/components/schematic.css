@@ -33,3 +33,10 @@
 .schematic-properties .schematic-wanted { display: block; margin-top: var(--sp-1); color: var(--warn); }
 /* In a narrow place the buttons take a second row; without it the last ones stand outside. */
 .schematic-palette, .layout-tools { flex-wrap: wrap; }
+/* Transistors. Capital letters would make mm of µm. */
+.schematic-size label { text-transform: none; }
+.schematic-properties .schematic-size small { margin-top: var(--sp-1); }
+.schematic-properties .schematic-pins { margin-top: var(--sp-3); padding-right: 24px; }
+.schematic-pins .open { color: var(--warn); }
+.schematic-palette button[aria-disabled="true"], .schematic-palette button[aria-disabled="true"]:hover { border-color: transparent; background: transparent; color: var(--muted); opacity: .35; cursor: default; }
+.schematic-palette button[aria-disabled="true"]:focus-visible { opacity: 1; }

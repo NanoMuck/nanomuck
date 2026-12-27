@@ -1,0 +1,13 @@
+%Warning-MODDUP: src/alu_new.v:2:8: Duplicate declaration of module: 'alu'
+    2 | module alu #(
+      |        ^~~
+                 src/alu.v:2:8: ... Location of original declaration
+    2 | module alu #(
+      |        ^~~
+                 ... For warning description see https://verilator.org/warn/MODDUP?v=5.020
+                 ... Use "/* verilator lint_off MODDUP */" and lint_on around source to disable this message.
+%Error-PINNOTFOUND: src/core.v:40:12: Parameter not found: 'WITDH'
+                                    : ... Suggested alternative: 'WIDTH'
+   40 |     alu #(.WITDH(32)) u_alu (.a(a), .b(op == 4'd7 ? imm : b), .op(op), .y(alu_y));
+      |            ^~~~~
+%Error: Exiting due to 1 error(s)

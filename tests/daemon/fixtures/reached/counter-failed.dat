@@ -1,0 +1,17 @@
+# SystemC::Coverage-3
+C 'fsrc/counter.svl11n3pagev_line/counteroblockS11hTOP.counter_tb.dut' 3
+C 'fsrc/counter.svl12n5pagev_line/counteroelsifS12-13hTOP.counter_tb.dut' 2
+C 'fsrc/counter.svl14n10pagev_branch/counteroifS14-15hTOP.counter_tb.dut' 0
+C 'fsrc/counter.svl14n11pagev_branch/counteroelsehTOP.counter_tb.dut' 1
+C 'ft/bad_tb.svl10n3pagev_line/counter_tboblockS10hTOP.counter_tb' 6
+C 'ft/bad_tb.svl12n3pagev_line/counter_tboblockS12-15,17-19,24-25,29-30,32-33hTOP.counter_tb' 0
+C 'ft/bad_tb.svl15n5pagev_line/counter_tboblockS15hTOP.counter_tb' 2
+C 'ft/bad_tb.svl16n6pagev_line/counter_tboelsehTOP.counter_tb' 1
+C 'ft/bad_tb.svl19n5pagev_line/counter_tboblockS19-20hTOP.counter_tb' 0
+C 'ft/bad_tb.svl21n8pagev_line/counter_tboelsehTOP.counter_tb' 0
+C 'ft/bad_tb.svl25n5pagev_line/counter_tboblockS25-26hTOP.counter_tb' 0
+C 'ft/bad_tb.svl27n8pagev_line/counter_tboelsehTOP.counter_tb' 0
+C 'ft/bad_tb.svl31n6pagev_line/counter_tboelsehTOP.counter_tb' 0
+C 'ft/bad_tb.svl4n15pagev_line/counter_tboblockS4hTOP.counter_tb' 1
+C 'ft/bad_tb.svl5n17pagev_line/counter_tboblockS5hTOP.counter_tb' 1
+C 'ft/bad_tb.svl6n18pagev_line/counter_tboblockS6hTOP.counter_tb' 1

@@ -3,6 +3,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import type { TopPlace } from "../ide/topModules";
 import type { ProjectModules } from "../types";
 import { TopModuleChoice } from "./TopModuleChoice";
 
@@ -13,19 +14,19 @@ const answer: ProjectModules = { complete: true, included: [], modules: [
   { name: "small_cpu_tb", file: "tb/cpu_test.sv", line: 1, test: true, ports: 0, used: false }] };
 const draft = { design: { top: "small_cpu", sources: ["src/simple_cpu.v"], testbenches: ["tb/cpu_test.sv"] } };
 let root: Root, host: HTMLDivElement, typed: string;
-function Field({ start }: { start: string }) {
+function Field({ start, at = "simulation.top" }: { start: string; at?: TopPlace }) {
   const [value, setValue] = useState(start);
   typed = value;
-  return <TopModuleChoice at="simulation.top" value={value} draft={draft} descriptorPath="cpu.nanomuck" change={setValue} />;
+  return <TopModuleChoice at={at} value={value} draft={draft} descriptorPath="cpu.nanomuck" change={setValue} />;
 }
 beforeEach(() => { host = document.createElement("div"); document.body.append(host); root = createRoot(host); vi.mocked(api.projectModules).mockResolvedValue(answer); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.clearAllMocks(); });
-const open = async (start: string) => { await act(async () => root.render(<Field start={start} />)); };
-const list = () => host.querySelector<HTMLSelectElement>('[aria-label="Module for simulation.top"]')!;
+const open = async (start: string, at?: TopPlace) => { await act(async () => root.render(<Field start={start} at={at} />)); };
+const list = () => host.querySelector<HTMLSelectElement>('[aria-label="Module for simulation.top"], [aria-label="Module for this test"]')!;
 
 describe("the choice of the top module", () => {
-  it("lists the tests first, each module with its file, and shows the one that is set", async () => {
-    await open("small_cpu_tb");
+  it.each(["simulation.top", "simulation.moreTests.0.top"] as const)("lists the tests first, each module with its file, and shows the one that is set (%s)", async at => {
+    await open("small_cpu_tb", at);
     expect([...list().querySelectorAll("optgroup")].map(group => [group.label, ...[...group.children].map(item => item.textContent)])).toEqual([
       ["Tests", "small_cpu_tb (tb/cpu_test.sv)"], ["No tests: nothing drives their inputs", "small_cpu (src/simple_cpu.v)"]]);
     expect(list().value).toBe("small_cpu_tb");

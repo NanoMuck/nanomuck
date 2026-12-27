@@ -145,6 +145,9 @@ describe("analog saved views", () => {
     await m.rerender({ source: shorter, sourceName: "waveforms.csv" });
     await until(() => m.host.querySelector('[data-chip="missing"]') !== null);
     expect(m.host.querySelector('[data-chip="missing"]')!.textContent).toContain("v(in)");
+    // The word stands in the row of the tools: a row of its own would take the height from the curves.
+    expect(m.host.querySelector('[data-chip="missing"]')!.closest(".wave-analog-files")).not.toBeNull();
+    expect(m.host.querySelector(".wave-notices")).toBeNull();
     expect(Number(ref.current!.getViewport()!.from)).toBeCloseTo(2e-4, 12);
     expect(Number(ref.current!.getViewport()!.to)).toBeCloseTo(6e-4, 12);
   });

@@ -1,6 +1,7 @@
 import type { ProjectInfo } from "../types";
 import type { ProblemFix } from "./problemFixes";
-import { TOP_WORDS, withTop } from "./topModules";
+import { valuesGone } from "./projectStarter";
+import { topWords, withTop } from "./topModules";
 
 type Descriptor = ProjectInfo["descriptor"];
 type Unnamed<Fix> = Fix extends unknown ? Omit<Fix, "label" | "title"> : never;
@@ -28,14 +29,24 @@ export function withOffer(descriptor: Descriptor, offer: SettingOffer): Descript
   return next;
 }
 
-/** What the window says after it. */
-export function offerSaid(offer: SettingOffer): string {
-  if (offer.kind === "use-top") return `${TOP_WORDS[offer.at] ?? "The comparison"} starts with ${offer.name} now. Run again.`;
+/** What the window says after it. `before` and `after`: the settings, for what else went away. */
+export function offerSaid(offer: SettingOffer, before?: Descriptor, after?: Descriptor): string {
+  if (offer.kind === "use-top") return [`${topWords(offer.at)} starts with ${offer.name} now.`, valuesGone(before, after), "Run again."].filter(Boolean).join(" ");
   if (offer.kind === "size") return `The chip is ${offer.size.join(" x ")} µm now. Build again.`;
   if (offer.kind === "clock-port") return `The clock input is ${offer.name} now. Build again.`;
   return `The project uses ${offer.file} for ${offer.module} now. ${offer.others.join(" and ")} ${offer.others.length > 1 ? "are" : "is"} not in its list of files any more. Run again.`;
 }
 
-/** What to ask before a file leaves the lists that holds other modules, too; null when nothing else goes with it. */
-export const lossSaid = (offer: SettingOffer): string | null => offer.kind === "keep-file" && offer.lost.length
-  ? `${offer.others.join(" and ")} also ${offer.others.length > 1 ? "hold" : "holds"} the module${offer.lost.length > 1 ? "s" : ""} ${offer.lost.join(", ")}. The project does not use ${offer.lost.length > 1 ? "them" : "it"} any more then.` : null;
+const and = (items: string[]) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+/** What to ask before a file leaves the lists that holds something else, too; null when nothing else goes with it. */
+export function lossSaid(offer: SettingOffer): string | null {
+  if (offer.kind !== "keep-file" || !offer.lost.length) return null;
+  const kinds = new Map<string, string[]>(); // "types" is a module, "package types" says what it is
+  for (const one of offer.lost) {
+    const [name, kind = "module"] = one.split(" ").reverse();
+    kinds.set(kind, [...kinds.get(kind) ?? [], name!]);
+  }
+  const lost = [...kinds].map(([kind, names]) => `the ${kind}${names.length > 1 ? "s" : ""} ${and(names)}`);
+  return `${and(offer.others)} also ${offer.others.length > 1 ? "hold" : "holds"} ${and(lost)}. The project does not use ${offer.lost.length > 1 ? "them" : "it"} any more then.`;
+}

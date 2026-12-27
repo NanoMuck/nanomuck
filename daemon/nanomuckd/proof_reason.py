@@ -193,8 +193,8 @@ def undecided(depth: int, held: int, why: str, induction: bool = False,
     wished = "all time" if induction else _steps(depth)
     if not held:
         return Reason(f"Not decided for {wished}: {why} before anything was proven.",
-                      hint="This is no fault of the design. To get an answer, "
-                           f"{smaller(has_memory)}.",
+                      hint="This is no fault of the design. To get an answer, take fewer clock "
+                           f"steps, or {smaller(has_memory)}.",
                       action=SETTINGS, category=UNDECIDED)
     kind = "the kind of proof set to bounded and " if induction else ""
     return Reason(f"Not decided for {wished}: {why}. The rules hold for {_steps(held)}.",

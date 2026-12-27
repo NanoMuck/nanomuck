@@ -1,0 +1,12 @@
+%Error-UNSUPPORTED: g.sv:1:31: Unsupported: covergroup
+    1 | module g(input clk, input a); covergroup k @(posedge clk); coverpoint a; endgroup endmodule
+      |                               ^~~~~~~~~~
+                    ... For error description see https://verilator.org/warn/UNSUPPORTED?v=5.020
+%Error-UNSUPPORTED: g.sv:1:44: Unsupported: coverage clocking event
+    1 | module g(input clk, input a); covergroup k @(posedge clk); coverpoint a; endgroup endmodule
+      |                                            ^
+%Error-UNSUPPORTED: g.sv:1:60: Unsupported: cover point
+    1 | module g(input clk, input a); covergroup k @(posedge clk); coverpoint a; endgroup endmodule
+      |                                                            ^~~~~~~~~~
+%Error: Exiting due to 3 error(s)
+        ... See the manual at https://verilator.org/verilator_doc.html for more assistance.

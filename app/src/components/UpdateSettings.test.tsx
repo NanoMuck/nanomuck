@@ -107,10 +107,10 @@ describe("the Updates section of the settings", () => {
       expect(text()).toContain(MODE_INFO[mode].sentence);
     }
     expect(container.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe("How NanoMuck updates itself");
-    // The one mode that installs by itself says that going back after a failed install is not built yet.
+    // The one mode that installs by itself says that going back after a failed install was not tried with a real update yet.
     const cautions = [...container.querySelectorAll(".upd-caution")];
     expect(cautions.map(item => item.closest("label")?.querySelector("input")?.value)).toEqual(["install_when_idle"]);
-    expect(cautions[0].textContent).toContain("not built yet");
+    expect(cautions[0].textContent).toContain("not tried with a real update yet");
     expect(text()).toContain("These choices are yours, not a project's");
     expect(text()).toContain("updates.json");                                          // and where they are kept
   });
@@ -176,7 +176,7 @@ describe("the Updates section of the settings", () => {
     expect(text()).toContain(`This is NanoMuck ${__APP_VERSION__}${words ? `, ${words}` : ""}. Update channel: LTS.`);
     expect(text()).toContain("That is the name of the channel, not of this build");
     expect(text()).not.toContain("the maintainers promoted");
-    expect(text().replace(`${__APP_VERSION__}, ${words}`, "")).not.toMatch(/alpha|beta|candidate/i);
+    expect(text().replace(`${__APP_VERSION__}, ${words}`, "").replaceAll(__APP_VERSION__, "")).not.toMatch(/alpha|beta|candidate/i);
     expect(text()).toContain("The channel is shown for information; today every update comes from the same place.");
   });
 });

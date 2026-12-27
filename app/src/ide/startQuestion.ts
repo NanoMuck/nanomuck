@@ -44,6 +44,7 @@ export function rememberAnswers(): () => void {
 
 const TITLES: Record<string, (body: Record<string, unknown>) => string> = {
   "/api/v1/simulations": () => "Start the simulation?",
+  "/api/v1/test-lists": () => "Start the tests?",
   "/api/v1/engineering/rtl-lint": () => "Check the code?",
   "/api/v1/flows/asic": body => body.toStep === TIMING_STEP ? "Check the timing?" : "Build the chip?",
   "/api/v1/pipelines": body => body.simulate ? "Simulate, then build?" : "Build the chip?",

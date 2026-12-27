@@ -130,7 +130,7 @@ export function DesignSuitePanel({ project, beforeAction, share, onShareShown, c
         <p>For another version, follow the instructions of its maker, then enter its path here. NanoMuck does not download or execute arbitrary installers.</p>
         {project.descriptor.simulation && <>
           <h3>A second simulator</h3>
-          <div className="eng-actions">{(["verilator", "iverilog"] as const).map(engine => <button key={engine} disabled={busy || Boolean(switchedOff(engine))} onClick={() => void action(async () => { const job = await api.startSimulation(project.descriptorPath, engine); return `Started ${engine}: ${job.id}. Inspect it in Results or Run review.`; }, "simulate")}>Simulate with {engine === "iverilog" ? "Icarus" : "Verilator"}</button>)}</div>
+          <div className="eng-actions">{(["verilator", "iverilog"] as const).map(engine => <button key={engine} disabled={busy || Boolean(switchedOff(engine))} onClick={() => void action(async () => { const { id } = await api.startSimulation(project.descriptorPath, engine); return `${engine === "iverilog" ? "Icarus Verilog" : "Verilator"} has started (${id}). Run output shows it like every simulation. When the two do not agree, Problems says so.`; }, "simulate")}>Simulate with {engine === "iverilog" ? "Icarus" : "Verilator"}</button>)}</div>
           {answerAt("simulate")}
           {(["verilator", "iverilog"] as const).map(switchedOff).filter(id => id).map(id => <p className="eng-muted" key={id}>{toolName(id!)} is switched off in this project's tools. Tick it above{above.includes(id!) ? "" : `, under ${fold},`} and save.</p>)}
         </>}

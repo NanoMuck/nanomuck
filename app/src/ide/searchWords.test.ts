@@ -43,7 +43,9 @@ function buttons(): Map<string, { label: string; command: string; domain: NextPr
     // The way to a first chip with an own circuit (nextStep.way.test.ts): the code, a test, the proofs, the times, the chip.
     const timed = (extra: Partial<ProjectResult>): NextProject => ({ ...base, hasDesign: true, hasAsic: true, hasBench: true, results: [result(kinds[domain], "passed"), result("asic_flow", "not_run")], timing: { ...result("timing_check", "review"), ...extra } });
     for (const extra of [{ state: "not_run" as const }, { state: "failed" as const }, { judgedNs: -1 }]) add(timed(extra));
-    for (const more of [[], [result("rtl_lint", "not_run")], [result("rtl_lint", "failed")], [result("digital_verification", "not_run")]]) add({ ...base, hasDesign: true, results: [...(hasBench ? [result(kinds[domain], "passed")] : []), ...more] });
+    for (const more of [[], [result("rtl_lint", "not_run")], [result("rtl_lint", "failed")], [result("digital_verification", "not_run")],
+      [{ ...result("digital_verification", "not_run"), parts: [{ mode: "cdc", label: "Clock and reset review", state: "not_run" as const, detail: "" }] }],
+      [{ ...result("digital_verification", "failed"), parts: [{ mode: "formal", label: "Formal check", state: "failed" as const, ending: "not_checked" as const, detail: "", status: "failed" }] }]]) add({ ...base, hasDesign: true, results: [...(hasBench ? [result(kinds[domain], "passed")] : []), ...more] });
     add({ ...base, hasDesign: false, results: [] });
     add(base, [{ id: "r", kind: "asic_flow", status: "running", toStep: TIMING_STEP }]);
     add({ ...base, hasAsic: true, hasBench: false, results: [result("asic_flow", "failed")], problems: [{ ...finding(5), source: "build" as const, severity: "error" as const, job: "asic_flow-1", action: "settings.asic" }] });
@@ -84,10 +86,16 @@ describe("the words on the big button", () => {
   });
   it("and those on the button of Run output, and before the results are read", () => {
     const labels = written("src/App.tsx", /\brunLabel=\{([^}]*)\}/g);
-    expect(labels).toEqual(expect.arrayContaining(["Run SPICE", "Simulate"]));
-    for (const label of labels) expect(first(label, { domain: label.includes("SPICE") ? "analog" : "digital" }), label).toBe("run.primary");
+    expect(labels).toEqual(expect.arrayContaining(["Run SPICE", "Simulate", "Run all tests"]));
+    for (const label of labels) expect(first(label, { domain: label.includes("SPICE") ? "analog" : "digital", tests: label === "Run all tests" }), label).toBe("run.primary");
     for (const run of Object.values(LAYOUT_RUNS)) expect(first(run.button, { domain: "layout" }), run.button).toBe(run.command);
     for (const domain of ["digital", "analog", "layout"] as const) expect(first(primaryAction(state({ domain })).label, { domain })).toBe("run.primary");
+  });
+  it("and those of a project with several tests, also beside a circuit", () => {
+    const tests = { tests: true, failedTests: true };
+    expect(first(primaryAction(state(tests)).label, tests)).toBe("run.primary");
+    expect(first("Run all tests", { ...tests, domain: "analog" })).toBe("run.simulate");
+    expect(first("Run failed tests again", tests)).toBe("run.failedTests");
   });
 });
 

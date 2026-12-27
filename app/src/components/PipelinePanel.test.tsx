@@ -13,9 +13,11 @@ import {
 import { PipelinePanel, type PipelinePanelProps } from "./PipelinePanel";
 import { textWithInfo } from "../ui/testing";
 
+import { ask } from "../ide/ask";
+import { AskDialog } from "./AskDialog";
 import { NotStarted } from "../ide/startQuestion";
 vi.mock("../api/client", () => ({
-  api: { listPipelines: vi.fn(), getPipeline: vi.fn(), startPipeline: vi.fn(), cancelPipeline: vi.fn(), startJobNow: vi.fn(), recordExternalOutcome: vi.fn(), earlierRuns: vi.fn() },
+  api: { listPipelines: vi.fn(), getPipeline: vi.fn(), startPipeline: vi.fn(), cancelPipeline: vi.fn(), cancelTests: vi.fn(), startJobNow: vi.fn(), cancelJob: vi.fn(), recordExternalOutcome: vi.fn(), earlierRuns: vi.fn() },
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -441,6 +443,22 @@ describe("running a pipeline", () => {
     expect(button("Run RTL to GDS").disabled).toBe(false);
   });
 
+  it("gives the start button the keyboard back after Go back", async () => {
+    const beforeAction = async () => { if (await ask({ title: "Start it?", message: "", yes: "Start all the same", no: "Go back" }) !== "yes") throw new NotStarted(); };
+    await mount({ beforeAction });
+    const dialogs = document.createElement("div"); document.body.append(dialogs);
+    const page = createRoot(dialogs); await act(async () => page.render(<AskDialog />));
+    host().querySelector("details")!.open = true;
+    button("Run RTL to GDS").focus();
+    await click(button("Run RTL to GDS")); await settle();
+    expect(button("Run RTL to GDS").disabled).toBe(true);
+    await click(button("Go back", document)); await settle();
+    expect(openQuestion()).toBeNull();
+    expect(document.activeElement).toBe(button("Run RTL to GDS"));
+    expect(api.startPipeline).not.toHaveBeenCalled();
+    await act(async () => page.unmount());
+  });
+
   it("shows the daemon's own sentence when the tools are missing, and lets the user try again", async () => {
     const sentence = "LibreLane is not installed in the managed runtime. Open Runtime setup to install it.";
     vi.mocked(api.startPipeline).mockRejectedValueOnce(new Error(sentence));
@@ -493,14 +511,14 @@ describe("running a pipeline", () => {
 });
 
 describe("a run in progress", () => {
-  it("disables Run, shows Cancel and re-reads the run every 1.5 seconds", async () => {
+  it("disables Run, shows Stop and re-reads the run every 1.5 seconds", async () => {
     vi.useFakeTimers();
     vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running" })] });
     vi.mocked(api.getPipeline).mockResolvedValueOnce(inFlight("synthesis")).mockResolvedValue(inFlight("floorplan"));
     await mount();
     expect(button("Run RTL to GDS").disabled).toBe(true);
     expect(text(host().querySelector(".pl-controls"))).toContain("A run is in progress");
-    expect(button("Cancel run")).toBeTruthy();
+    expect(button("Stop")).toBeTruthy();
     expect(field<HTMLInputElement>("Simulate").disabled).toBe(true);
     expect(text(host().querySelector('[role="status"]'))).toBe("Running: Synthesis.");
     expect(text(host().querySelector(".pl-chip-big"))).toBe("Running");
@@ -538,23 +556,33 @@ describe("a run in progress", () => {
     expect(button("Run RTL to GDS").disabled).toBe(true);
   });
 
-  it("cancels the pipeline run, and when it ends offers Run again and says why it stopped", async () => {
+  it("says in the live line why a run stands still while no stage of it runs", async () => {
+    const record = inFlight("lint");
+    record.stages = record.stages.map(entry => entry.state === "running" ? { ...entry, state: "pending" as const, detail: "Not started yet." } : entry);
+    record.now = { text: "Waiting for Windows to free the files.", since: new Date().toISOString() };
+    vi.mocked(api.getPipeline).mockResolvedValue(record);
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running" })] });
+    await mount();
+    expect(text(host().querySelector('[role="status"]'))).toBe("Running. Now: Waiting for Windows to free the files.");
+  });
+
+  it("stops the pipeline run, and when it ends offers Run again and says why it stopped", async () => {
     vi.useFakeTimers();
     vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running" })] });
     vi.mocked(api.getPipeline).mockResolvedValue(inFlight("floorplan"));
     vi.mocked(api.cancelPipeline).mockResolvedValue(manifest("running"));
     await mount();
-    await click(button("Cancel run"));
+    await click(button("Stop"));
     expect(openQuestion()?.title).toBe("Stop the chip build?");
     await act(async () => answer("no"));
     expect(api.cancelPipeline).not.toHaveBeenCalled();
-    expect(button("Cancel run").disabled).toBe(false);
-    await click(button("Cancel run"));
+    expect(button("Stop").disabled).toBe(false);
+    await click(button("Stop"));
     await act(async () => answer("yes")); // a run of more than a minute asks once
     expect(api.cancelPipeline).toHaveBeenCalledTimes(1);
     expect(api.cancelPipeline).toHaveBeenCalledWith(PIPELINE_ID);
-    expect(text(host().querySelector('[role="status"]'))).toBe("Cancelling the run…");
-    expect(button(/Cancelling/).disabled).toBe(true);
+    expect(text(host().querySelector('[role="status"]'))).toBe("Stopping the chip build…");
+    expect(button(/Stopping/).disabled).toBe(true);
 
     const ended = inFlight("floorplan");
     ended.status = "cancelled"; ended.buildStatus = "cancelled";
@@ -566,7 +594,7 @@ describe("a run in progress", () => {
     vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "cancelled" })] });
     await tick(1500);
     expect(button("Run RTL to GDS").disabled).toBe(false);
-    expect(host().textContent).not.toContain("Cancel run");
+    expect(button("Stop")).toBeUndefined();
     expect(text(host().querySelector(".pl-banner"))).toContain("Why the run ended. Cancelled.");
     expect(stage("floorplan").dataset.state).toBe("cancelled");
     expect(text(stage("floorplan").querySelector(".pl-chip"))).toBe("Cancelled");
@@ -614,7 +642,7 @@ describe("a run in progress", () => {
     await click(button("Start now"));
     expect(vi.mocked(api.startJobNow).mock.calls).toEqual([[COUNTER_BUILD]]);
     // Nothing is lost with it, so taking it out of the line asks no question.
-    await click(button("Cancel run"));
+    await click(button("Stop"));
     expect(openQuestion()).toBeNull();
     expect(api.cancelPipeline).toHaveBeenCalledTimes(1);
 
@@ -632,10 +660,142 @@ describe("a run in progress", () => {
     vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running", buildJobId: null })] });
     vi.mocked(api.getPipeline).mockResolvedValue(early);
     await mount();
-    await click(button("Cancel run"));
-    expect(openQuestion()).toMatchObject({ title: "Stop the run?", message: expect.stringContaining("Its result is lost") });
+    await click(button("Stop"));
+    expect(openQuestion()).toMatchObject({ title: "Stop the simulation?", message: expect.stringMatching(/Its result is lost and it cannot go on from here\. The chip build after it does not start\.$/) });
     await act(async () => answer("no"));
     expect(api.cancelPipeline).not.toHaveBeenCalled();
+  });
+
+  it("lists each test of a project with several of them, and its Stop says the tests", async () => {
+    const several = { ...project, descriptor: { ...project.descriptor, simulation: { ...project.descriptor.simulation!, moreTests: [{ name: "Reset", top: "reset_tb" }, { name: "Long", top: "long_tb" }] } } } as PipelinePanelProps["project"];
+    const early: PipelineRecord = { ...inFlight("lint"), jobs: { simulation: "sim-2", build: null }, buildStatus: null, manifest: manifest("running", { phase: "simulation", asicJobId: null, simulationJobId: "sim-2" }) };
+    early.stages = early.stages.map(stage => stage.id !== "simulation" ? stage : { ...stage, state: "running", detail: "Test 2 of 3 is running: Reset.", jobId: "sim-2",
+      tests: [{ name: "Counts up", state: "passed", detail: "The test said: all good.", jobId: "sim-1" }, { name: "Reset", state: "running", detail: "", jobId: "sim-2" }, { name: "Long", state: "not_run", detail: "It waits for its turn.", jobId: null }] });
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running", buildJobId: null, simulationJobId: "sim-2" })] });
+    vi.mocked(api.getPipeline).mockResolvedValue(early);
+    vi.mocked(api.cancelPipeline).mockResolvedValue(manifest("running"));
+    await mount({ project: several });
+    if (!stage("simulation").querySelector(".pl-stage-body")) await click(toggle("simulation"));
+    expect([...stage("simulation").querySelectorAll(".pl-checks li")].map(line => [...line.querySelectorAll(".ui-chip, strong, .pl-check-detail")].map(text))).toEqual([
+      ["Passed", "Counts up", "The test said: all good."], ["Running", "Reset"], ["Not run", "Long", "It waits for its turn."]]);
+    expect(button("Stop").title).toBe("Stop the tests");
+    await click(button("Stop"));
+    expect(openQuestion()).toMatchObject({ title: "Stop the tests?", message: expect.stringMatching(/^They have run for .*The others can be run later\. The chip build after it does not start\.$/) });
+    await act(async () => answer("yes")); await settle();
+    expect(api.cancelPipeline).toHaveBeenCalledWith(PIPELINE_ID);
+    expect(host().querySelector(".pl-options label")!.textContent).toBe("Run all tests first");
+    expect(text(host().querySelector(".pl-controls"))).not.toMatch(/the simulation/);
+  });
+
+  it("stops the tests that a person began, also before their first run is there", async () => {
+    const several = { ...project, descriptor: { ...project.descriptor, simulation: { ...project.descriptor.simulation!, moreTests: [{ name: "Reset", top: "reset_tb" }] } } } as PipelinePanelProps["project"];
+    const begun = new Date(Date.now() - 5 * 60_000).toISOString(), testList = { id: "tl-1", createdAt: begun };
+    // The record names the run from before: the first of the new ones is still being made.
+    const early: PipelineRecord = { ...inFlight("lint"), id: "sim-old", source: "simulation", createdAt: "2026-11-01T00:00:00Z", jobs: { simulation: "sim-old", build: null }, buildStatus: null, manifest: null, testList };
+    early.stages = early.stages.map(stage => stage.id !== "simulation" ? stage : { ...stage, state: "running", detail: "Test 1 of 2 is running: Counts up.", jobId: null,
+      tests: [{ name: "Counts up", state: "running", detail: "It is starting.", jobId: null }, { name: "Reset", state: "not_run", detail: "It waits for its turn.", jobId: null }] });
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [] });
+    vi.mocked(api.getPipeline).mockResolvedValue(early);
+    vi.mocked(api.cancelTests).mockResolvedValue(null);
+    await mount({ project: several });
+    await click(button("Stop"));
+    expect(openQuestion()).toMatchObject({ title: "Stop the tests?", message: "They have run for 5 minutes. The tests that have ended keep their results. The others can be run later." });
+    await act(async () => answer("yes")); await settle();
+    expect(vi.mocked(api.cancelTests).mock.calls).toEqual([["tl-1"]]);
+    expect([vi.mocked(api.cancelJob).mock.calls, vi.mocked(api.cancelPipeline).mock.calls]).toEqual([[], []]);
+    expect(text(host().querySelector('[role="status"]'))).toBe("Stopping the tests…");
+  });
+
+  it("stops a build of the big button too, as the job that it is, and names a timing check", async () => {
+    const going: PipelineRecord = { ...inFlight("synthesis"), id: COUNTER_BUILD, source: "build", manifest: null, buildStatus: "running" };
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(COUNTER_BUILD, { status: "running" })] });
+    vi.mocked(api.getPipeline).mockResolvedValue(going);
+    vi.mocked(api.cancelJob).mockResolvedValue({} as never);
+    await mount();
+    await click(button("Stop"));
+    expect(openQuestion()?.title).toBe("Stop the chip build?");
+    await act(async () => answer("no"));
+    expect(api.cancelJob).not.toHaveBeenCalled();
+    await mount({ runs: [{ id: COUNTER_BUILD, kind: "asic_flow", status: "running", toStep: "OpenROAD.STAPrePNR" }] });
+    await click(button("Stop"));
+    expect(openQuestion()?.title).toBe("Stop the timing check?");
+    await act(async () => answer("yes"));
+    await settle();
+    expect(vi.mocked(api.cancelJob).mock.calls).toEqual([[COUNTER_BUILD]]);
+    expect(api.cancelPipeline).not.toHaveBeenCalled();
+    expect(button(/Stopping/).disabled).toBe(true);
+    expect(text(host().querySelector('[role="status"]'))).toBe("Stopping the timing check…");
+  });
+
+  it("calls a finished timing check a timing check, not a chip build that stayed incomplete", async () => {
+    // The button "Check the timing" writes no manifest: the step it stopped after stands in the window's list of runs.
+    const record: PipelineRecord = { ...counter(), id: COUNTER_BUILD, source: "build", manifest: null, status: "incomplete", buildStatus: "succeeded", jobs: { simulation: null, build: COUNTER_BUILD } };
+    record.outcomes = record.outcomes.map(item => item.id === "build" ? { ...item, state: "not_run" as const, detail: "Stopped early." } : item);
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(COUNTER_BUILD, { partial: true })] });
+    vi.mocked(api.getPipeline).mockResolvedValue(record);
+    const runs = (toStep: string) => [{ id: COUNTER_BUILD, kind: "asic_flow", status: "succeeded", toStep }] as unknown as NonNullable<PipelinePanelProps["runs"]>;
+    await mount({ runs: runs("OpenROAD.STAPrePNR") }); await settle();
+    const summary = () => host().querySelector(".pl-summary")!;
+    expect(text(summary().querySelector(".pl-chip-big"))).toBe("Finished");
+    expect(text(summary())).toContain("Timing check"); expect(text(summary())).not.toMatch(/ASIC build|Incomplete/);
+    expect(await textWithInfo(summary().querySelector(":scope > p.pl-muted"))).toContain("It is an estimate, not a chip.");
+    expect(host().querySelector(".pl-banner")).toBeNull();
+    await mount({ runs: runs("OpenROAD.Floorplan") }); // any other step: a part of a chip build
+    expect(text(summary())).toContain("ASIC build"); expect(text(summary().querySelector(".pl-chip-big"))).toBe("Incomplete");
+    expect(text(host().querySelector(".pl-banner"))).toContain("Partial run.");
+  });
+
+  it.each([["goes on", "running", "running"], ["waits in line", "running", "queued"], ["was stopped", "cancelled", "cancelled"], ["failed", "failed", "failed"], ["is out of date", "stale", "succeeded"]] as const)("does not call a timing check that %s a part of a build", async (_state, status, buildStatus) => {
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(COUNTER_BUILD, { status: buildStatus, partial: buildStatus === "succeeded" })] });
+    vi.mocked(api.getPipeline).mockResolvedValue({ ...counter(), id: COUNTER_BUILD, source: "build", manifest: null, status, buildStatus, stale: status === "stale" ? "files changed since" : null, jobs: { simulation: null, build: COUNTER_BUILD } });
+    const runs = (toStep: string) => [{ id: COUNTER_BUILD, kind: "asic_flow", status: buildStatus, toStep }] as unknown as NonNullable<PipelinePanelProps["runs"]>;
+    const summary = () => text(host().querySelector(".pl-summary"));
+    await mount({ runs: runs("OpenROAD.STAPrePNR") }); await settle();
+    expect(summary()).toContain("Timing check"); expect(summary()).not.toMatch(/Partial run|complete build/);
+    if (status === "stale") expect(summary()).toContain("Out of date (files changed since).");
+    // The later stages read "Waiting" until it ends, and nothing else says that they never come.
+    const ends = "It makes the gates and times them, then it ends. The stages of the layout do not run.";
+    if (status === "running") { expect(summary()).toContain(ends); expect(summary()).not.toContain("A run is in progress."); } else expect(summary()).not.toContain(ends);
+    if (buildStatus === "queued") expect(summary()).toContain(`It starts by itself when the build before it has ended. ${ends}`);
+    await mount({ runs: runs("OpenROAD.Floorplan") }); // any other step: a part of a chip build
+    expect(summary()).toContain("Partial run"); expect(summary()).not.toContain(ends);
+  });
+
+  it("knows a timing check that the window's list of runs has not any more", async () => {
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(COUNTER_BUILD, { partial: true, toStep: "OpenROAD.STAPrePNR" })] });
+    vi.mocked(api.getPipeline).mockResolvedValue({ ...counter(), id: COUNTER_BUILD, source: "build", manifest: null, status: "incomplete", buildStatus: "succeeded", jobs: { simulation: null, build: COUNTER_BUILD } });
+    await mount({ runs: [] });
+    expect(text(host().querySelector(".pl-summary"))).toContain("Timing check");
+    expect(host().querySelector(".pl-banner")).toBeNull();
+  });
+
+  it("says why a timing check of the Run options ended, and nothing about a partial build", async () => {
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "failed" })] });
+    vi.mocked(api.getPipeline).mockResolvedValue({ ...counter(), id: PIPELINE_ID, source: "pipeline", status: "failed", manifest: manifest("failed", { error: "LibreLane exited with code 2", options: { simulate: true, toStep: "OpenROAD.STAPrePNR" } }) });
+    await mount();
+    expect([...host().querySelectorAll(".pl-banner")].map(text)).toEqual(["Why the run ended. LibreLane exited with code 2"]);
+    expect(text(host().querySelector(".pl-summary .pl-meta"))).toContain("Timing check");
+  });
+
+  it("stops the build that goes on while an older one is on screen, and knows that it was stopped somewhere else", async () => {
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run("asic-new", { status: "running" }), run(COUNTER_BUILD)] });
+    vi.mocked(api.getPipeline).mockImplementation(async (_path, id) => id === "asic-new" ? { ...inFlight("cts"), id: "asic-new", source: "build", manifest: null, buildStatus: "running", jobs: { simulation: null, build: "asic-new" } } : counter());
+    vi.mocked(api.cancelJob).mockResolvedValue({} as never);
+    await mount(); await settle();
+    await choose(field("Run"), COUNTER_BUILD); await settle();
+    await click(button("Stop"));
+    await act(async () => answer("yes"));
+    expect(vi.mocked(api.cancelJob).mock.calls).toEqual([["asic-new"]]);
+    await act(async () => root!.unmount()); root = null; document.body.innerHTML = "";
+    await mount({ runs: [{ id: "asic-new", kind: "asic_flow", status: "running", stopping: true }] }); await settle();
+    expect(button(/Stopping/).disabled).toBe(true);
+    expect(button("Stop")).toBeUndefined();
+  });
+
+  it("offers no Stop when nothing runs", async () => {
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(COUNTER_BUILD)] });
+    await mount();
+    expect(button("Stop")).toBeUndefined();
   });
 
   it("shows the cancel error instead of pretending the run stopped", async () => {
@@ -643,11 +803,11 @@ describe("a run in progress", () => {
     vi.mocked(api.getPipeline).mockResolvedValue(inFlight("cts"));
     vi.mocked(api.cancelPipeline).mockRejectedValue(new Error("No active pipeline run with that id"));
     await mount();
-    await click(button("Cancel run"));
+    await click(button("Stop"));
     await act(async () => answer("yes")); // a run of more than a minute asks once
     await settle();
-    expect(text(host().querySelector('[role="alert"]'))).toContain("Could not cancel the run. No active pipeline run with that id");
-    expect(button("Cancel run").disabled).toBe(false);
+    expect(text(host().querySelector('[role="alert"]'))).toContain("Could not stop the chip build. No active pipeline run with that id");
+    expect(button("Stop").disabled).toBe(false);
   });
 
   it("follows a pipeline run that is already going when the panel opens", async () => {
@@ -724,6 +884,7 @@ describe("reopening a past run", () => {
     const runs = [run(TIMING_BUILD, { createdAt: newer, status: "failed" }),
       run("pl-bbbbbbbbbbbb", { createdAt: older, source: "pipeline", status: "succeeded", partial: true }),
       run(COUNTER_BUILD, { createdAt: older })];
+    const check = run("asic-cccccccccccc", { createdAt: older, status: "succeeded", partial: true });
     vi.mocked(api.listPipelines).mockResolvedValue({ runs });
     vi.mocked(api.getPipeline).mockImplementation(async (_path, id) => id === COUNTER_BUILD ? counter() : timing());
     await mount();
@@ -743,6 +904,11 @@ describe("reopening a past run", () => {
     await choose(field("Run"), "latest");
     await settle();
     expect(stage("timing").dataset.state).toBe("failed");
+    // A timing check is not a part of a build: the window's list of runs knows the step, also when the service does not say it here.
+    vi.mocked(api.listPipelines).mockResolvedValue({ runs: [check, ...runs] });
+    await mount({ runs: [{ id: check.id, kind: "asic_flow", status: "succeeded", toStep: "OpenROAD.STAPrePNR" }] });
+    await click(host().querySelector('[aria-label="Refresh the run record"]')!); await settle();
+    expect([...field("Run").options].map(option => option.textContent)[1]).toBe("11 Oct 22:05 · timing check · succeeded");
   });
 
   it("says a partial run that is still going will stop, not that it has stopped", async () => {
@@ -1142,7 +1308,7 @@ describe("watching a run that logs many lines a second (UI-01, R7)", () => {
     expect(api.getPipeline).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps Run off and Cancel on between the start's answer and the first read of the new run", async () => {
+  it("keeps Run off and Stop on between the start's answer and the first read of the new run", async () => {
     const gate = deferred<PipelineRecord>();
     vi.mocked(api.startPipeline).mockResolvedValue(manifest("running"));
     vi.mocked(api.getPipeline).mockImplementation(async (_path, id) => id === PIPELINE_ID ? gate.promise : emptyRecord());
@@ -1151,12 +1317,12 @@ describe("watching a run that logs many lines a second (UI-01, R7)", () => {
     await settle();
     expect(api.getPipeline).toHaveBeenLastCalledWith(project.descriptorPath, PIPELINE_ID); // that read has not answered
     expect(button("Run RTL to GDS").disabled).toBe(true); // a second press would only earn a 409
-    expect(button("Cancel run")).toBeTruthy();
+    expect(button("Stop")).toBeTruthy();
     await act(async () => { gate.resolve(inFlight("synthesis")); });
     await settle();
     expect(stage("synthesis").dataset.state).toBe("running");
     expect(button("Run RTL to GDS").disabled).toBe(true);
-    expect(button("Cancel run")).toBeTruthy();
+    expect(button("Stop")).toBeTruthy();
   });
 
   it("never reads twice at once: a slow read is applied, not superseded by every tick after it", async () => {
@@ -1205,8 +1371,8 @@ describe("starting from the editor (UI-02)", () => {
   });
 });
 
-describe("cancelling (UI-05)", () => {
-  it("says 'Cancelling' only for the run Cancel was pressed for, never for the next one", async () => {
+describe("stopping (UI-05)", () => {
+  it("says 'Stopping' only for the run Stop was pressed for, never for the next one", async () => {
     vi.useFakeTimers();
     const second = "pl-ba9876543210";
     vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "running" }), run(COUNTER_BUILD)] });
@@ -1216,16 +1382,16 @@ describe("cancelling (UI-05)", () => {
     await choose(field("Run"), COUNTER_BUILD); // an older run is on screen while the pipeline run goes on
     await tick(0);
     expect(stage("synthesis").dataset.state).toBe("passed");
-    await click(button("Cancel run"));
+    await click(button("Stop"));
     await act(async () => answer("yes")); // a run of more than a minute asks once
     expect(api.cancelPipeline).toHaveBeenCalledWith(PIPELINE_ID);
-    expect(liveText()).toBe("Cancelling the run…");
+    expect(liveText()).toBe("Stopping the chip build…");
     // the run ends; the record on screen was never the live one
     vi.mocked(api.listPipelines).mockResolvedValue({ runs: [run(PIPELINE_ID, { source: "pipeline", status: "cancelled" }), run(COUNTER_BUILD)] });
     await tick(1500);
-    expect(liveText()).not.toContain("Cancelling");
-    expect(host().textContent).not.toContain("Cancel run");
-    // the next run starts: its Cancel is a working button, not a stuck "Cancelling…"
+    expect(liveText()).not.toContain("Stopping");
+    expect(button("Stop")).toBeUndefined();
+    // the next run starts: its Stop is a working button, not a stuck "Stopping…"
     const next = inFlight("floorplan");
     next.id = second; next.manifest = manifest("running", { id: second });
     vi.mocked(api.startPipeline).mockResolvedValue(manifest("running", { id: second }));
@@ -1233,9 +1399,9 @@ describe("cancelling (UI-05)", () => {
     vi.mocked(api.getPipeline).mockImplementation(async (_path, id) => id === second ? next : counter());
     await click(button("Run RTL to GDS"));
     await tick(0);
-    const cancel = button("Cancel run");
-    expect(cancel).toBeTruthy();
-    expect(cancel.disabled).toBe(false);
+    const stop = button("Stop");
+    expect(stop).toBeTruthy();
+    expect(stop.disabled).toBe(false);
     expect(liveText()).toBe("Running: Floorplan & power grid.");
   });
 });

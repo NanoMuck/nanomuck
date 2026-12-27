@@ -29,12 +29,14 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from nanomuckd.adapters.digital import quote
-from nanomuckd.adapters.verilator import SimulationFailed
+from nanomuckd.adapters.verilator import SimulationFailed, failed
 from nanomuckd.hdl import dependencies
 from nanomuckd.models import Job, JobArtifact, ProjectInfo, ToolStatus
+from nanomuckd.module_parameters import not_yet, refusal
 from nanomuckd.projects import ProjectError, ProjectService
-from nanomuckd.runtime.base import RuntimeUnavailable
+from nanomuckd.runtime.base import RuntimeUnavailable, stops_with_run
 from nanomuckd.script_runner import relabel_run
+from nanomuckd.tool_ready import tool_status
 
 TARGETS = ("generic", "ice40", "xc7")
 MAX_LOG_LINES = 20000
@@ -264,13 +266,7 @@ class SynthStatsAdapter:
         self.runtime, self.projects, self.target = runtime, projects, target
 
     async def probe(self) -> ToolStatus:
-        version = await self.runtime.tool_version("yosys")
-        return ToolStatus(
-            name="yosys",
-            available=bool(version),
-            version=version,
-            detail="Yosys is ready." if version else "Yosys is unavailable in the runtime.",
-        )
+        return await tool_status(self.runtime, "yosys", "Yosys is ready.")
 
     def script(self, project: ProjectInfo, target: str, output: str) -> tuple[str, dict, dict]:
         """The Yosys script, the defines it uses and the SHA-256 of every input file."""
@@ -304,11 +300,14 @@ class SynthStatsAdapter:
             if not self.projects._inside_root(project.root, name).is_file():  # noqa: SLF001
                 raise SimulationFailed(f"Missing digital input: {name}")
             hashes[name] = self.projects.file_sha256(project.root, name)
+        if wrong := refusal(project, self.projects) or not_yet(project, "estimate"):
+            raise failed("Nothing was started", wrong)
         read = " ".join(["read_verilog -sv", *arguments, *(quote(path) for path in sources)])
         script = (f"{read}\nhierarchy -check -top {top}\n{SYNTH_COMMAND[target].format(top=top)}\n"
                   f"tee -q -o {quote(output)} stat -json\n")
         return script, dict(sorted((design.get("defines") or {}).items())), hashes
 
+    @stops_with_run
     async def run(self, job: Job, project: ProjectInfo, cancel: asyncio.Event,
                   on_stage, on_log) -> list[JobArtifact]:
         target = self.target

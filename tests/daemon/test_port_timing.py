@@ -99,6 +99,21 @@ def test_clocks_are_found_below_the_top_and_a_reset_is_none(tmp_path: Path) -> N
     assert "# Clocks too. Write a create_clock line for each by hand:\n#   fast_i" in seen["sdc"]
 
 
+@pytest.mark.parametrize("body", [
+    "always @(posedge rst or posedge ck) q <= rst ? 1'b0 : d;",
+    "always @(posedge rst or posedge ck) begin q <= d; if (rst) q <= 0; end stage u(.ck(ck));",
+    "always_ff @(posedge set or posedge ck) begin : p begin q <= d; end if (set) q <= 1; end",
+    "always @(posedge ck, posedge rst) if (rst) q <= 0; else q <= d;",
+    "always @(negedge load_n or negedge ck) if (~load_n) q <= d; else q <= q;"])
+def test_the_clock_of_a_register_with_a_reset_is_found_in_any_order(tmp_path: Path, body) -> None:
+    """The first name counted when no `if` followed at once: the reset was a clock too."""
+    _, project = make(tmp_path, f"""module cpu (input clk, input rst, input set, input load_n,
+      input ck, input d, output reg q);
+      {body}
+    endmodule""")
+    assert look(project)["clocks"] == ["clk", "ck"]
+
+
 def test_the_text_has_every_time_and_the_safety_margins_of_the_flow() -> None:
     ports = {"clk": {"direction": "input"}, "din": {"direction": "input", "width": 16},
              "dout": {"direction": "output", "width": 16}, "go": {"direction": "input"},

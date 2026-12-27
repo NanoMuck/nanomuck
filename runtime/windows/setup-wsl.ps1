@@ -259,7 +259,7 @@ try {
         if (-not $Location) { throw "Choose a folder for the Linux disk, then choose Resume setup." }
         # Only here, where WSL works and has said that the environment is missing: without WSL nobody knows.
         if (@(Get-ChildItem -Force -LiteralPath $Location).Count -gt 0) {
-            throw "The folder $Location is not empty and the NanoMuck Linux environment is not installed there. Choose an empty folder, then choose Resume setup."
+            throw "The folder $Location is not empty and the NanoMuck Linux environment is not installed there. Leave it as it is, choose a new folder, then choose Resume setup."
         }
         if (-not $Updated) {
             # The two options below came with a later WSL. Its own help says whether this one has them.

@@ -1,4 +1,7 @@
+import type { PdkNode } from "../types";
 import type { Point } from "./schematicParts";
+import { pdkTitle } from "./gdsView";
+import { FET_PROCESSES, fetOf } from "./transistors";
 
 /** A word of an entry and its place in the file; for a text in braces the place between them. */
 interface Word { start: number; end: number; text: string; braced: boolean }
@@ -36,9 +39,9 @@ function entryAt(source: string, start: number, line: number): Entry | null {
 
 const VALUE = /([A-Za-z_]\w*)=("(?:\\[\s\S]|[^"\\])*"|\S*)/g; // an empty value counts too: `value= m=1` and `value=""`
 function properties(raw: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const [, name, value] of plain(raw).matchAll(VALUE)) if (!(name in result)) result[name] = /^".*"$/s.test(value) ? plain(value.slice(1, -1)) : value;
-  return result;
+  const result = new Map<string, string>(); // any name can stand there, also "constructor"
+  for (const [, name, value] of plain(raw).matchAll(VALUE)) if (!result.has(name)) result.set(name, /^".*"$/s.test(value) ? plain(value.slice(1, -1)) : value);
+  return Object.fromEntries(result);
 }
 
 /** All that stands in an Xschem file, also what is written over several lines. */
@@ -83,13 +86,22 @@ export const wireTo = (wire: SheetWire, a: Point, b: Point): Edit[] =>
 
 const spelled = (value: string) => /[\s"\\]|^$/.test(value) ? `"${value.replace(/["\\]/g, "\\$&")}"` : value;
 const inFile = (text: string) => text.replace(/[{}\\]/g, "\\$&");
-export function propertyTo(part: SheetPart, name: string, value: string): Edit {
-  const { start, end, text } = part.words.at(-1)!;
-  const old = [...plain(text).matchAll(VALUE)].find((match) => match[1] === name);
-  if (!old) return [end, end, `${text && !/\s$/.test(text) ? " " : ""}${name}=${inFile(spelled(value))}`];
+/** Where a property stands in the file: its name, its value and its end. */
+function propertyAt(part: SheetPart, name: string): { from: number; value: number; end: number } | null {
+  const { start, text } = part.words.at(-1)!, old = [...plain(text).matchAll(VALUE)].find((match) => match[1] === name);
+  if (!old) return null;
   // The place was counted without the backslashes of the file: count them in again.
-  const letters = [...text.matchAll(/\\[\s\S]|[\s\S]/g)], from = old.index + name.length + 1, place = (index: number) => start + (letters[index]?.index ?? text.length);
-  return [place(from), place(from + old[2].length), inFile(spelled(value))];
+  const letters = [...text.matchAll(/\\[\s\S]|[\s\S]/g)], value = old.index + name.length + 1, place = (index: number) => start + (letters[index]?.index ?? text.length);
+  return { from: place(old.index), value: place(value), end: place(value + old[2].length) };
+}
+export function propertyTo(part: SheetPart, name: string, value: string): Edit {
+  const { end, text } = part.words.at(-1)!, at = propertyAt(part, name);
+  return at ? [at.value, at.end, inFile(spelled(value))] : [end, end, `${text && !/\s$/.test(text) ? " " : ""}${name}=${inFile(spelled(value))}`];
+}
+/** A property and the space before it go. */
+export function propertyOut(part: SheetPart, name: string): Edit[] {
+  const { start, text } = part.words.at(-1)!, at = propertyAt(part, name);
+  return at ? [[start + text.slice(0, at.from - start).trimEnd().length, at.end, ""]] : [];
 }
 
 /** New entries stand at the end of the file and end their lines as the file does. */
@@ -117,11 +129,14 @@ export const ONE_PIN = ["gnd", "vdd", "lab_pin", "lab_wire", "ipin", "opin", "io
 const NO_PIN = ["title", "title-2", "title-3", "code", "code_shown", "netlist", "netlist_not_shown", "netlist_at_end", "simulator_commands", "simulator_commands_shown", "launcher"];
 const knownPart = (symbol: string) => [...TWO_PINS, ...ONE_PIN, ...NO_PIN].includes(kind(symbol));
 
-/** Why this program only shows a sheet and does not change it, or null. The connections of a part whose pins it does not know would be lost. */
-export function onlyShown({ components, unread }: Sheet): string | null {
+/** Why this program only shows a sheet and does not change it, or null. The connections of a part whose pins it does not know would be lost.
+ *  `pdk`: the process of the project, whose transistors it knows. */
+export function onlyShown({ components, unread }: Sheet, pdk?: PdkNode | null): string | null {
   if (unread !== null) return `Line ${unread} of this file is nothing that NanoMuck knows from an Xschem file, so it shows the rest and changes nothing.`;
-  const unknown = [...new Set(components.filter(({ symbol }) => !knownPart(symbol)).map(({ symbol }) => symbolName(symbol)))];
+  const others = components.filter((part) => !knownPart(part.symbol)), its = FET_PROCESSES.find((one) => one !== pdk && others.every((part) => fetOf(part, one)));
+  const unknown = [...new Set(others.filter((part) => !fetOf(part, pdk)).map((part) => `${symbolName(part.symbol)}${fetOf({ ...part, rotation: 0 }, pdk) ? " (turned)" : ""}`))];
   if (!unknown.length) return null;
+  if (its) return `This sheet has transistors of ${pdkTitle(its)}${pdk ? `, but the project uses ${pdkTitle(pdk)}. To change the sheet here, both must be the same: the process stands in` : ". To change them here, choose this process in"} Project settings, Analog simulation.`;
   const names = unknown.length > 3 ? `${unknown.slice(0, 3).join(", ")} and ${unknown.length - 3} more` : unknown.length > 1 ? `${unknown.slice(0, -1).join(", ")} and ${unknown.at(-1)}` : unknown[0];
   return `This sheet has parts that only Xschem can draw and change: ${names}. Here each is a box with its name, and a wire can end just before it.`;
 }

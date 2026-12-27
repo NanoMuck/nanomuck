@@ -38,7 +38,7 @@ export class InferenceRequestError extends Error {
 }
 
 async function fetchFrom(path: string, init?: RequestInit): Promise<Response> {
-  try { return await countStart(init, () => fetch(`${HTTP_BASE}${path}`, init)); }
+  try { return await countStart(init, () => fetch(`${HTTP_BASE}${path}`, init), path); }
   catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new InferenceRequestError(connectionFailure(HTTP_BASE, !["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase())), null, { cause: error });

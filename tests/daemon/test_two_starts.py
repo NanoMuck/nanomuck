@@ -11,6 +11,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from nanomuckd import app as service
+from nanomuckd.adapters.librelane import STAGES
+from nanomuckd.events import EventHub
+from nanomuckd.jobs import FlowJobManager
+from nanomuckd.jobs.build_slot import BuildSlot
+from nanomuckd.models import FlowAdapterStatus
 
 READY = SimpleNamespace(available=True, version="3.0.14", detail="", toolAvailable=True)
 
@@ -103,3 +108,69 @@ async def test_another_project_is_not_held(press, tmp_path: Path) -> None:
     answers = await asyncio.gather(press(), press(descriptorPath=other.descriptorPath))
     assert [one.status_code for one in answers] == [202, 202]
 
+
+async def test_a_build_that_was_stopped_is_not_under_way(press, monkeypatch) -> None:
+    """After Stop a build copies its finished steps, which can take minutes. The next one waits in
+    line behind it, and nothing says that the chip is being built already."""
+    first = (await press()).json()["id"]
+    said = (await press()).json()["detail"]
+    assert (said["code"], said["job"]) == ("already_building", first)
+    service.flow_jobs._cancel[first].set()  # noqa: SLF001
+    assert service.flow_jobs.get(first).status in {"queued", "running"}
+    again = await press()
+    assert again.status_code == 202, again.text
+    assert (await press()).json()["detail"]["job"] == again.json()["id"]
+
+
+async def test_the_next_build_waits_until_the_stopped_one_has_copied_its_steps(
+        tmp_path: Path) -> None:
+    """Two builds at once would use up the memory of the PC, also when one of them was stopped."""
+    copied, ran = asyncio.Event(), []
+
+    class Tool:
+        id = "tool"
+
+        async def probe(self, pdk: str, scl: str) -> FlowAdapterStatus:
+            return FlowAdapterStatus(id="tool", name="Tool", available=True, toolAvailable=True,
+                                     pdkAvailable=True, version="test", detail="", pdk=pdk,
+                                     scl=scl, pdkRoot="/pdk")
+
+        async def run(self, job, project, cancel, on_stage, on_log) -> None:
+            ran.append(job.id)
+            await cancel.wait()
+            await copied.wait()
+
+    async def until(what) -> None:
+        for _ in range(400):
+            if what():
+                return
+            await asyncio.sleep(0.01)
+        raise AssertionError("it did not happen")
+
+    manager = FlowJobManager(Tool(), EventHub(), service.projects, STAGES)
+    manager.slot, project = BuildSlot(), made(tmp_path, "Line")
+    first = await manager.create(project)
+    await until(lambda: ran == [first.id])
+    await manager.cancel(first.id)
+    second = await manager.create(project)
+    await until(lambda: manager.get(second.id).logs)
+    await asyncio.sleep(0.1)
+    assert manager.stopping() == {first.id} and manager.get(second.id).status == "queued"
+    assert ran == [first.id]
+    copied.set()
+    await until(lambda: ran == [first.id, second.id])
+    await manager.cancel(second.id)
+    await asyncio.wait_for(manager.wait(second.id), 10)
+
+
+def test_the_frame_page_knows_that_its_build_was_stopped(tmp_path: Path, monkeypatch) -> None:
+    client = TestClient(service.app)
+    project = client.post("/api/v1/projects", json={
+        "parentPath": str(tmp_path), "name": "Frame", "template": "ws-chip"}).json()
+    monkeypatch.setattr("nanomuckd.guide.wafer_space_build", lambda *_: {
+        "state": "running", "job": "asic-1", "status": "running"})
+    ask = lambda: client.get("/api/v1/targets/waferspace", params={  # noqa: E731
+        "descriptorPath": project["descriptorPath"]}).json()["build"]
+    assert ask()["stopping"] is False
+    monkeypatch.setattr(service.flow_jobs, "stopping", lambda: {"asic-1"})
+    assert ask()["stopping"] is True

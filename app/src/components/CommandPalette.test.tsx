@@ -194,6 +194,17 @@ describe("choosing a row", () => {
     expect(onClose).toHaveBeenCalledOnce();
     expect(setUp).toHaveBeenCalledOnce();
   });
+  it("a missing chip build offers its settings, and only where that is what is missing", async () => {
+    vi.useFakeTimers();
+    const setUp = vi.fn(), offered = () => [...document.querySelectorAll("button")].find(item => item.textContent === "Set up the chip build");
+    const onClose = await mount([row("Build ASIC", { enabled: false, reason: REASON.asic }), row("Digital ASIC build", { id: "project.chip-build", run: setUp }), row("Zoom", { enabled: false, reason: REASON.output })]);
+    await press("Enter");
+    expect(status()).toBe(`Cannot run now: ${REASON.asic}`);
+    await act(async () => { offered()!.click(); vi.runAllTimers(); });
+    expect([onClose.mock.calls.length, setUp.mock.calls.length]).toEqual([1, 1]);
+    await press("ArrowDown"); await press("ArrowDown"); await press("Enter");
+    expect(status()).toBe(`Cannot run now: ${REASON.output}`); expect(offered()).toBeUndefined();
+  });
   it("a sentence stands once", async () => {
     await mount([row("Split current output", { enabled: false, description: REASON.output, reason: REASON.output }), row("Build", { enabled: false, description: "Makes the chip.", reason: "Busy." })]);
     expect(rows()[0]!.textContent!.split(REASON.output)).toHaveLength(2);

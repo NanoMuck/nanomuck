@@ -569,7 +569,8 @@ def test_the_timing_after_layout_of_the_newest_build_stands_alone(timed):
     assert setup == {
         "report": slow.relative_to(root).as_posix(), "corner": "max_ss_125C_4v50", "line": 8,
         "startpoint": "count[1] (rising edge-triggered flip-flop clocked by clk)",
-        "endpoint": "q[1] (output port clocked by clk)", "nets": ["count[1]"], "slackNs": 0.655461}
+        "endpoint": "q[1] (output port clocked by clk)", "nets": ["count[1]"], "slackNs": 0.655461,
+        "from": "count[1]", "to": "the output q[1]"}
     assert hold["slackNs"] == -0.25 and hold["corner"] == "min_ff_n40C_5v50"
     assert answer["build"] == {"id": "asic-999", "createdAt": "2026-12-21T10:00:00Z",
                                "status": "succeeded", "current": True, "changed": None,

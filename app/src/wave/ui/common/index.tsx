@@ -90,25 +90,28 @@ export function FileTools(props: { integration: Tools; host: CommandHost; run(co
   );
 }
 
-/** The banner of a focus request and the chips about the saved view. */
-export function Notices({ integration }: { integration: Shown }) {
-  const { banner, chip, missingText, missing } = integration;
-  if (banner === null && chip === null && missingText === null) return null;
+/** The banner of a focus request. */
+export function Notices({ integration }: { integration: Pick<Shown, "banner" | "dismissBanner"> }) {
+  if (integration.banner === null) return null;
   return (
-    <div className="wave-notices">
-      {banner !== null ? (
-        <div className="wave-banner" role="status">
-          <span className="wave-banner-text">{banner}</span>
-          <button type="button" className="wave-tool" onClick={integration.dismissBanner}>{S.focus.dismiss}</button>
-        </div>
-      ) : null}
-      {chip !== null ? <span className="wave-chip" role="status" data-chip={chip}>{S.view[chip]}</span> : null}
+    <div className="wave-banner" role="status">
+      <span className="wave-banner-text">{integration.banner}</span>
+      <button type="button" className="wave-tool" onClick={integration.dismissBanner}>{S.focus.dismiss}</button>
+    </div>
+  );
+}
+
+/** What there is to say about the saved view, for a line that is there anyway: a row of its own would take the height from the waves. */
+export function ViewChips({ chip, missing, missingText }: Pick<Shown, "chip" | "missing" | "missingText">) {
+  return (
+    <>
+      {chip !== null ? <span className="wave-chip" role="status" data-chip={chip} title={S.view[chip]}>{S.view[chip]}</span> : null}
       {missingText !== null ? (
         <span className="wave-chip" role="status" data-chip="missing" title={fill(S.view.missingList, { names: missing.slice(0, 20).join(", ") })}>
           {missingText}<span className="wave-sr-only">: {missing.slice(0, 20).join(", ")}</span>
         </span>
       ) : null}
-    </div>
+    </>
   );
 }
 

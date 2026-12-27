@@ -35,7 +35,8 @@ from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.earlier_name import RUN_FOLDER
 from nanomuckd.models import Job, JobArtifact, ProjectInfo, ToolStatus
 from nanomuckd.projects import ProjectError, ProjectService
-from nanomuckd.runtime.base import RuntimeUnavailable
+from nanomuckd.runtime.base import RuntimeUnavailable, stops_with_run
+from nanomuckd.tool_ready import tool_status
 
 DEFAULT_TIMEOUT_SECONDS = 60
 MAX_TIMEOUT_SECONDS = 300
@@ -255,16 +256,10 @@ class ScriptRunner:
         self.max_output_chars = max_output_chars
 
     async def probe(self) -> ToolStatus:
-        version = await self.runtime.tool_version("python3")
-        return ToolStatus(
-            name="python3",
-            available=bool(version),
-            version=version,
-            detail=("Python 3 is ready in the managed runtime."
-                    if version else "python3 is not available in the managed runtime: scripts "
-                                    "cannot run until it is installed."),
-        )
+        return await tool_status(
+            self.runtime, "python3", "Python 3 is ready in the managed runtime.")
 
+    @stops_with_run
     async def run(self, job: Job, project: ProjectInfo, cancel: asyncio.Event,
                   on_stage, on_log) -> list[JobArtifact]:
         request = self.request

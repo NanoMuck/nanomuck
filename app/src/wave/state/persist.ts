@@ -9,6 +9,7 @@ import {
   type ViewRow, type ViewRuns, type ViewSignalRow, type ViewThreshold, type WaveViewState,
 } from "../model/types";
 import { LIMITS } from "../parse/limits";
+import { CURVE_HEIGHTS } from "../view/layout";
 
 export const VIEW_FOLDER = "waveform-views";
 export const VIEW_SUFFIX = ".sbview.json";
@@ -196,6 +197,12 @@ function viewRows(value: unknown, problems: Problems): ViewRow[] {
         if (color !== undefined) row.color = color;
         if (typeof expanded === "boolean") row.expanded = expanded;
         if (names) row.names = names;
+        const curve = own(raw, "curve"), height = finite(own(raw, "height"));
+        if (curve === "steps" || curve === "line") row.curve = curve;
+        if (row.curve || curve === undefined) {
+          if (own(raw, "signed") === true) row.signed = true;
+          if (height !== null) row.height = Math.round(Math.min(CURVE_HEIGHTS[CURVE_HEIGHTS.length - 1]!, Math.max(CURVE_HEIGHTS[0], height)));
+        } else problems.add("rows: an unknown kind of curve was dropped");
         out.push(row);
       } else if (type === "group") {
         if (depth >= MAX_GROUP_DEPTH) { problems.add("rows: groups nested too deeply were dropped"); continue; }

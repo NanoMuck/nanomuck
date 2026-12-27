@@ -2,11 +2,14 @@
 
 import csv
 import json
+import math
+import re
 from pathlib import Path
 
 import pytest
 from nanomuckd.adapters import waveform_checks
 from nanomuckd.adapters.verilator import SimulationFailed
+from nanomuckd.adapters.waveform_checks import measure
 from nanomuckd.models import Job
 
 TRANSIENT = {"type": "transient", "step": "1n", "stop": "10u", "signals": ["v(out)"]}
@@ -207,3 +210,84 @@ async def test_sweeps_may_end_one_step_before_their_stop(run, analysis, last, co
     else:
         with pytest.raises(SimulationFailed, match="The simulation ended at"):
             await run([[0, 0.0], [last, 1.0]], None, analysis, header)
+
+
+# ------------------------------------------------------------------- the frequency of a curve
+
+BEAT = {"name": "Clock", "signal": "v(out)", "from": "0", "to": "10u", "statistic": "frequency"}
+NONE = "no regular beat found (let the run hold at least 5 equal periods, up to its end)"
+
+
+def swing(wave, points: int = 4000) -> list[list[float]]:
+    """A curve over 10 us, from a function of the time."""
+    return [[10e-6 * i / points, wave(10e-6 * i / points)] for i in range(points + 1)]
+
+
+def sine(frequency: float, size: float = 0.9):
+    return lambda t: 0.9 + size * math.sin(2 * math.pi * frequency * t)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("wave", "frequency"), [
+    (sine(1.25e6), 1.25e6),
+    (lambda t: 1.8 * ((t * 2e6) % 1 < 0.2), 2e6),  # a clock that is high for a fifth of the time
+    # Noise of 40 mV on the slow edges crosses the middle many times: it is one edge.
+    (lambda t: sine(5e5)(t) + 0.04 * math.sin(2 * math.pi * 47e6 * t), 5e5),
+    # It starts late and slower than it runs in the end: the last periods count.
+    (lambda t: 0 if t < 2e-6 else sine(5e5)(t) if t < 5e-6 else sine(2e6)(t - 5e-6), 2e6),
+    (lambda t: -0.001 * sine(1e6)(t), 1e6)], ids=["sine", "clock", "noise", "late", "small"])
+async def test_the_frequency_of_a_curve_is_read_from_its_last_periods(run, wave, frequency):
+    await run(swing(wave), [BEAT | {"minimum": frequency * 0.99, "maximum": frequency * 1.01}])
+    [found] = run.report()["checks"]
+    assert found["unit"] == "Hz" and found["value"] == pytest.approx(frequency, rel=0.01)
+
+
+@pytest.mark.asyncio
+async def test_a_frequency_is_written_in_hertz(run):
+    with pytest.raises(SimulationFailed) as failure:
+        await run(swing(sine(1.25e6)), [BEAT | {"minimum": 2e6}])
+    assert str(failure.value) == ("1 of 1 checks failed. Clock: 1.25 MHz is outside at least "
+                                  "2 MHz. Look at the curves and at checks.json.")
+    assert run.log == ["[nanomuck] FAIL Clock: v(out) frequency from 0 s to 10 us: 1.25 MHz, "
+                       "limits at least 2 MHz"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("wave", [
+    lambda t: 0.9,
+    lambda t: 0.9 * (1 - math.exp(-t / 1e-6)),
+    lambda t: 0.9 + 1e-9 * math.sin(2 * math.pi * 1e6 * t),  # the last digits of the simulator
+    lambda t: 1.8 * (int(t * 1e6) in {1, 2, 5, 7}),  # bits, and no clock
+    lambda t: sine(1e6)(t) if t < 6e-6 else 0.9,  # it stopped
+    lambda t: sine(2e5)(t)], ids=["flat", "charging", "digits", "bits", "stopped", "two periods"])
+async def test_a_curve_without_a_beat_is_a_miss_with_its_own_words(run, wave):
+    with pytest.raises(SimulationFailed) as failure:
+        await run(swing(wave), [BEAT | {"minimum": 1}])
+    assert str(failure.value) == (f"1 of 1 checks failed. Clock: {NONE}. "
+                                  "Look at the curves and at checks.json.")
+    [found] = run.report()["checks"]
+    assert (found["value"], found["passed"], found["problem"]) == (None, False, NONE)
+
+
+def test_the_number_of_periods_that_is_asked_for_is_always_enough():
+    """Wherever in its period the curve begins, and whether it is a sine or a clock."""
+    asked = int(re.search(r"at least (\d+) equal", NONE)[1]) * 1e-6
+    axis = [asked * i / 4000 for i in range(4001)]
+    for part in range(40):
+        for wave in (lambda t: math.sin(2 * math.pi * t), lambda t: float(t % 1 < 0.5),
+                     lambda t: float(t % 1 < 0.1), lambda t: float(t % 1 < 0.9), lambda t: t % 1):
+            rows = [[t, wave(t * 1e6 + part / 40)] for t in axis]
+            found = measure({"name": "Clock", "signal": "v(out)", "statistic": "frequency"},
+                            ["time_s", "v(out)"], rows, "transient")
+            assert found["value"] == pytest.approx(1e6, rel=0.01), (part, found.get("problem"))
+
+
+@pytest.mark.asyncio
+async def test_only_a_curve_over_time_has_a_frequency(run):
+    analysis = {"type": "dc", "source": "V1", "start": "0", "stop": "10", "step": "1"}
+    with pytest.raises(SimulationFailed, match="1 of 1 checks failed"):
+        await run([[i, i % 2] for i in range(11)],
+                  [BEAT | {"to": "10", "analysis": "dc", "minimum": 0}], analysis,
+                  ("sweep_V", "v(out)"))
+    assert run.report()["checks"][0]["problem"] == (
+        "only a transient analysis, a curve over time, has a frequency")

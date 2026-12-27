@@ -1,0 +1,10 @@
+/* The parameters of the top module: one line for each, wrapped where the window is narrow. */
+.project-settings .module-parameters ul { display: flex; flex-direction: column; gap: var(--sp-2); margin: var(--sp-2) 0; padding: 0; list-style: none; }
+.project-settings .module-parameters li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); min-width: 0; overflow-wrap: anywhere; }
+.project-settings .module-parameters li > code { min-width: 7rem; }
+.project-settings .module-parameters .parameter-source { min-width: 9rem; color: var(--muted); }
+.project-settings .module-parameters .ui-number { flex: 0 1 9rem; min-width: 0; }
+.project-settings .module-parameters .ui-number input { box-sizing: border-box; width: 100%; padding: var(--sp-1) var(--sp-2); }
+.project-settings .module-parameters li button, .project-settings .module-parameters .parameter-line button { padding: var(--sp-1) var(--sp-2); }
+.project-settings .module-parameters .parameter-line { display: flex; flex-wrap: wrap; align-items: start; gap: var(--sp-1) var(--sp-2); margin: 0 0 var(--sp-2); }
+.project-settings .module-parameters .parameter-line pre { min-width: 0; margin: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); white-space: pre-wrap; overflow-wrap: anywhere; }

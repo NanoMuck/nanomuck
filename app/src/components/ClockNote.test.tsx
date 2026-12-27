@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../../../schemas/project.schema.json";
 import { api } from "../api/client";
+import { withProjectProcess } from "../ide/keptProcess";
 import type { ProcessNode, ProjectInfo } from "../types";
 import { click, mount, typeText } from "../ui/testing";
 import { ClockNote } from "./ClockNote";
@@ -41,13 +42,32 @@ describe("the clock of a part for the chip that is added in the settings", () =>
     await typeText(input("asic.pdk"), "sky130A");
     expect(input("asic.clock.periodNs").value).toBe("30");
   });
+  it("takes the process that the drawing or the layout of the project already uses, with its usual library and period", async () => {
+    const drawn = own(); drawn.descriptor.analog = { engine: "ngspice", pdk: "gf180mcuD", corner: "tt", schematic: "schematic/test.sch", analysis: { type: "transient", step: "5n", stop: "80u", signals: ["v(vin)"] } } as ProjectInfo["descriptor"]["analog"];
+    await settings(drawn); await click(button("Configure Digital ASIC build"));
+    expect([input("asic.pdk").value, input("asic.scl").value, input("asic.clock.periodNs").value]).toEqual(["gf180mcuD", "gf180mcu_fd_sc_mcu7t5v0", "25"]);
+    const kits = { "ihp-sg13g2": ["sg13g2_stdcell"] }, empty = { pdk: "", scl: "" };
+    expect(withProjectProcess(empty, { layout: { pdk: "ihp-sg13g2" } }, kits)).toMatchObject({ pdk: "ihp-sg13g2", scl: "sg13g2_stdcell" });
+    expect(withProjectProcess(empty, { layout: { pdk: "own-kit" } }, kits)).toMatchObject({ pdk: "own-kit", scl: "" });
+    expect(withProjectProcess(empty, {}, kits)).toBe(empty);
+  });
+  it("asks calmly for a field that nobody has touched, and in red for one that a person emptied", async () => {
+    await settings(own()); await click(button("Configure Digital ASIC build"));
+    const said = (label: string) => document.getElementById(`${label}-problem`)!;
+    expect(["asic.pdk", "asic.scl", "asic.clock.port"].map(label => [said(label).textContent, said(label).className, input(label).getAttribute("aria-invalid")])).toEqual(Array(3).fill(["Fill this in.", "setting-waiting", null]));
+    expect(button("Validate & apply").getAttribute("aria-disabled")).toBe("true"); // it still has to be filled in
+    await typeText(input("asic.clock.port"), "clk"); await typeText(input("asic.clock.port"), "");
+    expect([said("asic.clock.port").className, input("asic.clock.port").getAttribute("aria-invalid")]).toEqual(["runtime-error", "true"]);
+    await typeText(input("asic.pdk"), "gf180mcuD");
+    expect(input("asic.scl").closest("label")!.textContent).toContain("Usual with gf180mcuD: gf180mcu_fd_sc_mcu7t5v0.");
+  });
   it("leaves the saved period of a project alone, and warns before 1 ns without refusing it", async () => {
     await settings(own({ flow: "librelane", pdk: "sky130A", scl: "sky130_fd_sc_hd", clock: { port: "clk", periodNs: 10 } }));
     await typeText(input("asic.pdk"), "gf180mcuD");
     expect(input("asic.clock.periodNs").value).toBe("10");
     await typeText(input("asic.pdk"), "sky130A");
     await typeText(input("asic.clock.periodNs"), "1");
-    expect(notes()[0]).toContain("= 1000 MHz 1000 MHz is very fast for sky130A.");
+    expect(notes()[0]).toContain("= 1 GHz 1 GHz is very fast for sky130A.");
     expect(button("Validate & apply").disabled).toBe(false);
   });
 });

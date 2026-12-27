@@ -2,16 +2,28 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+import pytest
 from nanomuckd.adapters import VerilatorAdapter
 from nanomuckd.events import EventHub
+from nanomuckd.failures import IGNORED_HINT
 from nanomuckd.jobs import JobManager
+from nanomuckd.overview import FIRST, overview
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime
 from test_jobs import FakeRuntime, saved_failure
 
 LOOP = "%Warning-UNOPTFLAT: src/counter.sv:10:14: Signal unoptimizable: Circular logic: 'carry'"
+MESSAGES = Path(__file__).parent / "fixtures" / "verilator-messages"
+
+
+def real(name: str, file: str) -> list[str]:
+    """What Verilator 5.020 printed, about ``file`` of the project."""
+    lines = (MESSAGES / f"{name}.txt").read_text(encoding="utf-8").splitlines()
+    own = lines[0].split(": ")[1].partition(":")[0]
+    return [line.replace(f": {own}:", f": {file}:") for line in lines]
 
 
 class Verilator5020(FakeRuntime):
@@ -56,7 +68,8 @@ async def test_a_compile_error_says_its_file_and_line_first(tmp_path: Path) -> N
     project, job = await simulated(tmp_path, Verilator5020([
         LOOP, "%Error: src/counter.sv:32:7: syntax error, unexpected end", "   32 |   end",
         "%Error: Cannot continue"]))
-    assert job.error == ("src/counter.sv, line 32: syntax error, unexpected end. "
+    assert job.error == ("src/counter.sv, line 32: The Verilog text has a mistake here or just "
+                         "before: syntax error, unexpected end. "
                          "(Verilator compilation failed with exit code 1)")
     saved = saved_failure(project, job.id)
     assert saved["message"] == job.error and saved["stage"] == "compile"
@@ -72,7 +85,8 @@ async def test_a_compile_error_says_that_a_name_is_taken(tmp_path: Path) -> None
 
     project, job = await simulated(tmp_path, Named([
         "%Error: src/counter.sv:2:9: syntax error, unexpected before"]))
-    assert job.error.startswith("src/counter.sv, line 2: syntax error, unexpected before.")
+    assert job.error.startswith("src/counter.sv, line 2: The Verilog text has a mistake here or "
+                                "just before: syntax error, unexpected before.")
     assert saved_failure(project, job.id)["hint"] == (
         "'before' is a word of the language. Choose another name.")
 
@@ -152,3 +166,88 @@ async def test_a_compile_error_names_the_two_parts_without_an_operator(tmp_path:
         "%Error: src/counter.sv:2:25: syntax error, unexpected '~'"]))
     assert saved_failure(project, job.id)["hint"] == (
         "Between ~(|a[3:0]) and ~(|b[15:0]) an operator is missing, such as & or |.")
+
+
+async def test_a_rule_that_verilator_ignores_is_no_pass(tmp_path: Path) -> None:
+    rules = real("constraint", "tb/counter_tb.sv")
+    rules[6:7] = [rules[6].replace(":1:77:", ":2:12:")]
+    project, job = await simulated(tmp_path, Verilator5020(rules, ["x 2037806020", "PASS"]))
+    assert job.status == "succeeded"
+    report = json.loads((Path(project.root) / ".wafersmith" / "runs" / job.id
+                         / "simulation-report.json").read_text(encoding="utf-8"))
+    assert report["ignored"] == [
+        {"code": "CONSTRAINTIGN", "file": "tb/counter_tb.sv", "line": line, "column": column}
+        for line, column in ((1, 52), (2, 12))]
+    seen = overview(project, ProjectService())
+    row = next(item for item in seen["results"] if item["kind"] == "simulation")
+    assert (row["state"], row["checked"]) == ("review", False)
+    assert row["detail"].startswith("The simulator ignored 2 rules for random numbers, the first "
+                                    "in tb/counter_tb.sv, line 1. ")
+    [listed] = [item for item in seen["runs"] if item["id"] == job.id]
+    assert (listed["state"], listed["short"]) == ("review", "Rules ignored")
+    problems = [item for item in seen["problems"] if item["source"] == "simulation"]
+    assert [(item["file"], item["line"], item["severity"]) for item in problems] == [
+        ("tb/counter_tb.sv", 1, "warning"), ("tb/counter_tb.sv", 2, "warning")]
+    assert {item["hint"] for item in problems} == {
+        "This version of Verilator leaves this rule out, so the random values can break it. Write "
+        "the limits yourself, for example value = 10 + $urandom_range(20) for 10 to 30."}
+
+
+async def test_a_run_without_ignored_rules_writes_the_report_of_before(tmp_path: Path) -> None:
+    project, job = await simulated(tmp_path, Verilator5020([LOOP], ["42 checks, 0 wrong"]))
+    report = json.loads((Path(project.root) / ".wafersmith" / "runs" / job.id
+                         / "simulation-report.json").read_text(encoding="utf-8"))
+    assert report == {"schemaVersion": 1, "lastLine": "42 checks, 0 wrong", "frames": []}
+
+
+async def test_an_ignored_call_is_no_rule(tmp_path: Path) -> None:
+    """Verilator warns with the same code about both, and names the calls first."""
+    project, job = await simulated(tmp_path, Verilator5020(
+        real("constraint-mode", "tb/counter_tb.sv"), ["x 196", "PASS"]))
+    report = json.loads((Path(project.root) / ".wafersmith" / "runs" / job.id
+                         / "simulation-report.json").read_text(encoding="utf-8"))
+    place = {"code": "CONSTRAINTIGN", "file": "tb/counter_tb.sv"}
+    assert report["ignored"] == [
+        {**place, "line": 6, "column": 18, "call": "constraint_mode"},
+        {**place, "line": 6, "column": 42, "call": "rand_mode"}, {**place, "line": 2, "column": 41}]
+    seen = overview(project, ProjectService())
+    row = next(item for item in seen["results"] if item["kind"] == "simulation")
+    assert (row["state"], row["checked"]) == ("review", False)
+    assert row["detail"].startswith(
+        "The simulator ignored 1 rule for random numbers, 1 call of constraint_mode and 1 call of "
+        "rand_mode, the first in tb/counter_tb.sv, line 2. ")
+    assert {(item["line"], item["message"], item["hint"]) for item in seen["problems"]
+            if item["source"] == "simulation"} == {
+        (2, "Constraint ignored (unsupported)", IGNORED_HINT),
+        (6, "constraint_mode ignored (unsupported)",
+         "This version of Verilator leaves this call out, and the rule itself, too. Use an if in "
+         "the test to choose which limits count."),
+        (6, "rand_mode ignored (unsupported)",
+         "This version of Verilator leaves this call out, so the variable stays random or fixed as "
+         "it was. To keep a value, write it again after randomize().")}
+
+
+DELAY = ("This version of Verilator does not know ## in a check such as assert, not even ##1. For "
+         "exactly one clock later, write a |=> b in place of a |-> ##1 b. For more clocks or a "
+         "range, write the check in an always block, and count the clocks there with a variable.")
+
+
+@pytest.mark.parametrize(("name", "message", "hint"), [
+    ("unsupported-covergroup", "Unsupported: covergroup",
+     "This version of Verilator does not know covergroup. Count the cases yourself with a "
+     "variable."),
+    ("unsupported-delay", "Unsupported: ## range cycle delay range expression", DELAY),
+    ("unsupported-delay-one", "Unsupported: ## () cycle delay range expression", DELAY),
+])
+async def test_an_unsupported_line_says_what_to_write_instead(
+        tmp_path: Path, name: str, message: str, hint: str) -> None:
+    project, job = await simulated(tmp_path, Verilator5020(real(name, "tb/counter_tb.sv")))
+    line = 2 if name.endswith("one") else 1
+    assert job.error == (f"tb/counter_tb.sv, line {line}: {message}. (Verilator compilation failed "
+                         "with exit code 1)")
+    saved = saved_failure(project, job.id)
+    assert (saved["file"], saved["line"], saved["hint"]) == ("tb/counter_tb.sv", line, hint)
+    problems = [item for item in overview(project, ProjectService())["problems"]
+                if item["source"] == "simulation"]
+    first, *others = [item["hint"] for item in problems]
+    assert set(others) <= {hint} and first == (f"{hint} {FIRST}" if others else hint)

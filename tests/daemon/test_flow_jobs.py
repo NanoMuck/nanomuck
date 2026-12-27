@@ -291,7 +291,7 @@ def test_a_design_too_big_for_its_tile_is_said_in_plain_words(tmp_path: Path) ->
     """Lines from real runs of LibreLane 3.0.14 (SKY130) and 3.1.0rc1 (IHP)."""
     over = _failed_placement(tmp_path / "over", "[GPL-0301] Utilization 159.776 % exceeds 100%.")
     assert too_full(over, "2x2") == (
-        "The design does not fit in its 2x2 tile: its cells need about 160 % of the room. "
+        "The design does not fit in its 2x2 tile: its gates need about 160 % of the room. "
         "Choose a larger tile, or make the design smaller.")
     tight = _failed_placement(tmp_path / "tight", "[DPL-0036] Detailed placement failed.",
                               "[INFO GPL-0019] Utilization:                    95.947 %")

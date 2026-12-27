@@ -62,7 +62,7 @@ export const TOOL_STAGES: ToolStage[] = [
       when: "You see a signal in one view and want to find it in another.",
       how: "Turn it on and choose a signal in a waveform, curve or drawing: the source opens, and Xschem or Magic marks the wire of the same name." },
     { name: "Characterization & signoff", command: "tools.characterization", where: "Overview → Verify & characterize",
-      when: "You want more than one test run: lint, formal checks, CACE, Monte Carlo, timing paths or the checks of a target.",
+      when: "You want more than one test run: lint, formal checks, CACE, Monte Carlo, every corner and temperature, timing paths or the checks of a target.",
       how: "Pick a check and run it. A card with Needs setup leads to the settings it needs. Each run is recorded and appears in Results." },
   ] },
   { title: "4 · Turn it into a chip", tools: [

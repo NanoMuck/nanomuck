@@ -84,6 +84,10 @@ export interface CommandState {
   hasBench: boolean;
   /** The layout has a test circuit for the simulations with its wires. */
   postLayout?: boolean;
+  /** The project has several digital tests, which run one after the other; one of them has failed and not run again since. */
+  tests?: boolean; failedTests?: boolean;
+  /** It has at least one digital test: another one can stand beside it. */
+  hasTest?: boolean;
   /** The simulator of the current domain is not known to be missing: only a definite "not ready" blocks, never a question still open or failed. */
   benchTool: boolean;
   asic: boolean;
@@ -125,7 +129,7 @@ export interface CommandState {
 export const REASON = {
   project: "Open a project first.",
   file: "Open a file first.",
-  asic: "This project has no ASIC flow.",
+  asic: "This project has no chip build yet. Set it up in Project settings, part Digital ASIC build.",
   design: "This project has no digital design.",
   embedded: "No native tool session is running.",
   terminal: "Open a project to start a terminal.",
@@ -142,13 +146,15 @@ export const REASON = {
   sdc: "This project already has timing constraints.",
   zoom: "Zoom works in the desktop app. In a browser, use the browser zoom.",
 } as const;
+/** Why there is no chip build: without Verilog there is nothing to build, and with it the settings are the way. */
+const noChipBuild = (state: CommandState): string => !state.project ? REASON.project : state.design ? REASON.asic : REASON.design;
 
 export function panelAvailable(panel: PanelMeta, state: CommandState): Enabled {
   switch (panel.needs) {
     case "none": return true;
     case "project": return state.project || REASON.project;
     case "file": return state.file || REASON.file;
-    case "asic": return state.asic || REASON.asic;
+    case "asic": return state.asic || noChipBuild(state);
     case "design": return state.design || (state.project ? REASON.design : REASON.project);
     case "embedded": return state.embedded || REASON.embedded;
   }
@@ -178,7 +184,7 @@ export type TerminalPlace = "root" | "file-folder" | "latest-run";
 export type FileOperation = "add-files" | "new-file" | "new-folder" | "rename" | "trash";
 export type WindowAction = "expand" | "close" | "close-others" | "pop-out" | "reset";
 /** The data a "go there" action carries (a dashboard row, a Problems row): which run, step, file and line. */
-export interface CommandArgs { job?: string; step?: string | null; file?: string | null; line?: number | null; check?: string | null; source?: Problem["source"]; layoutRun?: LayoutRun; /** Only the open findings of `job`. */ open?: boolean; /** A part of the project settings. */ section?: string }
+export interface CommandArgs { job?: string; step?: string | null; file?: string | null; line?: number | null; check?: string | null; source?: Problem["source"]; layoutRun?: LayoutRun; /** Only the open findings of `job`. */ open?: boolean; /** The check starts too, and is not only shown. */ start?: boolean; /** A part of the project settings. */ section?: string }
 
 /** The verbs `App` implements. A command is a short sequence of these; none of them is a panel's private state. */
 export interface CommandContext {
@@ -199,7 +205,12 @@ export interface CommandContext {
   editorAction(handler: string): void;
   openSource(file: string, line: number): void;
   primaryRun(): void;
-  simulate(): void;
+  /** `engine`: the second simulator, for one run; the project keeps its own. */
+  simulate(engine?: "iverilog"): void;
+  /** The tests of the project that have failed, one after the other. */
+  runFailedTests(): void;
+  /** The window of one test: a new one, or one that the project has. */
+  addTest(): void; editTest(): void;
   buildAsic(options?: { block?: string; toStep?: string }): void;
   inspectSteps(): void;
   inspectJob(job: string, step: string | null): void;
@@ -212,6 +223,7 @@ export interface CommandContext {
   createConstraints(): void;
   /** `file`: the file it opens; without it the one in front, when the tool can read it. */
   launchTool(tool: EmbeddedTool, file?: string): void;
+  /** `section` can also be the name of one setting, such as asic.macros: its part opens, with the cursor in the field. */
   openProjectSettings(section?: string): void;
   /** Sends Characterization & signoff to one of its cards; `open` shows the timing paths at once. */
   showCheck(card: CheckCardId, open?: boolean): void;
@@ -287,8 +299,14 @@ export interface CommandDescriptor {
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean);
 const ok: EnabledFn = () => true;
+/** The checks of an analog circuit: each command only leads to its card, which says what is missing and starts with its own button. */
+const ANALOG_CHECKS: readonly { card: CheckCardId; id: string; title: string; words: string; describe: string }[] = [
+  { card: "conditions", id: "tools.conditions", title: "Test hot, cold, slow, fast…", words: "corners temperature supply voltage pvt worst case limits analog", describe: "One circuit in every corner, temperature and supply; opens Characterization & signoff" },
+  { card: "mc", id: "tools.monte-carlo", title: "Monte Carlo (random differences)…", words: "mismatch statistics variation samples spread sigma offset analog", describe: "One circuit many times with small random changes; opens Characterization & signoff" },
+  { card: "cace", id: "tools.cace", title: "CACE characterization…", words: "datasheet data sheet parameters specification analog", describe: "Measures a circuit against its data sheet; opens Characterization & signoff" },
+];
 const needsProject: EnabledFn = state => state.project || REASON.project;
-const needsAsic: EnabledFn = state => !state.project ? REASON.project : state.asic || REASON.asic;
+const needsAsic: EnabledFn = state => state.project && state.asic || noChipBuild(state);
 const needsDesign: EnabledFn = state => !state.project ? REASON.project : state.design || REASON.design;
 const needsDesignAndAsic: EnabledFn = state => !state.project ? REASON.project : !state.design ? REASON.design : state.asic || REASON.asic;
 const needsWorkspace: EnabledFn = state => state.workspace || (state.project ? REASON.file : REASON.project);
@@ -339,6 +357,9 @@ const GROUP_LABEL = { design: "Design", verify: "Verify", implement: "Implement"
 const workflowCommands: CommandDescriptor[] = [
   cmd("project.settings", GROUP_LABEL.design, "Project settings", "build parameters sources constraints configure", needsProject, (context, args) => args?.section ? context.openProjectSettings(args.section) : context.openProjectSettings(),
     { aliases: ["tools.settings"], describe: "Sources, constraints and build parameters" }),
+  // Listed while it is the next thing to do: every command that needs a chip build says so in its reason.
+  cmd("project.chip-build", GROUP_LABEL.design, "Set up the chip build…", "asic flow layout gds pads process clock librelane add", needsDesign, context => context.openProjectSettings("asic"),
+    { palette: state => state.project && state.design && !state.asic, describe: "Choose the process and the clock in the project settings" }),
   cmd("tools.suite", GROUP_LABEL.design, "Design suite", "tools sharing portable ai runtime bindings", needsProject, context => context.chooseTools(),
     { describe: "Tool choices, runtime bindings and portable projects" }),
   cmd("tools.signal-to-analog", GROUP_LABEL.design, "Use a digital signal in an analog circuit…", "digital analog mixed pulse source pwl stimulus voltage spice", needsDesign, context => context.openDialog("signal-to-analog"),
@@ -347,10 +368,11 @@ const workflowCommands: CommandDescriptor[] = [
     { describe: "Tune precision, rounding and lanes, then check the RTL against its Python reference with recorded results" }),
   cmd("view.design-health", GROUP_LABEL.verify, "Improve design", "blockers repair guidance health", needsProject, context => { openPanel(context.panels, "design-health"); context.refreshOverview(); },
     { aliases: ["tools.design-health"], describe: "Review blockers and corrective guidance" }),
-  cmd("tools.lint", GROUP_LABEL.verify, "Check the code for mistakes (lint)…", "rtl lint warnings verilog syntax typing errors", needsDesign, context => { context.showCheck("lint"); openPanel(context.panels, "characterization"); },
+  cmd("tools.lint", GROUP_LABEL.verify, "Check the code for mistakes (lint)…", "rtl lint warnings verilog syntax typing errors", needsDesign, (context, args) => { if (args?.start) context.showCheck("lint", true); else context.showCheck("lint"); openPanel(context.panels, "characterization"); },
     { describe: "Opens Characterization & signoff; press Run lint under Digital checks" }),
   cmd("tools.characterization", GROUP_LABEL.verify, "Characterization & signoff", "measurements variation corners signoff evidence", needsProject, (context, args) => { if (args?.check) context.showCheck(args.check as CheckCardId); openPanel(context.panels, "characterization"); },
     { describe: "Measurements, variation and available signoff evidence" }),
+  ...ANALOG_CHECKS.map(({ card, id, title, words, describe }) => cmd(id, GROUP_LABEL.verify, title, words, needsProject, context => { context.showCheck(card); openPanel(context.panels, "characterization"); }, { describe })),
   cmd("view.problems", GROUP_LABEL.verify, "Problems & run history", "errors warnings findings runs panel", needsProject, (context, args) => { if (args?.open) context.showDock("problems", undefined, { job: args.job }); else if (args?.source) context.showDock("problems", args.source); else context.showDock("problems"); },
     { shortcut: "Ctrl+Shift+M", describe: "Current findings and previous runs" }),
   cmd("view.flow-open", GROUP_LABEL.implement, "ASIC flow", "build openlane librelane physical implementation settings", needsAsic, context => openPanel(context.panels, "flow"),
@@ -431,14 +453,15 @@ const viewCommands: CommandDescriptor[] = [
   cmd("view.gates", "View", "Latest gate schematic", "netlist synthesis gates yosys", needsAsic, context => context.openLatestGates()),
 ];
 
+const ALL_TESTS = "Run all tests";
 const runCommands: CommandDescriptor[] = [
   ...(["transient", "rc"] as const).map(run => cmd(LAYOUT_RUNS[run].command, "Run", LAYOUT_RUNS[run].name, `${LAYOUT_RUNS[run].tab} post-layout parasitic`,
     state => !state.project ? REASON.project : !state.postLayout ? "This project has no test circuit for the drawing." : state.busy ? REASON.busy : true, context => context.runLayout(run))),
-  cmd("run.primary", "Run", state => state.domain === "layout" ? "Verify layout" : state.domain === "analog" ? "Run SPICE" : "Simulate RTL", "simulate verify spice drc lvs testbench start play go",
+  cmd("run.primary", "Run", state => state.domain === "layout" ? "Verify layout" : state.domain === "analog" ? "Run SPICE" : state.tests ? ALL_TESTS : "Simulate RTL", "simulate verify spice drc lvs testbench start play go",
     state => !state.project ? REASON.project : state.busy ? REASON.busy : state.benchTool || REASON.tool, context => context.primaryRun(), { shortcut: "F5" }),
-  cmd("run.asic", "Run", "Build ASIC", "synthesis place route gds librelane openlane flow", state => !state.project ? REASON.project : !state.asic ? REASON.asic : state.busy ? REASON.busy : true, context => context.buildAsic()),
+  cmd("run.asic", "Run", "Build ASIC", "synthesis place route gds librelane openlane flow", state => !state.project || !state.asic ? noChipBuild(state) : state.busy ? REASON.busy : true, context => context.buildAsic()),
   // Seconds instead of a whole build: the gates are made and timed, and the build stops there.
-  cmd("run.timing", "Run", "Check the timing before layout", "sta setup clock frequency mhz fast enough estimate synthesis", state => !state.project ? REASON.project : !state.asic ? REASON.asic : !state.design ? REASON.design : state.timing === false ? REASON.timing : state.busy ? REASON.busy : true,
+  cmd("run.timing", "Run", "Check the timing before layout", "sta setup clock frequency mhz fast enough estimate synthesis", state => !state.project || !state.asic ? noChipBuild(state) : !state.design ? REASON.design : state.timing === false ? REASON.timing : state.busy ? REASON.busy : true,
     context => context.buildAsic({ toStep: TIMING_STEP })),
   cmd("tools.timing", GROUP_LABEL.verify, "Show the timing paths", "slowest critical path slack setup hold sta late", needsDesign, (context, args) => { if (args?.check === "max_slew" || args?.check === "max_cap") wishWires(); context.showCheck("timing", true); openPanel(context.panels, "characterization"); }),
   cmd("run.steps", "Run", "Inspect ASIC run steps…", "stages log tool step", (state, args) => args?.job ? true : state.flowJob === "asic" || REASON.steps,
@@ -451,14 +474,16 @@ const recentCommand = (item: { path: string; name: string; folder: string }, ind
   cmd(`file.recent.${index}`, "File", `Open ${item.name}, ${item.folder}`, "recent project last back switch", ok, context => context.openRecent(item.path));
 const recentCommands = (state: CommandState) => (state.recent ?? []).slice(0, RECENT).map(recentCommand);
 const blockCommand = (block: string): CommandDescriptor =>
-  cmd(`run.block.${block}`, "Run", `Build block ${block} (hardened macro)`, "macro harden block", idle, context => context.buildAsic({ block }));
+  cmd(`run.block.${block}`, "Run", `Build block ${block}`, "macro harden hardened block", idle, context => context.buildAsic({ block }));
 
 const toolCommands: CommandDescriptor[] = [
   cmd("tools.guide", "Tools", "Chip project guide (7 stages)…", "stages checklist wizard", needsProject, context => context.openDialog("chip-guide")),
   cmd("tools.nodes", "Tools", "Process nodes (PDKs)…", "pdk technology sky130 gf180 ihp sg13g2 sg13cmos5l asap7", ok, context => context.openDialog("process-nodes")),
   cmd("tools.sdc", "Tools", "Create timing constraints (SDC) from ports", "clock sdc constraints template frequency speed period",
-    state => !state.project ? REASON.project : !state.asic ? REASON.asic : state.sdc || state.chip ? REASON.sdc : true, context => context.createConstraints()),
+    state => !state.project || !state.asic ? noChipBuild(state) : state.sdc || state.chip ? REASON.sdc : true, context => context.createConstraints()),
   cmd("tools.tinytapeout", "Tools", "Tiny Tapeout target (build, check, export)…", "shuttle tt precheck sky130 gf180 ihp submit hand in tape out tapeout fabricate manufacture", needsDesign, context => context.openDialog("tiny-tapeout")),
+  // For a wafer.space chip the form there leads to the lists of that target.
+  cmd("tools.blocks", "Tools", "Memory, SRAM, macro or finished block: place it…", "ram rams sram srams memory memories macro macros block blocks hard ip own layout lef gds place", needsAsic, context => context.openProjectSettings("asic.macros")),
   cmd("tools.hierarchy", "Tools", "Design hierarchy (instances, ports, connections, macros)…", "modules instances ports sram", needsDesign, context => context.openDialog("hierarchy"), { shortcut: "Ctrl+Shift+H" }),
   cmd("tools.waferspace", "Tools", "wafer.space target (slot, SRAMs, timing, precheck, GDS)…", "gf180 slot shuttle precheck submit hand in tape out tapeout fabricate manufacture", needsDesignAndAsic, context => context.openDialog("wafer-space")),
   cmd("ide.settings", "Tools", "IDE settings…", "preferences options theme font", ok, context => context.openDialog("ide-settings"), { shortcut: "Ctrl+," }),
@@ -495,10 +520,15 @@ const helpCommands: CommandDescriptor[] = [
 ];
 
 /** "Go there" actions carried by the dashboard and the Problems rows (`runAction`). Not listed in the palette; same registry. */
+const needsTest: EnabledFn = state => !state.project ? REASON.project : state.hasTest || "This project has no test yet. Press + in the Explorer and choose Testbench.";
 const actionCommands: CommandDescriptor[] = [
   cmd("open.file", "Actions", "Open a source file at a line", "problem finding", needsProject, (context, args) => { if (args?.file) context.openSource(args.file, args.line ?? 1); }, { palette: false }),
   // In the Digital view Simulate RTL is run.primary; beside a circuit or a layout it is a run of its own.
-  cmd("run.simulate", "Run", "Simulate RTL (digital testbench)", "simulation verilog", state => !state.project ? REASON.project : idle(state), context => context.simulate(), { palette: state => state.domain !== "digital" && state.design }),
+  cmd("run.simulate", "Run", state => state.tests ? ALL_TESTS : "Simulate RTL (digital testbench)", "simulation verilog", state => !state.project ? REASON.project : idle(state), context => context.simulate(), { palette: state => state.domain !== "digital" && state.design }),
+  cmd("run.failedTests", "Run", "Run failed tests again", "simulation testbench repeat red", state => !state.project ? REASON.project : !state.failedTests ? "No test has failed." : idle(state), context => context.runFailedTests(), { palette: state => state.tests === true }),
+  cmd("run.addTest", "Run", "Add another test…", "testbench second more several simulation new", needsTest, context => context.addTest(), { palette: state => state.hasTest === true }),
+  cmd("run.editTest", "Run", "Change the test…", "testbench rename remove delete files top simulator icarus several", needsTest, context => context.editTest(), { palette: state => state.hasTest === true }),
+  cmd("run.simulate.icarus", "Run", "Simulate with Icarus Verilog", "second simulator iverilog compare rtl simulation testbench", state => !state.project ? REASON.project : idle(state), context => context.simulate("iverilog"), { palette: state => state.hasBench && state.design }),
   cmd("run.build", "Actions", "Build ASIC (dashboard action)", "dashboard", needsProject, context => context.buildAsic(), { palette: false }),
   cmd("drc.locations", "Actions", "Locate DRC findings", "dashboard", needsProject, (context, args) => { if (args?.job) context.locateDrc(args.job); }, { palette: false }),
   cmd("tools.layout", "Tools", "Layout checks and simulations of a drawing…", "drc lvs layout lab transient wires capacitance resistance parasitic", needsProject, (context, args) => context.showLayoutLab(args?.layoutRun)),
@@ -578,6 +608,8 @@ const TERMINAL_ROWS = ["terminal.new", "terminal.toggle", "terminal.new-here", "
 const TOOL_ROWS = ["tools.guide", "tools.chip", "tools.tinytapeout", "tools.waferspace", "tools.microfabrication", null, "tools.suite", "tools.nodes", "tools.sdc", "tools.hierarchy", null, "tools.runtime", "tools.updates"];
 /** The runs of this project, also for a project that offers another next step: the menu names them always. */
 const RUN_ROWS = ["run.primary", "run.timing", "run.asic", null, "view.runs", "run.steps", "run.experiments", "run.options"];
+/** Only for a project with several tests. With one test the search has them. */
+const TEST_ROWS = [null, "run.addTest", "run.editTest"];
 
 /**
  * The menu button: File, Edit, Run, Tools and Terminal, then View (Panels, Layout, Theme, Colours, Density, Zoom), then Help. Layout lists the four
@@ -595,7 +627,7 @@ export function appMenu(state: CommandState): AppMenuNode[] {
   const file = submenu("File", FILE_ROWS) as Extract<AppMenuNode, { kind: "submenu" }>;
   if (recent.length) file.items.splice(3, 0, { kind: "submenu", id: "menu-recent", label: "Recent projects", items: recent });
   return [
-    file, submenu("Edit", EDIT_ROWS), submenu("Run", RUN_ROWS), submenu("Tools", TOOL_ROWS), submenu("Terminal", TERMINAL_ROWS),
+    file, submenu("Edit", EDIT_ROWS), submenu("Run", state.tests ? [...RUN_ROWS, ...TEST_ROWS] : RUN_ROWS), submenu("Tools", TOOL_ROWS), submenu("Terminal", TERMINAL_ROWS),
     separator("view-top"), heading("view", "View"),
     { kind: "submenu", id: "menu-panels", label: "Panels", items: panels },
     heading("layout", "Layout"),
@@ -628,7 +660,7 @@ export function primaryAction(state: CommandState, next?: Pick<NextStep, "comman
     return { command: next.command, label: next.label, reason: next.waits ? next.waits : command ? command.enabled(state, next.args) : `Unknown command: ${next.command}`, ...(next.args ? { args: next.args } : {}) };
   }
   const command = findCommand("run.primary", state)!;
-  return { command: command.id, label: state.domain === "layout" ? "Verify layout" : state.domain === "analog" ? "Run SPICE" : "Run simulation", reason: command.enabled(state) };
+  return { command: command.id, label: state.domain === "layout" ? "Verify layout" : state.domain === "analog" ? "Run SPICE" : state.tests ? ALL_TESTS : "Run simulation", reason: command.enabled(state) };
 }
 /** The primary's menu: the other runs (the one the button names is left out), then Run options. A row that cannot run says why. */
 export function primaryMenu(state: CommandState, next?: Pick<NextStep, "command">): AppMenuNode[] {
@@ -646,7 +678,7 @@ export function primaryMenu(state: CommandState, next?: Pick<NextStep, "command"
 export function projectMenu(state: CommandState): AppMenuNode[] {
   const recent = (state.recent ?? []).slice(0, RECENT).map((item, index) => row(state, `file.recent.${index}`, `${item.name}, ${item.folder}`));
   return [
-    ...(recent.length ? [heading("recent", "Recent projects"), ...recent, separator("recent")] : []),
+    ...(recent.length ? [heading("recent", "Recent projects"), ...recent, separator("recent-end")] : []),
     row(state, "file.new-project"), row(state, "file.examples"), row(state, "file.open"), row(state, "file.import"), row(state, "file.import-bundle"), row(state, "file.share"),
     separator("project-settings"), row(state, "project.settings", "Project settings…"), row(state, "file.close-project"),
   ];

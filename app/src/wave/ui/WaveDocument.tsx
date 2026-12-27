@@ -19,6 +19,7 @@ import {
 } from "../state/selectors";
 import { createWaveStore, useWaveSelector, type WaveState, type WaveStore } from "../state/store";
 import { MIN_DOCUMENT } from "./strings";
+import { curveRange } from "../query/curve";
 import { openWave } from "../worker/engine";
 import { ViewerBoundary } from "./ViewerBoundary";
 import { PROTOCOL, type EngineEnv, type PartialInfo, type SessionHeader, type SessionProgress, type WaveSession } from "../worker/protocol";
@@ -42,7 +43,7 @@ import { useDigitalIntegration, type WaveHandle } from "../integration/useDigita
 import { compactLayout, useShellStrip } from "../integration/useShellStrip";
 import type { ViewFileStore } from "../integration/persistence";
 import type { WaveFocusRequest, WaveViewState } from "../model/types";
-import { FileTools, NARROW_MENU, Notices, RunHeader, TIGHT_MENU } from "./common";
+import { FileTools, NARROW_MENU, Notices, RunHeader, TIGHT_MENU, ViewChips } from "./common";
 import { ANNOUNCE_ROWS, LiveRegion, ValuesTable } from "./ValuesTable";
 import { S, fill, plural, type StateActionId, type StateId } from "./strings";
 
@@ -427,7 +428,7 @@ function DigitalDocument(props: WaveDocumentProps) {
     store.dispatch({ type: "rows/add", rows: fresh, after: state.anchor ?? state.selection[state.selection.length - 1] ?? null });
     reveal(rowKeyOf(fresh[0]!));
     setMessage(info.kind === "signal" ? fill(S.tree.addedOne, { name: fresh[0]!.type === "signal" ? fresh[0]!.path : "" })
-      : info.total > decls.length ? fill(S.tree.addedOf, { n: formatCount(fresh.length), total: formatCount(info.total) }) : fill(S.tree.added, { n: formatCount(fresh.length) }));
+      : info.limit ? fill(S.tree.addedOf, { n: formatCount(fresh.length), total: formatCount(info.total), limit: info.limit }) : fill(S.tree.added, { n: formatCount(fresh.length) }));
   }
   const onReorder = (keys: string[], before: string | null) => {
     const current = store.getState().edits.present.rows;
@@ -553,7 +554,7 @@ function DigitalDocument(props: WaveDocumentProps) {
           }}
         />
         <Splitter label={S.resizeNames} value={layout.nameWidth} min={96} max={480} onChange={(w) => resize("names", w)} onFit={() => resize("names", 24 + 7.5 * Math.max(0, ...names.labels.map((l) => l.length)))} />
-        <ValueColumn views={views} geometry={geometry} width={layout.valueWidth} value={valueText} selected={selectedSet} onScroll={scrollBy} heading={valueHeading} focusKey={focusedRow} />
+        <ValueColumn views={views} geometry={geometry} width={layout.valueWidth} value={valueText} range={(v) => (v.curve && v.store ? curveRange(ready.model.times, v.store, v.width, v.curve, view) : null)} selected={selectedSet} onScroll={scrollBy} heading={valueHeading} focusKey={focusedRow} />
         <Splitter label={S.resizeValues} value={layout.valueWidth} min={72} max={240} onChange={(w) => resize("values", w)} onFit={() => resize("values", 16 + 8 * Math.max(0, ...views.map((v) => valueText(v).text.length)))} />
         {derived?.id === "E3" ? <StateView id="E3" actions={actions} /> : tableOpen ? (
           <ValuesTable
@@ -618,6 +619,7 @@ function DigitalDocument(props: WaveDocumentProps) {
             <ClockChip views={views} clock={clock} onPick={(key) => host.dispatch(digitalActions.setClock(key))} />
           </CursorBar>
           <span className="wave-status-fit"><span className="wave-status">{status}</span></span>
+          <ViewChips {...integration} />
           {reloading ? <span className="wave-chip" role="status">{S.reloading}</span> : null}
           <IssueChips chips={chips} />
           <span className="wave-message" role="status" title={message || undefined}>{message}</span>

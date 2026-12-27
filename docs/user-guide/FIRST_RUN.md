@@ -112,10 +112,10 @@ verdict.
 | --- | --- | --- |
 | Blocked | WSL is not installed | **Set up the runtime**. Windows may ask for administrator approval and a restart |
 | Blocked | The `NanoMuck` environment is not installed yet | **Set up the runtime** |
-| Blocked | Windows has to restart to finish enabling WSL | Restart, reopen NanoMuck, choose **Resume setup**. Finished steps are not repeated destructively |
+| Blocked | Windows has to restart to finish enabling WSL | Restart, reopen NanoMuck, choose **Resume setup**. What is already installed stays |
 | Blocked | Setup is not finished: Windows has restarted | **Resume setup** |
 | Blocked | The last setup run failed (the error is quoted) | **Resume setup**. The setup log in Runtime Setup shows what happened |
-| Working | Setup is running (the step is shown) | Wait, or **Watch progress** in Runtime Setup. Closing the window does not undo finished steps |
+| Working | Setup is running (the step is shown) | Wait, or **Watch progress** in Runtime Setup. You can close that window: setup goes on, and a message tells you when it has ended |
 | Needs attention | Installed, but a tool is missing, or gives no answer after a setup that did not finish | **Check again** (looks only) or **Repair the runtime** (opens the [repair plan](#what-each-button-does)) |
 | Needs attention | The tools answer, but the protections that keep large builds alive are missing (out-of-memory policy, extra swap) | **Repair the runtime**. Small designs such as the Counter still build |
 | Not checked | The check failed or timed out. The first check after Windows starts can be slow because WSL has to start | **Check again** |
@@ -132,14 +132,14 @@ supported installation target in this release.
 
 **Interrupted setup.** If the setup record says setup is working, no run of this service is behind it (the
 app, the service or the PC stopped), and Windows has started since the last record or nothing has been
-recorded for 30 minutes, the record is shown as failed with the words *Setup was interrupted* and **Resume setup** is offered. The 30 minutes is a
+recorded for 30 minutes, Runtime Setup says **Stopped** with the words *Setup was interrupted* and **Resume setup** is offered. The 30 minutes is a
 judgement, not a measurement: a very long silent step in a setup that outlived a restarted service can be
 called interrupted before it is.
 
 **Runtime Setup's own headline.** Runtime Setup shows what the setup record says. A distribution that
 exists but whose tools nobody verified reads **Installed, not verified** and offers **Verify**; the
 record becomes *ready* only after a completed setup run or a Verify that passed. If the tools failed
-since, the headline reads *ready, but N of 10 tools did not answer* rather than plain ready.
+since, the headline reads *Ready, but N of 10 tools did not answer* rather than plain Ready.
 
 ## The tools
 
@@ -171,7 +171,7 @@ revision this release pins. The pinned and installed revisions are listed in ful
 | Blocked | The PDK is not installed in the Linux runtime (or the runtime is not there to hold it) | SKY130: run Runtime Setup with the SKY130 option ticked. GF180MCU and IHP SG13G2 are optional downloads (583 MB and 407 MB; unpacked they need more room): [Installing GF180MCU and IHP SG13G2](../PDKS.md#installing-gf180mcu-and-ihp-sg13g2) |
 | Needs attention | Installed at another revision than the one this release pins (both are shown), or parts of it are missing | Builds use the installed revision, so results may differ from the ones this release was tested with. Re-running setup installs the pinned one |
 | Needs attention: not downloaded yet | A process with its own LibreLane (IHP SG13CMOS5L) that no build has used yet | Start the build: the first one downloads both, which needs the internet and can take well over ten minutes. Runtime Setup does not install it |
-| Not checked | The check timed out; NanoMuck does not know this PDK; or no release of it is pinned to compare against | **Check again**, or choose one of the PDKs listed in **Process nodes (PDKs)** (command palette) in the project settings |
+| Not checked | Linux did not answer every question, for example because a build keeps it busy; NanoMuck does not know this PDK; or no release of it is pinned to compare against | **Check again**, or choose one of the PDKs listed in **Process nodes (PDKs)** (command palette) in the project settings |
 | Working | The PDK is installed as part of setup | Wait |
 | Ready | Installed at the pinned revision with its libraries present | Nothing |
 
@@ -180,7 +180,7 @@ revision this release pins. The pinned and installed revisions are listed in ful
 | Button | What it does | What it never does |
 | --- | --- | --- |
 | **Set up the runtime** | Opens Runtime Setup with a folder filled in. There you see the checks of this PC and, with **Review plan**, the exact commands | Install anything by itself. Installing needs you to choose **Install runtime** there |
-| **Resume setup** | Opens Runtime Setup so you can resume a setup that stopped or needs a restart | Repeat finished steps destructively |
+| **Resume setup** | Opens Runtime Setup so you can resume a setup that stopped or needs a restart | Delete what is already installed |
 | **Watch progress** | Opens Runtime Setup showing the live setup record | Change anything |
 | **Check again** (on a part) and **Verify** (in Runtime Setup) | Starts each tool's version command and checks the two large-build protections. If all ten tools answer, it records *ready* in the setup record | Install, repair or change any tool. If a tool does not answer, nothing is recorded and the missing ones are named |
 | **Check again** (in the header) | Reads all five parts again, skipping the five-second memory | Change anything |
@@ -194,25 +194,28 @@ revision this release pins. The pinned and installed revisions are listed in ful
 **Check this PC** (in the Setup readiness panel) is computed only when you ask. Each line has a value, a
 plain-language message and a next step, and one of four states: *OK*, *Worth a look*, *Fix first*,
 *Not checked*. A line that says *Fix first* should be fixed before setup. Runtime Setup still lets you go on
-when you tick **Install anyway**, because a check can be wrong.
+when you tick **Install anyway**, because a check can be wrong. Two stops stay: setup does not start in a folder
+that is not empty, and not without WSL when the drive of Windows has less room than WSL alone takes (1.1 GB).
 
 | Check | What it looks at | When it says *Fix first* |
 | --- | --- | --- |
 | Windows version | Edition, build number and processor type | Older than Windows 10 version 2004 (build 19041): update Windows |
 | Windows Subsystem for Linux | Whether WSL is installed and its version | Never: a missing WSL is a next step, because setup installs it |
 | Virtualization | Whether a hypervisor is running or the firmware reports virtualization on. Windows hides the firmware switch from itself while its own hypervisor runs, so a running hypervisor counts as on | Off in the firmware and no hypervisor running: turn on Intel VT-x or AMD SVM in the firmware settings, or enable nested virtualization in a virtual machine |
-| Where the Linux disk goes | The folder: full path, local NTFS drive, empty, not too long | A relative path, a network share, a whole drive, a path over 200 characters, a folder that is not empty, a path that is a file, a drive that does not exist, or a drive that is not NTFS |
-| Free disk space | Free space of the drive the folder is on, against the minimum below | Less than 20 GB free |
+| Where the Linux disk goes | The folder: full path, local NTFS drive, empty, not too long | A relative path, a network share, a whole drive, a path over 200 characters, a folder that is not empty, a folder that Windows compresses or encrypts, a path that is a file, a drive that does not exist, or a drive that is not NTFS |
+| Free disk space, or one line for each drive | Free space of the drive the folder is on, against the minimum below. When that is not the drive of Windows, each drive has a line with its letter: *Drive C: (Windows and WSL)* and *Drive D: (the Linux disk)*. A third line comes when Windows keeps its temporary files on yet another drive | Less than 20 GB free for the Linux disk; less than 5 GB free on the drive of Windows, or 2 GB when WSL is there already; less than 1 GB on a separate drive for temporary files. Never when the Linux environment is installed: a repair can always start |
 | Memory | Installed memory and the limit WSL gets (half of the installed memory unless `.wslconfig` says otherwise) | Never: *Worth a look* below 8 GB, with the exact `.wslconfig` line to add |
 | Network proxy | Proxy variables in the environment, shown without user names or passwords | Never |
 
 **The suggested folder.** When you choose none, the check suggests a short folder under your local app data
 (`%LOCALAPPDATA%\NanoMuck-Linux`), and falls back to `C:\NanoMuck\wsl` when that path would be long.
 If that drive has less than the recommended 40 GB free, it names a local drive that has the room, and Runtime
-Setup fills in the folder `NanoMuck\wsl` there. Both folders are outside `%LOCALAPPDATA%\NanoMuck`, where the
-app itself is installed. An environment that is already installed stays in its folder. Keep
-the folder short: Windows paths stop at 260 characters and WSL adds file names under it. Write the folder down: you
-need it if you ever remove everything ([Install, section 7](INSTALL.md#7-remove-everything)).
+Setup fills in the folder `NanoMuck\wsl` there, or `NanoMuck-linux` when a folder `NanoMuck` with something in it
+is there already. If Windows compresses or encrypts the suggested folder, the check suggests `C:\NanoMuck\wsl` or that
+folder on another drive, when one of them can take the Linux disk. The suggested folder is checked like one that you
+choose. They are all outside `%LOCALAPPDATA%\NanoMuck`, where the app itself is installed. An environment
+that is already installed stays in its folder. Keep the folder short: Windows paths stop at 260 characters and WSL
+adds file names under it. Write the folder down: you need it if you ever remove everything ([Install, section 7](INSTALL.md#7-remove-everything)).
 
 ### How much disk space is enough
 
@@ -225,7 +228,13 @@ The minimum is **20 GB free**, recommended **40 GB**. How that was worked out:
 > downloads, was never measured, so a drive with only 20 GB free can still run out; setup then stops with an
 > error and resumes once you free space. The wafer.space RISC-V tutorial asks for about 20 GB of free disk on
 > top of an installed runtime (examples/riscv-ooo/BUILD_FROM_SCRATCH.md), so 40 GB is recommended. Sizes are
-> in GB of 1,073,741,824 bytes, as Windows shows them.
+> in GB of 1,073,741,824 bytes, as Windows shows them. The drive of Windows needs 5 GB besides that, or 2 GB
+> when WSL is there already. Measured on one machine: the folder of WSL itself takes 1168 MB, its swap file
+> 36 MB while nothing runs (it can grow to a quarter of the memory), and the file of Ubuntu 370 MB until it is
+> unpacked. The rest is an estimate: room for the installation of WSL and for Windows itself.
+
+When the Linux disk goes to the drive of Windows too, both needs count there: 25 GB, or 22 GB when WSL is there
+already.
 
 The same text is shown in the panel under *How the disk minimum was worked out*. Sources: the
 [installability audit](../INSTALLABILITY_AND_PARITY_AUDIT.md) and the
@@ -263,9 +272,10 @@ such as `channels.nixos.org` (inferred, not observed).
 | *Windows has to restart* | WSL components were enabled and Windows must restart | Choose **Restart**, not **Shut down**. Open NanoMuck again and choose **Resume setup** |
 | *Windows approved setup with another account* | The Linux environment would belong to that account, so nothing was changed | Ask an administrator to run `wsl --install --no-distribution` once in an administrator terminal and restart Windows. Then choose **Resume setup** |
 | *Digital design is ready* and a sentence about Xschem, ngspice and CACE | The analog tools could not be installed | Digital projects work. Choose **Repair / verify** to try again |
-| *Setup was interrupted* | The app, the service or the PC stopped while setup was working | **Resume setup**. Finished steps are not repeated destructively |
+| *Setup was interrupted* | The app, the service or the PC stopped while setup was working | **Resume setup**. What is already installed stays |
 | *Virtualization is turned off in this PC's firmware* | WSL2 cannot start without it. A restart alone does not turn it on | Restart into the firmware settings (BIOS or UEFI), turn on Intel VT-x or AMD SVM (in a virtual machine: nested virtualization), then **Resume setup** |
-| Setup stops for lack of space | Less room than setup needed at its peak | Free space on that drive, then **Resume setup**. Another drive can be chosen only while the Linux environment does not exist yet |
+| Setup stops for lack of space | Less room than setup needed at its peak. It can be another drive than the one of your folder: WSL itself, its swap file and the download of Ubuntu go to the drive of Windows | Runtime Setup names the drive, what it has free now and how much has to be free. Free space there, then **Resume setup**. Another drive for the Linux disk can be chosen only while the Linux environment does not exist yet |
+| *It stopped at the same place again* | The setup before it stopped at the same step for the same reason | First do what the list below it says. **Resume setup** alone does not help |
 | A download fails | Network or proxy | See [Proxies and restricted networks](#proxies-and-restricted-networks) |
 
 **To report a problem**, search (Ctrl+Shift+P) for **Diagnostics bundle for a bug report**, save the bundle and
@@ -275,7 +285,8 @@ holds the start of the service, warnings and errors. Read what you send first: i
 
 The setup record is `%LOCALAPPDATA%\NanoMuck\runtime-setup.json`; if a
 setup step wrote it while it was read, NanoMuck looks again a few times before it decides the record is
-damaged, and a damaged or unreadable record is ignored (never believed as *ready*).
+damaged, and a damaged or unreadable record is ignored (never believed as *ready*). The file
+`runtime-setup-last-stop.json` beside it holds only where the setup before this one stopped, and why.
 
 ## For scripts and support
 
@@ -284,7 +295,7 @@ The same answers are available over the local service (loopback only):
 | Route | Answer |
 | --- | --- |
 | `GET /api/v1/readiness` | `{ overall, ready, components[{ id, label, state, summary, detail, evidence[{ label, value }], actions[{ id, label, kind, target? }] }], checkedAt, preflight }`. Query: `descriptorPath` (the project whose PDK is checked), `appVersion` and `appRevision` (the window's own build; without them the app part is *Not checked* and the overall answer cannot be *ready*), `refresh`, `preflight`, `location` |
-| `GET /api/v1/readiness/preflight?location=` | The PC checks above, with `canStart`, `suggestedLocation`, `minimumFreeBytes` and `minimumDerivation` |
+| `GET /api/v1/readiness/preflight?location=` | The PC checks above, with `canStart`, `suggestedLocation`, `minimumFreeBytes`, `minimumDerivation` and, after a setup that stopped, `stop` (why, what to do, and whether it stopped there before) |
 | `POST /api/v1/runtime/wsl/verify` | The explicit verification behind **Verify** and **Check again**. `{ passed, message, state, evidence, missing }`. Answers 409 while setup is running or when there is no distribution to verify |
 
 Action kinds are `open_runtime_setup`, `verify`, `repair` and `open_guide`. States are `ready`,
@@ -323,7 +334,7 @@ them. Until they have, the statement "guided setup works" is not made for any im
 
 ## About this page
 
-> **Status of this guide (0.5.0-rc.9).** Written from the source and checked on one developer PC
+> **Status of this guide (0.6.0-beta.1).** Written from the source and checked on one developer PC
 > (Windows 11 Home Single Language, build 26300, managed runtime already installed) with 0.5.0-beta.1; the
 > names of the redesigned window were updated from the source and not tried in the desktop window. Runtime Setup
 > changed after that check: the filled-in folder, the checks above the button, the restart and the messages were

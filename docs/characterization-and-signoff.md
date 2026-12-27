@@ -6,7 +6,7 @@ with other voltages and with parts that are not exact, and what does the target 
 **Open it:** search (Ctrl+Shift+P) for **Characterization & signoff**, or press **Verify & characterize** in the Overview.
 
 On this page: [how the panel works](#how-the-panel-works), [digital checks](#digital-checks), [timing paths](#timing-paths), [CACE](#cace-a-circuit-under-many-conditions),
-[Monte Carlo](#monte-carlo-parts-that-are-not-exact), [limits on curves](#limits-on-curves), [signoff](#signoff-and-handoff), [where the results are](#where-the-results-are).
+[Monte Carlo](#monte-carlo-parts-that-are-not-exact), [limits on curves](#limits-on-curves), [hot, cold, slow and fast](#test-hot-cold-slow-fast), [signoff](#signoff-and-handoff), [where the results are](#where-the-results-are).
 
 ## How the panel works
 
@@ -26,17 +26,23 @@ A finished run means that the tool came to its end. Open its report and read wha
 | Card and button | What it finds | What you need |
 | --- | --- | --- |
 | **RTL lint**, **Run lint** | Suspicious code: widths that do not fit, unused signals, missing cases | Verilog files. Start with this one |
-| **Formal checks**, **Run formal checks** | Whether a rule that you wrote holds for *every* input, up to a number of clocks or without end (induction) | Rules written as `assert` in an extra module, named in the settings (`digitalVerification.formal`) |
-| **Reference equivalence**, **Run equivalence** | Whether two descriptions always do the same | A second description of the same function (`digitalVerification.equivalence`) |
+| **Formal checks**, **Run formal checks** | Whether a rule that you wrote holds for *every* input, up to a number of clocks or without end (induction) | Rules written as `assert` in an extra module. Set up **Formal checks** in **Project settings**, **Digital verification** |
+| **Reference equivalence**, **Run equivalence** | Whether two descriptions always do the same | A second description of the same function, set up in the same place |
 | **Clock / reset review**, **Run review** | Signals and memories that go from one clock to another, and resets that end out of step with the clock | Verilog files |
 | **Draft constraints**, **Draft constraints** | Nothing. It writes a first timing file from your ports and your clock | Verilog files and a clock |
+
+The proof reads only the files under **Files of the proof**: those with the rules, and those of the circuit that the rules look at. Below the field
+stand the Verilog files of the project to tick, those with rules first. When a listed file uses a module that lies in another file, the line
+below names this file, and one press adds it.
+
+While a proof runs, the tab **Runs** says for how long and at which steps it is. It can take five minutes. The run log opens at its last line.
 
 A formal check ends in one of four ways:
 
 - **Proven for N steps**, or **Proven for all time** with induction. Below it stand your rules, what the proof took as true (`assume`) and your cover lines. "Not tested" beside a rule means that it holds, but the `if` around it never became true: allow more steps.
 - **Rule broken.** The message names the file and line of the rule, and the check writes a waveform with the input that breaks it. Open it and follow the signals backwards.
-- **Not decided.** The computer needs too long for so many steps. The message says for how many steps the rules hold: with this number the proof comes to its end. A rule with a multiplication is the hardest; leave it out for once to get further.
-- **Not checked.** The tool could not read or handle the design, or it left something out that could hide a fault. So nothing is known about the design. Correct the named line first. This also happens when two lines set one signal, with a delay such as `#20` (a proof knows no time), and with lines that a simulation and a chip do not understand in the same way: `=` and `<=` for one signal in one block, a signal that is missing behind `@` (write `always @*`), a register with both a set and a reset behind `@`, or a function that uses a signal that is not one of its inputs.
+- **Not decided.** The computer needs too long for so many steps. This is no failure of the design: "No mistake found in the first 17 steps. Not proven for more." The line below names the number of steps with which the proof comes to its end, and **Open the number of clock steps** leads to the field. A rule with a multiplication is the hardest; leave it out for once to get further.
+- **Not checked.** The tool could not read or handle the design, or it left something out that could hide a fault. So nothing is known about the design. Correct the named line first. When a file of the circuit is missing on the list, the message names it. This also happens when two lines set one signal, with a delay such as `#20` (a proof knows no time), and with lines that a simulation and a chip do not understand in the same way: `=` and `<=` for one signal in one block, a signal that is missing behind `@` (write `always @*`), a register with both a set and a reset behind `@`, or a function that uses a signal that is not one of its inputs.
 
 A step is one clock edge. When a design has more than one clock, uses both edges of its clock or makes a clock itself, the check finds that alone and says so above your rules. Then every clock ticks at its own time: take more steps than with one clock. Edges of several clocks at the same moment are one step. An asynchronous reset can change at any time in the proof, also between two clock edges; you need no setting for it.
 
@@ -98,13 +104,15 @@ Ninety pins with too slow an edge are often seven wires, and only a wire can be 
 
 Below the list stands which of the four repairs of the flow ran in this build and what each one says that it changed: buffers put in or taken out, gates with another size, copied gates, swapped inputs. *It ran, found 9 slow edges, and changed nothing* means: there was something to repair, and it is still there. *Not recorded* means that the step wrote no such number.
 
-When an earlier build of the same chip has these numbers, the first sentence compares the two, for example *The repair changed little: 6 of 7 wires are still too slow.* Each wire then says **there before** or **new**, and **What changed since the build before** lists the settings and files that differ. The synthesis can give its numbers anew from build to build. Then a wire is found again by the kind of its driving cell and by its registers, and the page says *probably*. When the limit itself is another one, the numbers of wires cannot be compared, and the page says that instead. The netlist does not name every wire, for example at a memory block. While such pins are over a limit, the page counts them and never says that a repair solved it.
+When an earlier build of the same chip has these numbers, the first sentence compares the two, for example *The repair changed little: 6 of 7 wires are still too slow.* It can also say *The repair helped* or *The repair made it worse*, with the worst edge or load before and now when that changed clearly. When no load inside the chip was too big before and one is now, the page always says so, however little it is over its limit, and then it never says that the repair helped. The same holds for the edges, for a slowest path that was in time before and is too late now, and for every other check that passed before and does not now, such as the antennas. When one thing got better and another one worse, when a repair was set to do less, or when something else was changed too, no such word fits, and the sentence begins with *Since the build before*. Each wire then says **there before** or **new**, and **What changed since the build before** lists the settings and files that differ. The synthesis can give its numbers anew from build to build. Then a wire is found again by the kind of its driving cell and by its registers, and the page says *probably*. When the limit itself is another one, the numbers of wires cannot be compared, and the page says that instead. The netlist does not name every wire, for example at a memory block. While such pins are over a limit, the page counts them and never says that a repair solved it. When there are more of them than before, or clearly fewer, it gives both numbers.
 
 ### Amplifiers on the slowest path
 
 LibreLane lets one signal drive at most 10 inputs. A signal with more inputs gets amplifiers in between, often weak ones in a long chain, and each one costs time. When two or more of them stand on the slowest path of a SKY130 build, the finding **Setup timing** says how many, for example *On the slowest path, 6 of 14 parts are amplifiers.* **Allow more inputs** opens the setting `MAX_FANOUT_CONSTRAINT`. When your own timing file has a line `set_max_fanout`, that number counts and not the setting: then the button is **Open the timing file**. A timing file that NanoMuck writes after you changed the setting has your number.
 
 The findings about slow edges and too much load name the same first step while the slowest path has this fault: more inputs, fewer amplifiers, and only then a look at single wires. After that build, a wire that is still far over its limit needs fewer inputs.
+
+They also name it when at least half of the slow wires are driven by a gate that the tools put in only to share a signal, also when the slowest path does not have this fault. Then a small step comes first: 16 inputs. In one small SKY130 chip that alone removed all 22 slow pins. With 20 inputs the result was the same there, so the finding says that the step from 16 to 20 can be a build for nothing, and that you can also go to 40 at once. What a small step does to the loads was not measured. [Slow wires](user-guide/DESIGN_REPAIR.md#slow-wires) has the whole order.
 
 What 40 inputs did in place of 10, measured once with SKY130 and a clock of 14 ns, in the slowest of the nine cases:
 
@@ -124,11 +132,29 @@ conditions and which limits. At the end CACE writes a summary that compares the 
 
 1. Make a project from the **RC low-pass** example. Its data sheet is `cace/rc_network.yaml`, with 12 combinations of resistor, capacitor and voltage.
 2. Open the tab **Analog characterization** and press **Run CACE**.
-3. Press **Show in Results** and open the summary that CACE wrote.
+3. Look at the table **Values of the data sheet** in the finished run. It has one line for each value that the data sheet asks for.
 
-The **SKY130 Op-Amp** has a larger sheet: gain, bandwidth, phase margin and supply current under 45 conditions. On the developer's PC it took about 10 minutes.
+| Column | What it says |
+|---|---|
+| Limit | What the data sheet allows. When it has a typical target, CACE's number for it stands below, with the word whether CACE compared the two. CACE makes this number from all cases |
+| Lowest, Highest | The two ends over all cases. When the data sheet has `calculation: average` or `calculation: median` for a limit, the mean or the median stands there |
+| Typical | The case with the typical conditions of the data sheet. A line (–): the run has no such case, or no number for it |
+| Worst case | The conditions of the case that is nearest to its limit, or farthest outside, and by how much |
+| Result | **Inside**, **Outside**, **Not checked**, **Unclear**, **No limit** (nothing to compare with) or **No result** (a case or a script stopped) |
 
-CACE takes the models of the process in `analog.pdk`. A data sheet that names another process is refused, and a change of the process makes the old result **Out of date**.
+CACE says Pass also for a value that it did not compare. So the table says **Inside** only when CACE compared the value, or when the numbers show it. Otherwise the reason stands below the result:
+
+- **Not checked**: the data sheet sets `fail: false` for a limit, or the value has only a typical target. For a limit that has to hold, take `fail: false` out of the data sheet and run CACE again. A typical target is only a number to look at. To check the value, give it a minimum and a maximum around the target, for example 2.5 and 3.5 for a target of 3, and run CACE again. Do not set `fail: true` for the target: then CACE wants exactly this number, and nearly every circuit misses it.
+- **Unclear**: CACE says Pass, but a case is outside, or a case gave no value, or CACE gives no number, or the data sheet does not say if CACE compared the value. Press the value and look at its cases.
+
+Press a value to see its cases, the worst first, or without a limit the highest first. Each has its three files: the conditions, the circuit and the numbers that ngspice wrote. **Outside** is always CACE's own Fail. CACE's table, `summary.md`, stands in the outputs, and so does `cases.json`
+with the numbers of the table in the window. When CACE compares something else than single cases, for example a mean, or when a case gives a curve or a script makes the value, the table names no worst case. A run from before 0.6.0 has no such table: run CACE again.
+
+Several cases run at the same time, as many as fit into the free memory of the computer (one needs about 450 MB). On Windows the Linux part takes at most half of all memory, or as much as `memory=` in the file `.wslconfig` allows. It is at most one case for two processors, and never more than eight. The log says how many, and what limits it. Close other large programs before a long run.
+
+The **SKY130 Op-Amp** has a larger sheet: gain, bandwidth, phase margin and supply current under 45 conditions. On the developer's PC it took about 10 minutes, one case after the other.
+
+CACE takes the models of the process in `analog.pdk`. A data sheet that names another process is refused, and a change of the process makes the old result **Out of date**. So does a change of the data sheet, of a schematic, symbol, SPICE file, script or data sheet in its folder, of the circuit that the data sheet names, or of a symbol, schematic or SPICE file that this circuit or a test bench uses. Such a file counts when it lies beside the sheet that names it, or when its path starts at the project folder. A part that only the library path in `xschemrc` finds is not watched: run CACE again after you change it. The circuit of the Monte Carlo run and the settings of the SPICE simulation do not count for it.
 
 ## Monte Carlo: parts that are not exact
 
@@ -141,27 +167,31 @@ them under `monteCarlo`; **Edit as text** shows them as they stand there:
 - `variation`: `tolerance` varies the numbers that you name in `parameters`. `mismatch` uses the differences between neighbouring parts from the process kit, `process` the differences from one production run to the next, and
   `combined` both. The last three need a kit that has such models.
 - `parameters`: each name needs its own line in the circuit, such as `.param rval=1k`, and `{rval}` where the value stands. A value lies around a middle (`normal`) or anywhere between two numbers (`uniform`).
-- `measurements`: what is measured, with `minimum` and `maximum`. `statistic` is `final` (the last value), `minimum`, `maximum` or `mean`. The whole run counts, or a part of it with `from` and `to`, or one point with `at`, as in
+- `measurements`: what is measured, with `minimum` and `maximum`. `statistic` is `final` (the last value), `minimum`, `maximum`, `mean` or `frequency` (in Hz, see [The frequency of a curve](user-guide/ANALOG_WORKBENCH.md#the-frequency-of-a-curve)). The whole run counts, or a part of it with `from` and `to`, or one point with `at`, as in
   [limits on curves](#limits-on-curves). The mean is weighted with time there and here.
 
 What the kits offer:
 
 | Kit | `mismatch` | `process` and `combined` |
 | --- | --- | --- |
-| SKY130 | yes | yes |
+| SKY130 | yes | yes, only for the corner `tt`, and [only for some sizes](PDKS.md#random-variation) |
 | GF180MCU | yes | yes, only for the corner `tt` |
 | IHP SG13G2 | yes | no, the run is refused |
 | IHP SG13CMOS5L | yes, only for devices whose line says `mm_ok=1` | no, the run is refused |
 
-On 19 December 2026 these were tried with real runs: `mismatch` on all four kits, `process` and `combined` on GF180MCU. On SKY130 no run with `process` or `combined` is on record. On GF180MCU and the two IHP kits only a pair of
+On 19 December 2026 these were tried with real runs: `mismatch` on all four kits, `process` and `combined` on GF180MCU. On SKY130 `process` and `combined` were tried on 25 December 2026 with ngspice alone. On GF180MCU and the two IHP kits only a pair of
 transistors was tried ([what was run on each process](PDKS.md#evidence)).
 
-Press **Run Monte Carlo**. The result shows the values of all samples as a picture, the mean, the spread, the lowest and the highest value, and how many passed. Choose the measurement above the picture: a sample can be inside the limits of one and outside those of another.
+Press **Run Monte Carlo**. The result shows the values of all samples as a picture, the mean, the spread, the lowest and the highest value, and how many passed. When all samples gave exactly the same values, the text below the picture says so: then nothing varied that you measure, and
+the run says nothing about the spread. Choose the measurement above the picture: a sample can be inside the limits of one and outside those of another.
 
-It takes a while. On the developer's PC on 19 December 2026, 20 samples of the RC example took 138 seconds and 25 samples of the Sine DAC Lab about 13 minutes.
+With the models of a kit most of the time goes into loading them, unless the analysis itself is long. From four samples on, NanoMuck therefore starts ngspice once for all samples: the first two run alone, and again in the common run. Only
+when both give the same digits, and ngspice says no error there that it did not say before, the others are taken from there. A sample that does not end well in the common run runs alone, and so do all after it. The same holds when a
+number that varies stands inside a `.subckt`: only its text can be changed, so each sample runs alone. The log says which way was taken. The folder of each sample keeps its circuit and its curves, and `together/simulation.cir` holds the common run. On the developer's PC on
+26 December 2026, 6 samples with two SKY130 transistors took 104 seconds this way and 275 seconds one after the other, with the same values. With 100 samples the loading counts even less.
 
 **The run fails when one sample misses its limits.** Run output then says how many did, and the pictures and values stay in Results, so you can look at what happened. *20 of 20 passed* means 20 samples, not that every chip will work. A
-change in `monteCarlo` makes the old result **Out of date**.
+change in `monteCarlo`, in the kind of analysis or in the circuit makes the old result **Out of date**.
 
 ## Limits on curves
 
@@ -182,7 +212,7 @@ taken from the layout the same stands under **Analog layout & extraction**. The 
 | `name` | What you read later in the result |
 | `signal` | A voltage or current that the analysis records, for example `v(out)` or `i(vdd)` |
 | `at` | One point: a time, or a voltage or frequency in the other analyses. SPICE numbers: `10u`, `1m`, `5meg` |
-| `from`, `to`, `statistic` | Instead of `at`, a range: `mean`, `minimum`, `maximum` or `peakToPeak` |
+| `from`, `to`, `statistic` | Instead of `at`, a range: `mean`, `minimum`, `maximum`, `peakToPeak` or `frequency` (in Hz, only `transient`: [how it is counted](user-guide/ANALOG_WORKBENCH.md#the-frequency-of-a-curve)) |
 | `minimum`, `maximum` | The limits. One of them is enough. In an AC sweep they are the plain size, not dB, although the plot shows dB: -3 dB is 0.708. The form shows the dB below the number |
 | `analysis` | `transient` (if you write nothing), `dc` or `ac`. A limit counts only for this kind |
 
@@ -205,7 +235,13 @@ in Results, so you can look at what happened.
 | *The simulator gave no number at …* | Look for a node without a path to ground, or a source that jumps too fast |
 | *The simulation ended at …* | The simulator gave up. Its log says why. Often a node has no path to ground, or a source jumps too fast |
 
-Monte Carlo and CACE have limits of their own and do not use these.
+Monte Carlo and CACE have limits of their own and do not use these. [Test hot, cold, slow, fast](#test-hot-cold-slow-fast) uses exactly these limits, in every case.
+
+## Test hot, cold, slow, fast
+
+This card on the tab **Analog characterization** runs the circuit of **Run SPICE** in every corner of its process kit, at up to three temperatures and with a lower and a higher supply. For each limit
+it names the case that is worst. It needs one limit on a curve and no other file. How to choose, what can be the supply, and how to read the result:
+[Test the circuit hot, cold, slow and fast](user-guide/ANALOG_WORKBENCH.md#test-the-circuit-hot-cold-slow-and-fast).
 
 ## Signoff and handoff
 

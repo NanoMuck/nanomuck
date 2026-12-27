@@ -1,7 +1,10 @@
 import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from nanomuckd.projects import ProjectService
 from nanomuckd.signoff import assess_signoff
 
 
@@ -86,3 +89,34 @@ def test_a_timing_check_leaves_the_build_before_it_as_it_is(tmp_path, status):
     result = assess_signoff(project, projects)
     flow = next(c for c in result["checks"] if c["name"] == "Digital physical flow")
     assert flow["passed"] is True
+
+
+def test_a_result_of_an_earlier_version_stays_evidence_of_an_unchanged_project(tmp_path):
+    """The page of the run called it current, and this list had lost it: the record does not name
+    the circuit, which no version looked for before."""
+    projects = ProjectService()
+    made = projects.create(str(tmp_path), "Amp", "empty")
+    for name, text in {"analog/amp.sch": "v {}\n", "cace/amp.yaml":
+                       "name: amp\npaths:\n  root: ..\n  schematic: analog\n"}.items():
+        Path(made.root, name).parent.mkdir(exist_ok=True)
+        Path(made.root, name).write_text(text, encoding="utf-8")
+    project = made.model_copy(update={"descriptor": made.descriptor | {
+        "characterization": {"datasheet": "cace/amp.yaml"}}})
+    files = dict(projects.input_fingerprint(project))
+    files["descriptor"] = files["descriptor"][-64:]
+    del files["analog/amp.sch"]
+    run = Path(project.root, ".wafersmith", "runs", "cace-1")
+    run.mkdir(parents=True)
+
+    def passed(**more) -> bool:
+        (run / "job.json").write_text(json.dumps({
+            "id": "cace-1", "projectRoot": project.root, "kind": "characterization",
+            "status": "succeeded", "inputFingerprint": files, "artifacts": [],
+            "createdAt": (datetime.now(UTC) + timedelta(hours=1)).isoformat(), **more}))
+        return next(check["passed"] for check in assess_signoff(project, projects)["checks"]
+                    if check["name"] == "CACE characterization")
+
+    assert passed()
+    assert not passed(createdAt=(datetime.now(UTC) - timedelta(hours=1)).isoformat())
+    assert not passed(inputFingerprint=files | {"descriptor": "0" * 64})  # other settings
+    assert not passed(inputFingerprint=files | {"cace/amp.yaml": "0" * 64})

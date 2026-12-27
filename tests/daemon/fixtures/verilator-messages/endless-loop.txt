@@ -1,0 +1,25 @@
+%Warning-MODDUP: src/alu_new.v:2:8: Duplicate declaration of module: 'alu'
+    2 | module alu #(
+      |        ^~~
+                 src/alu.v:2:8: ... Location of original declaration
+    2 | module alu #(
+      |        ^~~
+                 ... For warning description see https://verilator.org/warn/MODDUP?v=5.020
+                 ... Use "/* verilator lint_off MODDUP */" and lint_on around source to disable this message.
+%Error: src/cluster.v:27:9: Loop unrolling took too long; probably this is an infinite loop, or set --unroll-count above 1024
+                          : ... note: In instance 'tb_manycore.dut.g_cluster[3].u_cluster'
+   27 |         for (t = 0; t < TILES; t = t) begin : g_tile
+      |         ^~~
+%Warning-WIDTHTRUNC: src/tile.v:3:21: Operator VAR 'TILE_ID' expects 8 bits on the Initial value, but Initial value's CONST '32'h4' generates 32 bits.
+                                    : ... note: In instance 'tb_manycore.dut.g_cluster[1].u_cluster.g_tile[0].u_tile'
+    3 |     parameter [7:0] TILE_ID = 0
+      |                     ^~~~~~~
+%Warning-WIDTHTRUNC: src/tile.v:3:21: Operator VAR 'TILE_ID' expects 8 bits on the Initial value, but Initial value's CONST '32'h8' generates 32 bits.
+                                    : ... note: In instance 'tb_manycore.dut.g_cluster[2].u_cluster.g_tile[0].u_tile'
+    3 |     parameter [7:0] TILE_ID = 0
+      |                     ^~~~~~~
+%Warning-WIDTHTRUNC: src/tile.v:3:21: Operator VAR 'TILE_ID' expects 8 bits on the Initial value, but Initial value's CONST '32'hc' generates 32 bits.
+                                    : ... note: In instance 'tb_manycore.dut.g_cluster[3].u_cluster.g_tile[0].u_tile'
+    3 |     parameter [7:0] TILE_ID = 0
+      |                     ^~~~~~~
+%Error: Exiting due to 1 error(s)

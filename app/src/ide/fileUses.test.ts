@@ -33,6 +33,11 @@ describe("what uses a file", () => {
     expect(next.design!.sources).toEqual(["a.v", "b.v", "new.v"]); // p.sv was taken out by the person since then
     expect(next.asic!.sdc).toBe("other.sdc");
     expect(next.microfabrication!.device).toBe("d.json");
+    const test = (name: string, ...files: string[]) => ({ name, top: `${name}_tb`, files });
+    const tests = (...moreTests: object[]) => ({ ...before, simulation: { engine: "verilator", top: "a_tb", trace: true, files: ["a_tb.sv"], moreTests } }) as unknown as Descriptor;
+    const had = tests(test("reset", "common.sv", "reset_tb.sv"), test("long", "long_tb.sv")), left = tests(test("reset", "reset_tb.sv"), test("long", "long_tb.sv"));
+    expect(putBack(left, had, left)).toEqual(had);
+    expect((putBack(tests(test("new", "new_tb.sv"), test("reset", "reset_tb.sv", "more.sv")), had, left)).simulation!.moreTests).toEqual([test("new", "new_tb.sv"), test("reset", "common.sv", "reset_tb.sv", "more.sv")]);
     const { microfabrication: _gone, ...without } = after as unknown as Record<string, unknown>;
     expect(putBack(without as unknown as Descriptor, before, after)).not.toHaveProperty("microfabrication"); // the part itself is gone: nothing to put it into
   });

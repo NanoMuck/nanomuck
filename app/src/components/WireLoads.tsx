@@ -68,7 +68,8 @@ export function WireLoads({ report, database, current, stale, onSource, onTiming
     {report.state !== "read" ? <p className="eng-needs">The netlist of this build cannot be read here, so only the pins are known, not their wires.</p>
       : <p className="wire-first">{before?.said ?? (total ? `${plural(total, "wire has", "wires have")} too slow an edge or too much load.` : unknown ? "The netlist names no wire that is over a limit." : "No wire inside the chip has too slow an edge or too much load.")}</p>}
     {/* Without a wire in this build the comparison has these pins in its first sentence. */}
-    {unknown > 0 && (total > 0 || !before) && <p className="eng-needs">{plural(unknown, "more pin is", "more pins are")} over a limit, and the netlist does not name {unknown === 1 ? "its wire" : "their wires"}.</p>}
+    {unknown > 0 && (total > 0 || !before) && <p className="eng-needs">{total > 0 ? `Not in the list: ${plural(unknown, "pin", "pins")} over a limit on ${unknown === 1 ? "a wire" : "wires"} without a name.`
+      : `${plural(unknown, "pin is", "pins are")} over a limit, and the netlist does not name ${unknown === 1 ? "its wire" : "their wires"}.`}</p>}
     {before && <p>{worst.name}{(unknown > 0 || Boolean(before.unknown)) && " on a wire with a name"}: {now(worst.before, worst.unit)} before, {now(worst.after, worst.unit)} now. Slowest path: {late(before.slack.before)} before, {late(before.slack.after)} now.</p>}
     {advice && <p>{advice}</p>}
     {cases.length === 1 && <p className="eng-muted">Every value in this list is from one case, the worst one: {cases[0]}.</p>}

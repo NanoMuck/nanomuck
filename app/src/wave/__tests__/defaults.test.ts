@@ -4,6 +4,7 @@ import { MAX_DEFAULT_ROWS, classifyName, defaultRows, nameTokens, type NameClass
 import { activityCounts } from "../query/digital";
 import { NO_STORE, nameAt } from "../model/packed";
 import { mulberry32, mustModel, parseChunked, parseText } from "./support";
+import { makeVcd } from "./tree-support";
 
 const manifest = loadManifest();
 type Hand = { file: string; bytes: Uint8Array; rows: string[]; scope: string; direct: number };
@@ -47,7 +48,7 @@ describe("W1a-A5: smart default rows (SIG-13)", () => {
   const NAMES: [string, NameClass][] = [
     ["clk", "clock"], ["CLK", "clock"], ["clock", "clock"], ["i_clk", "clock"], ["clk_i", "clock"], ["clk_100", "clock"], ["core_clk", "clock"],
     ["sys_clk", "clock"], ["sysclk", "clock"], ["refclk", "clock"], ["pclk", "clock"], ["hclk", "clock"], ["aclk", "clock"], ["mclk", "clock"],
-    ["sclk", "clock"], ["ck", "clock"], ["clk2x", "clock"], ["sysClk", "clock"], ["coreClk", "clock"], ["SYS_CLK", "clock"], ["clock_gen", "clock"],
+    ["sclk", "clock"], ["wclk", "clock"], ["rclk", "clock"], ["txclk_i", "clock"], ["CoreCLK", "clock"], ["ck", "clock"], ["clk2x", "clock"], ["sysClk", "clock"], ["coreClk", "clock"], ["SYS_CLK", "clock"], ["clock_gen", "clock"],
     ["rst", "reset"], ["rst_n", "reset"], ["rstn", "reset"], ["reset", "reset"], ["reset_n", "reset"], ["resetn", "reset"], ["nrst", "reset"],
     ["nreset", "reset"], ["areset", "reset"], ["aresetn", "reset"], ["presetn", "reset"], ["hresetn", "reset"], ["rst_ni", "reset"],
     ["i_rst_ni", "reset"], ["RESET", "reset"], ["sysReset", "reset"], ["reset_i", "reset"], ["rst1", "reset"],
@@ -73,6 +74,32 @@ describe("W1a-A5: smart default rows (SIG-13)", () => {
     expect(rows.scopePath).toBe("top.core");
     expect(rows.keys).toEqual(["top.core.clk", "top.core.rst_n", "top.core.count [3:0]"]);
     expect(rows.directSignals).toBe(3);
+  });
+
+  /** A FIFO with two clocks, as its test is written: the smallest block inside is the only one that calls its clock `clk`. */
+  const fifo = (write: string, read: string) => makeVcd({
+    scopes: [{ name: "TOP", children: [{
+      name: "fifo_tb", signals: ["rst_n", write, read, "push", "pop", "full"], children: [{
+        name: "dut", signals: ["rst_n", write, read, "push", "pop", "full", "count"], children: [
+          { name: "read_reset", signals: ["clk", "rst_n", "sync_n"] }, { name: "write_reset", signals: ["clk", "rst_n", "sync_n"] },
+        ],
+      }],
+    }] }],
+    aliases: {
+      ...Object.fromEntries(["rst_n", write, read, "push", "pop", "full"].map((name) => [`TOP.fifo_tb.dut.${name}`, `TOP.fifo_tb.${name}`])),
+      "TOP.fifo_tb.dut.read_reset.clk": `TOP.fifo_tb.${read}`, "TOP.fifo_tb.dut.read_reset.rst_n": "TOP.fifo_tb.rst_n",
+      "TOP.fifo_tb.dut.write_reset.clk": `TOP.fifo_tb.${write}`, "TOP.fifo_tb.dut.write_reset.rst_n": "TOP.fifo_tb.rst_n",
+    },
+  });
+  it("opens at the tested block, not at the smallest inner part whose pin is called clk", () => {
+    const named = defaultRows(mustModel(parseText(fifo("wclk", "rclk"))));
+    expect(named.scopePath).toBe("TOP.fifo_tb");
+    expect(named.keys).toEqual(["wclk", "rclk", "rst_n", "push", "pop", "full"].map((name) => `TOP.fifo_tb.${name}`));
+    expect(named.clock).toBe(named.rows[0]);
+    // No clock name up there at all: it is the same wire as the clk of the inner part.
+    const plain = defaultRows(mustModel(parseText(fifo("tick", "tock"))));
+    expect(plain.scopePath).toBe("TOP.fifo_tb");
+    expect(plain.keys).toEqual(["tick", "tock", "rst_n", "push", "pop", "full"].map((name) => `TOP.fifo_tb.${name}`));
   });
 
   it("W1a-A5 with no clock the shallowest scope with signals is used; nothing qualifies, so the direct signals fill the view", () => {

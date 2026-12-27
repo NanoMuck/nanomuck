@@ -1,4 +1,5 @@
 import { formatWhen } from "./dates";
+import { TIMING_STEP } from "./nextStep";
 // Types and pure helpers for the RTL-to-GDSII pipeline record served by nanomuckd
 // (daemon/nanomuckd/pipeline.py). The daemon derives the record from the job records
 // and the LibreLane run directory, so it can always be rebuilt after a restart.
@@ -71,6 +72,8 @@ export interface PipelineStage {
   stale?: string;
   /** What to try next for a failed or review stage. */
   hint?: string | null;
+  /** The simulation of a project with several tests: each of them, in the order of the project file. */
+  tests?: { name: string; state: StageState; detail: string; jobId: string | null }[];
 }
 
 export interface PipelineOutcome {
@@ -140,6 +143,8 @@ export interface PipelineManifest {
   status: "running" | "succeeded" | "failed" | "cancelled" | "interrupted";
   phase: "simulation" | "build" | "done";
   options: { simulate: boolean; toStep: string | null };
+  /** The tests of a project with several of them, and the run that each has in this build. */
+  tests?: { name: string; jobId: string | null }[];
   simulationJobId: string | null;
   asicJobId: string | null;
   flow?: string;
@@ -175,6 +180,8 @@ export interface PipelineRecord {
   stepsSource?: "project" | "runtime" | "none";
   manifest: PipelineManifest | null;
   stages: PipelineStage[];
+  /** The tests of a project with several of them, while they run for this record. Until the first has a run, `jobs` names one from before. */
+  testList?: { id: string; createdAt: string; stopping?: boolean };
   outcomes: PipelineOutcome[];
   tools: Record<string, string>;
   technology: PipelineTechnology;
@@ -192,6 +199,8 @@ export interface PipelineRunSummary {
   buildStatus?: PipelineRecord["buildStatus"];
   waitedSeconds?: number;
   partial: boolean;
+  /** The step it was asked to stop after. */
+  toStep?: string | null;
 }
 
 // --- GDS viewer API (daemon/nanomuckd/gds_view.py) ------------------------------------
@@ -377,6 +386,9 @@ export const RECORD_STATUS_NOTE: Record<RecordStatus, string> = {
   passed: "Every required build check passed. Not a fabrication acceptance.",
   incomplete: "No overall verdict: the build checks were not judged.",
 };
+
+/** For a timing check that runs or waits: its later stages read "Waiting" until it ends, and they never come. */
+export const TIMING_RUN_NOTE = "It makes the gates and times them, then it ends. The stages of the layout do not run.";
 
 /** What the short note leaves out, for the (i) beside it (40 words at most). */
 export const RECORD_STATUS_DETAIL: Partial<Record<RecordStatus, string>> = {
@@ -581,6 +593,7 @@ export function describeOutcome(record: PipelineRecord): string {
   }
   const late = manifest?.cancelRequested ? " The cancel arrived after the build had finished, so the build was not stopped." : "";
   const status = effectiveStatus(record);
+  if (status === "incomplete" && manifest?.options.toStep === TIMING_STEP) return "The timing check is finished.";
   return `Run finished: ${RECORD_STATUS_LABEL[status] ?? status}.${late}`;
 }
 
@@ -659,10 +672,11 @@ export function countsFrom(run: { createdAt: string | null; buildStatus?: Pipeli
 /** The one date form (see ide/dates.ts): "12 Oct 03:14" in the viewer's time zone. */
 export { formatWhen };
 
-/** The run picker's text: "12 Oct 03:14 · pipeline · succeeded", with partial runs marked. */
+/** The run picker's text: "12 Oct 03:14 · pipeline · succeeded", with partial runs marked. A timing check is no part of a build. */
 export function describeRun(run: PipelineRunSummary): string {
-  const parts = [formatWhen(run.createdAt) || run.id, run.source === "pipeline" ? "pipeline" : "build", run.status ?? "unknown"];
-  if (run.partial) parts.push("partial");
+  const timing = run.toStep === TIMING_STEP;
+  const parts = [formatWhen(run.createdAt) || run.id, timing ? "timing check" : run.source === "pipeline" ? "pipeline" : "build", run.status ?? "unknown"];
+  if (run.partial && !timing) parts.push("partial");
   return parts.join(" · ");
 }
 

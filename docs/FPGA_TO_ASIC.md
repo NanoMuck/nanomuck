@@ -24,7 +24,8 @@ Its native testbench checks a small signed dot product; it is not a trained mode
 or evidence that a collaborator's FPGA/ASIC design already works.
 
 1. Save current edits and stop native sessions. Use **File → Import RTL / FPGA → ASIC**.
-2. Browse to the core folder. NanoMuck looks through it and fills in the top module, the
+2. Browse to the core folder. It cannot lie inside another NanoMuck project: copy it to a
+   place outside first. NanoMuck looks through it and fills in the top module, the
    files in compile order, the testbench, include folders, data files of `$readmemh` and the
    clock of the board's `.xdc` or `.sdc`. This is a guess from the text: look through it, and
    change what is wrong. What you typed yourself stays. When more than one module can be the

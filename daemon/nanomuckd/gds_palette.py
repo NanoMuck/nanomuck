@@ -15,6 +15,7 @@ from typing import Any
 from nanomuckd import gds_view, pdks
 from nanomuckd.models import ProjectInfo
 from nanomuckd.runtime import Runtime
+from nanomuckd.runtime.base import NoAnswer
 
 Layers = dict[str, dict[str, Any]]
 LAB_RUNS = "micro"  # what the runs of the lab begin with: its files belong to no chip process
@@ -47,6 +48,14 @@ def _process(project: ProjectInfo, path: Path, run: str) -> str | None:
                  if (pdk := (project.descriptor.get(name) or {}).get("pdk"))), None)
 
 
+async def _text_of(source: str, runtime: Runtime) -> str:
+    """The layer file of the kit; "" only when Linux says that it is not there."""
+    text = await runtime.read_text(source, limit=4_000_000)
+    if not text and await runtime.path_is_file(source):
+        raise NoAnswer
+    return text or ""
+
+
 async def palette(project: ProjectInfo, path: Path, runtime: Runtime) -> tuple[Layers | None, str]:
     """The layers by ``layer/datatype``, or None, and the sentence for the viewer."""
     root = Path(project.root).resolve()
@@ -66,9 +75,9 @@ async def palette(project: ProjectInfo, path: Path, runtime: Runtime) -> tuple[L
     source = pdks.physical_files(node.id, runtime)["KLayout layer names"]
     if source not in _kept:
         try:
-            layers = gds_view.parse_lyp(await asyncio.wait_for(
-                runtime.read_text(source, limit=4_000_000), ANSWER_S) or "")
-        except TimeoutError:
+            layers = gds_view.parse_lyp(
+                await asyncio.wait_for(_text_of(source, runtime), ANSWER_S))
+        except TimeoutError:  # NoAnswer, too
             return None, ("Generated colours: Linux gave no answer, so the layers have no names. "
                           "Close the file and open it again to try once more.")
         except gds_view.GdsError:

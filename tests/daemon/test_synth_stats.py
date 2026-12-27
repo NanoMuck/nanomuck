@@ -411,7 +411,7 @@ async def test_tool_trouble_is_reported_not_raised(tmp_path):
     runtime.version = None
     manager = JobManager(SynthStatsAdapter(runtime, projects), EventHub(), projects,
                          job_prefix="synth", job_kind="digital_verification")
-    with pytest.raises(SimulationFailed, match="Yosys is unavailable"):
+    with pytest.raises(SimulationFailed, match="Yosys was not found"):
         await manager.create_simulation(info, adapter=SynthStatsAdapter(runtime, projects, "xc7"))
 
     class Gone(FakeYosys):

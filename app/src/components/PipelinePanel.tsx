@@ -1,6 +1,8 @@
-import { askToStop, lasted } from "../ide/askToStop";
+import { askToStop, lasted, stopName, type StopRun } from "../ide/askToStop";
 import { whenTitle } from "../ide/dates";
 import { notStarted } from "../ide/startQuestion";
+import { timingRunWords } from "../ide/timingRun";
+import { severalTests } from "../ide/testList";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleHelp, CircleMinus, CircleSlash, CircleStop, CircleX,
@@ -8,11 +10,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api } from "../api/client";
+import { RequestError } from "../api/requestError";
 import type { EvidenceSelector, ProjectInfo } from "../types";
 import { stageSelector } from "../ide/evidence";
 import {
   CHECK_STATUS_LABEL, EXTERNAL_STATUS_LABEL, OUTCOME_LABEL, PIPELINE_POLL_MS, RECORD_STATUS_LABEL,
-  RECORD_STATUS_DETAIL, RECORD_STATUS_NOTE, STATE_LABEL, STATE_MEANING, STATE_MEANING_MORE, STATE_ORDER, STEP_STATE_LABEL, STOP_AFTER_OPTIONS,
+  RECORD_STATUS_DETAIL, RECORD_STATUS_NOTE, TIMING_RUN_NOTE, STATE_LABEL, STATE_MEANING, STATE_MEANING_MORE, STATE_ORDER, STEP_STATE_LABEL, STOP_AFTER_OPTIONS,
   checkCountSummary, checkTone, countsFrom, describeOutcome, describeRun, displayStages, effectiveStatus, firstFailure, formatBytes, formatMetric, runProgress,
   formatSeconds, formatWhen, hasNoRun, isLive, messageLines, orderedOutcomes, orderedTools, partialRun, plainDetail, timedDetail,
   recordTone, roleLabel, runSeconds, runningStage, shortHash, stageSeconds, staleReason, stateCounts,
@@ -45,6 +48,8 @@ export interface PipelinePanelProps {
   project: Pick<ProjectInfo, "descriptorPath" | "descriptor">;
   /** Changes when the daemon reports an event; the panel then re-reads the record. */
   revision?: string;
+  /** The newest runs of the project, also those that have ended: what each is, the step it was asked to stop after, and whether it was told to stop. */
+  runs?: readonly StopRun[];
   /** Open a file of a run in the output viewer (the in-IDE GDS viewer for a .gds file). */
   onOpenArtifact: (jobId: string, artifact: PipelineArtifactRef) => void;
   onInspectSteps?: (jobId: string) => void;
@@ -115,6 +120,23 @@ function StageBody({ id, stage, onOpenArtifact, onOpenSource, onInspectSteps, on
         </p>
       )}
       <TryNext hint={stage.hint} />
+
+      {stage.tests && (
+        <>
+          <h4 className="pl-sub">Tests</h4>
+          <ul className="pl-checks">
+            {stage.tests.map(test => (
+              <li key={test.name} data-tone={stateTone(test.state)}>
+                <span className="pl-check-head">
+                  <Chip tone={stateTone(test.state)} state={test.state}>{STATE_LABEL[test.state] ?? test.state}</Chip>
+                  <strong>{test.name}</strong>
+                </span>
+                {test.detail && <span className="pl-check-detail"><Clamp text={test.detail} label={`What ${test.name} said`} docs="rtlToGds" /></span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {stage.metrics.length > 0 && (
         <>
@@ -481,11 +503,17 @@ function LayoutSection({ record, onOpenArtifact, onOpenNative }: {
 
 // --- the panel ------------------------------------------------------------------------------
 
-export function PipelinePanel({ project, revision, optionsRequest = 0, onOptionsShown, followRequest = 0, onFollowed, onOpenArtifact, onInspectSteps, onOpenEvidence, onOpenNative, onOpenSource, beforeAction }:
+/** A build of the big button has no manifest. The step it was asked to stop after stands in the window's list of runs, and in the summary, which also knows older runs. */
+const asAsked = (record: PipelineRecord, known: readonly StopRun[] | undefined, summary: PipelineRunSummary | undefined): PipelineRecord => {
+  const toStep = record.manifest ? null : known?.find(run => run.id === record.jobs.build)?.toStep ?? summary?.toStep;
+  return toStep ? { ...record, manifest: { options: { simulate: false, toStep } } as PipelineManifest } : record;
+};
+
+export function PipelinePanel({ project, revision, runs: known, optionsRequest = 0, onOptionsShown, followRequest = 0, onFollowed, onOpenArtifact, onInspectSteps, onOpenEvidence, onOpenNative, onOpenSource, beforeAction }:
   PipelinePanelProps) {
   const descriptorPath = project.descriptorPath;
   const descriptor = project.descriptor;
-  const hasSimulation = Boolean(descriptor.simulation);
+  const hasSimulation = Boolean(descriptor.simulation), several = severalTests(descriptor);
   const canStopEarly = descriptor.asic?.flow === "librelane";
   const uid = useId();
 
@@ -496,11 +524,12 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<{ what: string; message: string } | null>(null);
   const [starting, setStarting] = useState(false);
-  // The run Cancel was pressed for. Whether the panel says "Cancelling" is derived from it and from the run that
-  // can be cancelled now, so a cancel of one run never greys out the Cancel button of the next (UI-05).
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
+  // The run Stop was pressed for. Whether the panel says "Stopping" is derived from it and from the run that
+  // can be stopped now, so the end of one run never greys out the Stop button of the next (UI-05).
+  const [stoppingId, setStoppingId] = useState<string | null>(null);
+  const starter = useRef<HTMLButtonElement>(null), [notBegun, setNotBegun] = useState(0);
   // The run this panel started, from the daemon's answer until a read shows how it stands: the record and the run
-  // list that were read before the start do not know it, and Run must stay off and Cancel on in that gap (UI-01).
+  // list that were read before the start do not know it, and Run must stay off and Stop on in that gap (UI-01).
   const [launched, setLaunched] = useState<PipelineManifest | null>(null);
   const [simulate, setSimulate] = useState(true);
   const [stopAfter, setStopAfter] = useState("");
@@ -582,7 +611,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
     shownFor.current = null; follow.current = "opened"; autoOpened.current = ""; sawLive.current = null;
     reading.current = null; again.current = false;
     setExpanded(new Set()); setLoadError(null); setActionError(null);
-    setLaunched(null); setCancellingId(null); setOutcomeText("");
+    setLaunched(null); setStoppingId(null); setOutcomeText("");
   }, [descriptorPath]);
 
   useEffect(() => {
@@ -633,7 +662,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
       sawLive.current = id;
     } else if (sawLive.current !== null && sawLive.current === id) {
       sawLive.current = null;
-      setOutcomeText(describeOutcome(record));
+      setOutcomeText(describeOutcome(asAsked(record, known, summary)));
     }
   }, [record, live]);
 
@@ -689,25 +718,38 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
       else setSelected(manifest.id);
     } catch (reason) {
       if (!notStarted(reason)) setActionError({ what: "Could not start the run.", message: messageOf(reason) });
+      setNotBegun(count => count + 1);
     } finally {
       setStarting(false);
     }
   };
+  // The button was switched off while the question stood there, so the question could not give the keyboard back to it.
+  useEffect(() => { if (notBegun && (!document.activeElement || document.activeElement === document.body)) starter.current?.focus(); }, [notBegun]);
 
-  const cancelId = record?.manifest?.status === "running" ? record.manifest.id
-    : liveRun?.source === "pipeline" ? liveRun.id : launched?.id ?? null;
-  const cancelling = cancellingId !== null && cancellingId === cancelId;
-  const cancel = async () => {
-    const going = record?.manifest?.id === cancelId ? { ...record, buildJobId: record.jobs.build } : runs.find(run => run.id === cancelId);
-    // Without a build there are no finished steps to speak of; one in line has not begun.
-    if (!cancelId || !await askToStop({ label: going?.buildJobId ? "chip build" : "run", startedAt: going && countsFrom(going) })) return;
-    setActionError(null); setCancellingId(cancelId);
+  // What Stop ends: the run on screen while it goes on, else the one that does. A run of this page is told to end as a whole, a build of the big button as the job that it is.
+  const going = ((): { key: string; job: string | null; list?: string; name: string; since: string | null; also?: string; told: boolean } | null => {
+    const it = record && live ? { id: record.manifest?.id ?? record.id, whole: record.manifest?.status === "running", build: record.jobs.build, simulation: record.jobs.simulation, building: record.manifest?.phase === "build", since: countsFrom(record) }
+      : liveRun ? { id: liveRun.id, whole: liveRun.source === "pipeline", build: liveRun.buildJobId, simulation: liveRun.simulationJobId, building: false, since: countsFrom(liveRun) }
+      : launched ? { id: launched.id, whole: true, build: null, simulation: null, building: false, since: null } : null;
+    const list = it && !it.whole && record && live && !it.build ? record.testList : undefined; // a person began them, without a build behind them
+    const job = it && (it.build ?? it.simulation), key = it && (it.whole ? it.id : list?.id ?? job);
+    if (!it || !key) return null;
+    const run = known?.find(item => item.id === job), before = it.whole && !it.build && !it.building && Boolean(it.simulation);
+    const tests = !it.build && !it.building && (record && live ? Boolean(record.stages.find(stage => stage.id === "simulation")?.tests) : several && Boolean(it.simulation));
+    return { key, job: it.whole ? null : job, list: list?.id, since: list?.createdAt ?? it.since, told: list ? list.stopping === true : run?.stopping === true, name: it.build && run ? stopName(run) : it.build || it.building ? "chip build" : tests ? "tests" : it.simulation ? "simulation" : "run",
+      ...(before || (tests && it.whole) ? { also: "The chip build after it does not start." } : {}) };
+  })();
+  const stopping = going !== null && (going.told || stoppingId === going.key);
+  const stop = async () => {
+    if (!going || !await askToStop({ label: going.name, startedAt: going.since, also: going.also })) return;
+    setActionError(null); setStoppingId(going.key);
     try {
-      await api.cancelPipeline(cancelId);
+      if (going.list) await api.cancelTests(going.list).catch((reason: unknown) => { if (!(reason instanceof RequestError && reason.status === 404)) throw reason; }); // they can end while the question is open
+      else await (going.job ? api.cancelJob(going.job) : api.cancelPipeline(going.key));
       await load(selectedRef.current, true);
     } catch (reason) {
-      setCancellingId(null);
-      setActionError({ what: "Could not cancel the run.", message: messageOf(reason) });
+      setStoppingId(null);
+      setActionError({ what: `Could not stop the ${going.name}.`, message: messageOf(reason) });
     }
   };
 
@@ -754,7 +796,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
   }, [failedId, recordKey]);
   const summary = record ? runs.find(run => run.id === record.id
     || (record.jobs.build !== null && run.buildJobId === record.jobs.build)) : undefined;
-  const partial = record ? partialRun(record, summary) : { partial: false, toStep: null, reached: false };
+  const asked = record && asAsked(record, known, summary), partial = asked ? partialRun(asked, summary) : { partial: false, toStep: null, reached: false };
   const empty = record !== null && hasNoRun(record) && runs.length === 0;
   // Not read again per service event (one per log line): earlier runs come with the folder, no run here adds one.
   const earlier = useEarlierRunCount(empty, descriptorPath);
@@ -780,25 +822,27 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
     [record?.pdk ?? descriptor.asic?.pdk, record?.scl ?? descriptor.asic?.scl].filter(Boolean).join(" / "),
     record?.flow ?? descriptor.asic?.flow].filter(Boolean).join(" · ");
   // The one live region: progress while a run goes, and how it ended once it has (UI-11).
-  const statusText = cancelling ? "Cancelling the run…"
+  const statusText = stopping ? `Stopping the ${going!.name}…`
     : starting ? "Starting the run…"
     : loading && !record ? "Reading the recorded run…"
     : live && inLine ? "The build waits in line."
-    : live ? (current ? `Running: ${current.label}.${record?.now ? ` Now: ${record.now.text}` : ""}` : "Running: waiting for the first stage to start.")
+    : live ? (current ? `Running: ${current.label}.${record?.now ? ` Now: ${record.now.text}` : ""}` : record?.now ? `Running. Now: ${record.now.text}` : "Running: waiting for the first stage to start.")
     : outcomeText;
   const busy = starting || live || liveRun !== null || launched !== null;
   const pickerValue = runs.some(run => run.id === selected) ? selected : "latest";
-  const kind = record?.source === "pipeline" ? "RTL to GDS run" : record?.source === "build" ? "ASIC build" : "Simulation only";
+  // A timing check is no chip build that stayed incomplete.
+  const timingRun = timingRunWords(asked, summary), timed = headline === "incomplete" ? timingRun?.finished : null;
+  const kind = timingRun?.kind ?? (record?.source === "pipeline" ? "RTL to GDS run" : record?.source === "build" ? "ASIC build" : "Simulation only");
 
   return (
     <section className="pl-panel" aria-label="RTL to GDS pipeline" aria-busy={loading}>
       {subtitle && <p className="pl-subtitle">{subtitle}</p>}
 
       <div className="pl-controls" role="group" aria-label="Run controls">
-        {cancelId && (
+        {going && (
           <div className="pl-run-row">
-            <button type="button" className="pl-btn" disabled={cancelling} onClick={() => void cancel()}>
-              <Square size={13} aria-hidden="true" /> {cancelling ? "Cancelling…" : "Cancel run"}
+            <button type="button" className="pl-btn" title={`Stop the ${going.name}`} disabled={stopping} onClick={() => void stop()}>
+              <Square size={13} aria-hidden="true" /> {stopping ? "Stopping…" : "Stop"}
             </button>
           </div>
         )}
@@ -809,7 +853,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
             <label className="pl-check">
               <input type="checkbox" checked={simulate && hasSimulation} disabled={!hasSimulation || busy}
                 onChange={event => setSimulate(event.target.checked)} />
-              <span>Simulate the RTL first</span>
+              <span>{several ? "Run all tests first" : "Simulate the RTL first"}</span>
             </label>
             <label className="pl-field pl-stop">
               <span>Stop after</span>
@@ -822,11 +866,10 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
           <p className="pl-muted">
             {busy && !starting ? "A run is in progress; Run is available again when it finishes."
               : !hasSimulation ? "No simulation declared: only the ASIC flow runs."
-              : !canStopEarly ? "Runs the simulation, then the whole ASIC flow."
-              : "Runs the simulation, then the ASIC flow."}
+              : `Runs ${several ? "all tests" : "the simulation"}, then the ${canStopEarly ? "" : "whole "}ASIC flow.`}
             {!(busy && !starting) && <> <Explain label="About Run" docs="rtlToGds">It starts the real tools and can take minutes. The result is recorded here, so you can reopen it.{canStopEarly ? "" : " Stopping early is a LibreLane feature."}</Explain></>}
           </p>
-          <button type="button" className="pl-btn pl-run" disabled={busy} onClick={() => void start()}>
+          <button ref={starter} type="button" className="pl-btn pl-run" disabled={busy} onClick={() => void start()}>
             <Play size={14} aria-hidden="true" /> Run RTL to GDS
           </button>
         </details>
@@ -853,7 +896,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
           <Help id="record.run"><label className="pl-field pl-grow"><span>Run</span>
             <select value={pickerValue} onChange={event => selectRun(event.target.value)}>
               <option value="latest">Latest run</option>
-              {runs.map(run => <option key={run.id} value={run.id}>{describeRun(run)}</option>)}
+              {runs.map(run => <option key={run.id} value={run.id}>{describeRun({ ...run, toStep: run.toStep ?? known?.find(job => job.id === run.buildJobId)?.toStep })}</option>)}
             </select>
           </label></Help>
           <button type="button" className="pl-btn pl-btn-icon" aria-label="Refresh the run record" title="Refresh"
@@ -888,7 +931,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
           <section className="pl-summary" aria-label="Run summary" data-tone={recordTone(headline)} aria-busy={ticking}>
             <div className="pl-summary-top">
               <Chip big tone={recordTone(headline)} state={headline}>
-                {inLine ? "Waits in line" : RECORD_STATUS_LABEL[headline]}
+                {inLine ? "Waits in line" : timed?.status ?? RECORD_STATUS_LABEL[headline]}
               </Chip>
               <span className="pl-meta">
                 {kind}{formatWhen(record.createdAt) ? ` · ${inLine || waited >= 60 ? "asked for" : "started"} ${formatWhen(record.createdAt)}` : ""}
@@ -903,7 +946,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
               <button type="button" className="pl-btn" title="Starts this build beside the one that runs" onClick={() => void startNow(inLine)}><Play size={13} aria-hidden="true" /> Start now</button>
               <span className="pl-muted">Two builds at once can need more memory than Linux has. Then both get slow.</span>
             </div>}
-            <p className="pl-muted">{inLine ? record.waits ?? "It starts by itself when the build before it has ended." : RECORD_STATUS_NOTE[headline]}{RECORD_STATUS_DETAIL[headline] && <> <Explain label="About this status" docs="rtlToGds">{RECORD_STATUS_DETAIL[headline]}</Explain></>}</p>
+            <p className="pl-muted">{[inLine && (record.waits ?? "It starts by itself when the build before it has ended."), live && timingRun ? TIMING_RUN_NOTE : !inLine && (timed?.note ?? RECORD_STATUS_NOTE[headline])].filter(Boolean).join(" ")}{RECORD_STATUS_DETAIL[headline] && <> <Explain label="About this status" docs="rtlToGds">{RECORD_STATUS_DETAIL[headline]}</Explain></>}</p>
             <ul className="pl-counts" aria-label="Stages by result">
               {stateCounts(shown).map(item => (
                 <li key={item.state}><Chip tone={stateTone(item.state)} state={item.state}>{item.label}</Chip></li>
@@ -923,7 +966,7 @@ export function PipelinePanel({ project, revision, optionsRequest = 0, onOptions
                     the files and settings you have now. Run again to refresh it.</p>}
               </div>
             )}
-            {partial.partial && (
+            {partial.partial && !timingRun && (
               <div className="pl-banner" data-tone="idle">
                 <Info size={15} aria-hidden="true" />
                 {live

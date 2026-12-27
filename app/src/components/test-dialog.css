@@ -1,0 +1,10 @@
+/* One test of the project: its files stand below each other, with who reads them. Semantic tokens only. */
+.test-dialog fieldset { display: grid; gap: var(--sp-1); min-width: 0; margin: var(--sp-3) 0; }
+.test-dialog fieldset .setting-enable { flex-wrap: wrap; margin: 0; }
+.test-dialog .setting-enable span { overflow-wrap: anywhere; }
+.test-dialog p, .test-dialog small { color: var(--muted); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.test-dialog p { margin: var(--sp-1) 0; }
+.test-dialog p.settings-warning { color: var(--warn); }
+.test-dialog details { margin: var(--sp-3) 0; }
+.test-dialog textarea, .test-dialog pre { font-family: var(--font-mono); font-size: var(--fs-caption); }
+.test-dialog pre { margin: var(--sp-1) 0; padding: var(--sp-2); overflow-x: auto; }

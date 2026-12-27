@@ -22,3 +22,21 @@ export function drawingQuestion(project: ProjectInfo, path: string | null, sourc
     keep: () => { try { localStorage.setItem(KEPT, JSON.stringify([key, ...kept()].slice(0, MOST))); } catch { /* storage unavailable: it asks again */ } },
   };
 }
+
+/** Whether the simulated sheet has this drawing in it, also through other sheets: the run then simulates the drawing too, and there
+ * is nothing to ask. A sheet names a part by its symbol, seen from its own folder or from the project's; the drawing has the symbol's
+ * name. `files`: the paths of the project; only those are read. */
+export async function hasDrawing(circuit: string | null, drawing: string, files: string[], read: (path: string) => Promise<string>): Promise<boolean> {
+  const known = new Set(files), seen = new Set<string>(), pending = circuit && isDrawing(circuit) ? [circuit] : [];
+  for (let sheet = pending.pop(); sheet; sheet = pending.pop()) {
+    if (seen.has(sheet)) continue;
+    seen.add(sheet);
+    const text = await read(sheet).catch(() => ""), folder = sheet.includes("/") ? sheet.slice(0, sheet.lastIndexOf("/") + 1) : "";
+    for (const [, symbol] of text.matchAll(/^C \{([^}]+)\.sym\}/gm)) {
+      const places = [`${folder}${symbol}.sch`, `${symbol}.sch`].filter(place => known.has(place));
+      if (places.includes(drawing)) return true;
+      pending.push(...places);
+    }
+  }
+  return false;
+}

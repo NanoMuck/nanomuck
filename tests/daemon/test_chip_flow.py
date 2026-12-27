@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import asyncio
+import inspect
 import json
 import os
 import re
@@ -12,6 +14,7 @@ from pathlib import Path
 import klayout.db as db
 import pytest
 from librelane_evidence import write_build_evidence
+from nanomuckd.adapters import librelane
 from nanomuckd.adapters.librelane import STAGES, LibreLaneAdapter
 from nanomuckd.build_evidence import recheck_constraints
 from nanomuckd.chip.finishing import fill_findings_text, filler_at
@@ -23,6 +26,7 @@ from nanomuckd.flows.base import NOW, doing_now
 from nanomuckd.jobs import FlowJobManager
 from nanomuckd.models import Job, ProjectInfo, RuntimeStatus
 from nanomuckd.overview import check_hint
+from nanomuckd.pipeline import build_pipeline
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime
 
@@ -213,6 +217,10 @@ async def test_chip_build_generates_padframe_and_uses_chip_flow(tmp_path: Path, 
     assert plan["kind"] == "wafersmith.chip-plan" and plan["corePorts"]["count"]["width"] == 8
     assert any("Accepted known PDK issue" in line for line in job.logs)
     assert any("count[7] is not brought to a pad" in line for line in job.logs)
+    # The pad ring is made before the first step, and no step counts as done because of it.
+    assert any("Making the pad ring" in line for line in job.logs)
+    marks = [line.partition("]")[0] for line in job.logs if line.startswith("[stage:")]
+    assert marks[0] == "[stage:lint"
 
 
 async def test_a_timing_file_of_the_inner_design_is_not_used_for_the_chip(
@@ -313,6 +321,17 @@ async def test_invalid_chip_plan_fails_before_librelane(
     assert current.errorDetails.message == current.error
     assert current.errorDetails.action == "tools.chip"
     assert not any(c[0] == "librelane" for c in runtime.commands)
+    # It is a failure of the pad ring, and the row says so. No step ran, so the check of the code
+    # did not fail or pass.
+    await asyncio.gather(*manager._tasks.values())  # noqa: SLF001 - its record is saved then
+    assert {stage.id: stage.status for stage in current.stages if stage.status != "idle"} == {
+        "floorplan": "failed"}
+    assert next(stage.label for stage in current.stages if stage.id == "floorplan") == (
+        "Pad ring & floorplan")
+    shown = {stage["id"]: stage for stage in build_pipeline(
+        project, projects, live_job_ids=set())["stages"]}
+    assert shown["rtl_checks"]["state"] == "not_reached"
+    assert shown["floorplan"]["state"] == "failed"
 
 
 def test_magic_scan_mirrors_librelane_patterns(tmp_path: Path) -> None:
@@ -817,6 +836,202 @@ async def test_a_build_says_what_it_does_after_the_last_step(tmp_path: Path, pdk
         doing_now({"status": "running", "logs": said})["since"])).total_seconds()) < 60
     assert doing_now({"status": "succeeded", "logs": said}) is None
     assert doing_now({"status": "running", "logs": ["[nanomuck] Now what?", NOW]}) is None
+
+
+PAD = "polygon: (280,50;281,50;281,51)"
+OUTSIDE = "polygon: (500,500;501,500;501,501)"
+SEAM = "polygon: (253.2,40;253.4,40;253.4,41)"
+MAGIC_IN_A_PAD = " 280.000um 100.000um 281.000um 101.000um\n"
+MAGIC_OUTSIDE = " 500.000um 500.000um 501.000um 501.000um\n"
+
+
+class StoppedCheckRuntime(FilledChipRuntime):
+    """Somebody presses Stop while the tool of one of the last checks runs. Like the real runtime,
+    it ends a tool only when that tool was started with the signal of the build. Magic has a finding
+    in a pad, which the real layout does not have. With ``ends`` LibreLane ended with an error, for
+    LVS; ``klayout`` and ``magic`` are the places of the findings then."""
+
+    def __init__(self, tool: str, ends: int = 0, klayout: tuple[str, ...] = (),
+                 magic: str = MAGIC_IN_A_PAD) -> None:
+        super().__init__(0)
+        self.tool, self.ends, self.klayout, self.magic = tool, ends, klayout, magic
+        self.reached: list[str] | None = None
+        self.after: list[list[str]] = []  # started when Stop was pressed already
+        self.deaf: list[list[str]] = []  # started without the signal of the build
+        self.build: asyncio.Event | None = None
+
+    async def run(self, command, cwd, on_output, cancel):
+        hit = self.tool in {Path(word).name for word in command}
+        if command[0] == "librelane":
+            result = await super().run(command, cwd, on_output, cancel)
+            self._findings(cwd / "runs" / command[command.index("--run-tag") + 1])
+            self.build = cancel
+            if hit:
+                self.reached = command
+                cancel.set()
+            return ProcessResult(returncode=self.ends) if self.ends else result
+        if self.build is not None:
+            if cancel is not self.build:
+                self.deaf.append(command)
+            if self.reached:
+                self.after.append(command)
+            elif hit:
+                self.reached = command
+                self.build.set()
+                if half := {"sky130A_mr.drc": "wafersmith-fill-drc.lyrdb", "render-layout.rb":
+                            command[-1].removeprefix("output=")}.get(self.tool):
+                    (cwd / half).write_text("half", encoding="utf-8")  # KLayout was writing it
+        if cancel.is_set():
+            return ProcessResult(returncode=-1, cancelled=True)
+        return await super().run(command, cwd, on_output, cancel)
+
+    def _findings(self, run: Path) -> None:
+        (run / "67-magic-drc" / "reports" / "drc.magic.rpt").write_text(
+            f"chip_top\n----\nMetal4 spacing < 60 (met4.2)\n----\n{self.magic}", encoding="utf-8")
+        if self.ends:
+            items = "".join(f"<item><category>'m5.2'</category><values><value>{place}</value>"
+                            "</values></item>" for place in self.klayout)
+            (run / "68-klayout-drc" / "reports" / "drc.klayout.lyrdb").write_text(
+                f"<report-database><items>{items}</items></report-database>", encoding="utf-8")
+            write_build_evidence(
+                run, design__lvs_error__count=3, klayout__drc_error__count=len(self.klayout),
+                magic__drc_error__count=self.magic.count("\n"))
+
+
+@pytest.mark.parametrize("tool", [
+    "wafersmith-ring.py", "magic", "render-layout.rb", "wafersmith-fill-merge.py",
+    "sky130A_mr.drc", "iverilog", "vvp", "cdc.ys"])
+async def test_stop_works_during_the_last_checks(tmp_path: Path, pdk: None, tool: str) -> None:
+    runtime = StoppedCheckRuntime(tool)
+    project, job = await _run(tmp_path, runtime)
+    assert runtime.reached and runtime.deaf == []
+    assert (job.status, job.error) == ("cancelled", "Cancelled by user"), job.logs[-5:]
+    assert job.buildEvidence is None
+    # Nothing is started, judged or said after the check that was cut off.
+    assert runtime.after == []
+    assert job.logs[-2].startswith(NOW) and job.logs[-1] == librelane.CUT_OFF
+    run = Path(project.root) / ".wafersmith" / "runs" / job.id / "design" / "runs" / job.id
+    # The files of the layout are in the list of the run, each one once, and no half picture.
+    names = [artifact.name for artifact in job.artifacts]
+    assert names.count("chip_top.gds") == 1 and "layout-preview.png" not in names
+    # Half a report is no report. The one of a check that had ended stays.
+    ends = ["wafersmith-drc-scope.json", "wafersmith-fill-drc.lyrdb", "wafersmith-startup.json"]
+    done = {"wafersmith-ring.py": 0, "magic": 0, "iverilog": 2, "vvp": 2, "cdc.ys": 3}.get(tool, 1)
+    assert [name for name in ends if (run / name).exists()] == ends[:done]
+
+
+def _rows(job: Job) -> dict[str, dict]:
+    return {check.id: check.model_dump() for check in job.buildEvidence.checks}
+
+
+@pytest.mark.parametrize("tool, klayout, magic", [
+    ("librelane", (OUTSIDE,), MAGIC_IN_A_PAD),  # LibreLane had ended, no check had begun
+    ("wafersmith-ring.py", (OUTSIDE, SEAM, PAD, PAD), MAGIC_IN_A_PAD),
+    ("wafersmith-ring.py", (PAD,), MAGIC_IN_A_PAD),
+    ("wafersmith-ring.py", (), MAGIC_OUTSIDE),
+    ("wafersmith-ring.py", (), ""),
+    ("magic", (OUTSIDE,), MAGIC_IN_A_PAD),
+], ids=["before the checks", "every place", "in the pads", "Magic outside", "no finding", "Magic"])
+async def test_a_failed_build_that_is_stopped_keeps_its_reasons(
+        tmp_path: Path, pdk: None, tool: str, klayout: tuple[str, ...], magic: str) -> None:
+    """What needs no tool says the same as without the Stop, word for word. What waited for the pad
+    ring or for Magic was not performed: it is no fault and no pass."""
+    (tmp_path / "whole").mkdir()
+    (tmp_path / "stopped").mkdir()
+    _, whole = await _run(tmp_path / "whole", StoppedCheckRuntime(
+        "nobody presses Stop", 2, klayout, magic))
+    runtime = StoppedCheckRuntime(tool, 2, klayout, magic)
+    project, job, manager = await _run(tmp_path / "stopped", runtime, keep=True)
+    assert runtime.reached and runtime.after == [] and runtime.deaf == []
+    assert (job.status, job.error) == (whole.status, whole.error) and job.status == "failed"
+    assert not job.buildEvidence.accepted and librelane.CUT_OFF not in job.logs
+    assert not any("DRC failure: Magic" in line for line in job.logs) or magic == MAGIC_OUTSIDE
+    waited = {name for name, row in _rows(job).items() if row != _rows(whole)[name]}
+    assert waited == ({"pad_rails"} if tool != "magic" else set()) | (
+        {"magic_drc"} if magic == MAGIC_IN_A_PAD else set())
+    for name in waited:
+        assert _rows(whole)[name]["status"] == "passed"
+        assert _rows(job)[name]["status"] == "not_performed"
+        assert _rows(job)[name]["detail"] == librelane.NOT_ENDED
+    # The pad ring can be checked later. Then every row is that of a build that nobody stopped.
+    runtime.tool = "nobody presses Stop"
+    again = await manager.recheck(job.id, project)
+    assert {name: row["status"] for name, row in _rows(again).items()} == {
+        name: row["status"] for name, row in _rows(whole).items()}
+    assert again.status == "failed" and not again.buildEvidence.accepted
+
+
+async def test_a_check_of_the_pad_ring_that_had_ended_keeps_its_answer(
+        tmp_path: Path, pdk: None) -> None:
+    """KLayout gave no result, and Stop came later, while Magic ran."""
+    rows = []
+    for tool in ("nobody presses Stop", "magic"):
+        (tmp_path / tool).mkdir()
+        runtime = StoppedCheckRuntime(tool, 2)
+        runtime.nets = None
+        _, job = await _run(tmp_path / tool, runtime)
+        assert bool(runtime.reached) is (tool == "magic") and job.status == "failed"
+        rows.append(_rows(job)["pad_rails"])
+    assert rows[0] == rows[1] and rows[1]["status"] == "missing"
+    assert "wafersmith-ring.log" in rows[1]["detail"]
+
+
+async def test_a_fault_of_magic_outside_the_pads_counts_without_the_pad_ring(
+        tmp_path: Path, pdk: None) -> None:
+    """The error of the build stays as it is when the pad ring is checked later."""
+    runtime = StoppedCheckRuntime("wafersmith-ring.py", 2, magic=MAGIC_IN_A_PAD + MAGIC_OUTSIDE)
+    project, job, manager = await _run(tmp_path, runtime, keep=True)
+    row, said = _rows(job)["magic_drc"], (
+        "Magic DRC: 1 outside pad cells (Metal4 spacing < 60 (met4.2) x1). When the build was "
+        "stopped, 1 more at the pad cells had not been checked yet.")
+    assert row["status"] == "failed" and row["detail"] == said and said in job.error
+    assert _rows(job)["pad_rails"]["detail"] == (
+        "The build was stopped before this check had ended. The next build does it again.")
+    runtime.tool = "nobody presses Stop"
+    again = await manager.recheck(job.id, project)
+    assert said in again.error and "had not been checked" not in _rows(again)["magic_drc"]["detail"]
+
+
+async def test_a_measurement_that_was_stopped_is_not_tried_again(tmp_path: Path,
+                                                                monkeypatch) -> None:
+    async def review(work, report, gds, top, expected, clean, run):
+        return await run(["klayout"], work)
+
+    async def on_log(line: str) -> None:
+        said.append(line)
+
+    class Runtime:
+        async def run(self, command, cwd, on_output, cancel):
+            started.append(command)
+            cancel.set()
+            return ProcessResult(returncode=-1, cancelled=True)
+
+    async def build() -> int:
+        librelane._stop.set(stop)  # noqa: SLF001
+        return await adapter._review_magic(  # noqa: SLF001
+            tmp_path, tmp_path, "chip.gds", 1, True, on_log, wait=0)
+
+    said, started, stop = [], [], asyncio.Event()
+    monkeypatch.setattr(librelane.magic_review, "review", review)
+    adapter = LibreLaneAdapter.__new__(LibreLaneAdapter)
+    adapter.runtime = Runtime()
+    assert await asyncio.create_task(build()) == 1
+    assert stop.is_set() and len(started) == 1 and said == []
+
+
+def test_only_the_cleaning_up_has_a_signal_of_its_own() -> None:
+    """Everything else that a build starts ends with its Stop, also a check that comes later."""
+    own = {method.name for method in ast.walk(ast.parse(inspect.getsource(LibreLaneAdapter)))
+           if isinstance(method, ast.AsyncFunctionDef)
+           and "asyncio.Event()" in ast.unparse(method)}
+    assert own == {"run", "_copy_run_back", "ensure_debug_alias"}
+
+
+async def test_a_later_check_of_a_build_has_no_stop(tmp_path: Path, pdk: None) -> None:
+    assert not librelane._stop_signal().is_set()  # noqa: SLF001
+    runtime = StoppedCheckRuntime("vvp")
+    await _run(tmp_path, runtime)
+    assert runtime.build.is_set() and not librelane._stop_signal().is_set()  # noqa: SLF001
 
 
 def _chip_gds(path: Path, filler: bool, drawing: bool) -> None:

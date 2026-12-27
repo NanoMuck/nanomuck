@@ -17,12 +17,17 @@ import math
 from bisect import bisect_left
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from statistics import median
 
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.models import Job, JobArtifact
 
 NOT_A_VALUE = 1e30  # no circuit reaches it; ngspice writes 1e+99 where it found no solution
 EDGE = 1e-6  # relative: the last point of a run may be rounded
+PERIODS = 3  # fewer say nothing about a beat
+LAST = 5  # the periods at the end that count
+ENOUGH = 5  # so many equal ones are always counted, wherever in a period the curve begins
+NO_BEAT = f"no regular beat found (let the run hold at least {ENOUGH} equal periods, up to its end)"
 _SCALE = {
     "f": 1e-15,
     "p": 1e-12,
@@ -57,10 +62,10 @@ def impossible(checks: list[dict] | None) -> str | None:
     return None
 
 
-def readable(value: float, unit: str) -> str:
+def readable(value: float, unit: str, digits: int = 4) -> str:
     """Four digits and a prefix: 0.0000031 s is written 3.1 us."""
     if value == 0 or not unit:
-        return f"{value:.4g} {unit}".strip()
+        return f"{value:.{digits}g} {unit}".strip()
     for prefix, scale in (
         ("G", 1e9),
         ("M", 1e6),
@@ -72,8 +77,8 @@ def readable(value: float, unit: str) -> str:
         ("p", 1e-12),
     ):
         if abs(value) >= scale * (1 - 1e-9):
-            return f"{value / scale:.4g} {prefix}{unit}"
-    return f"{value:.4g} {unit}"
+            return f"{value / scale:.{digits}g} {prefix}{unit}"
+    return f"{value:.{digits}g} {unit}"
 
 
 def _axis_unit(kind: str, header: str) -> str:
@@ -139,6 +144,34 @@ def curve_statistic(
     }[statistic]
 
 
+def _frequency(
+    axis: list[float], values: list[float], start: float, end: float, least: float
+) -> float | None:
+    """How often the curve rises through the middle between its lowest and its highest value, from
+    the middle one of its last periods. None without a regular beat up to the end.
+
+    A rise counts again only after the curve was a tenth of its swing below the middle: noise on a
+    slow edge is no second one. ``least``: a smaller swing is only the last digits of ngspice."""
+    inside = [(x, y) for x, y in zip(axis, values, strict=True) if start < x < end]
+    points = [(start, _at(axis, values, start)), *inside, (end, _at(axis, values, end))]
+    low, high = min(y for _, y in points), max(y for _, y in points)
+    middle, swing = (low + high) / 2, high - low
+    if swing <= max(least, 1e-4 * max(abs(low), abs(high))):
+        return None
+    rises, was_low = [], False
+    for (x0, y0), (x1, y1) in zip(points, points[1:], strict=False):
+        was_low = was_low or y0 < middle - swing / 10
+        if was_low and y0 < middle <= y1:
+            rises.append(x0 + (x1 - x0) * (middle - y0) / (y1 - y0))
+            was_low = False
+    periods = [b - a for a, b in zip(rises, rises[1:], strict=False)][-LAST:]
+    if len(periods) < PERIODS:
+        return None
+    period = median(periods)
+    regular = all(abs(one - period) <= period / 5 for one in periods)
+    return 1 / period if regular and end - rises[-1] < 2 * period else None
+
+
 def measure(check: dict, header: list[str], rows: list[list[float]], kind: str) -> dict:
     """One value of a curve and whether it is inside its limits; ``problem`` says why there is none.
 
@@ -149,7 +182,10 @@ def measure(check: dict, header: list[str], rows: list[list[float]], kind: str) 
     names = [name.lower() for name in header]
     wanted = check["signal"].lower()
     column = next((names.index(name) for name in (wanted, f"mag({wanted})") if name in names), None)
-    value_unit = "" if kind == "ac" else "V" if wanted.startswith("v") else "A"
+    beat = "at" not in check and check.get("statistic") == "frequency"
+    value_unit = "V" if wanted.startswith("v") else "A"
+    least = {"V": 1e-5, "A": 1e-11}[value_unit]
+    value_unit = "Hz" if beat else "" if kind == "ac" else value_unit
     result = {
         "name": check["name"],
         "signal": check["signal"],
@@ -169,6 +205,7 @@ def measure(check: dict, header: list[str], rows: list[list[float]], kind: str) 
             "minimum": "lowest value",
             "maximum": "highest value",
             "peakToPeak": "peak to peak",
+            "frequency": "frequency",
         }[check.get("statistic", "final")]
         if "from" in check:
             start, end = number(check["from"]), number(check["to"])
@@ -179,6 +216,8 @@ def measure(check: dict, header: list[str], rows: list[list[float]], kind: str) 
     tolerance = EDGE * max(abs(axis[0]), abs(axis[-1]))
     if column is None:
         result["problem"] = f"{check['signal']} is not one of the signals of this analysis"
+    elif beat and kind != "transient":
+        result["problem"] = "only a transient analysis, a curve over time, has a frequency"
     elif "from" in check and end <= start:
         result["problem"] = "its end is not after its start"
     elif start < axis[0] - tolerance or end > axis[-1] + tolerance:
@@ -191,22 +230,27 @@ def measure(check: dict, header: list[str], rows: list[list[float]], kind: str) 
         value = (
             _at(axis, values, start)
             if "at" in check
+            else _frequency(axis, values, start, end, least)
+            if beat
             else curve_statistic(axis, values, start, end, check.get("statistic", "final"))
         )
         result["value"] = value
+        if value is None:
+            result["problem"] = NO_BEAT
+            return result
         result["passed"] = (
             check.get("minimum", -math.inf) <= value <= check.get("maximum", math.inf)
         )
     return result
 
 
-def _limits(result: dict) -> str:
+def limit_words(result: dict, digits: int = 4) -> str:
     low, high, unit = result["minimum"], result["maximum"], result["unit"]
     if low is None:
-        return f"at most {readable(high, unit)}"
+        return f"at most {readable(high, unit, digits)}"
     if high is None:
-        return f"at least {readable(low, unit)}"
-    return f"{readable(low, unit)} to {readable(high, unit)}"
+        return f"at least {readable(low, unit, digits)}"
+    return f"{readable(low, unit, digits)} to {readable(high, unit, digits)}"
 
 
 async def finish(
@@ -238,7 +282,7 @@ async def finish(
         result = measure(check, header, rows, kind)
         results.append(result)
         said = result.get("problem") or (
-            f"{readable(result['value'], result['unit'])}, limits {_limits(result)}"
+            f"{readable(result['value'], result['unit'])}, limits {limit_words(result)}"
         )
         await on_log(
             f"[nanomuck] {'PASS' if result['passed'] else 'FAIL'} {result['name']}: "
@@ -275,7 +319,7 @@ async def finish(
     if failed:
         first = failed[0]
         said = first.get("problem") or (
-            f"{readable(first['value'], first['unit'])} is outside {_limits(first)}"
+            f"{readable(first['value'], first['unit'])} is outside {limit_words(first)}"
         )
         more = f" {len(failed) - 1} more failed." if len(failed) > 1 else ""
         raise SimulationFailed(

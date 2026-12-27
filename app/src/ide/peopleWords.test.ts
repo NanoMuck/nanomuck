@@ -16,6 +16,7 @@ const WORDS: Record<string, string> = {
   "cantilever": "tools.microfabrication", "nanowires": "tools.microfabrication", "coating": "tools.microfabrication", "electron beam": "tools.microfabrication",
   "mask": "tools.microfabrication", "litho": "tools.microfabrication", "calculator": "tools.microfabrication",
   "power": "tools.run-review", "area": "tools.run-review", "slack": "tools.timing", "frequency": "tools.sdc", "clock speed": "tools.sdc",
+  "memory": "tools.blocks", "sram": "tools.blocks", "ram": "tools.blocks", "block": "tools.blocks", "macro": "tools.blocks", "blocks": "tools.blocks", "memories": "tools.blocks",
   "gds": "view.pipeline-open", "submit": "tools.tinytapeout", "tape out": "tools.tinytapeout", "floorplan": "tools.chip",
   "play": "run.primary", "dark mode": "view.theme", "colour": "view.theme", "license": "help.about", "update": "tools.updates", "delete": "file.trash", "zip": "file.import-bundle",
 };
@@ -23,4 +24,7 @@ const WORDS: Record<string, string> = {
 it("finds the place for the words that people use", () => {
   const wrong = Object.entries(WORDS).map(([typed, id]) => [typed, id, filterCommands(list, typed)[0]?.id]).filter(([, id, found]) => id !== found);
   expect(wrong).toEqual([]);
+});
+it("shows the form for memories and finished blocks also beside a title that has the word", () => {
+  expect(filterCommands(list, "macros").map(({ id }) => id)).toContain("tools.blocks");
 });

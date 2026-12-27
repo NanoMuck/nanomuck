@@ -44,3 +44,13 @@ it("is silent while the program asks the person something, and does not count th
   await wait(400);
   expect(shown()).toBe("Opening the project.");
 });
+
+it("is not held back by a window that is closed and only kept in the page", async () => {
+  const kept = document.createElement("div"); kept.hidden = true; kept.innerHTML = '<div role="dialog" aria-modal="true">Experiments</div>'; document.body.append(kept);
+  await draw({ id: 1, text: "Starting the simulation." });
+  await wait(1000);
+  expect(shown()).toBe("Starting the simulation.");
+  kept.hidden = false;
+  await wait(400);
+  expect(shown()).toBeNull();
+});

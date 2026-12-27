@@ -1,0 +1,8 @@
+/* The choices of the test in every corner, temperature and supply (ConditionsTest.tsx). They break into lines down to 320 px. */
+.conditions-test { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; font-size: var(--fs-caption); }
+.conditions-test fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-width: 0; margin: 0; padding: var(--sp-1) var(--sp-2) var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-box); }
+.conditions-test fieldset > label { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 24px; }
+.conditions-test .field-help { flex: 1 1 100%; }
+.conditions-test select { min-width: 0; max-width: 100%; }
+.conditions-degrees { display: inline-flex; align-items: baseline; gap: var(--sp-1); }
+.conditions-degrees input { box-sizing: border-box; width: 5rem; }

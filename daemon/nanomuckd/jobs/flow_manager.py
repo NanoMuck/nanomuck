@@ -5,10 +5,10 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from nanomuckd import build_evidence, failures, project_trust
+from nanomuckd import build_evidence, failures, project_trust, windows_wait
 from nanomuckd.design_hierarchy import wrong_clock
 from nanomuckd.events import EventHub
-from nanomuckd.flows import FlowAdapter, FlowFailed
+from nanomuckd.flows import FlowAdapter, FlowFailed, cannot_start
 from nanomuckd.flows.base import NOW
 from nanomuckd.freshness import settings_digest
 from nanomuckd.jobs import memory_watch
@@ -17,6 +17,7 @@ from nanomuckd.jobs.manager import UNOWNED_STAGE, JobManager, copies, starting
 from nanomuckd.models import EventEnvelope, FlowError, FlowStage, Job, ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.run_names import TIMING_STEP
+from nanomuckd.runtime.base import unless_stopped
 from nanomuckd.runtime.suite import project_suite
 from nanomuckd.start_checks import before_build, remarks
 
@@ -108,8 +109,10 @@ class FlowJobManager:
         *,
         experiment: dict[str, str] | None = None,
         options: dict | None = None,
+        stop: asyncio.Event | None = None,
     ) -> Job:
-        with starting(self, project) as job_id:
+        """``stop``: see ``starting``."""
+        with starting(self, project, stop) as job_id:
             # Known before the first wait: the tools need a moment to answer, and a second press
             # in this moment has to see this build.
             if not (experiment or (options or {}).get("toStep") or (options or {}).get("block")):
@@ -122,22 +125,22 @@ class FlowJobManager:
     async def _create(self, job_id: str, project: ProjectInfo,
                       experiment: dict[str, str] | None, options: dict | None) -> Job:
         self.load_history(project)
-        descriptor = project.descriptor
-        status = await self.adapter.probe(descriptor["asic"]["pdk"], descriptor["asic"]["scl"])
-        if not status.available:
-            category = "pdk" if status.toolAvailable else "missing_dependency"
-            raise FlowFailed(status.detail, category=category)
-        if wrong := await asyncio.to_thread(self.impossible, project,
-                                            (options or {}).get("toStep")):
+        # As long as Windows is silent no tool can be asked: then the build is there at once with
+        # its log and Stop, and asks for them itself (``_build``).
+        waits = await windows_wait.is_silent(getattr(self.adapter, "runtime", None))
+        cancel = self._cancel[job_id]
+        version = "" if waits else await unless_stopped(cancel, self._version(project))
+        stopped = version is None  # its job is there all the same, and it ends as cancelled
+        if not stopped and (wrong := await asyncio.to_thread(
+                self.impossible, project, (options or {}).get("toStep"))):
             raise ProjectError(wrong)
-        environment = (await self.environment.resolve(project, run_kind="asic_flow")
-                       if self.environment is not None else None)
+        environment = None if waits or stopped else await self._environment(project)
         job = Job(
             id=job_id,
             kind="asic_flow",
             projectRoot=project.root,
-            projectName=descriptor["name"],
-            toolVersions={"librelane": status.version or "unknown"},
+            projectName=project.descriptor["name"],
+            toolVersions={"librelane": version} if version else {},
             inputFingerprint=await asyncio.to_thread(
                 self.projects.input_fingerprint, self._input_project(project)
             ),
@@ -149,18 +152,31 @@ class FlowJobManager:
                 FlowStage(id=stage_id, label=label) for stage_id, label in self.stage_definitions
             ],
         )
-        if environment is not None:
-            # Beside job.json: the toolchain this run resolved (bundle, lock, exact versions).
-            job.toolVersions["toolchain"] = environment["summary"]
-            await self.environment.record(
-                Path(job.projectRoot) / ".wafersmith" / "runs" / job.id, environment)
-        cancel = self._cancel[job.id]
+        await self._record_environment(job, environment)
         self.projects.keep_good(project)
         self._jobs[job.id] = job
         await self._save(job)
         await self._emit("job.created", job)
         self._tasks[job.id] = asyncio.create_task(self._run(job, project, cancel))
         return job.model_copy(deep=True)
+
+    async def _version(self, project: ProjectInfo) -> str:
+        asic = project.descriptor["asic"]
+        status = await self.adapter.probe(asic["pdk"], asic["scl"])
+        if not status.available:
+            raise cannot_start(status)
+        return status.version or "unknown"
+
+    async def _environment(self, project: ProjectInfo) -> dict | None:
+        return (await self.environment.resolve(project, run_kind="asic_flow")
+                if self.environment is not None else None)
+
+    async def _record_environment(self, job: Job, environment: dict | None) -> None:
+        if environment is not None:
+            # Beside job.json: the toolchain this run resolved (bundle, lock, exact versions).
+            job.toolVersions["toolchain"] = environment["summary"]
+            await self.environment.record(
+                Path(job.projectRoot) / ".wafersmith" / "runs" / job.id, environment)
 
     def impossible(self, project: ProjectInfo, to_step: str | None = None) -> str | None:
         """Why no tool can make this build, in words, or None. It reads the files only, so a start
@@ -275,11 +291,11 @@ class FlowJobManager:
         return job.model_copy(deep=True)
 
     async def _run(self, job: Job, project: ProjectInfo, cancel: asyncio.Event) -> None:
+        trusted = project_trust.trust_of(project.root) is not None
         if self.slot is None:
-            return await self._build(job, project, cancel)
+            return await self._build(job, project, cancel, trusted=trusted)
         waited = False
         settings = self._settings_now(project)
-        trusted = project_trust.trust_of(project.root) is not None
 
         async def say(ahead: list[str]) -> None:
             nonlocal waited
@@ -382,13 +398,26 @@ class FlowJobManager:
                 await self.slot.tell(
                     job.id, memory_watch.for_the_line(line, job.projectName), over=free)
 
-        watching = (asyncio.create_task(
-            memory_watch.watch(self.memory_read, on_memory, every=self.memory_every))
-            if self.memory_read else None)
+        async def on_wait(what: str) -> None:
+            await on_log(f"[nanomuck] {windows_wait.text(what)} Stop ends the build.")
+            await self._update(job)
+
+        async def tools() -> tuple[str, dict | None]:
+            return await self._version(project), await self._environment(project)
+
+        watching = None
         try:
+            if not job.toolVersions and (found := await windows_wait.ask(
+                    self.adapter.runtime, tools, cancel.is_set, on_wait)):
+                job.toolVersions, waited = {"librelane": found[0]}, True
+                await self._record_environment(job, found[1])
             if waited:
                 await self._inputs_after_waiting(job, project, trusted)
-            await self.adapter.run(job, project, cancel, on_stage, on_log)
+            if job.toolVersions:  # after a Stop during the waiting there is none
+                if self.memory_read:
+                    watching = asyncio.create_task(memory_watch.watch(
+                        self.memory_read, on_memory, every=self.memory_every))
+                await self.adapter.run(job, project, cancel, on_stage, on_log)
             if cancel.is_set():
                 job.status = "cancelled"
                 job.error = "Cancelled by user"

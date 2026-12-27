@@ -4,11 +4,12 @@ A tool that ended well may still have found something: three warnings, a limit t
 another analysis, a crossing of two clocks. ``verdict`` reads the report beside ``job.json`` once
 and answers for the overview, the run list and every window. It imports only ``bench_words``,
 ``clock_net`` and ``proof_words``, which import nothing of the service: guide, overview and
-pipeline all use it.
+pipeline all use it. ``failures`` imports the projects, so it is imported where it is needed.
 
 ``checked`` is False when the run ended well and nothing was compared with anything: such a run is
 finished, not passed. A simulator ends well, too, when the test itself prints that it failed: such
-a run has the status "succeeded" and the state "failed".
+a run has the status "succeeded" and the state "failed". And when it left out rules of the test, no
+PASS of the test counts: the state is "review".
 """
 
 from __future__ import annotations
@@ -22,7 +23,7 @@ from functools import lru_cache, wraps
 from pathlib import Path
 from typing import Any
 
-from nanomuckd import bench_words, proof_words
+from nanomuckd import bench_words, proof_words, tool_words
 from nanomuckd.clock_net import WHY, and_so_on, bridged, memories_said, shown_said
 
 MAX_REPORT_BYTES = 2 * 1024 * 1024
@@ -63,6 +64,7 @@ class Verdict:
 NO_REPORT = Verdict("passed", "The report of this run is missing, so its result is not known.",
                     checked=False, short="No report")
 REPORTS = {"rtl_lint": "rtl-lint.json", "monte_carlo": "monte-carlo.json",
+           "conditions": "cases.json",
            "simulation": "simulation-report.json",
            **dict.fromkeys(("analog_simulation", "post_layout_simulation", "rc_transient"),
                            "checks.json")}
@@ -112,15 +114,19 @@ def current_run(jobs: Iterable[dict[str, Any]], *,
 
 def _with_remarks(judge: Callable[..., Verdict | None]) -> Callable[..., Verdict | None]:
     """What was open when the run began (start_checks.remarks) belongs to its result. A module that
-    stands in two files: the run took one of them, so it is not plainly passed."""
+    stands in two files: the run took one of them, so it is not plainly passed. Neither is a test
+    that did not try the values of the settings (module_parameters.remarks)."""
     @wraps(judge)
     def judged(job: dict[str, Any], root: Path, tests: Collection[str] = ()) -> Verdict | None:
         said, open_ = judge(job, root, tests), job.get("remarks") or []
         if said is None or not open_:
             return said
-        double = said.state == "passed" and any(one.get("id") == "double" for one in open_)
-        return replace(said, state="review" if double else said.state, detail=" ".join(
-            [said.detail, *(one.get("text", "") for one in open_)]))
+        doubt = [one.get("text", "") for one in open_ if said.state == "passed"
+                 and one.get("id") in {"double", "parameters"}]
+        rest = [text for one in open_ if (text := one.get("text", "")) not in doubt]
+        # The reason stands first: a line in a list shows the first sentence.
+        return replace(said, state="review" if doubt else said.state,
+                       detail=" ".join([*doubt, said.detail, *rest]))
     return judged
 
 
@@ -174,6 +180,7 @@ def _lint(report: dict) -> Verdict:
     if not found:
         return Verdict("passed", f"RTL lint passed: no warnings.{beside}", counts={"warnings": 0},
                        short="No warnings")
+    found = tool_words.once(found)   # a line in ten copies of a module is one mistake
     findings = [Finding("warning" if item.get("severity") == "warning" else "error",
                         str(item.get("message") or "").strip(), item.get("path"),
                         item.get("line") if type(item.get("line")) is int else None,
@@ -250,15 +257,38 @@ def _limits(report: dict) -> Verdict:
                        + " to another kind of analysis, so nothing was checked.",
                        checked=False, counts=counts, short="Nothing checked")
     good = f"{counts['passed']} of {_count(len(checks), 'limit')} passed"
-    others = "" if not skipped else (
-        f" {_count(len(skipped), 'limit')} {'belongs' if len(skipped) == 1 else 'belong'} to "
-        f"another kind of analysis and {'was' if len(skipped) == 1 else 'were'} not checked.")
-    return Verdict("passed" if counts["passed"] == len(checks) else "review", f"{good}.{others}",
-                   counts=counts, short=good)
+    return Verdict("passed" if counts["passed"] == len(checks) else "review",
+                   f"{good}.{_of_another_kind(len(skipped))}", counts=counts, short=good)
+
+
+def _of_another_kind(limits: int) -> str:
+    return "" if not limits else (
+        f" {_count(limits, 'limit')} {'belongs' if limits == 1 else 'belong'} to another kind of "
+        f"analysis and {'was' if limits == 1 else 'were'} not checked.")
+
+
+def _cases(report: dict) -> Verdict:
+    """Every combination of corner, temperature and supply (adapters/conditions.py)."""
+    counts = {name: int(report["counts"][name]) for name in (
+        "cases", "outside", "notSolved", "notChecked")}
+    inside = counts["cases"] - counts["outside"] - counts["notSolved"]
+    said = f"{inside} of {_count(counts['cases'], 'case')} inside the limits"
+    return Verdict("passed" if inside == counts["cases"] else "review",
+                   f"{said}.{_of_another_kind(counts['notChecked'])}", counts=counts, short=said)
 
 
 def _samples(report: dict) -> Verdict:
     inside, samples = int(report["passed"]), int(report["samples"])
+    if (same := report.get("noSpread")) and inside == samples:
+        return Verdict("passed", str(same), checked=False,
+                       counts={"samples": samples, "passed": inside}, short="No spread")
+    limits = [one.get("limits") for one in (report.get("summary") or {}).values()]
+    # A report of an earlier version does not say which limits there were.
+    if limits and all(one is not None and not any(value is not None for value in one.values())
+                      for one in limits):
+        return Verdict("passed", f"{_count(samples, 'sample')} measured. No limits are set, so "
+                       "nothing was checked.", checked=False, counts={"samples": samples},
+                       short="Nothing checked")
     said = f"{inside} of {_count(samples, 'sample')} inside the limits"
     return Verdict("passed" if inside == samples else "review", f"{said}.",
                    counts={"samples": samples, "passed": inside}, short=said)
@@ -301,18 +331,55 @@ def _test_words(job: dict[str, Any], root: Path, tests: Collection[str]) -> tupl
     if (known := _SPOKEN.get(key)) is None:
         if len(_SPOKEN) >= 512:
             _SPOKEN.clear()
-        lines = bench_words.printed(job)
-        known = _SPOKEN[key] = () if lines is None else (bench_words.said(lines),)
+        from nanomuckd.failures import ignored
+
+        lines, names = bench_words.printed(job), job.get("inputFingerprint") or ()
+        known = _SPOKEN[key] = () if lines is None else (
+            bench_words.said(lines), _rules_ignored(ignored(logs, names)))
     if not known:
         return ()
-    said, = known
+    said, left_out = known
     return (said, said is not None or bench_words.can_stop(root, job, tests),
-            len(logs) >= bench_words.LINES_KEPT)
+            len(logs) >= bench_words.LINES_KEPT, left_out)
+
+
+def _rules_ignored(found: list[dict[str, Any]]) -> Verdict | None:
+    """What it means that the simulator left out these rules of the test; None without any. It can
+    also leave out a call that switches a rule or a variable. That is no rule, and no pass either.
+    """
+    if not found:
+        return None
+    from nanomuckd.failures import CALLS, IGNORED, WRITE_LIMITS
+
+    calls = [item for item in found if item.get("call") in CALLS]
+    rules = [item for item in found if item not in calls]
+    codes, names = [item["code"] for item in rules], [item["call"] for item in calls]
+    kinds, one = list(dict.fromkeys(names)), len(rules) + len(calls) == 1
+    said = and_so_on([_count(codes.count(code), *IGNORED.get(code, ("rule",)))
+                      for code in dict.fromkeys(codes)] + [
+        _count(names.count(call), f"call of {call}", f"calls of {call}") for call in kinds])
+    place = next((f"{item['file']}, line {item['line']}" for item in [*rules, *calls]
+                  if item.get("file") and item.get("line")), None)
+    where = "" if place is None else f": {place}" if one else f", the first in {place}"
+    means = []
+    if rules:
+        broken = f"the rule{'s' * (len(rules) > 1)}" if calls else "it" if one else "them"
+        means.append(f"The random values can break {broken}")
+    if calls:
+        left, kept = ([] if call not in kinds else [CALLS[call][names.count(call) > 1]]
+                      for call in ("constraint_mode", "rand_mode"))
+        means.append(f"The call{'s do' if len(calls) > 1 else ' does'} nothing"
+                     f"{':' if left else ', so'} {', and '.join([*left, *kept])}")
+    todo = WRITE_LIMITS if rules else " ".join(CALLS[call][2] for call in kinds)
+    return Verdict("review", f"The simulator ignored {said}{where}. {'. '.join(means)}"
+                   f"{'. This' if calls else ', so this'} run does not count as passed. {todo}",
+                   checked=False, short="Rules ignored" if rules else "Calls ignored")
 
 
 def _simulation(report: dict, said: bench_words.Said | None = None, stops: bool | None = True,
-                cut: bool = False) -> Verdict:
-    """``stops``: a silent test could have stopped the simulator, which ended without an error."""
+                cut: bool = False, left_out: Verdict | None = None) -> Verdict:
+    """``stops``: a silent test could have stopped the simulator, which ended without an error.
+    ``left_out``: the ignored rules by the log, for a report that does not name them."""
     notes = [str(note) for note in report.get("frames") or []]
     line = said.line[:200] if said else ""
     if said and said.state == "failed":
@@ -321,6 +388,8 @@ def _simulation(report: dict, said: bench_words.Said | None = None, stops: bool 
         return Verdict("failed", " ".join([text, *notes]), findings=(Finding(
             "error", text, hint="Open Run output and read what the test printed before this line."),
             ), short="The test says that it failed")
+    if left_out := _rules_ignored(report["ignored"]) if "ignored" in report else left_out:
+        return replace(left_out, detail=" ".join([left_out.detail, *notes]))
     if cut:
         notes.append(f"The log is long: only its last {bench_words.LINES_KEPT} lines were read.")
     if said and said.state == "unsure":
@@ -617,7 +686,7 @@ def _draft(report: dict) -> Verdict:
 
 
 JUDGES = {
-    "rtl_lint": _lint, "monte_carlo": _samples, "simulation": _simulation,
+    "rtl_lint": _lint, "monte_carlo": _samples, "conditions": _cases, "simulation": _simulation,
     **dict.fromkeys(("analog_simulation", "post_layout_simulation", "rc_transient"), _limits),
     "formal": _rules,
     "equivalence": lambda report: _proof(report, "Both circuits do the same."),

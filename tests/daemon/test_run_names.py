@@ -39,3 +39,12 @@ def test_block_identity_and_time_zone():
                      "createdAt": datetime(2026, 10, 12, 7, 30, tzinfo=UTC)})
     assert "ASIC build / alu" in name
     assert "07:30:00 UTC" in name
+
+
+def test_a_run_of_one_of_several_tests_has_its_name():
+    record = {"projectName": "CPU", "kind": "simulation", "test": {"name": "Reset"}}
+    assert run_name(record).split(" · ")[1] == "RTL simulation / Reset"
+    assert run_name(record | {"test": {"name": "x" * 60}}).split(" · ")[1] == (
+        f"RTL simulation / {'x' * 40}")
+    for none in (None, {}, {"name": ""}, "damaged"):
+        assert run_name(record | {"test": none}).split(" · ")[1] == "RTL simulation"

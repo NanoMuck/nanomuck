@@ -6,8 +6,9 @@ asks again just before it starts the installer (src-tauri/src/updates.rs). ``GET
 answers from the daemon's own managers, never from a cache:
 
 ``job``                a starting, queued or running job of any kind (simulation, build, lint,
-                       analog, layout verification, characterization, ...), or a running
-                       experiment;
+                       analog, layout verification, characterization, ...), a running
+                       experiment, or the tests of a project that run one after the other, also
+                       between two of them;
 ``pipeline``           a running RTL-to-GDS pipeline run;
 ``terminal``           an open terminal session (it may hold a program the person is using);
 ``native_tool``        a native tool session (Xschem, Magic, KLayout, GTKWave, an embedded display);
@@ -53,6 +54,7 @@ JOB_LABELS: dict[str, str] = {
     "asic_flow": "chip build (ASIC flow)",
     "characterization": "characterization",
     "monte_carlo": "Monte Carlo run",
+    "conditions": "test hot, cold, slow, fast",
     "tapeout_signoff": "tape-out signoff",
     "rtl_lint": "RTL lint",
     "digital_verification": "digital verification",
@@ -202,7 +204,23 @@ def install_source(install_jobs: Any, gate: Any) -> Source:
     return read
 
 
-def pipelines_source(manager: Any) -> Source:
+def tests_source(manager: Any) -> Source:
+    """The lists of tests (tests_run.py), each with its simulations, so that it is one line."""
+    def read() -> list[Reason]:
+        reasons = []
+        for listed in manager.live():
+            project, record = listed.project, listed.record or {}
+            name = str(project.descriptor.get("name") or Path(project.root).name)
+            reasons.append(Reason(
+                kind="job", id=listed.id, summary=f"The tests of {name} are running",
+                projectRoot=str(project.root), projectName=name,
+                descriptorPath=str(project.descriptorPath), jobKind="simulation",
+                startedAt=_time(record.get("createdAt")), includes=manager.jobs_of(listed)))
+        return reasons
+    return read
+
+
+def pipelines_source(manager: Any, test_lists: Any = None) -> Source:
     def read() -> list[Reason]:
         manifests = getattr(manager, "_manifests", {})
         reasons = []
@@ -211,7 +229,8 @@ def pipelines_source(manager: Any) -> Source:
             root = str(manifest.get("projectRoot") or "")
             name = Path(root).name if root else None
             where = name or "a project"
-            parts = (manifest.get("simulationJobId"), manifest.get("asicJobId"))
+            parts = (manifest.get("simulationJobId"), manifest.get("asicJobId"),
+                     test_lists and test_lists.of_pipeline(run_id))
             phase = str(manifest.get("phase") or "")
             reasons.append(Reason(
                 kind="pipeline", id=run_id,
@@ -222,6 +241,14 @@ def pipelines_source(manager: Any) -> Source:
                 includes=[str(part) for part in parts if part]))
         return reasons
     return read
+
+
+def layout_starts_source(roots: Callable[[], Iterable[str]]) -> Source:
+    """Magic makes the parts of a drawing (layout_start.py): no job, and it takes a minute."""
+    return lambda: [
+        Reason(kind="job", id=f"layout-start:{root}",
+               summary=f"start of the layout for {Path(root).name}", projectRoot=root,
+               projectName=Path(root).name) for root in sorted(roots())]
 
 
 def experiments_source(manager: Any) -> Source:
@@ -278,7 +305,7 @@ def runtime_setup_source(manager: Any) -> Source:
     """Setup is active while a run this process started is alive, or while the record says it is
     working and was updated recently (a run started by an earlier service, or by the elevated
     script, keeps writing the record). Reads the record file only: ``status()`` would ask WSL."""
-    from nanomuckd.runtime.setup import ACTIVE_STATUSES, INTERRUPTED_AFTER
+    from nanomuckd.runtime.setup import ACTIVE_STATUSES, INTERRUPTED_AFTER, STEP_WORDS
 
     def read() -> list[Reason]:
         running = bool(manager._is_running())
@@ -294,11 +321,9 @@ def runtime_setup_source(manager: Any) -> Source:
                 recent = False
         if not running and not recent:
             return []
-        detail = str(record.get("detail") or "").strip()
-        step = str(status).replace("_", " ") if status in ACTIVE_STATUSES else "working"
         return [Reason(kind="runtime_setup", id="runtime-setup",
-                       summary=f"The Linux runtime setup is {step}"
-                               + (f": {detail[:120]}" if detail else ""))]
+                       summary="The Linux runtime setup is "
+                               + STEP_WORDS.get(str(status), "working"))]
     return read
 
 
@@ -308,12 +333,14 @@ def manager_sources(
     install_jobs: Any = None,
     extra_job_managers: Iterable[Any] = (),
     pipelines: Any = None,
+    test_lists: Any = None,
     experiments: Any = None,
     terminals: Any = None,
     interactive_tools: Any = None,
     embedded_tools: Any = None,
     installation_gate: Any = None,
     runtime_setup: Any = None,
+    layout_starts: Callable[[], Iterable[str]] | None = None,
 ) -> dict[str, Source]:
     """The sources for the daemon's managers (app.py passes its own). ``install_jobs`` is also in
     ``job_managers()``; its jobs are reported as tool installations, not as jobs."""
@@ -324,7 +351,9 @@ def manager_sources(
     if install_jobs is not None or installation_gate is not None:
         sources["tool installations"] = install_source(install_jobs, installation_gate)
     if pipelines is not None:
-        sources["pipelines"] = pipelines_source(pipelines)
+        sources["pipelines"] = pipelines_source(pipelines, test_lists)
+    if test_lists is not None:
+        sources["tests"] = tests_source(test_lists)
     if experiments is not None:
         sources["experiments"] = experiments_source(experiments)
     if terminals is not None:
@@ -333,4 +362,6 @@ def manager_sources(
         sources["native tools"] = native_tools_source(interactive_tools, embedded_tools)
     if runtime_setup is not None:
         sources["runtime setup"] = runtime_setup_source(runtime_setup)
+    if layout_starts is not None:
+        sources["layout starts"] = layout_starts_source(layout_starts)
     return sources

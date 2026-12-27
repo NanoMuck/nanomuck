@@ -151,6 +151,8 @@ you need to read and try was not measured.
 | SKY130 Op-Amp | CACE, 45 conditions | 9 min 48 s |
 | Sine DAC Lab | Monte Carlo, 25 runs | 12 min 58 s |
 
+Monte Carlo and CACE have become faster since these three runs: they load the models less often, or run several cases at the same time ([how](../characterization-and-signoff.md#monte-carlo-parts-that-are-not-exact)).
+
 The wafer.space Chip Lab was built on 9 October 2026: about 15 minutes for the chip and about 23 for the official precheck, without the first
 download.
 

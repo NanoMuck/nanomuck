@@ -1,4 +1,5 @@
 import { FILE_TYPES, type StarterKind, type StarterPlan } from "./projectStarter";
+import { noTransistors } from "./transistors";
 
 // The two texts of a project of one's own. The template brings a README and a GUIDE that speak about an example; these name the files
 // that were really made. Names in ** ** are buttons, or words that the search finds (starterDocs.test.ts proves it).
@@ -30,13 +31,14 @@ function steps(files: Files, settings: StarterPlan["settings"]): string[] {
   if (spice) found.push(
     `Open \`${spice}\`. It is a resistor of 1 kΩ and a capacitor of 1 µF. Press **Run SPICE**: the curves of \`v(in)\` and \`v(out)\` open.`,
     `Change the value of \`R1\`, save, and press **Run SPICE** again. The curve gets slower or faster.`);
-  if (sheet) found.push(`\`${sheet}\` is an empty sheet. Search for **Open xschem** to draw in it. ${spice ? `Until you choose it in **Project settings**, the simulation uses \`${spice}\`.` : "Then choose it in **Project settings**."}`);
+  const fets = noTransistors(settings.analog?.pdk) === null;
+  if (sheet) found.push(`\`${sheet}\` is an empty sheet. Open it and choose the parts above it: ${fets ? "R, C, V, GND, NMOS and PMOS" : "R, C, V and GND"}. For ${fets ? "any other part" : "transistors and other parts"} search for **Open xschem**. ${spice ? `Until you choose it in **Project settings**, the simulation uses \`${spice}\`.` : "Then choose it in **Project settings**."}`);
   if (drawing) found.push(`Search for **Draw in Magic** and draw the layers in \`${drawing}\`.`);
   if (drawing && reference) found.push(`Write the parts of the drawing into \`${reference}\`. Then press **Check the layout**: it looks for broken rules and compares the drawing with the circuit. An empty drawing never passes.`);
   if (process) found.push(`Search for **Microfabrication process**. It reads \`${process}\`: fill in the films and the values of your lab. What is not known yet says so.`);
   const software = files.filter(file => ["python", "c", "cpp", "assembly", "cmake"].includes(file.kind ?? ""));
   if (software.length) found.push(`${software.map(file => `\`${file.path}\``).join(", ")} ${software.length === 1 ? "is a program" : "are programs"} for a computer, not a part of the chip. Search for **New terminal** to run ${software.length === 1 ? "it" : "them"}.${path("platformGuide") ? ` \`${path("platformGuide")}\` says how.` : ""}`);
-  if (!found.length) found.push("Press **Add files** beside the file list and choose what you want to make: a circuit, a test, a drawing or a SPICE netlist.", "Say in **Project settings** which file is the circuit and which is the test.");
+  if (!found.length) found.push("Press the plus sign above the file list (**Add files**) and choose what you want to make: a circuit, a test, a drawing or a SPICE netlist.", "Say in **Project settings** which file is the circuit and which is the test.");
   return found;
 }
 

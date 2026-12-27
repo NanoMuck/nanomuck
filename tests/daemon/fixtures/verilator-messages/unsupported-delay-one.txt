@@ -1,0 +1,3 @@
+%Error-UNSUPPORTED: one.sv:2:41: Unsupported: ## () cycle delay range expression
+%Error-UNSUPPORTED: one.sv:2:45: Unsupported: ## (in sequence expression)
+%Error: Exiting due to 2 error(s)

@@ -1,6 +1,9 @@
+import hashlib
 import importlib
+import io
 import json
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -10,13 +13,16 @@ from nanomuckd.freshness import settings_digest, staleness
 from nanomuckd.mixed_bridge import (
     BridgeError,
     SignalHandoffRequest,
+    SignalMapping,
     bridge_pwm,
     core_voltage,
     export_signal_handoff,
+    only_these,
     pwm_edges,
     signal_defaults,
     signal_edges,
     signal_names,
+    signal_sources,
 )
 from nanomuckd.models import Job, JobArtifact
 from nanomuckd.projects import ProjectService
@@ -352,6 +358,81 @@ def test_a_whole_bundle_gets_one_source_for_each_wire(tmp_path):
         handoff(tmp_path / "z", wide, [{"signal": "code", "node": "TRIM", "high": 1}])
 
 
+def test_a_wave_of_more_than_16_mb_can_be_a_source(tmp_path):
+    """A test that runs for a while: the signal that is used changes seldom, the others often."""
+    short = BUNDLE.replace("bx010 #\n", "")
+    often = "".join(f"#{tick}\n0?\nb{tick % 16:04b} >\n#{tick}\n1?\n" for tick in range(50, 900))
+    long = short.replace("$enddefinitions", "$var wire 1 ? busy $end\n$var wire 4 > n [3:0] $end\n"
+                         "$enddefinitions") + often
+    long += "$comment " + "1! " * 6_000_000 + "$end\n#900\n"
+    assert len(long) > 16 * 1024 * 1024
+    asked = [{"signal": "code", "node": "TRIM", "high": 1},
+             {"signal": "clk", "node": "CK", "high": 1}]
+    result, content = handoff(tmp_path / "long", long, asked)
+    expected, same = handoff(tmp_path / "short", short, asked)
+    assert content == same and result["edges"] == expected["edges"]
+    assert Decimal(result["digitalDurationSeconds"]) == Decimal("9e-7")
+    file = next((tmp_path / "long").rglob("trace.vcd"))
+    assert result["vcdSha256"] == hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def waves():
+    """Waves with everything that can stand in one, also what is refused."""
+    known = BUNDLE.replace("bx010 #\n", "")
+    yield from (VCD, known, BUNDLE)
+    # Tokens count, not lines. A name can look like a value: b, 1, # and $ are allowed in one.
+    odd = (known.replace(" # code", " b code").replace(" #\n", " b\n")
+           .replace(" ! clk", " 1! clk").replace("1!\n", "11!\n").replace("0!\n", "01!\n"))
+    yield from (odd, odd.replace("\n", " "), odd.replace("\n", "\r\n"))
+    yield known.replace("#10\n", "$comment 0! #3 $dumpoff b0 # $end\n#10\n")
+    yield known.replace("#10\n", "$dumpall\n#10\n$end\n")
+    for wrong in ("$dumpoff\n", "$strange\n", "#5x\n", "b1\n", "b11111 #\n", "r1.5 #\n"):
+        yield known.replace("#10\n", "#10\n" + wrong)
+    yield known + "#3\n"                                              # time goes back
+    yield known + "b1010"                                             # the file ends in a value
+
+
+@pytest.mark.parametrize("piece", [1, 7, 64, 100_000])
+def test_a_wave_that_is_read_in_pieces_says_the_same(monkeypatch, piece):
+    from nanomuckd import mixed_bridge
+
+    monkeypatch.setattr(mixed_bridge, "PIECE", piece)
+
+    def said(asked, read):
+        try:
+            return signal_sources(asked, read())
+        except BridgeError as error:
+            return str(error)
+
+    def in_pieces(asked, wave):
+        return only_these(io.BytesIO(wave.encode()), asked, hashlib.sha256())
+
+    seen = set()
+    for wave in waves():
+        for names in ("code", "code[3]", "clk", "pwm_out", "flip[0]", "level", "nothing",
+                      "clk code", "clk nothing", "nothing clk", "clk level"):
+            asked = [SignalMapping(signal=name, node=f"N{place}", high=1)
+                     for place, name in enumerate(names.split())]
+            whole = said(asked, partial(str, wave))
+            assert said(asked, partial(in_pieces, asked, wave)) == whole, (names, wave)
+            seen.add(whole if isinstance(whole, str) else "a source")
+    assert "a source" in seen and len(seen) > 8, seen
+
+
+def test_the_length_of_a_wave_has_a_limit_and_the_message_says_what_to_do(tmp_path, monkeypatch):
+    from nanomuckd import mixed_bridge
+
+    monkeypatch.setattr(mixed_bridge, "WHOLE_WAVE", 400)
+    asked = [{"signal": "clk", "node": "CK", "high": 1}]
+    busy = BUNDLE + "".join(f"#{tick}\n{tick % 2}!\n" for tick in range(50, 200))
+    with pytest.raises(BridgeError, match="change too often .*Record a shorter time"):
+        handoff(tmp_path / "busy", busy, asked)
+    monkeypatch.setattr(mixed_bridge, "LONGEST_WAVE", 500)
+    with pytest.raises(BridgeError, match=r"has 0\.\d MB\. Up to .*Record a shorter time"):
+        handoff(tmp_path / "long", busy, asked)
+    assert not list(tmp_path.rglob("signals.cir"))
+
+
 @pytest.mark.parametrize(
     ("trace", "name", "message"),
     [
@@ -426,3 +507,39 @@ def test_the_window_is_told_the_voltage_the_runs_and_the_signals(tmp_path):
     assert signal_names(VCD) == [{"name": "pwm4_tb.pwm_out", "width": 1}]
     (root / "trace.vcd").unlink()
     assert signal_defaults(projects, project, [job("new")])["signals"] == []
+
+
+def test_the_bridge_takes_the_waves_of_the_first_test(tmp_path: Path, monkeypatch) -> None:
+    app_module = importlib.import_module("nanomuckd.app")
+    projects = ProjectService()
+    project = projects.create(str(tmp_path), "Bridge Lab", "pwm-analog-chip")
+    Path(project.root, "trace.vcd").write_text(VCD, encoding="utf-8")
+
+    def run(job_id: str, name: str | None, descriptor: dict) -> Job:
+        return Job(id=job_id, projectRoot=project.root, projectName="Bridge Lab",
+                   status="succeeded", inputFingerprint=projects.input_fingerprint(project),
+                   settingsDigest=settings_digest(descriptor, "simulation"),
+                   test=name and {"name": name}, artifacts=[JobArtifact(
+                       name="trace.vcd", path="trace.vcd", mediaType="application/vnd.vcd")])
+
+    def bridge():
+        return TestClient(app_module.app).post(
+            "/api/v1/mixed/bridge-pwm", json={"descriptorPath": project.descriptorPath})
+
+    # A newer run of a test that this project does not have.
+    first = run("first", None, project.descriptor)
+    monkeypatch.setattr(app_module.jobs, "list", lambda: [run("gone", "Gone", {}), first])
+    assert bridge().json()["sourceJob"] == "first" and "test" not in bridge().json()
+    # The other test of two passed later.
+    project.descriptor["simulation"] |= {"name": "Counts up", "moreTests": [
+        {"name": "Reset", "top": "reset_tb"}]}
+    monkeypatch.setattr(app_module.projects, "open", lambda _path: project)
+    reset = run("reset", "Reset", {})
+    monkeypatch.setattr(app_module.jobs, "list", lambda: [reset, first])
+    assert (bridge().json()["sourceJob"], bridge().json()["test"]) == ("first", "Counts up")
+    monkeypatch.setattr(app_module.jobs, "list", lambda: [reset])
+    assert bridge().json()["detail"] == "Run the test Counts up first. It must pass."
+    old = run("old", "Counts up", {})
+    monkeypatch.setattr(app_module.jobs, "list", lambda: [reset, old])
+    assert bridge().json()["detail"] == (
+        "The last run of the test Counts up is out of date: settings changed since. Run it again.")

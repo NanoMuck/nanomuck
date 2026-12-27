@@ -385,6 +385,22 @@ def test_only_the_suggested_projects_folder_is_created(suite, tmp_path, monkeypa
     assert Path(restored.root) == home / "NanoMuck" / "shared"
 
 
+def test_a_shared_project_is_not_unpacked_inside_another_one(suite, tmp_path):
+    """The rule for a new project: the files would belong to both."""
+    service, project = suite
+    archive, root = shared_zip(service, project, tmp_path), Path(project.root)
+    before = sorted(root.rglob("*"))
+    for target in (root / "copy", root / "src" / "copy"):
+        said = refused(service, archive, target)
+        assert said.startswith(f"{target.parent} belongs to the project shared. Its project file "
+                               f"is {project.descriptorPath}. ")
+        assert f"Choose {tmp_path}, or another folder outside this project." in said
+    assert sorted(root.rglob("*")) == before
+    # A loose project file beside it is no project.
+    (tmp_path / "from a friend.nanomuck").write_text("{}", encoding="utf-8")
+    assert service.import_bundle(str(archive), str(tmp_path / "received")).root
+
+
 def test_a_folder_that_cannot_be_written_is_named(suite, tmp_path, monkeypatch):
     service, project = suite
     archive = shared_zip(service, project, tmp_path)
@@ -485,7 +501,7 @@ async def test_icarus_without_its_second_program_is_said(answers):
     (ToolAnswer("other_version", "Verilator 5.020 2024-01-01 rev x", "5.038"),
      "Verilator 5.020 is installed. This project asks for 5.038."),
     (ToolAnswer("off"), "Verilator is switched off in this project's tools."),
-    (ToolAnswer("no_answer"), "Verilator gave no answer. Linux may be busy."),
+    (ToolAnswer("no_answer"), "Verilator gave no answer. Linux may be busy. Try again."),
     (ToolAnswer("missing"), "Test Verilator simulation cannot start."),
     (ToolAnswer("ready", "Verilator 5.020"), "Verilator is ready."),
 ])
@@ -506,6 +522,8 @@ async def test_the_simulator_says_why_it_cannot_start(answer, detail):
     (ToolAnswer("other_version", "Icarus Verilog version 11.0 (stable)", "12.0"),
      ToolAnswer("ready", "x"), "Icarus 11.0 is installed. This project asks for 12.0.",
      "other_version"),
+    (ToolAnswer("ready", "x"), ToolAnswer("no_answer"),
+     "Icarus needs vvp too, and vvp gave no answer. Linux may be busy. Try again.", "no_answer"),
     (ToolAnswer("missing"), ToolAnswer("missing"),
      "Icarus is not installed. Install its programs iverilog and vvp.", "missing"),
     (ToolAnswer("ready", "x"), ToolAnswer("ready", "x"), "Icarus and vvp are ready.", "ready"),

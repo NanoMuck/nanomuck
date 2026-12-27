@@ -54,10 +54,11 @@ While a project is open, the run button and the highlighted row of the [Overview
 | No simulation yet, or the files changed since | **Run simulation**, **Run SPICE** or **Verify layout** |
 | The last simulation failed | **Open failing check**: the waveform at the failure time when the run's log names one, else the source line, else the run's trace. When a data file was missing: the line that names it, and the reason. For a circuit: **Run output** at the red box with the reason |
 | There is no circuit in the project yet | **Add your files** |
-| There is a circuit, and its code was not checked yet | **Check the code** (before the first build; a circuit without a test can be checked too) |
+| There is a circuit, and its code was not checked yet | **Check the code**: it starts the check, before the first build (a circuit without a test can be checked too) |
 | There is no test for the circuit, or no chip build is set up | **Set up a test**, then **Set up the chip build**: both open the right part of **Project settings** |
 | A proof is set up and was not run yet | **Open the proofs** |
-| The simulation and the checks passed, and no build is recorded | **Check the timing**: [seconds instead of a build](ASIC_FLOW.md#check-the-timing-before-layout). When the usual cases are too slow already, **Look at the times** |
+| The design has several clocks, and nobody looked at the signals between them | **Open the clock review** |
+| The simulation and the checks passed, and no build is recorded | **Check the timing**: [a part of the time of a build](ASIC_FLOW.md#check-the-timing-before-layout). When the usual cases are too slow already, **Look at the times** |
 | The times were checked, and no build is recorded | **Build chip**. It builds the digital part; an analog circuit needs its own layout first |
 | The last build failed | **Open evidence**: the report of the check that stopped it. If it was the clock, the button then says **Edit clock constraint**. If signals arrive too early (hold), it says **Show the early pins**: a slower clock does not help there |
 | The files changed since the last build, and the simulation passed again | **Re-run build** |
@@ -65,6 +66,7 @@ While a project is open, the run button and the highlighted row of the [Overview
 | Nothing failed and nothing is out of date | **Choose a fabrication target**, or the target you chose |
 | A circuit or a drawing without a chip build, and one check was never made | **Check the layout** or the simulation of the drawing |
 | The same, and every check passed | **Share project**. F5 repeats the run |
+| The same, but the project has a Magic layout and no settings to check it | **Open project settings**, at the part **Analog layout & extraction**. The check compares the layout with the circuit |
 | A run is going | **Watch simulation**, **Watch layout check**, **Watch timing check**, **Watch build** or **Watch run** |
 | A tool is missing | **Set up tools** |
 | The connection to the service dropped | **Reconnecting** during the first quick tries, then **Retry connection**. The window still tries again every 10 seconds; the button tries at once |
@@ -138,9 +140,11 @@ design." Leave the box ticked and the project settings follow: they name the fil
 the layout check: they keep the old name until you choose another file in **Project settings**. The question comes for such a file even when
 you switched the question for the trash off.
 
+**The open file has text that is not saved.** Then you are asked once: save the text first, go on without it, or **Cancel**, which changes
+nothing. The same question comes for a folder with that file in it.
+
 What NanoMuck refuses, and why:
 
-- A file with unsaved text cannot be renamed or trashed. Save it first.
 - The open project file cannot be renamed or trashed, and the folders `.wafersmith` and `.git` cannot be changed here.
 - A name that exists already, a path outside the project, and the characters `< > : " | ? *`, which Windows does not allow.
 
@@ -158,7 +162,7 @@ cut, search for a longer word. Inside one file, Ctrl+F finds and Ctrl+H replaces
 
 - **Ctrl+S** saves. A run saves the open file before it starts.
 - The project stays open when its last open file is closed or goes to the trash. The middle then says so; pick a file in the Explorer.
-- An open file that is deleted or moved outside NanoMuck keeps its text on the screen, with **Save it again** and **Close it** above it.
+- An open file that is deleted or moved outside NanoMuck keeps its text on the screen, with **Save it again** and **Close it** above it. When the project has a new file with the same text, NanoMuck offers to go on in that one, with what you typed.
 - Closing the window while a build or a simulation runs asks whether it goes on in the background or is stopped. In the background it is finished, the result is saved, and then NanoMuck ends completely.
 - Closing the window with an unsaved file asks **Save and close**, **Discard and close** or **Cancel**. Reloading the page, or closing it in a browser, asks the browser's own question.
 - A dialog with changes in it asks before Escape, a click outside or its close button throws them away, the project setup and the **FPGA to ASIC handoff** included; a file link in the handoff's findings asks the same question. While the handoff imports a folder it cannot be closed, and those links wait.
@@ -227,7 +231,7 @@ The word at the start of a row says what kind of finding it is:
 | Word | Meaning |
 | --- | --- |
 | Failed | Something is wrong, or a run stopped at it |
-| Not decided | A proof ended without an answer. Nothing is wrong, and nothing is sure |
+| Not decided | A proof ended without an answer. Nothing is wrong, and nothing is sure. It counts as a warning, not as an error, and it does not hold the next step back |
 | Not checked | A tool could not read or handle this part, so it says nothing about it |
 | Warning | A tool found something that is often a mistake |
 | Needs review | It can be right or wrong. Only a person can decide |
@@ -236,7 +240,7 @@ The word at the start of a row says what kind of finding it is:
 
 One mistake is one row. When the simulation and the lint find the same at the same line, the row has the words of the newest run that says something about this
 line, and *Also found by* names the others. After you change a file, the findings about it read *Out of date*. They are gone as soon as a lint has
-read the new file and does not find them again.
+read the new file and does not find them again. **Details: the tool's own words** below an entry shows what the simulator wrote.
 
 **A loop** (*Circular combinational logic*) is a signal that is made from itself without a clock between. **Follow the loop, step by step**
 lists the way through the design; each step leads to its line. Break the way at one step: take the old value from a register
@@ -246,7 +250,7 @@ A finding of a run names the run with its local date; point at it to see the exa
 try next. The buttons of a row are **Open evidence**, which shows the line of the report it came from ([how](OPEN_EVIDENCE.md)), and **Accept with reason…** where
 that is possible.
 
-**The button in the top bar counts the open findings,** and shows exactly these: *Shown: the 3 open findings*. **Show all** brings the notes and the earlier builds back.
+**The button in the top bar counts the open findings,** and shows exactly these: *Shown: the 3 open findings*. **Show all** brings the notes and the earlier builds back. While the next build or another run goes on or waits, an empty list says so: it is not known yet whether a finding is gone. When it has ended, the list shows what is open then.
 
 **To narrow the list,** switch **Errors**, **To look at** and **Info** on or off, choose one source instead of **All sources**, or type into **Filter findings**.
 **Clear filters** shows everything again.
@@ -274,7 +278,7 @@ sessions: kind, state (a chip build says *accepted*, [*completed*](ASIC_FLOW.md#
 
 - **Steps** opens the step inspector of a chip build, live while it runs. **Open** shows the output of any other run.
 - **Outputs** opens the run in Results.
-- **Cancel** stops a run that is going. Use this and not `kill`, because then the run is recorded as cancelled and keeps its logs.
+- **Stop** ends a run that is going. Use this and not `kill`, because then the run is recorded as cancelled and keeps its logs.
 - **vs previous** shows what changed between a chip build and the one before it: every parameter and every design file that differs.
 
 The bar at the bottom shows *● running* while something runs; click it to come here.
@@ -384,4 +388,4 @@ in Explorer.
 A second terminal of the project gets a number: `Traffic Light`, `Traffic Light 2`. The prompt shows the project and the folder in it, `Traffic Light/rtl $`, and not the name of your PC.
 
 **Run in terminal** on a run step runs its command once: closing the Terminal panel and opening it again, or opening another project, starts a plain shell.
-To stop a run, use **Cancel** in [History](#history-all-runs).
+To stop a run, use **Stop** in [History](#history-all-runs), in the menu beside the button of the top bar, or on the page of the run.

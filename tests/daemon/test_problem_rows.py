@@ -19,6 +19,7 @@ from nanomuckd.projects import ProjectService
 from nanomuckd.sim_events import LOG_LINES_KEPT
 
 MESSAGES = Path(__file__).parent / "fixtures" / "verilator-messages"
+MISTAKE = "The Verilog text has a mistake here or just before: syntax error"
 
 
 def printed(name: str) -> list[str]:
@@ -117,13 +118,14 @@ def test_the_way_is_said_again_behind_a_long_log() -> None:
     assert [step["line"] for step in found.loop] == [2, 4, 2, 7]
 
 
-def test_other_warnings_have_no_way_and_no_new_words() -> None:
+def test_other_warnings_have_no_way() -> None:
     found = diagnostics(printed("width"), ())
-    assert [(item.code, item.line, item.hint, item.loop) for item in found] == [
-        ("WIDTHTRUNC", 2, None, ()), ("WIDTHTRUNC", 3, None, ()), ("UNUSEDSIGNAL", 1, None, ())]
-    assert found[0].message == "Bit extraction of array[15:0] requires 4 bit index, not 16 bits."
+    assert [(item.code, item.line, item.loop) for item in found] == [
+        ("WIDTHTRUNC", 2, ()), ("WIDTHTRUNC", 3, ()), ("UNUSEDSIGNAL", 1, ())]
+    assert found[0].message == ("This place chooses one of 16, which needs 4 bits, and the number "
+                                "in the brackets has 16.")
     # The new fields say more about a reason; they do not make it another one.
-    assert found[0] == Reason(found[0].message, "width.sv", 2, severity="warning")
+    assert found[0] == Reason(found[0].message, "width.sv", 2, found[0].hint, severity="warning")
 
 
 # ---- one entry for one problem
@@ -254,7 +256,7 @@ def test_a_syntax_error_that_two_tools_met_is_one_entry(tmp_path: Path) -> None:
     run(path, "lint-1", "rtl_lint", 2, logs, "failed")
     [one] = found(path)
     assert (one["message"], one["file"], one["line"], one["severity"], one["kind"]) == (
-        "syntax error, unexpected '~'", "src/counter.sv", 4, "error", "broken")
+        f"{MISTAKE}, unexpected '~'.", "src/counter.sv", 4, "error", "broken")
     assert [item["label"] for item in one["seen"]] == ["RTL lint", "RTL simulation"]
 
 
@@ -305,7 +307,8 @@ def test_the_reason_of_a_failed_run_stays_while_its_file_is_the_same(tmp_path: P
     bench = root / "tb/counter_tb.sv"
     bench.write_text(bench.read_text(encoding="utf-8") + "// changed\n", encoding="utf-8")
     [one] = found(path)
-    assert (one["message"], one["line"], one["scope"]) == ("Pin not found: 'x'", 4, "historical")
+    assert (one["message"], one["line"], one["scope"]) == (
+        "The pin x is not in this module.", 4, "historical")
 
 
 @pytest.mark.parametrize(("status", "files"), [
@@ -378,7 +381,7 @@ def test_a_proof_that_could_not_read_the_file_leaves_the_better_words(tmp_path: 
         "file": "src/counter.sv", "line": 2, "hint": "This says nothing about your design."})
     [one] = found(path)
     assert (one["message"], one["kind"], one["job"]) == (
-        "syntax error, unexpected '~'", "broken", "sim-1")
+        f"{MISTAKE}, unexpected '~'.", "broken", "sim-1")
     assert one["hint"] == "Between ~(a) and ~(b) an operator is missing, such as & or |."
     assert [item["label"] for item in one["seen"]] == ["RTL simulation", "Formal check"]
 
@@ -406,4 +409,5 @@ def test_the_endings_of_a_proof_are_different_kinds(
     run(path, "formal-1", "digital_verification", 1, [], "failed", errorDetails={
         "stage": "run", "tool": "yosys", "message": "It ended", "category": category})
     [one] = found(path)
-    assert (one["severity"], one["kind"]) == ("error", kind)
+    assert (one["severity"], one["kind"]) == (
+        "warning" if category == "not_decided" else "error", kind)

@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 from nanomuckd import pdks
 from nanomuckd.adapters.waveform_checks import impossible
 from nanomuckd.projects import ProjectError, ProjectService
-from nanomuckd.projects.refusal import PARTS, refusal
+from nanomuckd.projects.refusal import PARTS, refusal, words
 from nanomuckd.targets import wafer_space
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -105,10 +105,70 @@ def test_a_voltage_sweep_may_end_below_zero() -> None:
                                 "analog": ANALOG | {"analysis": sweep}})
 
 
+@pytest.mark.parametrize("degrees", [-100, -40, 27.5, 250, None])
+def test_the_temperature_of_a_circuit_can_be_saved(degrees) -> None:
+    analysis = ANALOG["analysis"] | ({} if degrees is None else {"temperature": degrees})
+    ProjectService()._validate({"schemaVersion": 1, "name": "P",
+                                "analog": ANALOG | {"analysis": analysis}})
+
+
+@pytest.mark.parametrize("degrees", [300, -273, "27", None])
+def test_a_temperature_that_no_model_covers_is_refused(degrees) -> None:
+    refused = said(analog=ANALOG | {"analysis": ANALOG["analysis"] | {"temperature": degrees}})
+    assert refused.startswith("analog.analysis.temperature: ")
+
+
+NEWER = ("The project may have been saved with a newer version of NanoMuck. Open it with that "
+         "version, ")
+SIMULATED = ('Known here: "engine", "top", "trace", "traceDepth", "name", "files", "plusargs", '
+             '"seed" and "moreTests". ')
+
+
 def test_the_sentences_the_documents_quote_stay() -> None:
     assert said(schemaVersion=2) == "schemaVersion: 1 was expected"
-    assert said(futureField=1) == ("project: Additional properties are not allowed "
-                                   "('futureField' was unexpected)")
+    assert said(futureField=1) == f'project: "futureField" is not known here. {NEWER}or correct ' \
+                                  "the name."
+
+
+@pytest.mark.parametrize(("added", "sentence"), [
+    ({"coverage": [{"name": "SECRET"}]}, '"coverage" is not known here. ' + SIMULATED +
+     f"{NEWER}or correct the name."),
+    ({"timeout": 5, "Name": "a", "file": []}, '"timeout", "Name" and "file" are not known here. ' +
+     SIMULATED +
+     f"{NEWER}or correct the names."),
+    ({f"k{number}": 1 for number in range(6)}, '"k0", "k1", "k2" and 3 more are not known here. ' +
+     SIMULATED +
+     f"{NEWER}or correct the names."),
+    ({"m" * 200: 1}, f'"{"m" * 80}..." is not known here. {SIMULATED}{NEWER}or correct the '
+                      "name."),
+])
+def test_an_unknown_setting_can_be_from_a_newer_version(added: dict, sentence: str) -> None:
+    assert said(simulation=SIMULATION | added, design={
+        "top": "a", "sources": ["a.v"], "testbenches": []}) == f"simulation: {sentence}"
+
+
+@pytest.mark.parametrize(("entry", "sentence"), [
+    # A finished memory with its files, written where a block of the project is placed.
+    ({"gds": "ip/ram.gds", "lef": "ip/ram.lef", "location": [0, 0]},
+     '"gds" and "lef" are not known here. Known here: "block", "location" and "orientation". '
+     f"{NEWER}or correct the names."),
+    ({"block": "ram", "location": [0, 0], "orientation": "R90"},
+     '"R90" is not possible here. Use one of these: N, S, FN, FS.'),
+])
+def test_the_place_of_a_block_says_what_it_takes(entry: dict, sentence: str) -> None:
+    project = json.loads((ROOT / "examples/multi-block/multi-block.sbproj").read_text("utf-8"))
+    project["asic"]["macros"] = {"u_ram": entry}
+    with pytest.raises(ProjectError) as refused:
+        ProjectService()._validate(project)
+    said = str(refused.value).removeprefix("Invalid project descriptor at asic.macros.u_ram")
+    assert said.partition(": ")[2] == sentence
+
+
+def test_an_unknown_word_in_a_file_beside_the_project_names_no_version() -> None:
+    """The same words stand for a process profile, a device and a test coupon."""
+    [error] = Draft202012Validator({"properties": {"a": {}}, "additionalProperties": False}
+                                   ).iter_errors({"a": 1, "b": 2})
+    assert words(error) == '"b" is not known here. Correct or remove the name.'
 
 
 def test_a_setting_that_takes_more_than_one_kind_names_them() -> None:

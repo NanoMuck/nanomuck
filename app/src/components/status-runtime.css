@@ -8,4 +8,8 @@
 .status-runtime[data-tone="attention"] .status-runtime-dot { background: var(--warn); }
 .status-runtime[data-tone="blocked"] .status-runtime-dot { background: var(--danger); }
 .statusbar .status-retry { border: 1px solid var(--border-control); border-radius: var(--r-box); height: var(--h-ctl); }
+/* In a narrow window the words end in dots, never in a second line. */
+.statusbar .status-runtime { min-width: 0; }
+.status-runtime-dot { flex: none; }
+.status-runtime-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-runtime-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

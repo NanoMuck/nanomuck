@@ -64,7 +64,7 @@ it("stands in the panel of the build, above its stop button, as long as it is so
   panel(["x", SILENT]);
   const said = host.querySelector(".flow-error")!;
   expect(said.textContent).toBe("Memory is not knownLinux has not answered for 35 s. Before that it used 6.0 of 17.6 GB.");
-  expect(said.nextElementSibling!.textContent).toBe(" Stop flow");
+  expect(said.nextElementSibling!.textContent).toBe(" Stop");
   panel(["x", SILENT, FREE]);
   expect(host.querySelector(".flow-error")).toBeNull();
 });
@@ -100,7 +100,7 @@ it("a build in line shows the memory of the build that runs, and stops nothing",
   expect(memoryWarning(build("b", [WAITS, other(FULL), "x"]))).toBeNull(); // now it runs itself: this was not its own memory
   const stop = show(build("asic-8", [WAITS, other(FULL)], "queued"));
   expect(host.querySelector("[role=alert]")!.textContent).toContain("The memory for the build of Dice is almost used up. Linux uses 16.9 of 17.6 GB.");
-  expect(host.textContent).toContain("Your build waits for it. Nothing is stopped by itself. To stop that build: in its project, Problems & run history, History, Cancel in its row.");
+  expect(host.textContent).toContain("Your build waits for it. Nothing is stopped by itself. To stop that build: in its project, Problems & run history, History, Stop in its row.");
   expect(button("Stop the build")).toBeUndefined();
   act(() => button("Let it go on").click());
   expect(host.textContent).toBe("");
@@ -124,7 +124,7 @@ it("a build that was told to stop says what still happens, and offers no second 
   expect(host.textContent).not.toContain("Step 70");
   expect(host.querySelector(".flow-error")).toBeNull();
   expect(button(" Stopping…").disabled).toBe(true);
-  expect(button(" Stop flow")).toBeUndefined();
+  expect(button(" Stop")).toBeUndefined();
 });
 
 it("a build whose last step has ended says what it checks now and for how long", () => {

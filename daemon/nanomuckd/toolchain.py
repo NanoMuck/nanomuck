@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from time import monotonic
 
 from nanomuckd.models import RuntimeCheck, RuntimeStatus, ToolchainStatus, ToolProbe
 from nanomuckd.runtime import Runtime
@@ -31,11 +32,27 @@ TOOL_SENTENCES = {
 }
 
 
+# When a project opens, the list of tools and the readiness check ask this in the same moment. Each
+# tool is a program that Windows starts, one after the other: on a slow PC 30 starts took 28 s, and
+# a run that was started meanwhile waited behind them. Whoever asks later gets a newer answer, for
+# example after a tool was installed.
+SAME_MOMENT = 2.0
+
+
 class ToolchainService:
     def __init__(self, runtime: Runtime) -> None:
         self.runtime = runtime
+        self._asked: tuple[float, asyncio.Task[ToolchainStatus]] | None = None
 
     async def status(self) -> ToolchainStatus:
+        began, asked = self._asked or (0.0, None)
+        if (asked is None or asked.done() or monotonic() - began > SAME_MOMENT
+                or asked.get_loop() is not asyncio.get_running_loop()):
+            asked = asyncio.create_task(self._status())
+            self._asked = monotonic(), asked
+        return await asyncio.shield(asked)     # one that goes away does not end it for the other
+
+    async def _status(self) -> ToolchainStatus:
         runtime_status = await asyncio.to_thread(self.runtime.status)
 
         async def probe(tool_id: str, name: str, domain: str) -> ToolProbe:

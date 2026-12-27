@@ -53,8 +53,26 @@ from nanomuckd import __version__, build_info, pdks
 from nanomuckd.models import RuntimeSetupState, RuntimeStatus, ToolchainStatus, ToolProbe
 from nanomuckd.projects import ProjectError
 from nanomuckd.runtime.awake import repeated_question
-from nanomuckd.runtime.base import background_process_kwargs
-from nanomuckd.runtime.setup import ACTIVE_STATUSES, RuntimeSetupError
+from nanomuckd.runtime.base import NoAnswer, background_process_kwargs
+from nanomuckd.runtime.drives import (
+    DISK_FILE,
+    GIB,
+    TEMPORARY,
+    DriveNeed,
+    SetupHost,
+    folder_on,
+    folder_use,
+    free_words,
+    human_bytes,
+    letter_of,
+    linux_disk_needs,
+    make_room,
+    new_folder,
+    setup_drives,
+    used_folder,
+)
+from nanomuckd.runtime.setup import ACTIVE_STATUSES, STEP_WORDS, RuntimeSetupError
+from nanomuckd.runtime.stops import AGAIN, Reason
 from nanomuckd.runtime.wsl import _decode_windows_output
 
 T = TypeVar("T")
@@ -87,7 +105,6 @@ DIGITAL_FLOW_TOOLS = frozenset(
 # installs the one it has, so setup can end with another.
 CHECKED_VERILATOR = "5.020"
 
-GIB = 1024**3
 # Disk need, from what was measured and read (MINIMUM_DERIVATION says the same to the user): the
 # managed distribution's virtual disk (full toolchain, SKY130, and the 8 GB swap file that
 # runtime/windows/provision-eda.sh reserves inside it) was 16.2 GB when the installability audit
@@ -105,7 +122,11 @@ MINIMUM_DERIVATION = (
     "so a drive with only 20 GB free can still run out; setup then stops with an error and "
     "resumes once you free space. The wafer.space RISC-V tutorial asks for about 20 GB of free "
     "disk on top of an installed runtime (examples/riscv-ooo/BUILD_FROM_SCRATCH.md), so 40 GB "
-    "is recommended. Sizes are in GB of 1,073,741,824 bytes, as Windows shows them."
+    "is recommended. Sizes are in GB of 1,073,741,824 bytes, as Windows shows them. The drive of "
+    "Windows needs 5 GB besides that, or 2 GB when WSL is there already. Measured on one machine: "
+    "the folder of WSL itself takes 1168 MB, its swap file 36 MB while nothing runs (it can grow "
+    "to a quarter of the memory), and the file of Ubuntu 370 MB until it is unpacked. The rest is "
+    "an estimate: room for the installation of WSL and for Windows itself."
 )
 MAX_LOCATION_CHARS = 200  # Windows paths stop at 260 characters; WSL adds a file name under it
 WSL_MEMORY_COMFORTABLE = 8 * GIB  # the RISC-V tutorial's stated need; small designs need less
@@ -148,6 +169,14 @@ class PreflightCheck(BaseModel):
     nextStep: str
 
 
+class SetupStop(BaseModel):
+    """The setup that stopped last. What the blocked checks say already is not said again here."""
+    at: datetime          # of the record that it belongs to
+    why: str | None       # None: the error itself says it
+    wayOut: str | None
+    again: bool           # the one before it stopped at the same place, for the same reason
+
+
 class Preflight(BaseModel):
     checkedAt: datetime
     location: str
@@ -159,6 +188,7 @@ class Preflight(BaseModel):
     canStart: bool
     summary: str
     checks: list[PreflightCheck]
+    stop: SetupStop | None = None
 
 
 class ReadinessReport(BaseModel):
@@ -278,7 +308,7 @@ class DaemonInfo:
 class PdkFacts:
     pdk: str
     node: Any  # pdks.Node | None
-    installation: dict[str, Any] | None
+    installation: dict[str, Any] | None  # None for a kit that is known: Linux gave no answer
 
 
 @dataclass(frozen=True)
@@ -351,15 +381,6 @@ def tool_evidence(status: ToolchainStatus, last_answers: Mapping[str, str]) -> l
         short_version(tool.version) if tool.available
         else last_answers.get(tool.id, "no answer") if no_answer(tool) else "not found"))
         for tool in status.tools]
-
-
-def human_bytes(value: int | float) -> str:
-    gib = value / GIB
-    if gib >= 10:
-        return f"{gib:.0f} GB"
-    if gib >= 1:
-        return f"{gib:.1f} GB"
-    return f"{value / 1024**2:.0f} MB"
 
 
 def human_duration(seconds: float) -> str:
@@ -537,7 +558,7 @@ def _wsl_runtime_component(facts: Facts) -> Component:
     guide = _guide("runtime", "the-linux-runtime")
     if setup.status in ACTIVE_STATUSES:
         return _component(  # no percentage: the recorded one is a mark per step, not a measure
-            "runtime", "working", f"Setup is running: {setup.detail}",
+            "runtime", "working", f"Setup is running: {STEP_WORDS[setup.status]}.",
             "Setup is resumable: if it is interrupted, choose Resume setup.", evidence,
             [Action(id="runtime.watch", label="Watch progress", kind="open_runtime_setup")])
     if facts.runtime.value is not None and facts.runtime.value.status == "unknown":
@@ -699,6 +720,14 @@ def tools_component(facts: Facts) -> Component:
 FIRST_BUILD_LABEL = "Download by the first build"
 
 
+def silent_kit(title: str, evidence: list[Evidence], more: list[Action]) -> Component:
+    """Not seen is not the same as not there."""
+    return _component(
+        "pdk", "unknown", f"Linux did not answer every question, so it is not known yet whether "
+        f"{title} is installed.", "Check again when nothing else runs.", evidence,
+        [Action(id="pdk.verify", label="Check again", kind="verify", target="runtime"), *more])
+
+
 def pdk_component(facts: Facts) -> Component:
     profile_name = facts.pdk_id
     guide = _guide("pdk", "the-pdk")
@@ -719,6 +748,8 @@ def pdk_component(facts: Facts) -> Component:
             [Action(id="pdk.setup", label="Set up the runtime", kind="open_runtime_setup"),
              guide])
     outcome = facts.pdk
+    if outcome is not None and outcome.timed_out:
+        return silent_kit(getattr(pdks.node(profile_name), "title", profile_name), [], [guide])
     if outcome is None or outcome.value is None:
         reason = outcome.problem if outcome else "was not run"
         return _component(
@@ -728,7 +759,7 @@ def pdk_component(facts: Facts) -> Component:
              guide])
     found = outcome.value
     note = [Evidence(label="Note", value=facts.pdk_note)] if facts.pdk_note else []
-    if found.node is None or found.installation is None:
+    if found.node is None:
         return _component(
             "pdk", "unknown",
             f"NanoMuck does not know a process kit called '{found.pdk}'.",
@@ -737,8 +768,10 @@ def pdk_component(facts: Facts) -> Component:
     node = found.node
     info = found.installation
     pin = node.librelane_pin
-    evidence = [Evidence(label="PDK", value=f"{node.title} ({node.id})"),
-                Evidence(label="Location", value=f"{info['pdkRoot']}/{node.id}")]
+    evidence = [Evidence(label="PDK", value=f"{node.title} ({node.id})")]
+    if info is None:
+        return silent_kit(node.title, [*evidence, *note], [guide])
+    evidence.append(Evidence(label="Location", value=f"{info['pdkRoot']}/{node.id}"))
     if pin:
         evidence.append(Evidence(label="Pinned revision", value=pin))
     installed = list(info.get("sourceCommits") or [])
@@ -762,13 +795,8 @@ def pdk_component(facts: Facts) -> Component:
                    target=PDK_GUIDE)])
     if (not info.get("installed") and facts.tools is not None and facts.tools.value is not None
             and tool_gaps(facts.tools.value, facts.setup.value, facts.last_answers)[1]):
-        # The same busy Linux was asked for the kit: not seen is not the same as not there.
-        return _component(
-            "pdk", "unknown",
-            f"Linux did not answer every question, so it is not known yet whether {node.title} is "
-            "installed.", "Check again when nothing else runs.", evidence,
-            [Action(id="pdk.verify", label="Check again", kind="verify", target="runtime"),
-             *([] if node.toolchain else fix), guide])
+        # The same busy Linux was asked for the kit.
+        return silent_kit(node.title, evidence, [*([] if node.toolchain else fix), guide])
     if not info.get("installed") and node.toolchain is not None:
         return _component(
             "pdk", "attention", f"{node.title} is not downloaded yet.",
@@ -830,7 +858,7 @@ class Volume:
     kind: Literal["fixed", "removable", "network", "other", "missing"]
 
 
-class SystemHost:
+class SystemHost(SetupHost):
     """Reads facts about this PC. Every method answers ``None`` instead of guessing; tests replace
     the whole object."""
 
@@ -1027,7 +1055,25 @@ def redact_proxy(value: str) -> str:
         return "(set)"
 
 
-def suggest_location(host: SystemHost, minimum: int) -> tuple[str, str | None]:
+def roomiest_folder(host: SystemHost, minimum: int, wsl: bool,
+                    not_on: str | None = None) -> str | None:
+    """A folder that can take the Linux disk, on the drive inside the PC with the most room.
+    ``wsl``: WSL is there already. ``not_on``: the letter of a drive that is no answer."""
+    found = []
+    for root in host.fixed_drives():
+        space = host.disk_free(root)
+        if space is None or space < minimum or letter_of(root) == not_on:
+            continue
+        folder = folder_on(host, root)
+        # What Windows and the temporary files need on the same drive counts too.
+        short = any(drive.linux and drive.short for drive in setup_drives(
+            host, folder, wsl=wsl, linux_bytes=MINIMUM_FREE_BYTES))
+        if not short and preflight_location(host, folder, folder).state != "blocked":
+            found.append((space, folder))
+    return max(found, key=lambda one: one[0])[1] if found else None
+
+
+def suggest_location(host: SystemHost, minimum: int, wsl: bool) -> tuple[str, str | None]:
     """A short default folder under the user's local app data, and, when its drive is too full,
     the roomiest local drive that has enough space. The folder is next to NanoMuck's own, not
     inside it: that one is removed or replaced with the app."""
@@ -1035,15 +1081,15 @@ def suggest_location(host: SystemHost, minimum: int) -> tuple[str, str | None]:
     suggestion = str(PureWindowsPath(base) / "NanoMuck-Linux") if base else ""
     if not suggestion or len(suggestion) > MAX_LOCATION_CHARS:
         suggestion = "C:\\NanoMuck\\wsl"  # short, so the path limit cannot be exceeded
+    if host.folder_packed(suggestion):  # often only the folder of the account is compressed
+        others = (folder_on(host, PureWindowsPath(suggestion).anchor),
+                  roomiest_folder(host, MINIMUM_FREE_BYTES, wsl))
+        suggestion = next((folder for folder in others
+                           if folder and not host.folder_packed(folder)), suggestion)
     free = host.disk_free(suggestion)
     if free is not None and free >= minimum:
         return suggestion, None
-    best: tuple[int, str] | None = None
-    for drive in host.fixed_drives():
-        space = host.disk_free(drive)
-        if space is not None and space >= minimum and (best is None or space > best[0]):
-            best = (space, f"{drive}NanoMuck\\wsl")
-    return suggestion, best[1] if best else None
+    return suggestion, roomiest_folder(host, minimum, wsl)
 
 
 def _check(check_id: str, label: str, state: CheckState, value: str, message: str,
@@ -1090,8 +1136,7 @@ def preflight_windows(host: SystemHost) -> list[PreflightCheck]:
                    "Nothing to do.")]
 
 
-def preflight_wsl(host: SystemHost) -> PreflightCheck:
-    installed, version = host.wsl()
+def preflight_wsl(installed: bool | None, version: str | None) -> PreflightCheck:
     if installed is None:
         return _check("wsl", "Windows Subsystem for Linux", "unknown", "could not be checked",
                       "WSL did not answer within a few seconds.",
@@ -1129,13 +1174,9 @@ def preflight_virtualization(host: SystemHost) -> PreflightCheck:
 
 
 def preflight_location(host: SystemHost, location: str, suggestion: str,
-                       current: str | None, alternative: str | None = None) -> PreflightCheck:
-    if not location:
-        return _check("location", "Where the Linux disk goes", "ok", alternative or suggestion,
-                      "No folder chosen yet. This one is on the drive with the most free space."
-                      if alternative else
-                      "No folder chosen yet. This short folder under your local app data works.",
-                      "Use it, or choose another empty folder on a local drive.")
+                       may_be_ours: bool = False) -> PreflightCheck:
+    """Whether that folder can take the Linux disk. ``suggestion``: one to name as an example.
+    ``may_be_ours``: the disk that is in it can be the one of NanoMuck."""
     path = PureWindowsPath(location)
     if not path.is_absolute():
         return _check("location", "Where the Linux disk goes", "blocked", location,
@@ -1159,11 +1200,11 @@ def preflight_location(host: SystemHost, location: str, suggestion: str,
     exists, is_folder, has_content = host.folder_state(location)
     if exists and not is_folder:
         return _check("location", "Where the Linux disk goes", "blocked", location,
-                      "That path is a file, not a folder.", "Choose an empty folder.")
-    if has_content and not (current and Path(current) == Path(location)):
+                      "That path is a file, not a folder.", "Choose a new folder.")
+    use = folder_use(host, location, may_be_ours=may_be_ours) if has_content else "free"
+    if use != "free":
         return _check("location", "Where the Linux disk goes", "blocked", location,
-                      "That folder is not empty.",
-                      "Choose an empty or new folder. Setup never deletes what is in a folder.")
+                      *used_folder(location, use, new_folder(host, location)))
     volume = host.volume(location)
     if volume is not None and volume.kind == "missing":
         return _check("location", "Where the Linux disk goes", "blocked", location,
@@ -1182,30 +1223,53 @@ def preflight_location(host: SystemHost, location: str, suggestion: str,
         return _check("location", "Where the Linux disk goes", "blocked", location,
                       "WSL2 cannot keep its disk on a network drive.",
                       "Choose a folder on a drive inside this PC.")
+    packed = host.folder_packed(location)
+    if packed:
+        word = "encrypting" if packed == "encrypted" else "compressing"
+        return _check("location", "Where the Linux disk goes", "blocked", location,
+                      f"Windows keeps what is in this folder {packed}, and WSL2 cannot use a disk "
+                      f"file that is {packed}.",
+                      f"Choose a folder that is not {packed}, for example {suggestion}."
+                      if not host.folder_packed(suggestion) else
+                      "Make a new folder, right-click it, choose Properties, then Advanced, and "
+                      f"clear the tick for {word}. Then choose that folder.")
+    if may_be_ours:
+        return _check("location", "Where the Linux disk goes", "unknown", location,
+                      f"There is a Linux disk in this folder (the file {DISK_FILE}). WSL has not "
+                      "said yet whether it is the one of NanoMuck.",
+                      "Go on with setup: it asks WSL first, and uses this disk only when it is its "
+                      "own.")
     return _check("location", "Where the Linux disk goes", "ok", location,
                   "This folder can hold the Linux disk.", "Nothing to do.")
 
 
-def preflight_disk(host: SystemHost, location: str) -> PreflightCheck:
-    free = host.disk_free(location)
+def preflight_disk(host: SystemHost, location: str, drive: DriveNeed | None = None,
+                   alone: bool = True, other: str | None = None) -> PreflightCheck:
+    """The drive of the Linux disk. ``drive`` is None where no drive letter is known; ``alone``:
+    setup uses no other one; ``other``: a folder on another drive that has the room."""
+    free = drive.free if drive else host.disk_free(location)
+    needs = drive.needs if drive else MINIMUM_FREE_BYTES
+    needed = drive.needs_words if drive else human_bytes(needs)
+    label = drive.label if drive and not alone else "Free disk space"
     if free is None:
-        return _check("disk", "Free disk space", "unknown", "could not be read",
+        return _check("disk", label, "unknown", "could not be read",
                       "The free space of that drive could not be read.",
-                      f"Make sure about {human_bytes(MINIMUM_FREE_BYTES)} is free there.")
-    value = f"{human_bytes(free)} free"
-    if free < MINIMUM_FREE_BYTES:
+                      f"Make sure about {needed} is free there.")
+    value = f"{free_words(free)} free"
+    if free < needs:
+        here = f"drive {drive.letter}" if drive else "this drive"
         return _check(
-            "disk", "Free disk space", "blocked", value,
-            f"Setup needs at least {human_bytes(MINIMUM_FREE_BYTES)} free and this drive has "
-            f"{human_bytes(free)}.",
+            "disk", label, "blocked", value,
+            f"Setup needs at least {needed} free and {here} has {free_words(free)}.",
+            make_room(drive, other) if drive else
             "Free up space or choose a folder on a roomier drive.")
     if free < RECOMMENDED_FREE_BYTES:
         return _check(
-            "disk", "Free disk space", "attention", value,
-            f"Enough to install ({human_bytes(MINIMUM_FREE_BYTES)} needed), tight for big "
+            "disk", label, "attention", value,
+            f"Enough to install ({needed} needed), tight for big "
             f"designs ({human_bytes(RECOMMENDED_FREE_BYTES)} recommended).",
             "Free up more space if you plan to build large chips.")
-    return _check("disk", "Free disk space", "ok", value,
+    return _check("disk", label, "ok", value,
                   f"More than the {human_bytes(RECOMMENDED_FREE_BYTES)} recommended.",
                   "Nothing to do.")
 
@@ -1256,26 +1320,109 @@ def preflight_proxy(host: SystemHost) -> PreflightCheck:
         "guide and that WSL's automatic proxy setting is on.")
 
 
-class Preflighter:
-    def __init__(self, host: SystemHost, now: Callable[[], datetime],
-                 current_location: Callable[[], str | None]) -> None:
-        self.host, self.now, self.current_location = host, now, current_location
+def preflight_other_drive(drive: DriveNeed, temporary_too: bool) -> PreflightCheck:
+    """A drive that setup writes to although the Linux disk goes to another one."""
+    check_id = "windows-drive" if drive.windows else "temporary-drive"
+    what = ("WSL's swap file and the download of Ubuntu go to the folder for temporary files"
+            if not drive.windows else
+            "WSL itself, its swap file and the download of Ubuntu go there" if temporary_too else
+            "WSL itself goes there")
+    if drive.free is None:
+        return _check(check_id, drive.label, "unknown", "could not be read",
+                      "The free space of that drive could not be read.",
+                      f"Make sure about {drive.needs_words} is free there: {what}.")
+    value = f"{free_words(drive.free)} free"
+    if drive.short:
+        return _check(check_id, drive.label, "blocked", value,
+                      f"Drive {drive.letter} has {value}, and setup needs at least "
+                      f"{drive.needs_words} there: {what}, also when the Linux disk is on another "
+                      "drive.", make_room(drive))
+    if drive.free < 2 * drive.needs:
+        return _check(check_id, drive.label, "attention", value,
+                      f"Enough to install ({drive.needs_words} needed), but tight: {what}."
+                      + (" The swap file can grow to a quarter of the memory of this PC."
+                         if temporary_too or not drive.windows else ""),
+                      "Free up more space there if you can.")
+    return _check(check_id, drive.label, "ok", value, f"Enough: {what}.", "Nothing to do.")
 
-    def run(self, location: str | None) -> Preflight:
+
+def preflight_drives(host: SystemHost, location: str | None, drives: list[DriveNeed],
+                     *, wsl: bool, installed: bool, may_move: bool) -> list[PreflightCheck]:
+    """``location``: None for an environment whose folder nobody recorded: its drive is not known.
+    ``may_move``: there is no Linux disk yet that has to stay on its drive."""
+    others = [drive for drive in drives if not drive.linux]
+    temporary_too = not any(drive.uses[0][0] == TEMPORARY for drive in drives)
+    checks = [preflight_other_drive(drive, temporary_too) for drive in others]
+    if location is not None:
+        linux = next((drive for drive in drives if drive.linux), None)
+        other = None
+        if linux and linux.short and may_move:
+            other = roomiest_folder(host, MINIMUM_FREE_BYTES, wsl, linux.letter)
+        checks.append(preflight_disk(host, location, linux, alone=not others, other=other))
+    # The environment is there: a repair is never told to wait for room.
+    return [check.model_copy(update={"state": "attention"})
+            if installed and check.state == "blocked" else check for check in checks]
+
+
+class Preflighter:
+    # What a blocked check says already about the cause of a stop.
+    COVERS = {"space": {"windows-drive", "temporary-drive", "disk"},
+              "virtualization": {"virtualization"}, "packed": {"location"}}
+
+    def __init__(self, host: SystemHost, now: Callable[[], datetime]) -> None:
+        self.host, self.now = host, now
+
+    def run(self, location: str | None, setup: RuntimeSetupState | None = None,
+            stopped: tuple[Reason | None, bool] = (None, False), *,
+            answered: bool = True) -> Preflight:
+        """``setup``: what is recorded. ``stopped``: why it stopped, and whether it did before.
+        ``answered``: WSL has said what Linux environments there are."""
         host = self.host
-        windows = host.system() == "windows"
-        suggestion, alternative = suggest_location(host, RECOMMENDED_FREE_BYTES) if windows \
-            else (str(Path.home()), None)
-        asked = (location or "").strip()
+        installed = bool(setup and setup.distributionInstalled)
+        windows, minimum = host.system() == "windows", MINIMUM_FREE_BYTES
+        wsl, version = host.wsl() if windows else (None, None)
+        # Nobody knows whether WSL is there: then the smaller need, a wrong stop would be worse.
+        has_wsl = wsl is not False
+        suggestion, alternative = suggest_location(host, RECOMMENDED_FREE_BYTES, has_wsl) \
+            if windows else (str(Path.home()), None)
+        recorded = setup.installLocation if setup else None
+        asked = (location or "").strip() or (recorded or "" if installed else "")
         chosen = asked or alternative or suggestion  # what Runtime Setup fills in
         checks: list[PreflightCheck] = []
         if windows:
             checks.extend(preflight_windows(host))
-            checks.append(preflight_wsl(host))
+            checks.append(preflight_wsl(wsl, version))
             checks.append(preflight_virtualization(host))
-            checks.append(preflight_location(
-                host, asked, suggestion, self.current_location(), alternative))
-        checks.append(preflight_disk(host, chosen))
+            ours = bool(recorded and PureWindowsPath(recorded) == PureWindowsPath(chosen))
+            # A disk is in the recorded folder, and nobody can say now whose it is.
+            unsure = (ours and not installed and not answered
+                      and host.linux_disk(chosen) is not None)
+            if installed and not asked:
+                folder = _check("location", "Where the Linux disk goes", "ok", "not recorded",
+                                "The Linux environment is installed. Its folder was not recorded.",
+                                "Nothing to do.")
+            elif installed and ours:
+                folder = _check("location", "Where the Linux disk goes", "ok", chosen,
+                                "The Linux disk is in this folder.", "Nothing to do.")
+            else:
+                folder = preflight_location(host, chosen, alternative or suggestion, unsure)
+                if folder.state == "ok" and not asked:
+                    folder = folder.model_copy(update={
+                        "message": "No folder chosen yet. " + (
+                            "This one is on the drive with the most free space." if alternative
+                            else "This short folder can hold the Linux disk."),
+                        "nextStep": "Use it, or choose another new folder on a local drive."})
+            checks.append(folder)
+            place = None if installed and not asked else chosen
+            drives = setup_drives(host, place, wsl=has_wsl,
+                                  linux_bytes=linux_disk_needs(host, place, MINIMUM_FREE_BYTES)
+                                  if installed or unsure else MINIMUM_FREE_BYTES)
+            checks.extend(preflight_drives(host, place, drives, wsl=has_wsl, installed=installed,
+                                           may_move=not (installed or unsure)))
+            if not installed:
+                minimum = next((drive.needs for drive in drives if drive.linux), minimum)
+        else:
+            checks.append(preflight_disk(host, chosen))
         checks.append(preflight_memory(host))
         checks.append(preflight_proxy(host))
         blocked = [check for check in checks if check.state == "blocked"]
@@ -1290,9 +1437,20 @@ class Preflighter:
             summary = "This PC is ready for setup."
         return Preflight(
             checkedAt=self.now(), location=chosen, suggestedLocation=suggestion,
-            alternativeLocation=alternative, minimumFreeBytes=MINIMUM_FREE_BYTES,
+            alternativeLocation=alternative, minimumFreeBytes=minimum,
             recommendedFreeBytes=RECOMMENDED_FREE_BYTES, minimumDerivation=MINIMUM_DERIVATION,
-            canStart=not blocked, summary=summary, checks=checks)
+            canStart=not blocked, summary=summary, checks=checks,
+            stop=self._stop(setup, *stopped, {check.id for check in blocked}))
+
+    def _stop(self, setup: RuntimeSetupState | None, reason: Reason | None, again: bool,
+              blocked: set[str]) -> SetupStop | None:
+        if setup is None or setup.status != "failed":
+            return None
+        way_out = reason.way_out or (AGAIN if again else None) if reason else None
+        if reason and self.COVERS.get(reason.kind, set()) & blocked:
+            way_out = None
+        return SetupStop(at=setup.updatedAt, why=reason.said if reason else None, wayOut=way_out,
+                         again=again and bool(way_out or blocked))
 
 
 # --------------------------------------------------------------------------------------- service
@@ -1338,8 +1496,7 @@ class ReadinessService:
             "tools", self._read_tools)
         self._pdk_probes: dict[str, CachedProbe[PdkFacts]] = {}
         self._last_versions: dict[str, tuple[str, datetime]] = {}
-        self._preflight = Preflighter(
-            host or SystemHost(), now, self._recorded_location)
+        self._preflight = Preflighter(host or SystemHost(), now)
 
     # probes
     def _probe(self, name: str, call: Callable[[], Awaitable[Any]]) -> CachedProbe[Any]:
@@ -1372,13 +1529,12 @@ class ReadinessService:
                 node = pdks.node(pdk_id)
                 if node is None:
                     return PdkFacts(pdk_id, None, None)
-                return PdkFacts(pdk_id, node, await self._pdk_installation(node, self.runtime))
+                try:
+                    return PdkFacts(pdk_id, node, await self._pdk_installation(node, self.runtime))
+                except NoAnswer:
+                    return PdkFacts(pdk_id, node, None)
             self._pdk_probes[pdk_id] = self._probe("pdk", read)
         return self._pdk_probes[pdk_id]
-
-    def _recorded_location(self) -> str | None:
-        outcome = self._setup_probe._cached
-        return outcome.value.installLocation if outcome and outcome.value else None
 
     def _project_pdk(self, descriptor_path: str | None) -> tuple[str, str | None]:
         if not descriptor_path:
@@ -1435,8 +1591,17 @@ class ReadinessService:
                                checkedAt=self._now(), preflight=preflight)
 
     async def preflight(self, location: str | None) -> Preflight:
+        # Read anew: a setup can have ended, or have stopped again, since the last answer.
+        setup = (await self._setup_probe.get(refresh=True)).value
         # Reads the registry-free OS facts and runs `wsl.exe --version`: off the event loop.
-        return await asyncio.to_thread(self._preflight.run, location)
+        return await asyncio.to_thread(self._look, location, setup)
+
+    def _look(self, location: str | None, setup: RuntimeSetupState | None) -> Preflight:
+        failed = setup is not None and setup.status == "failed"
+        return self._preflight.run(
+            location, setup, self.runtime_setup.stopped(setup) if failed else (None, False),
+            answered=setup is None or setup.distributionInstalled
+            or self.runtime_setup.answered(setup))
 
     # explicit verification: the one place this module writes, and only after a pass
     async def verify_runtime(self) -> VerifyResult:

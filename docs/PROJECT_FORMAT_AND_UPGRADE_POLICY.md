@@ -16,8 +16,11 @@ Date 2026-11-24, version updated 2026-12-15. Source: version 0.5.0-rc.1. Checkli
 * Projects from version 0.5.0-rc.5 and before end in `.sbproj`. They open and are saved under their old
   name; nothing is renamed. An older NanoMuck cannot open `.nanomuck`: rename the file to `.sbproj` there. The
   content is the same. If the project uses a setting that the older version does not know (own blocks in a chip, a time or a range
-  in a Monte Carlo measurement, a DC sweep that ends below zero), the older version refuses it and names the
-  place: take the setting out there, or keep a copy of the project from before the update.
+  in a Monte Carlo measurement, a DC sweep that ends below zero, the temperature of a simulation, the frequency of a curve
+  as a limit or as a Monte Carlo measurement, a Monte Carlo run of a drawing without a circuit file, several tests, options of a
+  test (`plusargs`) or its random number (`seed`), values for the parameters of the top module, or another
+  simulator than Verilator in the project file), the older version
+  refuses it and names the place: take the setting out there, or keep a copy of the project from before the update.
 * **Opening a project never changes your project files** (the descriptor, your sources, the toolchain lock).
   Upgrading NanoMuck never changes them or your recorded runs either. Only things you do (Save, Pin,
   Apply, Run) write. The one thing opening can write is a note in a build experiment's own record that its
@@ -50,15 +53,15 @@ project you already have.
 **Today.** The format is `schemas/project.schema.json`. `schemaVersion` is the constant `1`
 (`schemas/project.schema.json:64-66`); `name` is required; nearly every object is closed
 (`additionalProperties: false`), so a key the schema does not know is an error. The project service
-validates on open and before every write (`daemon/nanomuckd/projects/service.py:121-125`). These are the
+validates on open and before every write (`daemon/nanomuckd/projects/service.py:123-127`). These are the
 real answers of the validator to a descriptor that is newer or extended (checked on 2026-11-24 against
 `examples/counter/counter.sbproj` with the schema of this tree):
 
 | The file has | The app says |
 | --- | --- |
 | `"schemaVersion": 2` | `Invalid project descriptor at schemaVersion: 1 was expected` |
-| an extra top-level key | `Invalid project descriptor at project: Additional properties are not allowed ('futureField' was unexpected)` |
-| an extra key inside `asic` | `Invalid project descriptor at asic: Additional properties are not allowed ('futureField' was unexpected)` |
+| an extra top-level key | `Invalid project descriptor at project: "futureField" is not known here. The project may have been saved with a newer version of NanoMuck. Open it with that version, or correct the name.` |
+| an extra key inside `asic` | `Invalid project descriptor at asic: "futureField" is not known here. The project may have been saved with a newer version of NanoMuck. Open it with that version, or correct the name.` |
 | no `schemaVersion` | `Invalid project descriptor at project: 'schemaVersion' is a required property` |
 
 Three consequences, all verified from source:
@@ -68,8 +71,8 @@ Three consequences, all verified from source:
    and nothing else.
 2. A newer app cannot make a project the older app still opens by adding a key: **any added key breaks
    older readers**, even without a version bump.
-3. The message for a newer project is the generic validator text above, not a sentence that says "this
-   project needs a newer NanoMuck".
+3. A key that this version does not know is refused with a sentence that names a newer version as a possible
+   reason. A higher `schemaVersion` still gives only `1 was expected`.
 
 What protects projects today is a test: `tests/daemon/test_release_compat.py` opens all 18 example descriptors
 exactly as release `68adab0` (the installer of 2026-10-07) shipped them, and a job record written on
@@ -81,7 +84,7 @@ exactly as release `68adab0` (the installer of 2026-10-07) shipped them, and a j
 | --- | --- | --- |
 | **Never on open** | Opening, reading or running a project never writes its descriptor. Migration is an explicit action that shows what will change, keeps the old file beside the new one and writes only the descriptor. | The migration feature (not built) |
 | **N and N-1** | A release whose newest project format is N opens projects of formats N and N-1. | Fixtures of format N-1 for every template, opened by format N in a test, **before** N=2 ships. Today N=1, so the rule holds trivially |
-| **Refuse a newer project in words** | A project of format above N is refused with a message naming both versions and telling the user to update. | A dedicated message (today: the validator text above) |
+| **Refuse a newer project in words** | A project of format above N is refused with a message naming both versions and telling the user to update. | A dedicated message for a higher `schemaVersion` (today: `1 was expected`) |
 | **A frozen schema inside an LTS line** | Patch releases of an LTS line do not change `schemas/project.schema.json`. A fix that needs a new key waits for the next minor line, with a version bump. | A test that pins the schema's SHA-256 for the line |
 | **One format, many tools** | The format stays usable without NanoMuck: plain JSON, relative paths, no machine paths. | Already a design rule ([CONTRIBUTING.md](../CONTRIBUTING.md#design-rules)); keep the test |
 
@@ -119,7 +122,8 @@ is added by a new manifest, never edited: a manifest that changed after projects
 
 | Record | File | Holds |
 | --- | --- | --- |
-| A job (simulation, ASIC build, analog run, ...) | `.wafersmith/runs/<job>/job.json` | the exact commands, `toolVersions`, an `inputFingerprint` (SHA-256 of every input file), a digest of the settings the run read, stages, metrics, the build-acceptance checklist, artifacts, errors (`daemon/nanomuckd/models.py:308-357`) |
+| A job (simulation, ASIC build, analog run, ...) | `.wafersmith/runs/<job>/job.json` | the exact commands, `toolVersions`, an `inputFingerprint` (SHA-256 of every input file), a digest of the settings the run read, the name, the options and the random number of its test, stages, metrics, the build-acceptance checklist, artifacts, errors (`daemon/nanomuckd/models.py:349-408`) |
+| Which lines a simulation reached | `.wafersmith/runs/<job>/reached.json` | only of a run that was started with **Measure which lines the test reaches** (`runOptions` in its `job.json` says `measure`): per design file the counted lines, those that were never reached and those that were reached in part. Beside it lie `nanomuck_reached.sv`, the file that NanoMuck gave the simulator for this, and `nanomuck_reached.dat`, the counts of the simulator, from which the list of all tests together is made. No result depends on them (`daemon/nanomuckd/reached.py`) |
 | The toolchain a run resolved | `.wafersmith/runs/<job>/environment.json` | the state (`pinned-matches`, `unpinned`, `custom`, ...), the full lock as it was, installed and pinned versions of every tool and the PDK, the comparison ([TOOLCHAIN_PINNING.md](TOOLCHAIN_PINNING.md#9-what-a-run-records)) |
 | A pipeline (simulate, then build) | `.wafersmith/pipelines/<id>/pipeline.json` | the two job ids, status, options, and a pointer to its `environment.json` with its SHA-256 |
 | Artifacts | beside the job: GDS, reports, logs, `wafersmith-build-evidence.json` | what the tools wrote |
@@ -132,19 +136,27 @@ How long they stay readable:
 * **Opening reads them and does not rewrite them**, with one exception: when a project is opened, a build
   experiment whose daemon stopped mid-run is brought up to date in **its own record**: finished results are
   adopted from the saved job records, unfinished candidates are marked *interrupted*, and its owner marker is
-  removed; nothing is re-run (`daemon/nanomuckd/experiments/service.py:935-940`). A job or pipeline that was
+  removed; nothing is re-run (`daemon/nanomuckd/experiments/service.py:971-976`). A job or pipeline that was
   still "running" when the daemon stopped is *shown* as interrupted or failed with "outcome unknown" and is never
-  shown as passed; the file on disk is not changed (`daemon/nanomuckd/jobs/manager.py:22`;
-  `daemon/nanomuckd/jobs/manager.py:156-159`;
-  `daemon/nanomuckd/pipeline.py:245-251` for a job, and for a pipeline `daemon/nanomuckd/pipeline.py:1078-1085`:
+  shown as passed; the file on disk is not changed (`daemon/nanomuckd/jobs/manager.py:23-24`;
+  `daemon/nanomuckd/jobs/manager.py:216-219`;
+  `daemon/nanomuckd/pipeline.py:255-261` for a job, and for a pipeline `daemon/nanomuckd/pipeline.py:1179-1186`:
   "The daemon stopped during this run; its outcome is unknown.").
 * **A run from before locks has no environment file** and is shown as *unrecorded*. It is not assumed to
   have used today's toolchain (`daemon/nanomuckd/toolchains/record.py`).
 * **An old passing result is shown, but marked out of date** when the files or settings it was made from
   changed since, and a record that predates the settings digest never counts as current evidence
   (`tests/daemon/test_release_compat.py`).
+* **Since 0.6.0 a record says that it names every file that was there** (`2:` before the digest under
+  `descriptor` in its `inputFingerprint`). Earlier releases did not find every file that a schematic or a CACE
+  data sheet uses, so their records can be silent about one. Such a result stays current only while no time of
+  the file, nor of a folder on the way to it, is later than the run (`daemon/nanomuckd/freshness.py`). Three
+  changes leave no such time and are not noticed: the file is not there any more (moved away or renamed), an
+  older file was copied over it (Windows leaves every time as it was), or one was moved from another disk
+  into the main folder of the project. Run the check again if you did one of these. An earlier release opens
+  the newer records, but its sign-off page does not count them until you run the check there again.
 * **A record the reader does not understand is skipped, not shown**: a malformed record never stops a
-  project from opening (`daemon/nanomuckd/jobs/manager.py:165-167`), and a job whose `kind` the running
+  project from opening (`daemon/nanomuckd/jobs/manager.py:225-227`), and a job whose `kind` the running
   release does not know is skipped. So after **rolling back**, runs of a kind only the newer release knows
   disappear from the lists; their files are still there.
 * **Records are tied to the folder they were made in.** Each job and pipeline record names its project
@@ -170,7 +182,7 @@ How long they stay readable:
   an upgrade never rewrites a record. *Not yet verified*: the one compatibility test (section 3) covers one job
   record from one earlier release; a test per record kind is needed before this is promised.
 * Every record kind gets a `schemaVersion`. Today three of the four carry one (`environment.json`, `pipeline.json`
-  and the experiment record) and `job.json` has none (`daemon/nanomuckd/models.py:308-357`). Readers skip a
+  and the experiment record) and `job.json` has none (`daemon/nanomuckd/models.py:349-408`). Readers skip a
   newer record with a visible note instead of silently.
 * A way to make a project's run history count again after it moves, as an explicit step recorded outside
   the project (today the history can be seen as earlier runs, and does not count).
@@ -193,18 +205,18 @@ From **File → Share project…** (`app/src/components/SharePanel.tsx`; the dae
   unticked or missing is named in a warning, and the number of other project files that stay behind is always shown.
   The list cannot be complete: a script can open a file whose name is put together while it runs. You
   must confirm you reviewed the selection for secrets, missing dependencies and redistribution rights ("Review selected
-  files and redistribution rights before sharing", `daemon/nanomuckd/design_suite.py:392`).
+  files and redistribution rights before sharing", `daemon/nanomuckd/design_suite.py:425`).
 * The ZIP holds those files, `nanomuck-suite.json`, a manifest with a SHA-256 for every file, and a short
-  README. At most 2000 files and 64 MiB in all (`daemon/nanomuckd/design_suite.py:407` and
-  `daemon/nanomuckd/design_suite.py:428`). Hidden files and folders, credentials by name, tool binaries and
+  README. At most 2000 files and 64 MiB in all (`daemon/nanomuckd/design_suite.py:430` and
+  `daemon/nanomuckd/design_suite.py:448`). Hidden files and folders, credentials by name, tool binaries and
   ZIPs inside the ZIP are refused, each with its reason ("This looks like a key or a password file. It is
-  never shared.", `daemon/nanomuckd/design_suite.py:283`).
+  never shared.", `daemon/nanomuckd/design_suite.py:291`).
 * The manifest says `readyForTapeout: false` and `toolsBundled: false`. Tools, PDKs, licences, credentials, earlier
   runs and imported measurements are not included.
 * **Import** (**Open a shared project (ZIP)…**) creates a **new** folder (it refuses an existing one), checks every
   file against its SHA-256, rejects Windows-reserved and non-portable names, links and paths that are too long for
   Windows, opens the descriptor to validate it, and only then moves the folder into place
-  (`daemon/nanomuckd/design_suite.py:475-634`). A refused ZIP leaves nothing behind, and the message says which check
+  (`daemon/nanomuckd/design_suite.py:495-651`). A refused ZIP leaves nothing behind, and the message says which check
   failed and names the file. The one folder an import may make besides the new one is the suggested projects folder
   (`NanoMuck` in your home folder), when it does not exist yet.
 * The fingerprints detect **corruption**, not a malicious author. Imported scripts are untrusted: they never

@@ -7,14 +7,21 @@ describe("the clock period of a chip", () => {
   });
 
   it("says the period as a frequency", () => {
-    expect([10, 1, 12.9, 25, 3, 0.5].map(clockWords)).toEqual(["100 MHz", "1000 MHz", "77.5 MHz", "40 MHz", "333 MHz", "2000 MHz"]);
+    expect([10, 1, 12.9, 25, 3, 0.5, 0.025, 2000].map(period => clockWords(period))).toEqual(["100 MHz", "1 GHz", "77.5 MHz", "40 MHz", "333 MHz", "2 GHz", "far too fast for any chip here", "0.5 MHz"]);
     for (const nothing of [0, -1, NaN, null, undefined]) expect(clockWords(nothing)).toBe("");
+    // Just below 1 GHz it was "1000 MHz", and a very slow clock was "3.33e-7 MHz".
+    expect([1000 / 999.96, 1000 / 999.4, 1.004, 1e6, 3e9].map(period => clockWords(period))).toEqual(["1 GHz", "999 MHz", "996 MHz", "1 kHz", "0.000333 kHz"]);
+  });
+
+  it("never says a clock that a chip has to keep too fast", () => {
+    expect([12.9, 0.54, 1000 / 999.96, 0.9999, 1250, 10].map(period => clockWords(period, "down"))).toEqual(["77.5 MHz", "1.85 GHz", "999 MHz", "1 GHz", "0.8 MHz", "100 MHz"]);
   });
 
   it("warns before a wish that is far beyond the process, and refuses nothing", () => {
-    expect(clockNote("sky130A", 1)).toBe("1000 MHz is very fast for sky130A. A usual clock there is 100 MHz (10 ns), so the build will probably not reach this one. Check the timing before layout: it takes seconds.");
+    expect(clockNote("sky130A", 1)).toBe("1 GHz is very fast for sky130A. A usual clock there is 100 MHz (10 ns), so the build will probably not reach this one. Check the timing before layout: it needs much less time than a build.");
+    expect(clockNote("sky130A", 0.025)).toContain("This clock is very fast for sky130A.");
     expect(clockNote("gf180mcuD", 8)).toContain("40 MHz (25 ns)");
-    expect(clockNote("asap7", 0.1)).toBe("10000 MHz is very fast for asap7. A usual clock there is 2000 MHz (0.5 ns), so the build will probably not reach this one."); // this flow has no timing check
+    expect(clockNote("asap7", 0.1)).toBe("10 GHz is very fast for asap7. A usual clock there is 2 GHz (0.5 ns), so the build will probably not reach this one."); // this flow has no timing check
     for (const [kit, ns] of [["sky130A", 10], ["sky130A", 5], ["gf180mcuD", 25], ["ihp-sg13g2", 20], ["asap7", 0.5], ["my_kit", 1], ["", 1]] as const) expect(clockNote(kit, ns), `${kit} ${ns}`).toBeNull();
     expect(clockNote("sky130A", null)).toBeNull();
   });

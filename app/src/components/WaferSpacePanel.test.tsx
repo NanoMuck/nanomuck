@@ -98,6 +98,15 @@ describe("wafer.space panel", () => {
     expect(host.textContent!.split(precheck)).toHaveLength(2);
     expect(host.textContent).toContain("Setup timing (review): 1 unchecked corner(s) violate");
   });
+  it("says no number for a clock that no chip here can have", async () => {
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue(base);
+    const asic = (project.descriptor as { asic: { clock: object } }).asic;
+    for (const [periodNs, said] of [[0.025, "0.025 ns (far too fast for any chip here)"], [0.5, "0.5 ns (2 GHz)"]] as const) {
+      const at = { ...project, descriptor: { ...project.descriptor, asic: { ...asic, clock: { ...asic.clock, periodNs } } } } as unknown as ProjectInfo;
+      const host = await mount(<WaferSpacePanel project={at} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+      expect(host.textContent).toContain(`Clock: ${said}`);
+    }
+  });
   it("shows the target, the SRAM floorplan and every timing corner, including unrequired failures", async () => {
     vi.mocked(api.waferSpaceStatus).mockResolvedValue(base);
     const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
@@ -114,6 +123,46 @@ describe("wafer.space panel", () => {
     expect(host.querySelectorAll("rect.ws-pad-async")).toHaveLength(1);   // rst_n_PAD is declared asynchronous
     expect(host.querySelector(".ws-pinout")!.textContent).toContain("Pin-out for bring-up (5 pads)");
     expect(host.querySelector(".ws-pinout")!.textContent).toContain("Instance in the layout");
+  });
+
+  it("shows beside each input pad which signal of the design takes its value", async () => {
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, padRing: { ...base.padRing!, east: [{ cell: "bidir[0].pad", port: "bidir_PAD[0]", role: "bidir" }] }, padSignals: { rst_n_PAD: ["rst_n"], "input_PAD[0]": ["uart_rxd of u_soc", "d of u_x", "led"], "input_PAD[1]": [] }, pads: [...base.pads!, "input_PAD[1]"] });
+    const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+    const beside = (pad: string) => { const id = checkbox(host, pad).getAttribute("aria-describedby"); return id && document.getElementById(id)!.textContent; };
+    // Of a pad for both ways the service says a reader or nothing: the circuit can still drive it.
+    expect(["rst_n_PAD", "input_PAD[0]", "input_PAD[1]", "bidir_PAD[0]"].map(beside)).toEqual(["rst_n", "uart_rxd of u_soc, d of u_x and 1 more", "nothing reads it", null]);
+    const heads = [...host.querySelectorAll(".ws-pinout th")].map((item) => item.textContent), at = heads.indexOf("Read by");
+    const cell = (pad: string) => [...host.querySelectorAll(".ws-pinout tr")].find((item) => item.textContent!.includes(pad))!.children[at]!.textContent;
+    expect([cell("input_PAD[0]"), cell("bidir_PAD[0]")]).toEqual(["uart_rxd of u_soc, d of u_x and 1 more", ""]);
+  });
+  it("keeps the cursor in the tables when a row is taken out", async () => {
+    const block = { cell: "ram", gds: "ip/ram.gds", lef: "ip/ram.lef", verilog: "ip/ram.v", location: [900, 900] as [number, number], orientation: "N" as const };
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, target: { ...base.target!, srams: [{ instance: "u_a", location: [500, 500] }, { instance: "u_b", location: [1500, 500] }], blocks: [{ ...block, instance: "u_c" }] } });
+    const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onLocate={vi.fn()} onClose={vi.fn()} />);
+    const remove = (name: string) => act(async () => { const it = host.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!; it.focus(); it.click(); }), here = () => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent;
+    await remove("Remove SRAM 1");
+    expect([here(), host.querySelector<HTMLInputElement>('[aria-label="SRAM 1 instance"]')!.value]).toEqual(["Remove SRAM 1", "u_b"]);
+    await remove("Remove SRAM 1");
+    expect(here()).toBe("Add SRAM macro");
+    await remove("Remove block 1");
+    expect(here()).toBe("Add own block");
+  });
+  it("does not call a chip being built after Stop, and asks for the end of a build by itself", async () => {
+    vi.useFakeTimers();
+    try {
+      const running = { ...base.build!, state: "running" as const, status: "running", error: null, createdAt: new Date().toISOString() };
+      vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, build: running });
+      const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+      expect(host.textContent).toContain("This chip is being built");
+      expect(button(host, "Build chip").disabled).toBe(true);
+      const cell = host.querySelector<HTMLInputElement>("input[aria-label='SRAM 1 instance']")!; cell.focus();
+      vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, build: { ...running, stopping: true } } as WaferSpaceStatus);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+      expect(host.textContent).not.toContain("This chip is being built");
+      expect(host.textContent).toContain("Build asic-1 was stopped and saves its finished steps. A new build waits until it has ended.");
+      expect(button(host, "Build chip").disabled).toBe(false);
+      expect(document.activeElement).toBe(cell); // the tables stay as they are
+    } finally { vi.useRealTimers(); }
   });
 
   it("saves edited SRAMs and asynchronous inputs into the project's target", async () => {
@@ -168,6 +217,51 @@ describe("wafer.space panel", () => {
     await act(async () => { checkbox(host, "input_PAD[0]").click(); });
     await act(async () => { button(host, "Save target settings").click(); });
     expect(saveProject).toHaveBeenLastCalledWith(now, { ...now.descriptor, target: { ...theirs, asyncInputs: ["input_PAD[0]"] } });
+  });
+
+  it("keeps what a person types while an answer of the service is still on its way", async () => {
+    // After "Add the pad frame" the window asks twice: once because the project changed, once because it was saved. The last answer is slow here.
+    const frame = { profile: base.profile, slot: "0p5x0p5", domain: "5v", sram: false, cob: true, asyncInputs: [] } as unknown as NonNullable<WaferSpaceStatus["target"]>;
+    const answers: ((status: WaferSpaceStatus) => void)[] = [];
+    vi.mocked(api.waferSpaceStatus).mockResolvedValueOnce(without).mockImplementation(() => new Promise((done) => { answers.push(done); }));
+    const mine = own("chip_core", "gf180mcuD", "gf180mcu_fd_sc_mcu7t5v0"), saveProject = vi.fn(async (_project: ProjectInfo, descriptor: ProjectInfo["descriptor"]) => ({ ...mine, descriptor }) as ProjectInfo);
+    function Window() {
+      const [held, hold] = useState(mine);
+      return <WaferSpacePanel project={held} beforeSave={async () => undefined} saveProject={saveProject} onSaved={async (next) => hold(next)} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />;
+    }
+    const host = await mount(<Window />), status = { ...base, target: frame, slots: [{ ...base.slots[0]!, name: "0p5x0p5" }] };
+    await act(async () => { button(host, "Add the pad frame").click(); await new Promise((done) => setTimeout(done, 20)); });
+    expect(answers.length).toBeGreaterThan(0);
+    const cell = () => host.querySelector<HTMLInputElement>('[aria-label="Block 1 cell"]')!;
+    await act(async () => { answers.at(-1)!(status); await Promise.resolve(); });
+    await act(async () => { button(host, "Add own block").click(); });
+    await typeText(cell(), "schmitt");
+    await act(async () => { answers.forEach((answer) => answer(structuredClone(status))); await Promise.resolve(); });
+    expect(cell()?.value).toBe("schmitt");
+    // The same with a question that came later, for example because another part of the project was saved.
+    const before = answers.length;
+    await act(async () => { button(host, "Refresh")?.click(); await Promise.resolve(); });
+    expect(answers.length).toBe(before); // Refresh is off while something is not saved
+    // Typed on while the save runs: the newer text stays, and it counts as not saved.
+    await typeText(host.querySelector<HTMLInputElement>('[aria-label="Block 1 x"]')!, "600");
+    await act(async () => { button(host, "Save target settings").click(); await new Promise((done) => setTimeout(done, 20)); });
+    await typeText(cell(), "schmitt2");
+    const written = saveProject.mock.calls.at(-1)![1].target as unknown as NonNullable<WaferSpaceStatus["target"]>;
+    expect(written.blocks![0]!.cell).toBe("schmitt");
+    await act(async () => { answers.slice(before).forEach((answer) => answer({ ...status, target: structuredClone(written) })); await Promise.resolve(); });
+    expect(cell().value).toBe("schmitt2");
+    expect(button(host, "Save target settings")).toBeTruthy();
+  });
+  it("says it when a change from outside replaces what was typed", async () => {
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue(base);
+    let hold: (next: ProjectInfo) => void = () => undefined;
+    function Window() { const [held, set] = useState(project); hold = set; return <WaferSpacePanel project={held} beforeSave={vi.fn()} saveProject={vi.fn()} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />; }
+    const host = await mount(<Window />), theirs = { ...base.target!, asyncInputs: [] };
+    await act(async () => { checkbox(host, "input_PAD[0]").click(); });
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, target: theirs });
+    await act(async () => { hold({ ...project, descriptor: { ...project.descriptor, target: theirs } } as unknown as ProjectInfo); await Promise.resolve(); });
+    expect(checkbox(host, "input_PAD[0]").checked).toBe(false);
+    expect(host.textContent).toContain("What you typed here and did not save is gone.");
   });
 
   it("takes an error away with a refresh that works, and keeps it with one that does not", async () => {
@@ -397,6 +491,30 @@ describe("wafer.space panel", () => {
     expect((await show({ state: "none", detail: "No build yet." })).filter(Boolean)).toEqual([...settings, ...result]);
     expect((await show(undefined)).filter(Boolean)).toEqual([...settings, ...result]);
   });
+  it("offers the repair for slow wires before the first build, above the button that starts it, and writes only this setting", async () => {
+    const mine = { ...project, descriptor: { ...project.descriptor, asic: { ...project.descriptor.asic, overrides: { DRT_OPT_ITERS: 32 } }, target: base.target } } as unknown as ProjectInfo;
+    const first: WaferSpaceStatus = { ...base, build: { state: "none" } as never, repairOffer: { setting: "RUN_POST_GRT_DESIGN_REPAIR", said: "One small chip was built in this frame both ways." } };
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue(first);
+    vi.mocked(api.saveSettings).mockImplementation(async (_project, descriptor) => ({ ...mine, descriptor }) as ProjectInfo);
+    const panel = () => <WaferSpacePanel project={mine} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />;
+    const host = await mount(panel()), offer = "Switch it on for this project";
+    expect(host.textContent).toContain("One small chip was built in this frame both ways.");
+    expect(button(host, offer).compareDocumentPosition(button(host, "Build chip")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(vi.mocked(api.saveSettings)).not.toHaveBeenCalled();
+    // What is typed here and not saved yet is saved first: the offer never writes it, and never drops it.
+    await act(async () => { checkbox(host, "bidir_PAD[0]").click(); });
+    expect(button(host, offer).disabled).toBe(true);
+    await act(async () => { checkbox(host, "bidir_PAD[0]").click(); });
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...first, repairOffer: null });
+    await act(async () => { button(host, offer).click(); await Promise.resolve(); });
+    expect(vi.mocked(api.saveSettings).mock.calls.map(call => call[1])).toEqual([{ ...mine.descriptor, asic: { ...mine.descriptor.asic, overrides: { DRT_OPT_ITERS: 32, RUN_POST_GRT_DESIGN_REPAIR: true } }, target: base.target }]);
+    expect(button(host, offer)).toBeUndefined();
+    expect(host.textContent).toContain("The repair for slow wires is on for this project.");
+    // After a build its findings say what to do.
+    await act(async () => root!.unmount()); document.body.innerHTML = "";
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...first, build: base.build });
+    expect(button(await mount(panel()), offer)).toBeUndefined();
+  });
   it("a closed round does not say Submit: it says to keep the file, and when the round closed", async () => {
     const gds = ".wafersmith/runs/asic-2/design/runs/asic-2/final/gds/chip_top.gds";
     vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, closed: true, build: { state: "ready", job: "asic-2", accepted: true, gds, timing: { setup: {}, hold: {} } } } as WaferSpaceStatus);
@@ -406,6 +524,25 @@ describe("wafer.space panel", () => {
     expect(host.querySelector(".file-location code")!.textContent!.replaceAll("\\", "/")).toContain(gds);
     expect(host.textContent).not.toContain("Submit the chip file");
     expect(host.querySelector<HTMLAnchorElement>("a[href='https://wafer.space/']")!.textContent).toBe("wafer.space");
+  });
+
+  it("does not know the size of a block with a name that JavaScript has too", async () => {
+    const block = { instance: "constructor", cell: "vref", gds: "layout/vref.gds", lef: "layout/vref.lef", verilog: "layout/vref.v", location: [600, 700] as [number, number], orientation: "N" as const, power: ["VDD", "VSS"] as [string, string] };
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, target: { ...base.target!, blocks: [block] }, blockSizes: {} });
+    const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+    expect(host.textContent).toContain("size: save to read the LEF");
+    expect(host.querySelectorAll(".ws-block")).toHaveLength(0);
+    // A new name keeps the size of the saved block: here none.
+    const input = host.querySelector<HTMLInputElement>("input[aria-label='Block 1 instance']")!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "u_vref"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(host.textContent).toContain("size: save to read the LEF");
+  });
+
+  it("draws a block with such a name once its size is known", async () => {
+    vi.mocked(api.waferSpaceStatus).mockResolvedValue({ ...base, target: { ...base.target!, blocks: [{ instance: "constructor", cell: "vref", gds: "layout/vref.gds", lef: "layout/vref.lef", verilog: "layout/vref.v", location: [600, 700] }] }, blockSizes: { constructor: [100, 160] } as unknown as Record<string, [number, number]> });
+    const host = await mount(<WaferSpacePanel project={project} beforeSave={vi.fn()} saveProject={api.saveSettings} onSaved={vi.fn()} onBuild={vi.fn()} onInspect={vi.fn()} onClose={vi.fn()} />);
+    expect(host.textContent).toContain("100 × 160 µm");
+    expect(host.querySelectorAll(".ws-block")).toHaveLength(1);
   });
 
   it("rotates E/W macros and knows which corners the template requires", () => {

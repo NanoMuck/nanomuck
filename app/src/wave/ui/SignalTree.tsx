@@ -14,7 +14,8 @@ import { ContextMenu } from "./ContextMenu";
 import { signalOfDecl, toAnalogEntry } from "./toAnalog";
 import { childrenOf, scopeTree, subtreeDeclCount, type ScopeIndex } from "../model/hierarchy";
 import {
-  NO_PARENT, NO_STORE, cleanDisplayText, declCount, filterDecls, isAlias, keyAt, nameAt, pathAt, rangeText, scopeNameAt, scopePathAt, aliasTarget,
+  NO_PARENT, NO_STORE, cleanDisplayText, declCount, filterDecls, isAlias, keyAt, nameAt, pathAt, rangeText, scopeNameAt, scopePathAt, scopesNamed, aliasTarget,
+  type NamedScopes,
 } from "../model/packed";
 import { SCOPE_KINDS, type PackedHeader, type ViewRow } from "../model/types";
 import { stateText } from "./StateViews";
@@ -42,7 +43,7 @@ export type Query =
   | { kind: "pattern"; text: string; regex: RegExp; target: "name" | "path" | "both" }
   | { kind: "invalid"; text: string };
 
-/** Plain text matches names (and `scope.name` paths); `*` and `?` are glob wildcards; text between slashes is a regular expression. */
+/** Plain text matches the names of signals and scopes (and `scope.name` paths); `*` and `?` are glob wildcards; text between slashes is a regular expression. */
 export function parseQuery(input: string): Query {
   const text = input.trim();
   if (!text) return { kind: "none" };
@@ -72,15 +73,24 @@ export function markRange(label: string, query: Query): [number, number] | null 
   return null;
 }
 
-function matchPatternRange(header: PackedHeader, query: Extract<Query, { kind: "pattern" }>, from: number, to: number, out: number[]): void {
+/** The scopes a text finds by their own name, with all they hold. A text with a dot and a regular expression are matched against the path instead. */
+function namedScopes(header: PackedHeader, query: Query): NamedScopes | null {
+  if (query.kind === "plain" && !query.text.includes(".")) { const word = query.text.toLowerCase(); return scopesNamed(header, (name) => name.toLowerCase().includes(word)); }
+  return query.kind === "pattern" && query.target === "name" ? scopesNamed(header, (name) => query.regex.test(name)) : null;
+}
+
+function matchPatternRange(header: PackedHeader, query: Extract<Query, { kind: "pattern" }>, scopes: NamedScopes | null, from: number, to: number, out: number[]): void {
   const decoder = new TextDecoder("utf-8");
   for (let decl = from; decl < to; decl++) {
     const name = decoder.decode(header.names.subarray(header.nameOff[decl]!, header.nameOff[decl + 1]!));
     let hit = query.target !== "path" && query.regex.test(name);
     if (!hit && query.target !== "name") hit = query.regex.test(pathAt(header, decl));
-    if (hit) out.push(decl);
+    const scope = header.scope[decl]!;
+    if (hit && scopes && scope !== NO_PARENT) scopes.own[scope] = 1;
+    if (hit || scopes?.inside[scope]) out.push(decl);
   }
 }
+const patternHits = (header: PackedHeader, scopes: NamedScopes | null, out: number[]): Uint32Array | null => (out.length === 0 && scopes?.whole ? null : Uint32Array.from(out));
 
 export interface Visible {
   /** Declaration ids in declaration order; null means every declaration. */
@@ -91,6 +101,8 @@ export interface Visible {
   shown: number;
   /** Matched but hidden by Hide constants. */
   hidden: number;
+  /** The scopes that were found by name. */
+  scopes: NamedScopes | null;
 }
 
 /** Signals that never change after the initial dump (the store is unknown for a signal that was not loaded: never hidden). */
@@ -99,24 +111,25 @@ function isConstant(header: PackedHeader, activity: Uint32Array, decl: number): 
   return store !== NO_STORE && activity[store] === 0;
 }
 
-function finishVisible(header: PackedHeader, hits: Uint32Array | null, activity: Uint32Array | null, hide: boolean): Visible {
+function finishVisible(header: PackedHeader, hits: Uint32Array | null, scopes: NamedScopes | null, activity: Uint32Array | null, hide: boolean): Visible {
   const total = declCount(header);
   const matched = hits ? hits.length : total;
-  if (!hide || !activity) return { decls: hits, matched, shown: matched, hidden: 0 };
+  if (!hide || !activity) return { decls: hits, matched, shown: matched, hidden: 0, scopes };
   const keep = new Uint32Array(matched);
   let n = 0;
   if (hits) { for (let i = 0; i < hits.length; i++) { const d = hits[i]!; if (!isConstant(header, activity, d)) keep[n++] = d; } }
   else { for (let d = 0; d < total; d++) if (!isConstant(header, activity, d)) keep[n++] = d; }
-  return { decls: keep.subarray(0, n), matched, shown: n, hidden: matched - n };
+  return { decls: keep.subarray(0, n), matched, shown: n, hidden: matched - n, scopes };
 }
 
 /** One synchronous pass: the declarations the filter and Hide constants leave (B18: one pass over the names). */
 export function computeVisible(header: PackedHeader, query: Query, activity: Uint32Array | null, hide: boolean): Visible {
   const total = declCount(header);
+  const scopes = namedScopes(header, query);
   let hits: Uint32Array | null = null;
-  if (query.kind === "plain") hits = filterDecls(header, query.text, { path: true, limit: Math.max(1, total) });
-  else if (query.kind === "pattern") { const out: number[] = []; matchPatternRange(header, query, 0, total, out); hits = Uint32Array.from(out); }
-  return finishVisible(header, hits, activity, hide);
+  if (query.kind === "plain") hits = filterDecls(header, query.text, { path: true, limit: Math.max(1, total), scopes });
+  else if (query.kind === "pattern") { const out: number[] = []; matchPatternRange(header, query, scopes, 0, total, out); hits = patternHits(header, scopes, out); }
+  return finishVisible(header, hits, scopes, activity, hide);
 }
 
 function useVisible(header: PackedHeader, query: Query, activity: Uint32Array | null, hide: boolean): { visible: Visible; busy: boolean } {
@@ -129,20 +142,21 @@ function useVisible(header: PackedHeader, query: Query, activity: Uint32Array | 
     let cancelled = false;
     let at = 0;
     const out: number[] = [];
+    const scopes = namedScopes(header, query);
     let timer = 0 as unknown as ReturnType<typeof setTimeout>;
     const step = () => {
       if (cancelled) return;
       const t0 = performance.now();
-      while (at < total && performance.now() - t0 < 12) { const to = Math.min(total, at + 2000); matchPatternRange(header, query, at, to, out); at = to; }
+      while (at < total && performance.now() - t0 < 12) { const to = Math.min(total, at + 2000); matchPatternRange(header, query, scopes, at, to, out); at = to; }
       if (at < total) { timer = setTimeout(step, 0); return; }
-      setLater({ query, visible: finishVisible(header, Uint32Array.from(out), activity, hide) });
+      setLater({ query, visible: finishVisible(header, patternHits(header, scopes, out), scopes, activity, hide) });
     };
     timer = setTimeout(step, 0);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [sliced, header, query, activity, hide, total]);
   if (direct) return { visible: direct, busy: false };
   if (later && later.query === query) return { visible: later.visible, busy: false };
-  return { visible: later?.visible ?? { decls: null, matched: total, shown: total, hidden: 0 }, busy: true };
+  return { visible: later?.visible ?? { decls: null, matched: total, shown: total, hidden: 0, scopes: null }, busy: true };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -200,14 +214,19 @@ const visibleKids = (data: TreeData, scope: number): number[] => {
   return out;
 };
 
-/** The scopes that start open: breadth first, while the rows they add keep the list within `budget` rows. */
-export function defaultOpen(data: TreeData, budget: number): Set<number> {
+/** The scopes that start open: breadth first, while the rows they add keep the list within `budget` rows. What lies inside a scope that was
+ *  found by name stays closed, but for the way to a signal that has the name itself. */
+export function defaultOpen(data: TreeData, budget: number, scopes: NamedScopes | null = null): Set<number> {
   const open = new Set<number>();
+  const parent = data.header.scopeParent;
+  const own = scopes ? scopes.own.slice() : null;
+  if (own) for (let s = own.length - 1; s >= 0; s--) if (own[s] && parent[s] !== NO_PARENT) own[parent[s]!] = 1;
   const roots = Array.from(data.index.roots).filter((s) => !data.show || data.show[s]);
   let rows = roots.length + data.unscoped.length;
   const queue = roots.slice();
   for (let q = 0; q < queue.length; q++) {
     const s = queue[q]!;
+    if (scopes && !own![s] && parent[s] !== NO_PARENT && scopes.inside[parent[s]!]) continue;
     const kids = visibleKids(data, s);
     const here = data.declStart[s + 1]! - data.declStart[s]! + kids.length;
     if (rows + here > budget) continue;
@@ -279,21 +298,25 @@ export function declRow(data: TreeData, flat: Flat, decl: number): number {
 // ---------------------------------------------------------------------------------------------------------------------
 // Adding (SIG-03)
 
-/** The declarations Add scope and Add recursively take, in declaration order, and how many there were in all. */
-export function collectScope(data: TreeData, scope: number, recursive: boolean, limit: number, skip?: (decl: number) => boolean): { decls: number[]; total: number } {
+/** The declarations Add scope and Add recursively take, in declaration order, how many there were in all, and whether the limit left some behind. */
+export function collectScope(data: TreeData, scope: number, recursive: boolean, limit: number, skip?: (decl: number) => boolean): { decls: number[]; total: number; more: boolean } {
   const out: number[] = [];
   let total = 0;
+  let more = false;
   const take = (s: number) => {
     const list = s < 0 ? data.unscoped : data.decls.subarray(data.declStart[s]!, data.declStart[s + 1]!);
     total += list.length;
-    for (let i = 0; i < list.length && out.length < limit; i++) { if (!skip || !skip(list[i]!)) out.push(list[i]!); }
+    for (let i = 0; i < list.length && !more; i++) {
+      if (skip && skip(list[i]!)) continue;
+      if (out.length < limit) out.push(list[i]!); else more = true;
+    }
   };
   take(scope);
   if (recursive) {
     const walk = (s: number) => { for (const kid of visibleKids(data, s)) { take(kid); walk(kid); } };
     walk(scope);
   }
-  return { decls: out, total };
+  return { decls: out, total, more };
 }
 
 /** The view row of a declaration: its path, and its key when a range text makes it distinct (`q [5]`). */
@@ -303,7 +326,12 @@ export function rowForDecl(header: PackedHeader, decl: number): ViewRow {
   return key === path ? { type: "signal", path } : { type: "signal", path, key };
 }
 
-export interface AddInfo { kind: "signal" | "scope" | "recursive"; total: number }
+export interface AddInfo {
+  kind: "signal" | "scope" | "recursive";
+  total: number;
+  /** The limit of one step when it left signals behind. */
+  limit?: number;
+}
 
 export function encodeDrag(decls: readonly number[]): string {
   return JSON.stringify({ decls });
@@ -355,6 +383,9 @@ export interface SignalTreeProps {
   label?: string | undefined;
 }
 
+const marked = (label: string, at: [number, number] | null): ReactNode =>
+  at ? <>{label.slice(0, at[0])}<mark className="wave-match">{label.slice(at[0], at[1])}</mark>{label.slice(at[1])}</> : label;
+
 type Active = { kind: "scope" | "signal"; id: number } | null;
 
 const KIND_ICON: Record<string, typeof Folder> = { module: Box, function: Braces, task: Braces, begin: Layers, fork: Layers, generate: Layers };
@@ -368,7 +399,7 @@ export function SignalTree(props: SignalTreeProps) {
   const query = useMemo(() => parseQuery(text), [text]);
   const { visible, busy } = useVisible(header, query, activity, hide && !choosing);
   const data = useMemo(() => buildTreeData(header, visible.decls), [header, visible.decls]);
-  const defaults = useMemo(() => defaultOpen(data, query.kind === "none" || query.kind === "invalid" ? 400 : 2000), [data, query.kind]);
+  const defaults = useMemo(() => defaultOpen(data, query.kind === "none" || query.kind === "invalid" ? 400 : 2000, visible.scopes), [data, query.kind, visible.scopes]);
   const [overrides, setOverrides] = useState<ReadonlyMap<number, boolean>>(() => new Map());
   const isOpen = useCallback((s: number) => overrides.get(s) ?? defaults.has(s), [overrides, defaults]);
   const flat = useMemo(() => flatten(data, isOpen), [data, isOpen]);
@@ -430,14 +461,15 @@ export function SignalTree(props: SignalTreeProps) {
     const unloaded = props.notLoaded ? decls.filter((d) => props.notLoaded!(d)) : [];
     const loaded = unloaded.length > 0 ? decls.filter((d) => !props.notLoaded!(d)) : decls;
     if (unloaded.length > 0) setPending((previous) => [...new Set([...previous, ...unloaded])]);
-    if (loaded.length > 0 || unloaded.length === 0) props.onAdd?.(loaded, { kind: info.kind, total: info.total });
+    if (loaded.length > 0 || unloaded.length === 0) props.onAdd?.(loaded, info);
   };
   const addRow = (row: TreeRow, recursive: boolean) => {
     if (choosing) return;
     if (row.kind === "signal") { offer([row.decl], { kind: "signal", total: 1 }); return; }
     const shownKeys = props.shown;
-    const found = collectScope(data, row.scope, recursive, recursive ? ADD_RECURSIVE_LIMIT : ADD_SCOPE_LIMIT, shownKeys ? (d) => shownKeys.has(keyAt(header, d)) : undefined);
-    offer(found.decls, { kind: recursive ? "recursive" : "scope", total: found.total });
+    const limit = recursive ? ADD_RECURSIVE_LIMIT : ADD_SCOPE_LIMIT;
+    const found = collectScope(data, row.scope, recursive, limit, shownKeys ? (d) => shownKeys.has(keyAt(header, d)) : undefined);
+    offer(found.decls, { kind: recursive ? "recursive" : "scope", total: found.total, ...(found.more ? { limit } : {}) });
   };
 
   // ------------------------------------------------------------------------------------------------ choose mode
@@ -556,7 +588,7 @@ export function SignalTree(props: SignalTreeProps) {
           {open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
           {checked !== undefined ? <span className="wave-tree-check" data-state={checked} aria-hidden="true" /> : null}
           <Icon size={14} aria-hidden="true" data-kind={kindOf(row.scope)} />
-          <span className="wave-tree-name">{name}</span>
+          <span className="wave-tree-name">{marked(name, query.kind === "plain" && query.text.includes(".") ? null : markRange(name, query))}</span>
           <span className="wave-tree-counts">{direct} · {total}</span>
         </div>,
       );
@@ -567,7 +599,6 @@ export function SignalTree(props: SignalTreeProps) {
     const leaf = cleanDisplayText(nameAt(header, decl));
     const range = rangeText(header, decl);
     const label = range ? `${leaf} ${range}` : leaf;
-    const mark = markRange(label, query);
     const alias = isAlias(header, decl);
     const target = alias ? aliasTarget(header, decl) : -1;
     const store = header.store[decl]!;
@@ -592,7 +623,7 @@ export function SignalTree(props: SignalTreeProps) {
       >
         {checked !== undefined ? <span className="wave-tree-check" data-state={checked} aria-hidden="true" /> : null}
         <span className="wave-tree-name wave-mono">
-          {mark ? <>{label.slice(0, mark[0])}<mark className="wave-match">{label.slice(mark[0], mark[1])}</mark>{label.slice(mark[1])}</> : label}
+          {marked(label, markRange(label, query))}
         </span>
         {alias ? <span className="wave-tree-note" data-alias="true">{S.tree.alias}</span> : null}
         {isShown ? <span className="wave-tree-note">{S.tree.shown}</span> : null}

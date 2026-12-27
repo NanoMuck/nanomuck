@@ -485,7 +485,8 @@ def test_a_folder_with_other_content_is_named(setup_case: SetupCase) -> None:
     second = setup_case.run()
     assert second["status"] == "failed" and second["error"] == (
         f"The folder {setup_case.location} is not empty and the NanoMuck Linux environment is "
-        "not installed there. Choose an empty folder, then choose Resume setup.")
+        "not installed there. Leave it as it is, choose a new folder, then choose Resume "
+        "setup.")
     assert (setup_case.location / "ext4.vhdx").is_file()                  # nothing was deleted
 
 
@@ -679,6 +680,11 @@ def test_the_linux_script_installs_everything(linux: LinuxCase) -> None:
     assert result.returncode == 0, result.stdout
     assert "Warning" not in result.stdout
     assert result.stdout.splitlines()[-1] == "[nanomuck] Toolchain provisioning complete"
+    # The two long downloads have the names of the tools that come with them.
+    steps = [line for line in result.stdout.splitlines()
+             if line.startswith("[nanomuck] Installing")]
+    assert steps[-2:] == ["[nanomuck] Installing OpenROAD, KLayout, Magic and the other chip tools",
+                          "[nanomuck] Installing Xschem, ngspice and CACE"]
     doctor = linux.doctor()
     assert doctor.returncode == 0, doctor.stdout
     assert [line.split()[0] for line in doctor.stdout.splitlines()[:-1]] == list(TOOLS)
@@ -774,6 +780,7 @@ def test_digital_design_works_without_the_analog_tools(linux: LinuxCase) -> None
     assert ("[nanomuck] Warning: Xschem, ngspice and CACE could not be installed"
             in result.stdout)
     assert result.stdout.count("Warning") == 1
+    assert "Installing Xschem" not in result.stdout
     programs = {path.name for path in (linux.root / "usr/local/bin").iterdir()}
     assert {"librelane", "openroad", "magic"} <= programs
     assert not programs & {"xschem", "ngspice", "cace"}

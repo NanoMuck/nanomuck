@@ -3,13 +3,14 @@
  * shared scope badge, the value at the cursor and the readout pairs of the cursor bar. Pure; the state holds only the edit
  * (`ViewRow`s), the model is passed in. Names are untrusted text: they only ever reach React text nodes and `fillText`.
  */
-import { declCount, keyAt, signalAt } from "../model/packed";
+import { declCount, keyAt, pathAt, signalAt } from "../model/packed";
 import { tickText } from "../model/time";
 import { VIEW_FORMAT, VIEW_VERSION, type DigitalModel, type Radix, type Store, type ViewRow, type ViewSignalRow, type WaveViewState } from "../model/types";
+import { curveAllowed, type CurveStyle } from "../query/curve";
 import { changeAt } from "../query/digital";
 import { defaultRadix, formatValue } from "../query/radix";
 import { bitIndexOf, bitLabel, bitRowOf, bitStoreOf, stripBits } from "../ui/digital/bits";
-import { DEFAULT_ROW_HEIGHT, RULER_HEIGHT, type PaneGeometry } from "../view/layout";
+import { CURVE_HEIGHT, DEFAULT_ROW_HEIGHT, RULER_HEIGHT, type PaneGeometry } from "../view/layout";
 import { cursorsToView, markersToView } from "../view/markers";
 import type { CommonState } from "./slices/common";
 
@@ -61,12 +62,36 @@ export function shownCount(rows: readonly ViewRow[]): number {
   return n;
 }
 
-export function geometryFor(pane: { width: number; height: number }, scrollTop: number, rowCount: number, overviewHeight = 0): PaneGeometry {
-  return { width: pane.width, height: pane.height, rulerHeight: RULER_HEIGHT, rowHeight: DEFAULT_ROW_HEIGHT, rowCount, scrollTop, overviewHeight };
+/** The height of a row that differs from the rest: one that shows a curve. */
+const ownHeight = (row: ViewRow): number | undefined => (row.type === "signal" && row.curve ? row.height ?? CURVE_HEIGHT : undefined);
+
+const topsCache = new WeakMap<object, Float64Array | null>();
+/** Where every row starts when some have a height of their own, else undefined. The list is remembered, so it must not be changed in place. */
+export function rowTopsOf<T>(rows: readonly T[], height: (row: T) => number | undefined): Float64Array | undefined {
+  let tops = topsCache.get(rows);
+  if (tops === undefined) {
+    tops = null;
+    if (rows.some((row) => height(row) !== undefined)) {
+      tops = new Float64Array(rows.length + 1);
+      for (let i = 0; i < rows.length; i++) tops[i + 1] = tops[i]! + (height(rows[i]!) ?? DEFAULT_ROW_HEIGHT);
+    }
+    topsCache.set(rows, tops);
+  }
+  return tops ?? undefined;
+}
+
+export function geometryFor(pane: { width: number; height: number }, scrollTop: number, rowCount: number, overviewHeight = 0, rowTops?: ArrayLike<number>): PaneGeometry {
+  return { width: pane.width, height: pane.height, rulerHeight: RULER_HEIGHT, rowHeight: DEFAULT_ROW_HEIGHT, rowCount, scrollTop, overviewHeight, ...(rowTops ? { rowTops } : {}) };
+}
+
+/** The geometry of the rows as the document resolved them. */
+export function viewsGeometry(pane: { width: number; height: number }, scrollTop: number, views: readonly RowView[]): PaneGeometry {
+  return geometryFor(pane, scrollTop, views.length, 0, rowTopsOf(views, (view) => view.height));
 }
 
 export function paneGeometry(state: Pick<CommonState, "pane" | "scrollTop" | "edits">, overviewHeight = 0): PaneGeometry {
-  return geometryFor(state.pane, state.scrollTop, flatRows(state.edits.present.rows).length, overviewHeight);
+  const flat = flatRows(state.edits.present.rows);
+  return geometryFor(state.pane, state.scrollTop, flat.length, overviewHeight, rowTopsOf(flat, (entry) => ownHeight(entry.row)));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -119,11 +144,17 @@ export interface RowView {
   /** 1 to 8, an index into the trace palette: the row's own (the store gives every signal one), else cycling in row order (SIG-12). */
   color: number;
   alias: boolean;
+  /** The path of the signal it is another name of. */
+  aliasOf?: string;
   /** The file has no such signal (a saved view from another run). */
   missing: boolean;
   collapsed: boolean;
   /** An expanded bus: its bit rows follow it (W4). */
   expanded?: boolean;
+  /** A bus drawn as a curve. */
+  curve?: CurveStyle;
+  /** The row's own height, when it has one (`ownHeight`). */
+  height?: number;
   /** A derived row of one bit: the key of its bus and the bit, 0 for the least significant (W4). Its `store` is built when first read. */
   bitOf?: string;
   bit?: number;
@@ -144,6 +175,7 @@ export function buildRowViews(model: DigitalModel, rows: readonly ViewRow[], ind
     }
     if (row.bitOf !== undefined && row.bit !== undefined) return bitView(model, entry.key, entry.depth, at, row, index, lastColor);
     const decl = index.resolve(entry.key);
+    const tall = ownHeight(row);
     const own = row.color && row.color >= 1 && row.color <= 8 ? row.color : 0;
     const color = own || (ordinal % 8) + 1;
     lastColor = color;
@@ -153,15 +185,20 @@ export function buildRowViews(model: DigitalModel, rows: readonly ViewRow[], ind
       return {
         key: entry.key, index: at, depth: entry.depth, kind: "signal", path: row.path, scopePath: dot < 0 ? "" : row.path.slice(0, dot),
         label: dot < 0 ? row.path : row.path.slice(dot + 1), decl: -1, store: null, width: 1, radix: row.radix, names: row.names ?? null,
-        color, alias: false, missing: true, collapsed: false,
+        color, alias: false, missing: true, collapsed: false, ...(tall === undefined ? {} : { height: tall }),
       };
     }
     const meta = signalAt(model, decl);
     const scopePath = meta.path.length > meta.leaf.length ? meta.path.slice(0, meta.path.length - meta.leaf.length - 1) : "";
+    const store = meta.store >= 0 ? model.stores[meta.store] ?? null : null;
+    const curve = row.curve && curveAllowed(store, meta.width) ? { line: row.curve === "line", signed: row.signed === true } : undefined;
     return {
       key: entry.key, index: at, depth: entry.depth, kind: "signal", path: meta.path, scopePath, label: meta.label, decl, width: meta.width,
-      store: meta.store >= 0 ? model.stores[meta.store] ?? null : null, radix: row.radix ?? defaultRadix(meta.width), names: row.names ?? null,
-      color, alias: meta.alias, missing: false, collapsed: false, ...(row.expanded === true ? { expanded: true } : {}),
+      // A curve is about numbers, so its value reads as one until the row gets a radix of its own.
+      store, radix: row.radix ?? (curve ? curve.signed ? "sdec" : "udec" : defaultRadix(meta.width)), names: row.names ?? null,
+      color, alias: meta.alias, ...(meta.alias && meta.aliasOf !== undefined && meta.aliasOf !== decl ? { aliasOf: pathAt(model.header, meta.aliasOf) } : {}),
+      missing: false, collapsed: false, ...(row.expanded === true ? { expanded: true } : {}),
+      ...(curve ? { curve } : {}), ...(tall === undefined ? {} : { height: tall }),
     };
   });
 }

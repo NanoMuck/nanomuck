@@ -12,10 +12,11 @@
  *  - a column with none: the value held from the left continues.
  * Text is only computed for bus segments of at least 24 px (FMT-03): below that a segment is a sliver without a label.
  */
-import type { DensityBlock, BusSegment, BusRowDraw, DigitalRowDraw, EventRowDraw, RealRowDraw, ScalarEdge, ScalarRowDraw, ScalarSegment } from "../render/contract";
+import type { DensityBlock, BusSegment, BusRowDraw, DigitalRowDraw, EventRowDraw, RealRowDraw, ScalarEdge, ScalarRowDraw, ScalarSegment, UnknownSpan } from "../render/contract";
 import type { DigitalModel, Radix, Store } from "../model/types";
+import { curveAt, curveBlocks, curveRange, curveSpan, numberAt, type CurveStyle } from "../query/curve";
 import { gallopLower, lowerBound, type ProbeCounter } from "../query/digital";
-import { formatReal, formatValue, unknownKind } from "../query/radix";
+import { formatReal, formatValue, hasUnknownBits, unknownKind } from "../query/radix";
 import { MIN_LABEL_PX, shapeBand, type RowBox } from "./layout";
 import type { TimeRange } from "./viewport";
 
@@ -38,6 +39,8 @@ export interface RowInput {
   width: number;
   radix?: Radix;
   names?: Record<string, string> | null;
+  /** A bus drawn as a curve instead of numbers. */
+  curve?: CurveStyle;
   selected: boolean;
   /** 1 to 8, an index into the trace palette. */
   color: number;
@@ -239,6 +242,74 @@ function buildReal(model: RowModel, input: RowInput, store: Store, view: TimeRan
   return { type: "real", ...emptyBase(input, buildGaps(model.gaps, view, widthPx)), points, labels };
 }
 
+/**
+ * A bus as a curve: the same polyline a real value has, scaled to the lowest and highest value in view (`curveRange`, which stands beside it).
+ * A pixel column with several changes draws a line from its lowest to its highest value, so no spike is lost; the blocks of `query/curve.ts`
+ * keep that cheap however many changes a column has. An unknown value lifts the pen and marks its span: it is not 0.
+ */
+function buildCurve(model: RowModel, input: RowInput, store: Store, curve: CurveStyle, view: TimeRange, widthPx: number, stats: RowBuildStats): RealRowDraw {
+  const { times } = model;
+  const { width } = input;
+  const ppt = widthPx / (view.to - view.from);
+  const { first, last, held } = curveSpan(times, store, view, stats);
+  stats.columns++;
+  const blocks = curveBlocks(store, width, curve.signed);
+  const range = curveRange(times, store, width, curve, view) ?? { min: 0, max: 0 };
+  const band = shapeBand(input.box, "real");
+  const pad = 1;
+  const yOf = (v: number): number =>
+    v !== v ? NaN : range.max > range.min ? band.bottom - pad - ((v - range.min) / (range.max - range.min)) * (band.height - 2 * pad) : (band.top + band.bottom) / 2;
+  const points: number[] = [];
+  const unknown: UnknownSpan[] = [];
+  const mark = (x0: number, x1: number, z: boolean): void => {
+    const before = unknown[unknown.length - 1];
+    if (before && before.z === z && before.x1 >= x0) before.x1 = Math.max(before.x1, x1);
+    else if (x1 > x0) unknown.push({ x0, x1, z });
+  };
+  const known = (i: number): boolean => !hasUnknownBits(store, i);
+  const valueOf = (i: number): number => numberAt(store, width, i, curve.signed);
+  /** The curve at an edge of the view, the same value the range has there. */
+  const edge = (i: number, t: number): number => yOf(curveAt(times, store, width, curve, i, t));
+  let cur = held ? first - 1 : -1;
+  let start = 0;
+  // The value `cur` ends at `x`: a held one goes on up to there, a line runs on to the next point by itself.
+  const leave = (x: number, next: number): void => {
+    if (cur < 0) return;
+    if (!known(cur)) mark(start, x, unknownKind(store, width, cur) === 2);
+    else if (!curve.line || !known(next)) points.push(x, yOf(valueOf(cur)));
+  };
+  const enter = (x: number, i: number): void => { points.push(x, known(i) ? yOf(valueOf(i)) : NaN); };
+  if (cur >= 0) points.push(0, edge(cur, view.from));
+  walkColumns(times, store, view, widthPx, first, (c, lo, end) => {
+    // The columns can add up to a hair more than the view: a change at its very end is not in the range, so it is not drawn.
+    const hi = Math.min(end, last);
+    if (lo >= hi) return;
+    if (hi - lo === 1) {
+      const x = (times[store.ts[lo]!]! - view.from) * ppt;
+      leave(x, lo);
+      enter(x, lo);
+      cur = lo;
+      start = x;
+      return;
+    }
+    leave(c, lo);
+    const spread = blocks.spread(lo, hi);
+    if (spread.unknown) mark(c, c + 1, false);
+    if (spread.min <= spread.max) points.push(c, yOf(spread.min), c, yOf(spread.max)); else points.push(c, NaN);
+    // The last column of a pane whose width is no whole number is narrower than a pixel.
+    start = Math.min(c + 1, widthPx);
+    enter(start, hi - 1);
+    cur = hi - 1;
+  }, stats);
+  const end = Math.min(widthPx, (model.endTime - view.from) * ppt);
+  // A line goes on after the last change, also where that lies in the last pixel column.
+  if (cur >= 0 && (end > start || (curve.line && end === start))) {
+    if (!known(cur)) mark(start, end, unknownKind(store, width, cur) === 2);
+    else points.push(end, edge(cur, view.to));
+  }
+  return { type: "real", ...emptyBase(input, buildGaps(model.gaps, view, widthPx)), points, labels: [], unknown };
+}
+
 function buildEvent(model: RowModel, input: RowInput, store: Store, view: TimeRange, widthPx: number, stats: RowBuildStats): EventRowDraw {
   const { times } = model;
   const ppt = widthPx / (view.to - view.from);
@@ -259,7 +330,8 @@ export function buildDigitalRow(model: RowModel, input: RowInput, view: TimeRang
     case "bit": return buildScalar(model, input, store, view, widthPx, stats);
     case "real": return buildReal(model, input, store, view, widthPx, stats);
     case "event": return buildEvent(model, input, store, view, widthPx, stats);
-    default: return buildBus(model, input, store, view, widthPx, stats);
+    default: if (input.curve && store.kind === "vec") return buildCurve(model, input, store, input.curve, view, widthPx, stats);
+      return buildBus(model, input, store, view, widthPx, stats);
   }
 }
 
@@ -305,9 +377,10 @@ export class RowCache {
   get(model: RowModel, input: RowInput, view: TimeRange, widthPx: number, stats?: RowBuildStats): DigitalRowDraw {
     const viewKey = `${view.from}|${view.to}|${widthPx}`;
     if (viewKey !== this.viewKey) { this.entries.clear(); this.viewKey = viewKey; }
-    // A real row's points carry canvas y, so its position is part of the key; the others are position independent.
-    const where = input.store?.kind === "real" ? Math.round(input.box.y * 4) : 0;
-    const key = `${idOf(input.store)}|${input.width}|${input.radix ?? ""}|${idOf(input.names)}|${Math.round(input.box.h * 4)}|${where}`;
+    // The points of a real value and of a curve carry canvas y, so the position is part of the key; the others are position independent.
+    const curve = input.curve ? `${input.curve.line ? "line" : "steps"}${input.curve.signed ? "-" : ""}` : "";
+    const where = input.store?.kind === "real" || curve ? Math.round(input.box.y * 4) : 0;
+    const key = `${idOf(input.store)}|${input.width}|${input.radix ?? ""}|${idOf(input.names)}|${Math.round(input.box.h * 4)}|${where}|${curve}`;
     let row = this.entries.get(key);
     if (row) this.hits++;
     else {

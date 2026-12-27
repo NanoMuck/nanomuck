@@ -4,9 +4,10 @@ import asyncio
 import json
 import re
 from contextlib import asynccontextmanager, suppress
+from dataclasses import asdict
 from pathlib import Path
 from time import monotonic
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -21,7 +22,9 @@ from nanomuckd import (
     earlier_runs,
     gds_palette,
     gds_view,
+    layout_start,
     pdks,
+    project_tests,
     project_trust,
     schematic_preview,
 )
@@ -32,8 +35,10 @@ from nanomuckd.adapters import (
     PostLayoutAdapter,
     RcTransientAdapter,
     VerilatorAdapter,
+    conditions,
 )
 from nanomuckd.adapters.cace import CaceAdapter
+from nanomuckd.adapters.conditions import ConditionsAdapter
 from nanomuckd.adapters.digital import DigitalAdapter
 from nanomuckd.adapters.icarus import IcarusAdapter
 from nanomuckd.adapters.librelane import STAGES
@@ -128,6 +133,8 @@ from nanomuckd.models import (
     ToolLaunchRequest,
     ToolStatus,
 )
+from nanomuckd.module_parameters import build_router as build_module_parameters_router
+from nanomuckd.new_test import build_router as build_new_test_router
 from nanomuckd.pipeline import (
     PipelineError,
     build_pipeline,
@@ -144,6 +151,7 @@ from nanomuckd.projects import (
 )
 from nanomuckd.projects.location import build_location_router
 from nanomuckd.projects.plain_errors import plain
+from nanomuckd.reached import build_router as build_reached_router
 from nanomuckd.readiness import build_router as build_readiness_router
 from nanomuckd.repair import build_router as build_repair_router
 from nanomuckd.repair import busy_from_activity
@@ -168,12 +176,13 @@ from nanomuckd.sysinfo import router as sysinfo_router
 from nanomuckd.targets import tinytapeout, wafer_space
 from nanomuckd.targets.tt_export import ExportError, export_repository, latest_accepted_build
 from nanomuckd.terminals import TerminalManager
+from nanomuckd.tests_run import ListManager, build_test_lists_router, refuse_beside
 from nanomuckd.timing_file import clock_source
 from nanomuckd.toolchain import ToolchainService
 from nanomuckd.toolchains.api import build_router as build_toolchain_router
 from nanomuckd.tools import EmbeddedToolManager, InteractiveToolManager
 from nanomuckd.trust import TokenGate, TrustBoundary, cors_allow_headers
-from nanomuckd.updates.activity import ActivityMonitor, manager_sources
+from nanomuckd.updates.activity import ActivityMonitor, manager_sources, native_tools_source
 from nanomuckd.updates.api import build_router as build_updates_router
 from nanomuckd.updates.compat import ReleaseHealth, release_info
 from nanomuckd.version_install import (
@@ -192,6 +201,7 @@ events = EventHub()
 awake.windows = events.count
 verilator = VerilatorAdapter(runtime, projects)
 jobs = JobManager(verilator, events, projects)
+jobs.adapters["icarus"] = IcarusAdapter(runtime, projects)
 lint_jobs = JobManager(
     RtlLintAdapter(runtime, projects), events, projects,
     job_prefix="lint", job_kind="rtl_lint",
@@ -220,6 +230,11 @@ cace_jobs = JobManager(cace, events, projects, job_prefix="cace", job_kind="char
 monte_carlo = MonteCarloAdapter(runtime, projects)
 monte_carlo_jobs = JobManager(
     monte_carlo, events, projects, job_prefix="mc", job_kind="monte_carlo"
+)
+# Each run brings an adapter with its own choice of corners, temperatures and supplies.
+conditions_jobs = JobManager(
+    ConditionsAdapter(runtime, projects), events, projects, job_prefix="cond",
+    job_kind="conditions"
 )
 signoff_jobs = JobManager(
     SignoffAdapter(runtime, projects),
@@ -253,12 +268,15 @@ design_suite = DesignSuite(projects, runtime)
 
 def job_managers() -> tuple:
     return (jobs, lint_jobs, *digital_jobs.values(), analog_jobs, layout_jobs,
-            post_layout_jobs, rc_jobs, cace_jobs, monte_carlo_jobs, signoff_jobs, flow_jobs)
+            post_layout_jobs, rc_jobs, cace_jobs, monte_carlo_jobs, conditions_jobs, signoff_jobs,
+            flow_jobs)
 
 
 def project_jobs_active(root: str) -> bool:
-    return any(job.projectRoot == root and job.status in {"queued", "running"}
-               for manager in job_managers() for job in manager.list())
+    # Between two tests of a list no job is there.
+    return test_lists.active_for(root) or any(
+        job.projectRoot == root and job.status in {"queued", "running"}
+        for manager in job_managers() for job in manager.list())
 
 
 digital_jobs["sta"] = JobManager(OpenStaAdapter(runtime, projects), events, projects,
@@ -277,8 +295,9 @@ experiments = ExperimentManager(
     analog_jobs=analog_jobs,
     project_busy=project_jobs_active,
 )
+test_lists = ListManager(jobs, events, projects)
 pipelines = PipelineManager(
-    projects, events, jobs, {"librelane": flow_jobs, "orfs": orfs_jobs}, flow_registry
+    projects, events, jobs, {"librelane": flow_jobs, "orfs": orfs_jobs}, flow_registry, test_lists
 )
 
 
@@ -341,6 +360,14 @@ app.include_router(build_block_files_router(projects, layout_jobs))
 app.include_router(build_import_proposal_router())
 # The first failure of a simulation job, read from its log: GET /api/v1/jobs/{job_id}/sim-events.
 app.include_router(build_sim_events_router(lambda job_id: get_job(job_id), projects))
+# The lines that a simulation reached, and all tests together: GET /api/v1/jobs/{job_id}/reached
+# and /api/v1/projects/reached.
+app.include_router(build_reached_router(lambda job_id: get_job(job_id), projects))
+# A new test, made from the pins of a module: POST /api/v1/projects/new-test. Reads only.
+app.include_router(build_new_test_router(projects))
+# The parameters of the top module, for the form in Project settings:
+# POST /api/v1/projects/module-parameters. Reads only.
+app.include_router(build_module_parameters_router(projects))
 
 
 def toolchain_project_busy(root: str) -> bool:
@@ -363,9 +390,10 @@ def toolchain_activity() -> list[str]:
         job_managers=lambda: [manager for manager in job_managers()
                               if manager is not toolchain_api.manager.jobs],
         install_jobs=digital_jobs["install"], extra_job_managers=(orfs_jobs,),
-        pipelines=pipelines, experiments=experiments, terminals=terminals,
+        pipelines=pipelines, test_lists=test_lists, experiments=experiments, terminals=terminals,
         interactive_tools=interactive_tools, embedded_tools=embedded_tools,
-        installation_gate=installation_gate, runtime_setup=runtime_setup)).report()
+        installation_gate=installation_gate, runtime_setup=runtime_setup,
+        layout_starts=layout_start.working)).report()
     return [reason.summary for reason in report.reasons]
 
 
@@ -385,22 +413,28 @@ pipelines.environment = flow_jobs.environment = orfs_jobs.environment = toolchai
 updates_api = build_updates_router(
     ActivityMonitor(manager_sources(
         job_managers=job_managers, install_jobs=digital_jobs["install"],
-        extra_job_managers=(orfs_jobs,), pipelines=pipelines, experiments=experiments,
-        terminals=terminals, interactive_tools=interactive_tools, embedded_tools=embedded_tools,
-        installation_gate=installation_gate, runtime_setup=runtime_setup)),
+        extra_job_managers=(orfs_jobs,), pipelines=pipelines, test_lists=test_lists,
+        experiments=experiments, terminals=terminals, interactive_tools=interactive_tools,
+        embedded_tools=embedded_tools,
+        installation_gate=installation_gate, runtime_setup=runtime_setup,
+        layout_starts=layout_start.working)),
     started_at=started_at)
 app.include_router(updates_api)
+
+
+async def stop_work() -> None:
+    await asyncio.gather(layout_start.stop_all(), stop_all(
+        pipelines=pipelines, experiments=experiments,
+        managers=lambda: (*job_managers(), orfs_jobs), installs=[digital_jobs["install"]],
+        end_questions=end_questions, test_lists=test_lists))
+
 
 # The desktop program says when its window opens and closes; the service then ends itself, at once
 # or after the work (service_life.py): POST /api/v1/service/window and /api/v1/service/end.
 service_life = ServiceLife(
     updates_api.monitor, first_shell(), windows=events.count,
     outside_tools=lambda: list(interactive_tools._launches),  # noqa: SLF001
-    stop_work=lambda: stop_all(
-        pipelines=pipelines, experiments=experiments,
-        managers=lambda: (*job_managers(), orfs_jobs), installs=[digital_jobs["install"]],
-        end_questions=end_questions),
-    end_process=end_process)
+    stop_work=stop_work, end_process=end_process)
 app.include_router(build_service_router(service_life))
 
 
@@ -711,10 +745,10 @@ async def install_tool_version(request: InstallRequest, http: Request):
     try:
         if not request.approved:
             raise ProjectError("Explicit installation approval is required")
-        if any(manager.active() for manager in job_managers()):
+        if test_lists.live() or any(manager.active() for manager in job_managers()):
             raise ProjectError("Stop all IDE runs before modifying the shared runtime")
         async with installation_gate:
-            if any(manager.active() for manager in job_managers()):
+            if test_lists.live() or any(manager.active() for manager in job_managers()):
                 raise ProjectError("Stop all IDE runs before modifying the shared runtime")
             return await digital_jobs["install"].create_simulation(
                 projects.open(request.descriptorPath),
@@ -1085,12 +1119,23 @@ async def start_simulation(request: SimulationStartRequest) -> Job:
             raise HTTPException(status_code=409, detail=(
                 "Nothing to simulate yet: add RTL inputs and Digital simulation in "
                 "Project settings (project switcher)"))
-        await ask_before(project, "simulation", request.anyway,
-                         "icarus" if request.engine == "iverilog" else "")
+        tests = project_tests.tests_of(project.descriptor)
+        test = (tests[0] if request.test is None else
+                project_tests.named(project.descriptor, request.test))
+        if test is None:
+            raise HTTPException(status_code=404, detail=project_tests.unknown(request.test))
+        engine = {"iverilog": "icarus"}.get(request.engine, request.engine) or test.settings[
+            "engine"]
+        if request.measure and engine == "icarus":
+            raise HTTPException(status_code=409, detail=(
+                "Icarus cannot measure which lines a test reaches. Use Verilator for this test."))
+        refuse_beside(test_lists, pipelines, project)
+        await ask_before(project_tests.view(project, test), "simulation", request.anyway,
+                         "icarus" if engine == "icarus" else "")
+        refuse_beside(test_lists, pipelines, project)   # the question took its time
         return await jobs.create_simulation(
-            project,
-            adapter=IcarusAdapter(runtime, projects) if request.engine == "iverilog" else None,
-        )
+            project, test=test.name, adapter=jobs.adapters.get(engine, jobs.adapter),
+            seed=request.seed, **({"measure": True} if request.measure else {}))
     except (ProjectError, OSError) as error:
         raise bad_request(ProjectError(str(error))) from error
     except SimulationFailed as error:
@@ -1149,6 +1194,9 @@ def bridge_digital_pwm(request: SimulationStartRequest) -> dict[str, str | int |
         analog = project.descriptor.get("analog")
         if not project.descriptor.get("simulation") or not analog or not analog.get("netlist"):
             raise BridgeError("This project needs both a digital simulation and an analog netlist")
+        # The first test of the project speaks for its digital part.
+        test, said = project_tests.tests_of(project.descriptor)[0], {"id", "kind", "test",
+                                                                     "settingsDigest", "benchId"}
         source_job = next(
             (
                 candidate
@@ -1157,21 +1205,28 @@ def bridge_digital_pwm(request: SimulationStartRequest) -> dict[str, str | int |
                 and candidate.kind == "simulation"
                 and candidate.status == "succeeded"
                 and any(artifact.name.endswith(".vcd") for artifact in candidate.artifacts)
+                and project_tests.owner_of(candidate.model_dump(include=said),
+                                           project.descriptor) == test
             ),
             None,
         )
+        several = project_tests.several(project.descriptor)
         if source_job is None:
-            raise BridgeError("Run the digital simulation first. It must pass.")
+            raise BridgeError(f"Run the {f'test {test.name}' if several else 'digital simulation'} "
+                              "first. It must pass.")
         old = staleness(
             source_job.model_dump(), project.descriptor, projects.input_fingerprint(project)
         )
         if old:
-            raise BridgeError(f"The last digital simulation is out of date: {old}. Run it again.")
+            raise BridgeError(
+                f"The last {f'run of the test {test.name}' if several else 'digital simulation'} "
+                f"is out of date: {old}. Run it again.")
         artifact = next(a for a in source_job.artifacts if a.name.endswith(".vcd"))
         vcd = projects._inside_root(project.root, artifact.path)  # noqa: SLF001
         targets = bridge_decks(project.descriptor)
         count = bridge_pwm(projects, project.root, targets, vcd, pwm_voltage(project.descriptor))
-        return {"edges": count, "paths": targets, "sourceJob": source_job.id}
+        return {"edges": count, "paths": targets, "sourceJob": source_job.id,
+                **({"test": test.name} if several else {})}
     except (ProjectError, BridgeError, OSError) as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
 
@@ -1219,6 +1274,28 @@ def prepare_target_submission(request: SimulationStartRequest) -> dict:
         return prepare_submission(projects.open(request.descriptorPath), projects)
     except (ProjectError, OSError, UnicodeError) as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/api/v1/layout/start")
+async def can_start_layout(descriptorPath: str) -> dict:
+    """Whether the window offers it. Only reads the project."""
+    try:
+        reason = layout_start.reason_against(projects.open(descriptorPath), projects)
+    except (ProjectError, OSError) as error:
+        raise bad_request(ProjectError(str(error))) from error
+    return {"possible": reason is None, "reason": reason}
+
+
+@app.post("/api/v1/layout/start")
+async def start_layout_from_drawing(request: SimulationStartRequest) -> dict:
+    """The parts of the drawing as the beginning of a layout by hand (``layout_start``)."""
+    try:
+        project = projects.open(request.descriptorPath)
+        project_trust.require_trust(project)
+        return asdict(await layout_start.start(
+            runtime, projects, project, native_tools_source(interactive_tools, embedded_tools)))
+    except (ProjectError, SimulationFailed, RuntimeUnavailable, OSError) as error:
+        raise bad_request(ProjectError(str(error))) from error
 
 
 @app.post("/api/v1/layout/verify", response_model=Job, status_code=202)
@@ -1287,6 +1364,35 @@ async def start_monte_carlo(request: SimulationStartRequest) -> Job:
         raise HTTPException(status_code=409, detail=str(error)) from error
 
 
+class ConditionsStartRequest(BaseModel):
+    descriptorPath: str
+    choice: conditions.Choice
+
+
+@app.get("/api/v1/characterization/conditions")
+def shown_conditions(descriptorPath: str = Query()) -> dict[str, Any]:
+    """The corners of the kit and the supplies of the circuit, to choose from."""
+    try:
+        return conditions.offer(projects.open(descriptorPath), projects)
+    except (ProjectError, OSError) as error:
+        raise bad_request(ProjectError(str(error))) from error
+
+
+@app.post("/api/v1/characterization/conditions", response_model=Job, status_code=202)
+async def start_conditions(request: ConditionsStartRequest) -> Job:
+    try:
+        project = projects.open(request.descriptorPath)
+        project_trust.require_trust(project)
+        conditions.check(project, request.choice)
+        refuse_beside(test_lists, pipelines, project)
+        return await conditions_jobs.create_simulation(
+            project, adapter=ConditionsAdapter(runtime, projects, request.choice))
+    except (ProjectError, OSError) as error:
+        raise bad_request(ProjectError(str(error))) from error
+    except SimulationFailed as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+
 @app.post("/api/v1/signoff/run", response_model=Job, status_code=202)
 async def start_signoff(request: SimulationStartRequest) -> Job:
     try:
@@ -1322,7 +1428,8 @@ async def ask_before(project: ProjectInfo, kind: str, anyway: bool, tool: str = 
     try:
         points = await asyncio.to_thread(
             start_question, project, projects, kind,
-            lambda: owned_job_ids((*job_managers(), orfs_jobs)), tool, simulate)
+            lambda: owned_job_ids((*job_managers(), orfs_jobs)), tool, simulate,
+            lambda: test_lists.at_work(project.root))
     except (ProjectError, OSError, ValueError):
         return   # the run itself says what is wrong with the files
     keys = await asyncio.to_thread(lambda: [(project.root, kept(project, one)) for one in points])
@@ -1335,13 +1442,22 @@ async def ask_before(project: ProjectInfo, kind: str, anyway: bool, tool: str = 
                                   "message": " ".join(one["message"] for one in points)})
 
 
+# Every test of a project, one after the other: GET and POST /api/v1/test-lists and
+# /api/v1/test-lists/{id}/cancel.
+app.include_router(build_test_lists_router(test_lists, pipelines, projects, project_trust,
+                                           ask_before))
+
+
 def _build_under_way(root: Path) -> Job | None:
     """The full build of this chip that waits or runs. A step, a block and a candidate of an
-    experiment are other work."""
+    experiment are other work. A build that was told to stop still copies its finished steps, which
+    can take minutes: the next one waits in line for it and is no second one."""
+    stopped = flow_jobs.stopping() | orfs_jobs.stopping()
     for manager in (flow_jobs, orfs_jobs):
         for job in manager.list(str(root), logs=0):
             options = job.runOptions or {}
-            if (job.status in {"queued", "running"} and not job.experiment
+            if (job.status in {"queued", "running"} and job.id not in stopped
+                    and not job.experiment
                     and not options.get("toStep") and not options.get("block")):
                 return job
     return None
@@ -1417,8 +1533,8 @@ def list_jobs(
     """All runs, newest first. ``root`` keeps the runs of one project folder, ``logs`` the last
     lines of each log: a window that shows a list asks for both."""
     managers = (jobs, lint_jobs, *digital_jobs.values(), analog_jobs, layout_jobs,
-                post_layout_jobs, rc_jobs, cace_jobs, monte_carlo_jobs, signoff_jobs, flow_jobs,
-                orfs_jobs)
+                post_layout_jobs, rc_jobs, cace_jobs, monte_carlo_jobs, conditions_jobs,
+                signoff_jobs, flow_jobs, orfs_jobs)
     return sorted(
         [job for manager in managers for job in manager.list(root, logs)]
         + copies(tuple(micro_records.values()), root, logs),
@@ -1447,6 +1563,7 @@ def get_job(job_id: str) -> Job:
         or rc_jobs.get(job_id)
         or cace_jobs.get(job_id)
         or monte_carlo_jobs.get(job_id)
+        or conditions_jobs.get(job_id)
         or signoff_jobs.get(job_id)
         or _build_jobs(job_id).get(job_id)
         or micro_records.get(job_id)
@@ -1490,6 +1607,9 @@ async def cancel_job(job_id: str) -> Job:
         raise HTTPException(status_code=409, detail=(
             "Package installation cannot be cancelled once apt starts; wait for completion"
         ))
+    # Stop on a test ends its list, also when this test has ended in the meantime.
+    if list_id := test_lists.of_job(job_id):
+        await test_lists.cancel(list_id)
     job = await jobs.cancel(job_id)
     if not job:
         job = await lint_jobs.cancel(job_id)
@@ -1508,6 +1628,8 @@ async def cancel_job(job_id: str) -> Job:
         job = await cace_jobs.cancel(job_id)
     if not job:
         job = await monte_carlo_jobs.cancel(job_id)
+    if not job:
+        job = await conditions_jobs.cancel(job_id)
     if not job:
         job = await signoff_jobs.cancel(job_id)
     if not job:
@@ -1539,6 +1661,7 @@ def get_job_artifact(job_id: str, artifact_path: str, view: bool = Query(False),
         or rc_jobs.get(job_id)
         or cace_jobs.get(job_id)
         or monte_carlo_jobs.get(job_id)
+        or conditions_jobs.get(job_id)
         or signoff_jobs.get(job_id)
         or flow_jobs.get(job_id)
         or micro_records.get(job_id)
@@ -2304,6 +2427,7 @@ def waferspace_status(descriptorPath: str = Query()) -> dict:
     """The wafer.space target: run, slots, domains, pinned upstream, the project's settings
     with their validation, and the latest build with per-corner timing and the precheck."""
     from nanomuckd.guide import wafer_space_build
+    from nanomuckd.pad_signals import pad_signals
 
     try:
         project = projects.open(descriptorPath)
@@ -2311,7 +2435,10 @@ def waferspace_status(descriptorPath: str = Query()) -> dict:
         raise bad_request(ProjectError(str(error))) from error
     status = wafer_space.status(project.descriptor)
     if status["target"] is not None:
-        status["build"] = wafer_space_build(project, projects)
+        build = status["build"] = wafer_space_build(project, projects)
+        if build.get("job"):
+            build["stopping"] = build["job"] in flow_jobs.stopping()
+        status["padSignals"] = pad_signals(project, projects)
         if status["target"].get("blocks") and not status["errors"]:
             # Own blocks: their sizes from the LEF for the floorplan, and the checks a build
             # makes before it starts (LEF, Metal4 power pins, core area, overlaps).
@@ -2345,10 +2472,12 @@ def project_overview(descriptorPath: str = Query()) -> dict:
     from nanomuckd.overview import overview
 
     try:
-        return overview(projects.open(descriptorPath), projects,
+        project = projects.open(descriptorPath)
+        return overview(project, projects,
                         owned=lambda: owned_job_ids((*job_managers(), orfs_jobs)),
                         scratch_root=scratch_root,  # asked only while a build runs
-                        stopping=lambda: flow_jobs.stopping() | orfs_jobs.stopping())
+                        stopping=lambda: flow_jobs.stopping() | orfs_jobs.stopping(),
+                        at_work=lambda: test_lists.at_work(project.root))
     except (ProjectError, OSError) as error:
         raise bad_request(ProjectError(str(error))) from error
 
@@ -2383,7 +2512,8 @@ async def start_pipeline(request: PipelineStartRequest) -> dict:
     try:
         project = projects.open(request.descriptorPath)
         project_trust.require_trust(project)
-        pipelines.refuse(project, request.toStep)   # what cannot start at all is not asked
+        # What cannot start at all is not asked.
+        pipelines.refuse(project, request.toStep, request.simulate)
         await refuse_impossible(project, request.toStep)
         simulate = request.simulate and bool(project.descriptor.get("simulation"))
         if not request.toStep or request.toStep == TIMING_STEP:
@@ -2422,7 +2552,8 @@ def get_pipeline(run_id: str, descriptorPath: str = Query()) -> dict:
         return build_pipeline(project, projects, run_id=None if run_id == "latest" else run_id,
                               live_job_ids=live_job_ids(),
                               live_pipeline_ids=pipelines.live_ids(), catalogue_steps=steps,
-                              scratch_root=scratch_root)  # read only for a build that is going
+                              scratch_root=scratch_root,  # read only for a build that is going
+                              at_work=lambda: test_lists.at_work(project.root))
     except PipelineError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except (ProjectError, OSError) as error:

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from nanomuckd import proof_words
+from nanomuckd import proof_reason, proof_words
 from nanomuckd.failures import details
 from nanomuckd.freshness import settings_digest
 from nanomuckd.projects import ProjectService
@@ -136,16 +136,40 @@ def failure(category, message, **more):
             **more}
 
 
-@pytest.mark.parametrize(("category", "kind"), [
-    ("rule_broken", "broken"), ("not_decided", "undecided"), ("not_checked", "tool")])
-def test_the_overview_tells_the_endings_apart_and_none_of_them_is_green(tmp_path, category, kind):
+@pytest.mark.parametrize(("category", "kind", "state", "severity"), [
+    ("rule_broken", "broken", "failed", "error"), ("not_decided", "undecided", "review", "warning"),
+    ("not_checked", "tool", "failed", "error")])
+def test_the_overview_tells_the_endings_apart_and_none_of_them_is_green(
+        tmp_path, category, kind, state, severity):
     body = seen(tmp_path, {"formal-1": failure(category, "Said so.", hint="Do this.")})
     row, (run,) = body["row"], body["runs"]
-    assert (row["state"], row["ending"], run["ending"]) == ("failed", category, category)
+    assert (row["state"], row["ending"], run["ending"]) == (state, category, category)
     assert row["parts"][0]["ending"] == category and "state" not in run
     (problem,) = [item for item in body["problems"] if item.get("job") == "formal-1"]
     assert (problem["kind"], problem["hint"]) == (kind, "Do this.")
+    assert problem["severity"] == severity, "only a fault counts as an error"
     assert problem["message"] == "Formal check: Said so."
+
+
+def test_a_proof_without_an_answer_keeps_its_name_beside_other_checks(tmp_path):
+    row = seen(tmp_path, {"formal-1": failure("not_decided", "Not decided for 8 steps."),
+                          "cdc-1": failure("runtime", "It broke.")})["row"]
+    assert (row["state"], row["job"]) == ("failed", "cdc-1")
+    assert [part["detail"] for part in row["parts"]] == [
+        "Formal check: Not decided for 8 steps.", "Clock and reset review: It broke."]
+
+
+def test_the_missing_file_of_a_proof_is_one_press_away(tmp_path):
+    said = ("Not checked, because the module counter is in src/counter.sv, which is not on the "
+            "list of the proof.")
+    body = seen(tmp_path, {"formal-1": failure("not_checked", said, hint="Add it.")})
+    (problem,) = [item for item in body["problems"] if item.get("job") == "formal-1"]
+    assert (problem["useFile"], problem["useFor"], problem["hint"]) == (FILE, "proof", "Add it.")
+    two = said.replace("counter.sv, which is", "counter.sv and src/old.sv, which are")
+    (tmp_path / "two").mkdir()
+    body = seen(tmp_path / "two", {"formal-1": failure("not_checked", two, hint="Add one.")})
+    (problem,) = [item for item in body["problems"] if item.get("job") == "formal-1"]
+    assert "useFile" not in problem
 
 
 def test_a_broken_rule_stands_before_a_check_that_found_out_nothing(tmp_path):
@@ -163,3 +187,9 @@ def test_what_a_proof_did_not_test_stands_in_problems_with_its_line(tmp_path):
         "warning", FILE, 4, "open.file")
     assert verdict({"id": "formal-1", "kind": "digital_verification"}, body["root"]).counts[
         "untested"] == 1
+
+
+def test_when_nothing_was_proven_fewer_steps_are_named_too() -> None:
+    """The button beside the words opens the number of clock steps."""
+    reason = proof_reason.undecided(20, 0, "the time was over")
+    assert "take fewer clock steps, or make the design smaller" in reason.hint

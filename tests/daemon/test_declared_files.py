@@ -116,7 +116,11 @@ def test_every_place_of_the_schema_that_can_name_a_file_is_covered():
 @pytest.mark.parametrize("place", FIELDS)
 def test_a_file_named_at_each_place_is_listed(projects, tmp_path, place):
     project = projects.create(str(tmp_path), "Named", "empty")
-    changed = change(project, projects, **at_place(place, "some folder/needed.txt"))
+    sections = at_place(place, "some folder/needed.txt")
+    if simulated := sections.get("simulation"):  # without a top module it is no test
+        for test in (simulated, *simulated.get("moreTests", [])):
+            test["top"] = "needed"
+    changed = change(project, projects, **sections)
     [item] = [item for item in share_list(changed, projects).files
               if item.path == "some folder/needed.txt"]
     assert (item.state, bool(item.why)) == ("missing", True)
@@ -298,6 +302,32 @@ def test_a_shared_zip_carries_the_mask_files_and_the_included_decks(projects, mi
     restored = service.import_bundle(str(archive), str(tmp_path / "received"))
     before, after = projects.input_fingerprint(mixed), projects.input_fingerprint(restored)
     assert {*MNT, *DECKS} <= set(before) and not {*NOT_AN_INPUT} & set(before)
+    assert {name: after[name] for name in before} == before
+
+
+def test_a_shared_zip_carries_what_only_a_drawing_or_a_datasheet_names(projects, mixed, tmp_path):
+    files = {
+        "sch/top.sch": 'C {code_shown.sym} 0 0 0 0 {name=s1 value=".include sizes.txt"}\n',
+        "sch/sizes.txt": "* sizes\n.include more.txt\n", "sch/more.txt": "* more\n",
+        "bench/load.sch": 'C {code_shown.sym} 0 0 0 0 {name=s1 value=".lib ../sch/kit.lib tt"}\n',
+        "sch/kit.lib": ".lib tt\n.endl tt\n",
+        "cace/amp.yaml": "name: amp\npaths:\n  root: ..\n  schematic: parts\n",
+        "parts/amp.sch": "C {cell.sym} 0 0 0 0 {}\n", "parts/cell.sym": "v {}\n"}
+    for name, text in files.items():
+        Path(mixed.root, name).parent.mkdir(exist_ok=True)
+        Path(mixed.root, name).write_text(text, encoding="utf-8")
+    layout = mixed.descriptor["layout"]
+    drawn = projects.replace_descriptor(mixed, mixed.descriptor | {
+        "analog": mixed.descriptor["analog"] | {"schematic": "sch/top.sch"},
+        "layout": layout | {"postLayout": layout["postLayout"] | {"bench": "bench/load.sch"}},
+        "characterization": {"datasheet": "cace/amp.yaml"}})
+    before = projects.input_fingerprint(drawn)
+    default = paths(share_list(drawn, projects), "present")
+    assert files.keys() <= before.keys() and files.keys() <= default
+    service = DesignSuite(projects, None)
+    archive = Path(drawn.root, service.export(drawn, sorted(default), True)["path"])
+    after = projects.input_fingerprint(service.import_bundle(
+        str(archive), str(tmp_path / "received")))
     assert {name: after[name] for name in before} == before
 
 
@@ -678,6 +708,29 @@ def test_the_trash_takes_a_source_out_and_says_what_a_check_cannot_do_without(pr
     assert done["project"]["descriptor"]["layout"]["source"] == "layout/cell.mag"
     assert Path(lab.root, done["trashed"]).is_file()
     assert not Path(lab.root, "layout/cell.mag").exists()
+
+
+def test_a_test_file_keeps_its_test_when_it_is_renamed_and_leaves_it_with_the_trash(projects, lab):
+    first, settings = "tb/counter_tb.sv", copy.deepcopy(lab.descriptor)
+    settings["design"]["testbenches"] = [first, "tb/reset_tb.sv", "tb/bus.sv"]
+    settings["simulation"] |= {"files": [first, "tb/bus.sv"], "moreTests": [
+        {"name": "Reset", "top": "reset_tb", "files": ["tb/reset_tb.sv", "tb/bus.sv"]}]}
+    for name in ("tb/reset_tb.sv", "tb/bus.sv"):
+        Path(lab.root, name).write_text("x", encoding="utf-8")
+    several = projects.replace_descriptor(lab, settings)
+    assert [(use.place, use.required) for use in uses(
+        settings, "tb/bus.sv", projects._validate)] == [
+        ("design.testbenches[]", False), ("simulation.files[]", False),
+        ("simulation.moreTests[].files[]", False)]
+    now = file_op(several, "rename", "tb/reset_tb.sv", newPath="tb/reset.sv",
+                  updateSettings=True).json()["project"]["descriptor"]
+    assert now["design"]["testbenches"] == [first, "tb/reset.sv", "tb/bus.sv"]
+    assert now["simulation"]["moreTests"][0]["files"] == ["tb/reset.sv", "tb/bus.sv"]
+    done = file_op(several, "trash", "tb/bus.sv", updateSettings=True).json()
+    now = done["project"]["descriptor"]
+    assert (done["left"], now["design"]["testbenches"]) == ([], [first, "tb/reset.sv"])
+    assert (now["simulation"]["files"], now["simulation"]["moreTests"]) == (
+        [first], [{"name": "Reset", "top": "reset_tb", "files": ["tb/reset.sv"]}])
 
 
 def test_a_running_job_keeps_the_settings_and_the_file(lab, monkeypatch):

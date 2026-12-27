@@ -10,11 +10,13 @@ The kind says what the entry means, whatever its colour is. The window has one w
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
-from nanomuckd import proof_words
-from nanomuckd.failures import Reason, diagnostics, missing_module
+from nanomuckd import failures, proof_words, tool_words
+from nanomuckd.failures import Reason, missing_module
 from nanomuckd.freshness import FILES_CHANGED
 from nanomuckd.run_verdict import Finding, started
 
@@ -35,7 +37,7 @@ CHANGED = ("The file has changed since this run, so this line may be right by no
            "know.")
 OLD_SETTINGS = "The settings have changed since this run. Run it again."
 SYNTAX = re.compile(r"\bsyntax error\b", re.IGNORECASE)
-NO_MODULE = re.compile(r"Module ([A-Za-z_][\w$]*) is not defined in any source")
+NO_MODULE = re.compile(r"^Module ([A-Za-z_][\w$]*) is (?:not defined in any source|in .+, which )")
 QUOTED = re.compile(r"'(?:[^'\s.]+\.)+([^'\s.]+)'")
 # Only what a tool says about a line of the text is the same thing again. A finding of a build has a
 # button and an acceptance of its own.
@@ -71,6 +73,10 @@ def _subject(problem: Mapping[str, Any]) -> tuple[Any, ...] | None:
         return None
     if SYNTAX.search(said) and problem["severity"] == "error":
         return "syntax", file, line
+    # Two runs see one wrong width in different lines, and a module in another number of copies.
+    if found := tool_words.WRONG_WIDTH.match(said):
+        return "width", file, found["name"], found["bits"], problem.get("declared")
+    said = tool_words.SEVERAL.sub("", said)
     # The top module of a run stands in front of every name: 'cpu_tb.dut.carry' and 'cpu.carry'.
     return code, file, line, QUOTED.sub(r"'\1'", said) if code else said
 
@@ -99,7 +105,7 @@ def one_per_problem(problems: list[dict[str, Any]],
         # An entry of now does not name a run on an older file: that one said it about other lines.
         same = [item for item in same if item["scope"] == first["scope"]]
         for item in same[1:]:
-            for key in ("hint", "loop", "useFile", "useFor", "useTop", "job", "code"):
+            for key in ("hint", "loop", "useFile", "useFor", "useTop", "job", "code", "said"):
                 if item.get(key) and not first.get(key) and not (
                         key == "hint" and about_the_run(item)):
                     first = {**first, key: item[key]}
@@ -107,7 +113,7 @@ def one_per_problem(problems: list[dict[str, Any]],
         if len(jobs) > 1:
             first = {**first, "seen": [{"job": job, "label": runs.get(job, (0.0, "Run"))[1]}
                                        for job in jobs]}
-        kept.append(first)
+        kept.append({key: value for key, value in first.items() if key != "declared"})
     return kept
 
 
@@ -123,17 +129,67 @@ def finished(problems: list[dict[str, Any]], jobs: Iterable[dict[str, Any]],
 
 def of_lint(findings: Iterable[Finding], run: Mapping[str, Any],
             files_now: Mapping[str, str]) -> list[Reason]:
-    """The findings of a lint as the simulator's. Its report has no way of a loop; the log has."""
-    ways = {(item.file, item.line, item.message): item
-            for item in diagnostics(run.get("logs") or [], files_now) if item.loop}
-    rows = []
+    """The findings of a lint as the simulator's, in the same words. Its report has only the first
+    row of each message; the log also has the rows below it, such as the way of a loop."""
+    def key(item: Mapping[str, Any]) -> tuple[Any, ...]:
+        return item["path"], item["line"], item["code"], str(item["message"]).strip()
+
+    log: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for item in failures._reported(run.get("logs") or []):  # noqa: SLF001 - one form of messages
+        log.setdefault(tool_words.copy_of(item)[:3], []).append(item)
+    items, others = [], []
     for item in findings:
-        there = ways.get((item.file, item.line, item.message))
-        file = item.file if item.file in files_now else None
-        rows.append(Reason(item.message, file, item.line if file else None,
-                           item.hint or (there and there.hint), severity=item.severity,
-                           code=item.code, loop=there.loop if there else ()))
-    return rows
+        one = {"severity": item.severity, "code": item.code, "path": item.file, "line": item.line,
+               "column": None, "message": item.message}
+        if item.file not in files_now or not item.line or item.hint:
+            others.append(Reason(item.message, None, None, item.hint, severity=item.severity,
+                                 code=item.code))
+            continue
+        same = log.get((item.code, item.file, item.line), [])
+        found = next((there for there in same if key(there) == key(one)), None)
+        items += [there for there in same if tool_words.copy_of({**there, "column": None})
+                  == tool_words.copy_of(one)] if found else [one]
+    return [*failures.worded(items, files_now), *others]
+
+
+def declared(root: Path, item: Reason) -> int | None:
+    """The line that declares the signal of a wrong width. Two modules of one file can each have a
+    signal of this name, and those are two problems."""
+    found = tool_words.WRONG_WIDTH.match(item.message)
+    if not found or not item.file or not item.line:
+        return None
+    try:
+        text = (root / item.file).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    return tool_words.declaration(text, found["name"], item.line)
+
+
+def at_declaration(root: Path, item: Reason) -> Reason:
+    """When the width of a signal can be the mistake, it is corrected once, where the signal is
+    declared: that line opens. The file has to be the one that the run read."""
+    if tool_words.ONCE not in (item.hint or ""):
+        return item
+    line = declared(root, item)
+    return replace(item, line=line) if line else item
+
+
+# What a wrong width or a forgotten wire is reported with, by Verilator.
+WIRES = re.compile(r"WIDTH|SELRANGE$|PINMISSING$|IMPLICIT$")
+
+
+def look_first(found: Iterable[Reason], tests: Collection[str]) -> str | None:
+    """A test that fails has often its cause in a warning of the same run about a width or a pin.
+    ``tests``: the files of the test, which come after those of the design."""
+    wires = sorted((item for item in found if item.severity == "warning" and item.file
+                    and WIRES.match(item.code or "")), key=lambda item: item.file in tests)
+    if not wires:
+        return None
+    one, first = sum(item.places for item in wires) == 1, wires[0]
+    many = "a warning" if one else f"{sum(item.places for item in wires)} warnings"
+    where = f"{first.file}, line {first.line}"
+    return (f"This run also has {many} about widths and pins{': ' if one else ', the first in '}"
+            f"{where}. Look there first: {'it is' if one else 'they are'} often the cause.")
 
 
 def read_now(job: Mapping[str, Any] | None, files_now: Mapping[str, str]) -> set[str]:

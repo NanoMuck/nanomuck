@@ -344,8 +344,8 @@ async def test_each_tool_gets_the_files_of_the_projects_node(
 
 @pytest.mark.parametrize("node,install", [
     ("sky130A", "Install the PDK in Runtime setup"),
-    ("gf180mcuD", "install-pdk-nodes.sh gf180mcu"),
-    ("ihp-sg13g2", "install-pdk-nodes.sh ihp-sg13g2"),
+    ("gf180mcuD", "press How to install"),
+    ("ihp-sg13g2", "press How to install"),
     ("ihp-sg13cmos5l", "The first ASIC build on this node downloads the PDK")])
 async def test_a_kit_that_is_not_installed_is_named_with_how_to_install_it(
         tmp_path: Path, node: str, install: str) -> None:
@@ -368,7 +368,7 @@ async def test_klayout_still_shows_a_finished_layout_without_the_kit(tmp_path: P
     assert arguments[1] == "chip.gds" and arguments[10:] == ["", KITS, "", ""]
     assert launch.pdk is None and launch.status == "running"
     assert "Opened without the layer names" in launch.error
-    assert "GF180MCU" in launch.error and "install-pdk-nodes.sh gf180mcu" in launch.error
+    assert "GF180MCU" in launch.error and "press How to install" in launch.error
 
 
 async def test_magic_of_a_node_with_its_own_tools_never_starts_a_download(tmp_path: Path) -> None:

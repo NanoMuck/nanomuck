@@ -1,6 +1,21 @@
-/* The tables of the wafer.space dialog: no field is narrower than its usual value. */
-.ws-panel .ws-table input { min-width: 5rem; }
-.ws-panel .ws-table td:first-child > input, .ws-panel .ws-blocks td:nth-child(2) > input { min-width: 8rem; }
-.ws-panel .ws-blocks tr:has(+ .ws-block-more) > td { border-bottom: 0; }
-.ws-panel .ws-block-files { display: grid; grid-template-columns: repeat(3, minmax(0, 3fr)) repeat(2, minmax(5.5rem, 1fr)); align-items: end; gap: var(--sp-2); min-width: 0; }
-.ws-panel .ws-block-files input[aria-invalid="true"] { border-color: var(--danger); }
+/* The tables of memories and finished blocks, in the wafer.space page and in Project settings: no field is narrower than its usual value. */
+.placed-blocks { min-width: 0; }
+.placed-blocks > .table-scroll { overflow-x: auto; }
+.placed-blocks .ws-table input { min-width: 5rem; }
+.placed-blocks .ws-table select { min-width: 6rem; }
+/* The choices are words here, and each one can be read to its end. The table scrolls sideways when it has to. */
+.placed-blocks .ws-table select.ws-turn { min-width: max-content; }
+/* A fieldset is never narrower than its content by itself: then the whole form would scroll sideways, and not only the table. */
+.project-settings fieldset:has(.placed-blocks) { min-width: 0; }
+.placed-blocks .ws-table td:first-child > input, .placed-blocks .ws-blocks td:nth-child(2) > input { min-width: 8rem; }
+.placed-blocks .ws-blocks tr:has(+ .ws-block-more) > td { border-bottom: 0; }
+.placed-blocks .ws-block-files { display: grid; grid-template-columns: repeat(3, minmax(0, 3fr)) repeat(2, minmax(5.5rem, 1fr)); align-items: end; gap: var(--sp-2); min-width: 0; }
+.placed-blocks .ws-block-files input[aria-invalid="true"] { border-color: var(--danger); }
+.project-settings .placed-blocks .ws-block-files label { margin: 0; }
+.placed-blocks .own-build { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-items: end; gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); }
+.placed-blocks .own-build > :is(p, small, .wide) { grid-column: 1 / -1; margin: 0; }
+.placed-blocks .own-build label { min-width: 0; margin: 0; }
+.placed-blocks :is(.own-build, .new-build) > .field-help.field-help { margin: 0; }
+.placed-blocks .new-build { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2); }
+.placed-blocks .new-build label { margin: 0; }
+@media (max-width: 700px) { .placed-blocks .ws-block-files { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

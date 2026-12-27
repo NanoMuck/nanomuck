@@ -5,12 +5,13 @@
  *    change, then to the path in alphabetical order. With no clock, the shallowest scope with signals. A "clock" here is
  *    a clock-named signal that actually toggles (at least twice after the initial dump); a clock-named constant such as
  *    `clk_div_ratio` does not pick the scope. Only when no scope has a toggling clock do clock names decide by name.
+ *    The same wire under another name counts, too: a test that calls its clock `tick` holds the clock of the block below it.
  * 2. Rows: clock rows (clock names that change at least twice), reset rows (reset names that change at least once), then
  *    the other direct signals of S that change at least twice after the initial dump, in declaration order, skipping
  *    aliases of rows already shown and `parameter` variables, at most 24. When nothing qualifies the canvas is never
  *    empty: the direct signals of S fill the view (clock names first).
  * 3. Names are matched by tokens of the lower-cased leaf split at `_`, digits and case changes; the direction and
- *    polarity tokens `i`, `o`, `n` and `ni` are ignored.
+ *    polarity tokens `i`, `o`, `n` and `ni` are ignored. A token that ends in `clk` or `clock` is a clock (`wclk`, `rclk`).
  */
 import type { DigitalModel } from "../model/types";
 import { NO_STORE, declCount, keyAt, nameAt, scopePathAt, varTypeAt } from "../model/packed";
@@ -19,7 +20,7 @@ import { activityCounts } from "./digital";
 
 export const MAX_DEFAULT_ROWS = 24;
 
-const CLOCK_TOKENS = new Set(["clk", "clock", "ck", "aclk", "pclk", "hclk", "mclk", "sclk", "sysclk", "refclk"]);
+const isClockToken = (token: string): boolean => token === "ck" || token.endsWith("clk") || token.endsWith("clock");
 const RESET_TOKENS = new Set(["rst", "reset", "rstn", "resetn", "nrst", "nreset", "aresetn", "areset", "presetn", "hresetn"]);
 const IGNORED_TOKENS = new Set(["i", "o", "n", "ni"]);
 
@@ -52,7 +53,7 @@ export function nameTokens(leaf: string): string[] {
 /** Is this signal name a clock or a reset (by tokens only; activity decides whether it becomes a row)? */
 export function classifyName(leaf: string): NameClass {
   const tokens = nameTokens(leaf);
-  if (tokens.some((token) => CLOCK_TOKENS.has(token))) return "clock";
+  if (tokens.some(isClockToken)) return "clock";
   if (tokens.some((token) => RESET_TOKENS.has(token))) return "reset";
   return null;
 }
@@ -106,6 +107,9 @@ export function defaultRows(model: DigitalModel, maxRows = MAX_DEFAULT_ROWS): De
   if (tree.unscoped.length > 0) groups.push({ scope: -1, decls: tree.unscoped });
   if (groups.length === 0) return empty;
 
+  const clockWires = new Set<number>();
+  for (let decl = 0; decl < count; decl++) if (header.width[decl] === 1 && activityOf(decl) >= 2 && classOf(decl) === "clock") clockWires.add(header.store[decl]!);
+
   const candidates: Candidate[] = groups.map(({ scope, decls }) => {
     let changing = 0;
     let live = false;
@@ -114,7 +118,7 @@ export function defaultRows(model: DigitalModel, maxRows = MAX_DEFAULT_ROWS): De
       const decl = decls[k]!;
       const act = activityOf(decl);
       if (act >= 1) changing++;
-      if (classOf(decl) === "clock") { named = true; if (act >= 2) live = true; }
+      if (classOf(decl) === "clock") { named = true; if (act >= 2) live = true; } else if (clockWires.has(header.store[decl]!)) live = true;
     }
     return { scope, depth: scope < 0 ? -1 : tree.depth[scope]!, path: scope < 0 ? "" : scopePathAt(header, scope), changing, live, named };
   });
@@ -124,6 +128,8 @@ export function defaultRows(model: DigitalModel, maxRows = MAX_DEFAULT_ROWS): De
   const chosen = [...pool].sort(better)[0]!;
 
   const direct = chosen.scope < 0 ? tree.unscoped : declsOf(tree, chosen.scope);
+  // The clock of a scope that gives it no clock name is the wire that has one deeper down.
+  const byWire = !Array.from(direct as ArrayLike<number>).some((decl) => activityOf(decl) >= 2 && classOf(decl) === "clock");
   const clocks: number[] = [];
   const resets: number[] = [];
   const others: number[] = [];
@@ -132,7 +138,7 @@ export function defaultRows(model: DigitalModel, maxRows = MAX_DEFAULT_ROWS): De
   const classes = new Map<number, NameClass>();
   for (let k = 0; k < direct.length; k++) {
     const decl = direct[k]!;
-    const cls = classOf(decl);
+    const cls = byWire && clockWires.has(header.store[decl]!) ? "clock" : classOf(decl);
     classes.set(decl, cls);
     const act = activityOf(decl);
     if (cls === "clock" && act >= 2) clocks.push(decl);

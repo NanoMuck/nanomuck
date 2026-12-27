@@ -52,6 +52,14 @@ it("says why an entry about an older file is out of date", async () => {
   expect(host.textContent).not.toContain("Lengthen");  // no advice for an earlier build
 });
 
+it("keeps the tool's own words of an entry in plain words behind Details", async () => {
+  const said = ["%Warning-WIDTHTRUNC: src/a.v:3:5: Operator ASSIGN expects 8 bits", "%Warning-WIDTHTRUNC: src/a.v:9:5: Operator ASSIGN expects 8 bits"];
+  const host = await mount([{ ...row("a", { message: "sum has 9 bits here, but 8 are expected (2 times)." }), said } as Problem, row("b", {})]);
+  const [own, ...more] = host.querySelectorAll<HTMLDetailsElement>(".problem details");
+  expect([own!.open, own!.querySelector("summary")!.textContent, [...own!.querySelectorAll("code")].map(line => line.textContent), more]).toEqual(
+    [false, "Details: the tool's own words", said, []]);
+});
+
 it("leads along the steps of a loop, each to its line", async () => {
   const onAction = vi.fn();
   const loop = [{ file: "src/a.v", line: 2, text: "back" }, { file: "src/a.v", line: 4, text: "Here sum is made from back." }, { file: "src/b.v", line: 7, text: "Here back is made from sum." },

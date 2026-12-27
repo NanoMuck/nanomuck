@@ -887,7 +887,8 @@ KNOWN = (
     # same text and could change a result, so it is known only when there is none.
     KnownMessage(
         id="ngspice-kit-multiplier",
-        steps=("analog_simulation", "post_layout_simulation", "rc_transient", "monte_carlo"),
+        steps=("analog_simulation", "post_layout_simulation", "rc_transient", "monte_carlo",
+               "conditions"),
         versions=("ngspice-44",),
         texts=("Warning: m=xx on .subckt line will override multiplier m hierarchy!",),
         only_if=_no_own_multiplier,

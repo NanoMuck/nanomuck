@@ -185,7 +185,7 @@ project records, what this PC has, and the options below as the service answers 
 a button; one that is not possible is text with the reason. Nothing is written or started before a click, **Cancel** has
 the focus, and moving the project or installing a bundle is asked a second time. The pipeline panel and the build
 experiments show the refusal as text instead. While no Linux tools are installed, a build is refused before the lock is
-looked at: the window says that LibreLane is not available, without this dialog.
+looked at: the window says that LibreLane was not found, without this dialog.
 
 | Option | When it is available | What it does |
 | --- | --- | --- |

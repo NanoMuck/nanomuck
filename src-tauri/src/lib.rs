@@ -8,6 +8,7 @@ use tauri::{Manager, RunEvent};
 mod instance;
 mod launch_trust;
 mod outside;
+mod recovery;
 mod service;
 mod updates;
 mod window;
@@ -25,12 +26,12 @@ fn daemon_is_running() -> bool {
     is_listening(SocketAddr::from(([127, 0, 0, 1], 8765)))
 }
 
-fn start_daemon(app: &tauri::App) -> ServiceStart {
+fn start_daemon(handle: &tauri::AppHandle) -> ServiceStart {
     if daemon_is_running() {
-        service::join(app.handle());
+        service::join(handle);
         return ServiceStart::PortInUse;
     }
-    start_service(app.handle())
+    start_service(handle)
 }
 
 fn start_service(handle: &tauri::AppHandle) -> ServiceStart {
@@ -84,6 +85,18 @@ fn end_daemon(mut child: Child) {
     let _ = child.wait();
 }
 
+/// The usual start, once a question about an update is answered. On a thread of its own: a window that is
+/// made inside an event of the main thread hangs on Windows.
+fn open_after_the_question(handle: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        if let Err(error) = window::open_all(&handle, None) {
+            eprintln!("The window could not be opened: {error}");
+            return handle.exit(1);
+        }
+        launch_trust::report_start(&handle, start_daemon(&handle));
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if !instance::start() {
@@ -121,9 +134,13 @@ pub fn run() {
                 launch_trust::start(app);
                 return Ok(());
             }
+            // An update that did not finish or does not work asks first (recovery.rs, UPD-4).
+            if recovery::asks(app.handle(), open_after_the_question) {
+                return Ok(());
+            }
             // The window opens whatever happened; a failed start is explained in a dialog.
             window::open_all(app.handle(), None)?;
-            launch_trust::report_start(app.handle(), start_daemon(app));
+            launch_trust::report_start(app.handle(), start_daemon(app.handle()));
             Ok(())
         })
         .build(context)

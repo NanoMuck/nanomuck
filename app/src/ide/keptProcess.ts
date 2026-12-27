@@ -1,3 +1,5 @@
+import { followClock } from "./clockPeriod";
+
 /**
  * The process, the cell library and the clock that a person chose in the setup window of a new project without a chip build. The project
  * file has a place for them only in the part for the chip, so they wait on this PC, under the name of the project, until that part is added.
@@ -20,4 +22,10 @@ function keptProcess(project: string): KeptProcess | null {
 export function withKeptProcess<T extends { clock?: unknown }>(chip: T, project: string): T {
   const kept = keptProcess(project);
   return kept ? { ...chip, pdk: kept.pdk, scl: kept.scl, clock: { ...(chip.clock as object), periodNs: kept.periodNs } } : chip;
+}
+
+/** The part for the chip as it is added: the process that the circuit or its layout already uses, with the first library of that process. */
+export function withProjectProcess<T extends object>(chip: T, draft: { analog?: { pdk?: string }; layout?: { pdk?: string } }, kits: Record<string, string[]> | undefined): T {
+  const pdk = draft.analog?.pdk ?? draft.layout?.pdk;
+  return !pdk || (chip as { pdk?: string }).pdk === pdk ? chip : followClock(chip, { ...chip, pdk, scl: kits?.[pdk]?.[0] ?? "" });
 }

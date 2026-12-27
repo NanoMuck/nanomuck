@@ -6,21 +6,34 @@ import re
 import shutil
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from nanomuckd import magic_parts, pdks
 from nanomuckd.adapters import layout as layouts
-from nanomuckd.adapters import pnp_size, waveform_checks
+from nanomuckd.adapters import pnp_size, waveform_checks, wire_totals
 from nanomuckd.adapters.netlist_numbers import refuse_comma
 from nanomuckd.adapters.ngspice import NgSpiceAdapter
-from nanomuckd.adapters.postlayout import copy_startup_file, drawn_circuit, missing_models
-from nanomuckd.adapters.spice_deck import IgnoredParts, includes_from, without_double
+from nanomuckd.adapters.postlayout import (
+    copy_startup_file,
+    drawn_bench,
+    drawn_circuit,
+    missing_models,
+)
+from nanomuckd.adapters.spice_deck import (
+    IgnoredParts,
+    includes_from,
+    is_drawing,
+    without_double,
+)
 from nanomuckd.adapters.spice_reason import refuse_unusable, spice_reason
 from nanomuckd.adapters.verilator import SimulationFailed
+from nanomuckd.design_suite import short_version
 from nanomuckd.failures import sentence
 from nanomuckd.models import Job, JobArtifact, ProjectInfo, ToolStatus
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import Runtime
+from nanomuckd.runtime.base import NoAnswer, stops_with_run
+from nanomuckd.tool_ready import kit_status, silent, tool_status
 
 if TYPE_CHECKING:
     from nanomuckd.jobs.manager import JobManager
@@ -28,6 +41,8 @@ if TYPE_CHECKING:
 
 class RcTransientAdapter:
     """Run Magic's detailed RC extractor and ngspice on a verified layout."""
+
+    by_kit = True   # ``probe`` takes the kit of the project
 
     def __init__(self, runtime: Runtime, projects: ProjectService, layout_jobs: JobManager) -> None:
         self.runtime = runtime
@@ -37,32 +52,39 @@ class RcTransientAdapter:
     async def probe(self, pdk: str | None = None) -> ToolStatus:
         if pdk is None:
             return await layouts.first_ready(self.probe)
-        magic = await pdks.magic_for(pdk, self.runtime) if pdk in layouts.LAYOUT_NODES else None
+        try:
+            magic = (await pdks.magic_for(pdk, self.runtime)
+                     if pdk in layouts.LAYOUT_NODES else None)
+        except NoAnswer as error:
+            return silent("rc-transient", error)
         return await self._status(pdk, magic)
 
     async def _status(self, pdk: str, program: pdks.Magic | None) -> ToolStatus:
         """``probe`` for the Magic that is going to run."""
         own = pdks.NODES[pdk].toolchain if pdk in pdks.NODES else None
-        magic = f"LibreLane {own.label}" if own else (
-            (program.version if program else None) or await self.runtime.tool_version("magic"))
-        ngspice = await self.runtime.tool_version("ngspice")
-        number = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", magic or "")
+        name, versions = "rc-transient", [f"LibreLane {own.label}"] if own else []
+        for tool in ("ngspice",) if own else ("magic", "ngspice"):
+            status = await tool_status(self.runtime, tool, "",
+                                       program if tool == "magic" else None)
+            if not status.available:
+                return status.model_copy(update={"name": name})
+            versions.append(status.version)
+        number = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", versions[0])
         # A toolchain of its own brings a newer Magic (runtime/linux/ll-run.sh).
-        supported = own or (number and tuple(map(int, number.groups())) >= (8, 3, 597))
-        missing = (
-            "it needs Magic 8.3.597 or newer." if not supported
-            else "ngspice is not installed." if not ngspice
-            else await layouts.missing_file(pdk, self.runtime, "Magic configuration")
-            or await missing_models(pdk, self.runtime)
-        )
-        return ToolStatus(
-            name="rc-transient", available=missing is None,
-            version=", ".join(value for value in (magic, ngspice) if value) or None,
-            detail=(f"RC transient is unavailable: {missing}" if missing else
-                    "Magic detailed RC extraction, ngspice, and the device models of "
-                    f"{layouts.title(pdk)} are ready."),
-        )
+        if not own and not (number and tuple(map(int, number.groups())) >= (8, 3, 597)):
+            return ToolStatus(name=name, available=False, version=", ".join(versions),
+                              detail="RC transient needs Magic 8.3.597 or newer. This one is "
+                                     f"{short_version(versions[0])}.")
 
+        async def missing() -> str | None:
+            return (await layouts.missing_file(pdk, self.runtime, "Magic configuration")
+                    or await missing_models(pdk, self.runtime))
+
+        return await kit_status(
+            name, ", ".join(versions), missing(), "Magic detailed RC extraction, ngspice, and the "
+            f"device models of {layouts.title(pdk)} are ready.")
+
+    @stops_with_run
     async def run(
         self,
         job: Job,
@@ -83,9 +105,11 @@ class RcTransientAdapter:
         bench = self.projects._inside_root(project.root, post["bench"])  # noqa: SLF001
         if not source.is_file() or not bench.is_file():
             raise SimulationFailed("Save the layout and transient bench before running.")
-        written = bench.read_text(encoding="utf-8")
-        refuse_unusable(written, post["bench"])
-        refuse_comma(written, post["bench"])
+        drawn, order = is_drawing(post["bench"]), None
+        written = "" if drawn else bench.read_text(encoding="utf-8")
+        if not drawn:
+            refuse_unusable(written, post["bench"])
+            refuse_comma(written, post["bench"])
         verified: Job | None = None
         for candidate in self.layout_jobs.list():
             if candidate.projectRoot != project.root or candidate.status != "succeeded":
@@ -94,10 +118,13 @@ class RcTransientAdapter:
             if magic_parts.same_drawing(root, source, checked, layout["cell"]):
                 verified = candidate
                 break
-        if verified is None:
-            raise SimulationFailed("Verify the current saved layout with DRC + LVS first.")
-
         run_dir = root / ".wafersmith" / "runs" / job.id
+        if verified is None:
+            said = await layouts.not_checked(layout, self.runtime, root, source, run_dir, cancel)
+            if cancel.is_set():
+                return []
+            raise SimulationFailed(said)
+
         run_dir.mkdir(parents=True, exist_ok=True)
         relative_run = run_dir.relative_to(root).as_posix()
         copied_layout = run_dir / f"{layout['cell']}.mag"
@@ -113,8 +140,8 @@ class RcTransientAdapter:
         job.toolVersions[status.name] = status.version or "unknown"
         if magic.warning:
             await on_log(f"[nanomuck] {magic.warning}")
-        await layouts.copy_parts(pdk, magic.root, self.runtime, root, source, run_dir,
-                                 layout["cell"], on_log, cancel)
+        outside = await layouts.copy_parts(pdk, magic.root, self.runtime, root, source, run_dir,
+                                           layout["cell"], on_log, cancel)
         if cancel.is_set():
             return []
         pdk_root = pdks.pdk_root(pdk, self.runtime)
@@ -135,8 +162,9 @@ class RcTransientAdapter:
             f"extract path {ext_path}\n"
             "extract do unique\nextract do resistance\n"
             f"extresist threshold {threshold}\n{quick_wires}"
-            "extract all\next2spice lvs\next2spice cthresh 0.1\n"
-            "ext2spice extresist on\n"
+            "extract all\next2spice lvs\next2spice cthresh 0\n"
+            f"ext2spice -p {ext_path} -o {relative_run}/wires.spice\n"
+            "ext2spice cthresh 0.01\next2spice extresist on\n"
             f"ext2spice -p {ext_path} -o {relative_run}/rc.spice\n"
             "quit -noprompt\n"
         )
@@ -160,11 +188,27 @@ class RcTransientAdapter:
         if result.cancelled:
             return []
         if unread:
-            raise SimulationFailed(layouts.unread_parts(unread, layout["source"]))
+            raise SimulationFailed(layouts.unread_parts(unread, layout["source"], outside))
         rc_netlist = run_dir / "rc.spice"
         if result.returncode != 0 or command_error or not rc_netlist.is_file():
             raise SimulationFailed(command_error or "Magic detailed RC extraction failed")
         netlist_text = rc_netlist.read_text(encoding="utf-8", errors="replace")
+        to_silicon: dict[str, Any] = {}
+        plain, extracted = run_dir / "wires.spice", run_dir / "extfiles" / f"{layout['cell']}.ext"
+        if plain.is_file() and extracted.is_file() and (
+                ground := wire_totals.ground_of(extracted.read_text("utf-8", "replace"))):
+            self.projects._atomic_write(run_dir / "rc-magic.spice", netlist_text)  # noqa: SLF001
+            sums = wire_totals.with_right_sums(
+                netlist_text, plain.read_text("utf-8", "replace"), ground)
+            netlist_text = sums.netlist
+            self.projects._atomic_write(rc_netlist, netlist_text)  # noqa: SLF001
+            if sums.magic > 0:
+                to_silicon = {"magicFf": round(sums.magic, 3), "usedFf": round(sums.used, 3),
+                              "putBackFf": round(sums.put_back, 3), "notChecked": sums.kept}
+            for line in wire_totals.said(sums):
+                await on_log(f"[nanomuck] {line}")
+        else:
+            await on_log(f"[nanomuck] {wire_totals.UNKNOWN}")
         if pdk == layouts.HAS_PNP_MISTAKES:
             checked = root / ".wafersmith" / "runs" / verified.id
             netlist_text = pnp_size.flat(netlist_text, checked, layout["cell"])
@@ -176,6 +220,7 @@ class RcTransientAdapter:
             "thresholdMilliohms": threshold,
             "resistorCount": resistors,
             "capacitorCount": capacitors,
+            **({"capacitanceToSilicon": to_silicon} if to_silicon else {}),
             "verifiedBy": verified.id,
         }
         summary_path = run_dir / "rc-summary.json"
@@ -184,6 +229,8 @@ class RcTransientAdapter:
         )
         artifacts = [
             JobArtifact(name="rc.spice", path=f"{relative_run}/rc.spice", mediaType="text/plain"),
+            *([JobArtifact(name="rc-magic.spice", path=f"{relative_run}/rc-magic.spice",
+                           mediaType="text/plain")] if to_silicon else []),
             JobArtifact(
                 name="rc-summary.json",
                 path=f"{relative_run}/rc-summary.json",
@@ -204,7 +251,14 @@ class RcTransientAdapter:
 
         analysis = post["analysis"]
         signals = analysis["signals"]
-        circuit = await drawn_circuit(project, layout, rc_netlist, run_dir, on_log)
+        if drawn:
+            sheet = await drawn_bench(self.runtime, self.projects, project, layout, run_dir,
+                                      cancel, on_stage, on_log)
+            if sheet is None:
+                return []
+            bench, written, order = sheet
+        circuit = await drawn_circuit(project, layout, rc_netlist, run_dir, on_log,
+                                      root / ".wafersmith" / "runs" / verified.id, order)
         bench_text, note = without_double(project, bench, layout["cell"],
                                           layout["reference"].get("spice"))
         if note:
@@ -248,12 +302,16 @@ class RcTransientAdapter:
         ended = (f"ngspice RC transient failed (exit {result.returncode})"
                  if result.returncode else "")
         raw = run_dir / "waveforms.dat"
-        reason = parts.reason(written, post["bench"])
+        reason = parts.reason(None if drawn else written, post["bench"])
         if not reason and not ended and not raw.is_file():
             ended = "ngspice completed without RC waveform samples"
         if reason or ended:
-            reason = reason or spice_reason(parts.said, written, post["bench"], head.count("\n"),
-                                            pdk, settings="settings.layout")
+            # A drawing has no lines, so there the recorded copy is named.
+            reason = reason or (
+                spice_reason(parts.said, driver, f"{relative_run}/rc-transient.cir", 0, pdk,
+                             settings="settings.layout", drawn=True) if drawn else
+                spice_reason(parts.said, written, post["bench"], head.count("\n"), pdk,
+                             settings="settings.layout"))
             raise SimulationFailed(sentence(reason, ended), reason)
         csv = run_dir / "waveforms.csv"
         NgSpiceAdapter._convert_wrdata(raw, csv, signals)

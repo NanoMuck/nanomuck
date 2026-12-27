@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-use crate::{service, window_place};
+use crate::{recovery, service, window_place};
 
 pub type Answer = BTreeMap<String, String>;
 
@@ -378,6 +378,12 @@ pub async fn update_support(app: AppHandle) -> Answer {
         })
         .await
         .unwrap_or_else(|_| ("unreachable".to_string(), String::new()));
+    // The page asks this once it runs and has its service: with the same release, an update is finished.
+    if pair == "same" {
+        if let Some(folder) = recovery::folder(&app) {
+            recovery::works(&folder, &shell_version);
+        }
+    }
     answer(&[
         ("shellVersion", shell_version.as_str()),
         (
@@ -410,6 +416,16 @@ pub async fn update_check(app: AppHandle, state: State<'_, UpdateState>) -> Resu
         .check()
         .await
         .map_err(|error| failure("NanoMuck could not check for updates", error))?;
+    if let Some(update) = &found {
+        if recovery::folder(&app)
+            .is_some_and(|folder| recovery::is_skipped(&folder, &update.version))
+        {
+            return Err(format!(
+                "Version {} did not install or start properly on this computer, so it is not offered again. The next version will be.",
+                update.version
+            ));
+        }
+    }
     let mut slot = lock(&state)?;
     let Some(update) = found else {
         slot.offered = None;
@@ -575,7 +591,21 @@ pub async fn update_install(
             ),
         ]));
     };
-    // 3. Start the installer. On Windows this ends the process and does not return; an error means
+    // 3. The note and the copy for the way back (recovery.rs). Without them nothing is installed.
+    let folder = recovery::folder(&app);
+    let current = app.package_info().version.to_string();
+    let prepared = match &folder {
+        Some(folder) => recovery::prepare(folder, &current, &version, &bytes),
+        None => Err(std::io::Error::other("no folder for the program's data")),
+    };
+    if let Err(error) = prepared {
+        lock(&state)?.downloaded = Some((version, bytes));
+        return Err(failure(
+            "NanoMuck could not keep a copy of the update for the way back, so nothing was installed",
+            error,
+        ));
+    }
+    // 4. Start the installer. On Windows this ends the process and does not return; an error means
     // it did not start, and the verified installer is kept for another try.
     match update.install(&bytes) {
         Ok(()) => Ok(answer(&[
@@ -586,6 +616,9 @@ pub async fn update_install(
             ),
         ])),
         Err(error) => {
+            if let Some(folder) = &folder {
+                recovery::forget(folder);
+            }
             if let Ok(mut slot) = lock(&state) {
                 slot.downloaded = Some((version, bytes));
             }

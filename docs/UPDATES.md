@@ -1,8 +1,8 @@
 # Updates: one release for the app and its service, signed updates, applied only when it is safe
 
 Date 2026-11-24. Checklist items [UPD-1, UPD-2 and UPD-3](LTS_RELEASE_CHECKLIST.md): **built, verified from source
-only** (evidence class S, a developer machine). **UPD-4 (recovery from a failed or interrupted upgrade) is not
-built** (section 9). Nothing here was published, released or installed, and no real signing key exists (the only keys
+only** (evidence class S, a developer machine). **UPD-4 (recovery from a failed or interrupted upgrade): built
+2026-12-23, checked from source only, never with a real update** (section 9). Nothing here was published, released or installed, and no real signing key exists (the only keys
 made were throwaway pairs, outside the repository, for local checks; their private halves were deleted afterwards). The build in
 this repository **cannot look for updates yet**: it holds a clearly invalid placeholder for the update signing key and for the update
 address, and the desktop shell refuses to contact any server until both are real (section 5). The signature check, the
@@ -20,7 +20,7 @@ edits or their projects, and must never install something nobody signed.
 | **UPD-1** release pair, signed update artifacts | `GET /api/v1/health` carries the pair; `GET /api/v1/updates/pair`; the shell compares versions; Tauri updater plugin 2.12.0 registered; `createUpdaterArtifacts`; `scripts/make-update-manifest.py` | pair states, manifest shape and every refusal (Python, 147 tests); the real plugin refuses a wrong key, a changed installer, an unversioned signature, a signature replayed under another version and a release that is not newer, against a fixture server (Rust, 7 tests); the real Tauri CLI's signatures are accepted by the builder and by the plugin | that a **signed installer from a real release pipeline** installs on a **clean machine** and that the app restarts as the new version |
 | **UPD-2** settings | notify, install when idle, off; default notify with automatic checks on; kept per user, never in a project; last check and Check now; release notes | persistence, defaults, damaged files, no write into a project (Python); the three choices, their sentences, the last check, notes as text (vitest, and the real UI against a real daemon); **off performs no request** with a fake transport that fails on any call (vitest) | a network capture of a configured build on a clean machine with the choice set to off |
 | **UPD-3** apply only when safe | `GET /api/v1/activity`; one pure decision function; the shell command that asks again and refuses; idle watch | every kind of reason, an unreadable source, the real managers, races (Python, vitest); a real terminal session made the real daemon busy and the window held the update back (section 8.1) | an update attempted during a **real build** on a clean machine; unsaved state outside the code editor |
-| **UPD-4** recovery | **not built** | - | everything (section 9) |
+| **UPD-4** recovery | journal, kept installer, the question at the next start (`src-tauri/src/recovery.rs`) | every state of the journal (Rust, 9 tests) | everything with a real installer (section 9) |
 
 Reproduce everything marked class S with the commands in section 8.
 
@@ -302,8 +302,10 @@ Done by the release infrastructure, never by a developer machine. Nothing here h
    recommended). The private key and its password stay in the release infrastructure's secret store.
 2. **Configure.** Put the **public** key in `plugins.updater.pubkey` and the https address the manifest will be published
    at in `plugins.updater.endpoints`. Both are release-infrastructure values; the checklist decision on public hosting
-   (section 7, item 2) comes first. *Do this only after UPD-4 passes* (section 9):
-   it is what turns "install when idle" on for real.
+   (section 7, item 2) comes first. *This is what switches updates on for real* (section 9 says what was not tried yet).
+   Proposed address: `https://raw.githubusercontent.com/NanoMuck/nanomuck/main/updates/latest.json`, a file in the public repository.
+   GitHub's `releases/latest/download/` does not work here: it skips pre-releases, and every release so far is one (404 on 2026-12-23).
+   The installers stay on their release page: `--url-prefix https://github.com/NanoMuck/nanomuck/releases/download/v<version>/`.
 3. **Build and sign.** `TAURI_SIGNING_PRIVATE_KEY=<the key> TAURI_SIGNING_PRIVATE_KEY_PASSWORD=<...>` in the build
    environment, then `scripts\build-windows.ps1 -Release`. `tauri build` writes `NanoMuck_<version>_x64-setup.exe` and
    `...-setup.exe.sig`; the signature is bound to the version. (By hand, `tauri signer sign --app-version <version>`.)
@@ -460,27 +462,27 @@ outside the repository), put its public key in the test build with `tauri build 
 10. **Pair after an update.** Make the hook fail on purpose (answer No to the prompt): the new window should say "Restart to
     finish the update", and a restart (and, if the old service survives, a reboot) should clear it.
 
-## 9. UPD-4 is not built: what the shell must do before automatic installs may ship
+## 9. The way back (UPD-4): built, not yet tried with a real update
 
-The checklist says UPD-4 *must pass before automatic install is enabled*. This pass built the mode (the person asked for it)
-but **no release may set a real key and address until UPD-4 passes**; until then the build cannot install anything, and the
-sentence under "install when idle" says that going back is not built. Requirements, none of them implemented:
+`src-tauri/src/recovery.rs`. Everything is in `updates` inside the program's own data folder; projects, settings, `updates.json` and
+the Linux part are never touched.
 
-1. **A journal** written before the installer starts (from-version, to-version, installer SHA-256, time, stage), and no
-   second update while a journal is unresolved.
-2. **The previous installer kept**, signature verified, until the new version has passed its first-run check (the service
-   answers, the window loads, the pair matches, readiness has not got worse). The shell does not have it today: it holds
-   the *new* installer's bytes in memory only, so the previous version's installer must be kept from its own install or
-   fetched from the release host.
-3. **On the next start**, a journal that says "started" while the version did not change, or the new version fails its
-   check twice, shows "The update did not finish" with **Roll back** (run the kept installer, passive) and **Repair**.
-4. **Projects, runs, settings, `updates.json`, the Linux distribution and its tools are never touched**: checked by hashing a
-   probe project and the settings before and after every injected fault.
-5. **Fault injection at every stage**, each with a recorded outcome: download cut off and resumed; truncated or corrupt
-   download; signature fails; disk full while unpacking; installer killed mid-copy; the VM reset during the install; the new
-   service does not start (port in use); the new window crashes at start; the hook's prompt answered No; the installer
-   quarantined by anti-virus; a file in use.
-6. The release gate: a release build with a real key and address is refused until the evidence of 1-5 is recorded.
+1. **Before the installer starts** the shell writes a copy of it (`next-setup.exe`) and a journal (`update.txt`: from-version, to-version,
+   SHA-256, starts). If that fails (a full disk, for example) nothing is installed.
+2. **The old version starts again**: the update did not finish. Before a window opens NanoMuck offers *Try again* or *Stay*.
+3. **The new version works** when its page runs and its service answers as the same release (`update_support`). Its installer becomes the
+   kept one (`kept-setup.exe`) and the journal goes.
+4. **The new version started twice and never got that far**: the third start offers *Go back*, when the installer of the version before is kept and
+   its SHA-256 is right. Nothing is started while the service says that work is running.
+5. A version that the person declined after a failure, or went back from, is not offered again; the next one is.
+
+**What it cannot do.** The first version with updates is installed by hand, so there is no installer of it to go back to. A program file that was
+left half written cannot ask anything: the installer has to be run by hand. With the access token on (`NANOMUCK_REQUIRE_TOKEN=1`) no question
+is asked.
+
+**Still to do, with real installers** (section 8.2 applies): the download cut off; the installer ended in the middle; the new service or the new
+window does not start; the kept installer going back over a newer version; hashes of a project and the settings before and after each.
+The sentence under "install when idle" says that this was not tried until it is.
 
 ## 10. Open issues and decisions
 

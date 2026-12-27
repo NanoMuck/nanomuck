@@ -10,16 +10,22 @@ const OTHERWISE = PERIODS.sky130A!.ns;
 
 export const usualPeriod = (kit: string | null | undefined): number => PERIODS[kit ?? ""]?.ns ?? OTHERWISE;
 
-/** "100 MHz" for 10 ns; empty for no number. */
-export function clockWords(ns: number | null | undefined): string {
-  return typeof ns === "number" && ns > 0 && Number.isFinite(ns) ? `${Number((1000 / ns).toPrecision(ns < 1 ? 4 : 3))} MHz` : "";
+/** "100 MHz" for 10 ns; empty for no number. `down`: the clock that a chip has to keep, never said too fast. The service says it alike, mostly with one digit more (timing_check.speed). */
+export function clockWords(ns: number | null | undefined, round?: "down"): string {
+  if (typeof ns !== "number" || !(ns > 0) || !Number.isFinite(ns)) return "";
+  if (ns < 0.1) return "far too fast for any chip here";
+  const rate = 1000 / ns, step = 10 ** (Math.floor(Math.log10(rate)) - 2);
+  // The unit is chosen after the rounding: 999.96 MHz is 1 GHz.
+  const mhz = round === "down" ? Math.floor(Number((rate / step).toFixed(6))) * step : Number(rate.toPrecision(rate >= 1000 ? 4 : 3));
+  const [value, unit] = mhz >= 1000 ? [mhz / 1000, "GHz"] : mhz < 0.01 ? [mhz * 1000, "kHz"] : [mhz, "MHz"];
+  return `${Number(value.toPrecision(4))} ${unit}`;
 }
 
 /** The note at the field when a period is far below what the process is used with. A kit of the person's own is not known here. */
 export function clockNote(kit: string | null | undefined, ns: number | null | undefined): string | null {
   const known = PERIODS[kit ?? ""];
   if (!known || typeof ns !== "number" || !(ns > 0) || ns >= known.fast) return null;
-  return `${clockWords(ns)} is very fast for ${kit}. A usual clock there is ${clockWords(known.ns)} (${known.ns} ns), so the build will probably not reach this one.${known.whole ? "" : " Check the timing before layout: it takes seconds."}`;
+  return `${ns < 0.1 ? "This clock" : clockWords(ns)} is very fast for ${kit}. A usual clock there is ${clockWords(known.ns)} (${known.ns} ns), so the build will probably not reach this one.${known.whole ? "" : " Check the timing before layout: it needs much less time than a build."}`;
 }
 
 /** How much a slack is, as a person writes it: "2.9 ns", "0.004 ns", and never "0 ns" for something that is missed. */

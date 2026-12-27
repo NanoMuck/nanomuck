@@ -6,13 +6,13 @@ import hashlib
 import re
 from pathlib import Path
 
-from nanomuckd import corner_table, wire_view
+from nanomuckd import corner_table, slow_path, wire_view
 from nanomuckd.cdc import start_values, without_reset
 from nanomuckd.clock_net import AT_ONCE, WHY, ClockNet, and_so_on, memory_report
 from nanomuckd.constraints import timing_text
 from nanomuckd.freshness import FILES_CHANGED, OTHER_INPUTS, changed_files, staleness
 from nanomuckd.job_records import read_record, readable
-from nanomuckd.timing_check import clock_of, is_check, part_run, slow_corner
+from nanomuckd.timing_check import clock_of, is_check, out_of_date, part_run, slow_corner
 
 
 def _net_names(module):
@@ -453,6 +453,8 @@ def timing_inventory(project, projects):
 def _state_of(job, project, files_now):
     """Whether the run still speaks about the project, and what changed when it does not."""
     old = staleness(job, project.descriptor, files_now)
+    if part_run(job):
+        old = out_of_date(project, job, old)
     return {"id": job["id"], "createdAt": job.get("createdAt"), "status": job["status"],
             "current": old is None,
             "changed": None if old is None else "tools" if _only_tools(job, files_now)
@@ -531,6 +533,11 @@ def _timing_of(root, projects, project, job_path, job, files, current):
             "slackNs": lowest["slackNs"] if lowest else None,
             "database": database,
         })
+    for lowest in worst.values():  # in the names of the source, where they are known
+        if lowest and lowest["corner"]:
+            report = root / lowest["report"]
+            if named := slow_path.describe(report.parent.parent, lowest["corner"], report.name):
+                lowest |= {"from": named["from"], "to": named["to"]}
     reports.sort(key=lambda item: (item["kind"] != "setup", item["slackNs"] is None,
                                    item["slackNs"] or 0, item["path"]))
     return {"reports": reports, "worst": worst, "cut": cut, "truncated": False}

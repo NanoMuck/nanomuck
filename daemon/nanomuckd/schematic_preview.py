@@ -11,11 +11,12 @@ from pathlib import Path
 from nanomuckd.models import ToolLaunchRequest
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.runtime import Runtime
+from nanomuckd.tool_ready import why_not
 from nanomuckd.tools import node_files
 
 
 class SheetNotDrawn(Exception):
-    """Xschem is missing, or it made no picture."""
+    """Xschem cannot be used now, or it made no picture."""
 
 
 def picture_path(sheet: str) -> str:
@@ -29,8 +30,8 @@ async def render(runtime: Runtime, projects: ProjectService, root: str, path: st
     source = projects._inside_root(root, path)  # noqa: SLF001
     if source.suffix.lower() != ".sch" or not source.is_file():
         raise ProjectError("Select a project-contained Xschem .sch file")
-    if not await runtime.tool_version("xschem"):
-        raise SheetNotDrawn("Xschem is unavailable in the runtime")
+    if (answer := await runtime.tool_answer("xschem")).state != "ready":
+        raise SheetNotDrawn(why_not(runtime, "xschem", answer))
     folder = Path(root).expanduser().resolve(strict=True)
     sheet = source.relative_to(folder).as_posix()
     start = await node_files(ToolLaunchRequest(tool="xschem", projectRoot=root, path=sheet),

@@ -48,8 +48,10 @@ and the others; a choice here does not change those, and your own scripts do not
 
 ## Compare RTL simulators
 
-Press **Simulate with Icarus** or **Simulate with Verilator**. Each makes a run of its own in Results and Run review. The two do not understand every line of SystemVerilog the
-same way, so a design that passes in both is on safer ground. They are not compared by themselves: look at both results. F5 always uses Verilator.
+Press **Simulate with Icarus** or **Simulate with Verilator**. Each makes a run of its own, which **Run output** shows. The two do not understand every line of SystemVerilog the
+same way, so a design that passes in both is on safer ground. When the test passes in one and fails in the other on the same files, the Overview and **Problems** say so. F5 uses Verilator.
+Both buttons run the first test of the project once. In a project with [several tests](SIMULATION.md#several-tests) each further test can have Icarus as its own simulator: press **Change…** beside it in
+**Run output**, and choose it behind **More**. F5 then runs this test in Icarus every time.
 
 Icarus must be installed; [install a tool version](#install-a-tool-version) can do that.
 
@@ -65,7 +67,7 @@ Icarus must be installed; [install a tool version](#install-a-tool-version) can 
 The ZIP never holds programs, process kits, paths of your PC, keys or old runs. At most 2000 files and 64 MiB fit in it.
 
 **To open one:** choose **Open a shared project (ZIP)…** on the start screen or in the **File** menu, then the ZIP, a name for the new folder and the place for it. The ZIP is checked before
-anything is written: damaged files, paths that lead out of the folder, links and names that Windows reserves are refused, and an existing folder is never overwritten. Nothing is run. Afterwards you see
+anything is written: damaged files, paths that lead out of the folder, links and names that Windows reserves are refused, an existing folder is never overwritten, and the new folder cannot stand inside another project. Nothing is run. Afterwards you see
 which needed files were not in it. The SHA-256 shows that the ZIP arrived unchanged. It does not say who made it or whether its code is harmless, so the first run asks you
 ([Trusting a project](WORKSPACE.md#trusting-a-project)).
 
@@ -97,7 +99,8 @@ It is above the editor in a project that has both parts. It fills a marked place
 
 | What you see | What to do |
 | --- | --- |
-| The button is grey | Run the digital simulation in this session first |
+| *Run the digital simulation first* | No digital simulation of this project has passed yet. One from an earlier day counts, too |
+| *needs one marked AUTO PWM or AUTO SIGNALS block* | The message goes on with what is wrong. The file has no such place: the handoff below needs none, and into a test circuit of the layout you copy the lines from `* BEGIN AUTO` to `* END AUTO` of your circuit. It has more than one: keep one. The line `* END AUTO` is missing: write it below the block |
 | *The last digital simulation is out of date* | The Verilog changed after the run. Simulate again |
 | A message with a file and a signal | It says what does not fit: a value that is unknown (`x`), a name that the run does not have or that occurs twice, edges that are closer together than `edge`, or no or two marked places. Nothing was changed |
 
@@ -113,7 +116,7 @@ This writes a separate file instead, and your circuit gets one line. In **Tools 
 5. Run SPICE and look at the node in the curve.
 
 **For both ways:** the edge *starts* at the time of the digital change. After the end of the recording the last value stays, so compare the end time of the circuit simulation with the length of the
-waveform. A signal with more than 100,000 edges is refused, and the export also refuses a waveform above 16 MiB. Then record a shorter time.
+waveform. A waveform file above 256 MB is refused, and so is a signal with more than 100,000 edges (the older form `AUTO PWM` takes more of them). Then record a shorter time.
 
 ## Standalone timing
 

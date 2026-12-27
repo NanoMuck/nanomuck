@@ -200,6 +200,17 @@ describe("the guide", () => {
     expect(guideFor("docs/user-guide/FIRST_RUN.md")).toBeNull();
   });
 
+  it("promises only that what is installed stays when setup goes on", () => {
+    // Resume setup begins with the check of Windows and updates WSL again.
+    expect(GUIDE["the-linux-runtime"].fixes[0].what).toMatch(/choose Resume setup\. What is already installed stays\.$/);
+    expect(JSON.stringify(GUIDE)).not.toMatch(/not repeated/i);
+  });
+
+  it("names no file of the source tree, which the installed program does not show", () => {
+    expect(JSON.stringify(GUIDE)).not.toMatch(/docs\/|\.md\b/);
+    expect(GUIDE["the-pdk"].fixes[0].what).toMatch(/Process nodes, open All details, and press How to install\.$/);
+  });
+
   it("names every state in plain words", () => {
     expect(Object.values(STATE_LABEL)).toEqual(["Ready", "Needs attention", "Blocked", "Working", "Not checked"]);
   });
@@ -219,6 +230,8 @@ describe("the preflight and the verification answers", () => {
     expect(answer.checks[0].state).toBe("unknown");
     expect(answer.minimumFreeBytes).toBe(0);
     expect(answer.alternativeLocation).toBeNull();
+    expect(answer.stop).toBeNull();
+    expect(normalizePreflight({ checks: [], stop: { at: "2026-12-26T10:00:00Z", why: "", wayOut: "Do it.", again: "yes" } })!.stop).toEqual({ at: "2026-12-26T10:00:00Z", why: null, wayOut: "Do it.", again: false });
     expect(normalizePreflight(null)).toBeNull();
     expect(normalizePreflight("x")).toBeNull();
   });
@@ -303,9 +316,9 @@ describe("the Runtime Setup headline", () => {
     const broken = setupHeadline(state(), tools(["netgen", "cace"]));
     expect(broken.label).toBe("ready, but 2 of 10 tools did not answer");
     expect(broken.tone).toBe("warn");
-    expect(setupHeadline(state({ status: "installing_toolchain" }), null)).toEqual({ label: "installing toolchain", tone: "busy", note: null });
-    expect(setupHeadline(state({ status: "failed" }), null).tone).toBe("bad");
-    expect(setupHeadline(state({ status: "reboot_required" }), null).label).toBe("restart required");
+    expect(setupHeadline(state({ status: "installing_toolchain" }), null)).toEqual({ label: "setup is working", tone: "busy", note: null });
+    expect(setupHeadline(state({ status: "failed" }), null)).toEqual({ label: "stopped", tone: "bad", note: null });
+    expect(setupHeadline(state({ status: "reboot_required" }), null).label).toBe("Windows must restart");
     expect(setupActionLabel(state())).toBe("Repair / verify");
     expect(setupActionLabel(state({ status: "failed" }))).toBe("Resume setup");
     expect(setupActionLabel(state({ status: "reboot_required" }))).toBe("Resume setup");

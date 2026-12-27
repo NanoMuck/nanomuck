@@ -11,8 +11,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.design_suite import binding_path
-from nanomuckd.models import JobArtifact, ToolStatus
+from nanomuckd.models import JobArtifact
 from nanomuckd.projects import ProjectError
+from nanomuckd.runtime.base import stops_with_run
+from nanomuckd.tool_ready import tool_status
 
 PACKAGES = {
     "iverilog": "iverilog",
@@ -157,14 +159,9 @@ class VersionInstallAdapter:
         self.runtime, self.projects, self.request = runtime, projects, request
 
     async def probe(self):
-        version = await self.runtime.tool_version("apt-get")
-        return ToolStatus(
-            name="apt-get",
-            available=bool(version),
-            version=version,
-            detail="apt-get is ready." if version else "apt-get is unavailable",
-        )
+        return await tool_status(self.runtime, "apt-get", "apt-get is ready.")
 
+    @stops_with_run
     async def run(self, job, project, cancel, on_stage, on_log):
         if not self.request or not self.request.approved:
             raise ProjectError("Explicit package installation approval is required")

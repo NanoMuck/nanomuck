@@ -3,9 +3,12 @@ const SEEN_MS = 5000;
 let open = 0;
 let ended = -Infinity;
 
-/** Sends a request and remembers for as long as it has no answer that it may be starting something. One that only reads starts nothing. */
-export async function countStart<T>(init: RequestInit | undefined, sent: () => Promise<T>): Promise<T> {
-  if (["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase())) return sent();
+/** Requests that open, save or work something out, and after which nothing runs. One that is not in this list counts as a start. */
+const NO_START = /^\/api\/v1\/(projects\/(open|check|file|file-ops|settings|sdc-template|timing-file|port-timing|waivers|waivers\/remove|folder)|chip\/plan|experiments\/preview|runtime\/wsl\/plan|updates\/(settings|last-check))(\?|$)/;
+
+/** Sends a request and remembers for as long as it has no answer that it may be starting something. One that only reads, opens or saves starts nothing. */
+export async function countStart<T>(init: RequestInit | undefined, sent: () => Promise<T>, path = ""): Promise<T> {
+  if (["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase()) || NO_START.test(path)) return sent();
   open += 1;
   try { return await sent(); } finally { open -= 1; ended = performance.now(); }
 }

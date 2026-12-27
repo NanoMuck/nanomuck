@@ -19,7 +19,7 @@ import {
 import { drawOverlay } from "../render/overlay";
 import { isForcedColors, observeTheme, readFont, readPalette } from "../render/palette";
 import { buildRuler, drawRuler } from "../render/ruler";
-import { geometryFor, type RowView } from "../state/selectors";
+import { viewsGeometry, type RowView } from "../state/selectors";
 import { useWaveSelector, type WaveStore } from "../state/store";
 import { hitTest } from "../view/hit";
 import { RULER_HEIGHT, layoutRows, maxScroll } from "../view/layout";
@@ -106,7 +106,7 @@ export function WaveCanvas(props: WaveCanvasProps) {
       const t0 = performance.now();
       const style = getComputedStyle(root);
       const palette = readPalette(style), font = readFont(style), forcedColors = isForcedColors();
-      const g = geometryFor({ width: size.cssWidth, height: size.cssHeight }, s.scrollTop, s.views.length);
+      const g = viewsGeometry({ width: size.cssWidth, height: size.cssHeight }, s.scrollTop, s.views);
       const stats = newBuildStats();
       const selected = new Set(s.selection);
       const rows: DigitalRowDraw[] = [];
@@ -115,7 +115,7 @@ export function WaveCanvas(props: WaveCanvasProps) {
         if (!v || v.kind !== "signal" || v.missing) continue;
         rows.push(rowCache.current.get(s.model, {
           store: v.store, width: v.width, selected: selected.has(v.key), color: v.color, alt: rowBox.index % 2 === 1, box: rowBox,
-          ...(v.radix !== undefined ? { radix: v.radix } : {}), names: v.names,
+          ...(v.radix !== undefined ? { radix: v.radix } : {}), names: v.names, ...(v.curve ? { curve: v.curve } : {}),
         }, s.view, size.cssWidth, stats));
       }
       const mono = `${font.size}px ${font.mono}`;
@@ -156,7 +156,7 @@ export function WaveCanvas(props: WaveCanvasProps) {
       const zoom = () => { event.preventDefault(); store.dispatch({ type: "view/zoom", factor: wheelSpanFactor(event), anchorPx: x }); };
       if (event.ctrlKey) { zoom(); return; }
       if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) { event.preventDefault(); store.dispatch({ type: "view/pan", px: wheelPanPixels(event) }); return; }
-      const overflows = maxScroll(geometryFor(s.pane, s.scrollTop, s.views.length)) > 0;
+      const overflows = maxScroll(viewsGeometry(s.pane, s.scrollTop, s.views)) > 0;
       if (overflows) { event.preventDefault(); store.dispatch({ type: "scroll", top: s.scrollTop + wheelDeltaPx(event) }); } else zoom();
     };
     root.addEventListener("wheel", onWheel, { passive: false });
@@ -201,7 +201,7 @@ export function WaveCanvas(props: WaveCanvasProps) {
   };
   const hitAt = (x: number, y: number) => {
     const s = latest.current;
-    const g = geometryFor(s.pane, s.scrollTop, s.views.length);
+    const g = viewsGeometry(s.pane, s.scrollTop, s.views);
     const selectedRow = s.views.findIndex((v) => s.selection.includes(v.key));
     return hitTest({
       geometry: g, view: s.view, model: s.model, stores: s.views.map((v) => v.store), selectedRow: selectedRow >= 0 ? selectedRow : null,

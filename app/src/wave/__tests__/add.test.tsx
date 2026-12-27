@@ -47,14 +47,17 @@ describe("W3b2-A3 adding signals (SIG-03)", () => {
     expect(rowNames(host)).toEqual(["clk", "rst", "a", "x", "z", "y"]);
   });
 
-  it("W3b2-A3 an alias path becomes its own row marked shares a store; per-bit scalars q [5] and q [6] stay distinct", async () => {
+  it("W3b2-A3 an alias path becomes its own row and its tooltip names the other one; per-bit scalars q [5] and q [6] stay distinct", async () => {
     const onProbe = vi.fn();
     mounted = await mountDocument({ source: SMALL, onProbe });
     const host = mounted.host;
     await press(host.querySelector('[role="slider"]')!, "a");
     await dbl(treeItem(host, "clk2"));
     expect(rowNames(host)).toEqual(["clk", "rst", "a", "clk2"]);
-    expect(texts(host, ".wave-names .wave-row-note")).toEqual(["shares a store"]);
+    // The name has the whole width of the column: what the row shares stands in its tooltip.
+    expect(texts(host, ".wave-names .wave-row-note")).toEqual([]);
+    const tips = [...host.querySelectorAll<HTMLElement>('.wave-names [role="option"]')].map((el) => el.title);
+    expect(tips).toEqual(["top.clk", "top.rst", "top.a", "top.sub.clk2\nsame signal as top.clk"]);
     await dbl(treeItem(host, "q [5]"));
     await dbl(treeItem(host, "q [6]"));
     expect(rowNames(host)).toEqual(["clk", "rst", "a", "clk2", "q [5]", "q [6]"]);
@@ -72,7 +75,7 @@ describe("W3b2-A3 adding signals (SIG-03)", () => {
     await click(host.querySelector("[data-scope]")!);
     await click(host.querySelector('[data-action="add-scope"]')!);
     expect(mounted.store.getState().edits.present.rows.length).toBe(24 + 200);
-    expect(message(host)).toBe("Added 200 of 2,400");
+    expect(message(host)).toBe("Added 200 of 2,400. At most 200 at once: choose a smaller scope, or add again.");
     await mounted.unmount();
     const children = [0, 1, 2].map((k) => ({ name: `c${k}`, signals: names("t", 200) }));
     mounted = await mountDocument({ source: makeVcd({ scopes: [{ name: "deep", children }], steps: 2 }) });
@@ -81,7 +84,13 @@ describe("W3b2-A3 adding signals (SIG-03)", () => {
     await click(deep.querySelector("[data-scope]")!);
     await click(deep.querySelector('[data-action="add-recursively"]')!);
     expect(mounted.store.getState().edits.present.rows.length).toBe(24 + 500);
-    expect(message(deep)).toBe("Added 500 of 600");
+    expect(message(deep)).toBe("Added 500 of 600. At most 500 at once: choose a smaller scope, or add again.");
+    // Again adds the rest (24 rows were there from the start), and then nothing is left to say.
+    await click(deep.querySelector('[data-action="add-recursively"]')!);
+    expect(mounted.store.getState().edits.present.rows.length).toBe(600);
+    expect(message(deep)).toBe("Added 76 signals");
+    await click(deep.querySelector('[data-action="add-recursively"]')!);
+    expect(message(deep)).toBe("Nothing to add");
   });
 
   it("W3b2-A3 rows reorder with Alt+Down and by dragging a row", async () => {

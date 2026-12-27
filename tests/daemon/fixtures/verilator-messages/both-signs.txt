@@ -1,0 +1,12 @@
+%Error-BLKANDNBLK: src/vga_pattern.v:13:15: Unsupported: Blocked and non-blocking assignments to same variable: 'tb_vga.dut.pattern.box_x'
+   13 |     reg [9:0] box_x;
+      |               ^~~~~
+                   src/vga_pattern.v:18:19: ... Location of blocking assignment
+   18 |             box_x = 10'd0;
+      |                   ^
+                   src/vga_pattern.v:20:13: ... Location of nonblocking assignment
+   20 |             box_x <= (box_x == 10'd600) ? 10'd0 : box_x + 10'd4;
+      |             ^~~~~
+                   ... For error description see https://verilator.org/warn/BLKANDNBLK?v=5.020
+%Error: Exiting due to 1 error(s)
+        ... See the manual at https://verilator.org/verilator_doc.html for more assistance.

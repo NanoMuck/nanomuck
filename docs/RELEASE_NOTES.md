@@ -1,5 +1,271 @@
 # Release notes
 
+## 0.6.0-beta.1 — December 2026
+
+**Windows 11 x64 beta. The installer is UNSIGNED.** It replaces NanoMuck 0.5.0-rc.9 and older versions of NanoMuck, installs over them and keeps projects, builds, settings and the Linux environment.
+Wafersmith (0.5.0-rc.4) and SiliconBench (0.5.0-rc.3 or older) are the same program under earlier names. They are not replaced: NanoMuck installs beside them.
+**It is not an LTS release**: there is no support period. This note was written before the final installer was built.
+A trial build was made before it, see below. What is checked on the final installer itself is recorded beside the release, not here.
+
+This version repairs faults that waited since 0.5.0-rc.9, and it has new functions: a test made from the pins of your circuit, several tests in one project, a list of the lines that no test reached, another value for a parameter without a change in the source,
+one button that tests an analog circuit hot, cold, slow and fast, a layout that starts from the drawing, transistors on the drawing sheet, a block diagram, a bus as a curve, and a table with the values of a CACE run. (CACE is the tool that measures a circuit against its data sheet.)
+Many parts were tried with the real tools, others only with small test programs that answer in place of the real tool. The trial build was also unpacked from its installer and tried in its real window on one PC, with small projects.
+The offered size of the chip and **Stop** at the end of a build were tried there with one small chip. The new form for memories and finished blocks was not tried in a real chip build. No clean PC and no outside tester has tried this version.
+
+**Some results of 0.5.0-rc.9 were wrong or looked better than they were.** The next part says which. Please read it before you use an old result.
+
+### Please run these again
+
+The first six are the most important.
+
+* **SKY130, corners `sf` and `fs`: the names were exchanged.** A corner is a case of the factory with slow or fast transistors. 0.5.0-rc.9 called `sf` "Slow n / fast p". On SKY130 it is "Fast n /
+  slow p", and `fs` is "Slow n / fast p". The numbers stay where they are: a run of `sf` shows the values of `sf`. Only the words beside the short name were wrong. So a result of `sf` belongs to fast n
+  and slow p, and a result of `fs` to slow n and fast p. Read again what you concluded from them. When you ran only one of the two because of its name, run the other one, too.
+  GF180MCU had the right names (this was measured), and so had the IHP processes (this was only read in the files of their kits).
+* **SKY130, Monte Carlo with `process` or `combined`: run it again.** Monte Carlo repeats a run with small random changes. With `process` nothing changed at all, and with `combined` a part of the
+  changes was missing. So the circuit looked better than it is. Runs with `mismatch` and with tolerances are right. The new run can be refused, see "Analog circuits".
+* **RC transient: run every one again,** in every process. This is the simulation of a layout with the resistance of its wires. 0.5.0-rc.9 and older versions used wrong capacitances for the wires, so
+  the times were wrong. **C transient**, the simulation without this resistance, is not affected.
+* **A chip build that you stopped during its last checks: build it again.** These are the checks after the last step of LibreLane, the tool that builds the chip: pad ring, metal fill, power-up,
+  official precheck. The state of such a build is "cancelled", but its record can still say that it was accepted. That proves nothing.
+* **A test with rules for random values in Verilator (one of the two simulators): it may have been shown as "Passed" without a reason.** Verilator leaves out every `constraint` block and the calls
+  `constraint_mode` and `rand_mode`, so the random values could break your rules. Old runs of this kind change to **Needs review** by themselves. A run that printed very much (about 5000 lines) does
+  not: run it again. Write the limits as the program says, then run the test again.
+* **Block files of your own block:** when you did not set the direction of the pins by hand in Magic, an output could be taken for an input. Run **DRC + Extract + LVS**, use
+  **Make block files (GDS, LEF, Verilog)** again, and build the chip that uses the block again.
+* **A test in Verilator of a design with two `assign` lines for one signal** could pass although the two lines gave different values. NanoMuck names such lines now in **Problems**, before a run. Keep one of them and
+  run the test again. It does not see two lines for a part of a signal, such as `assign y[0] = …`: look for these yourself, or run the test in Icarus Verilog, too.
+* **A file can hold the text of another file.** This could happen in 0.5.0-rc.9 when you opened another file while Xschem or Magic was being stopped, or while a digital wave was being moved into an
+  analog circuit. NanoMuck then asked about a change by another program. When you pressed **Keep my text** there, look into that file once.
+* **A chip that you built after changing a value without applying it** was built with the old value, and nothing said so. An example is a clock on the page **ASIC flow** without
+  **Apply constraints**. Look at the settings of that build. Build again when they are not what you wanted.
+* **A circuit with a number such as `20k,5`** was calculated with 20k. Write `20.5k` and run it again.
+* **CACE: two kinds of values were shown as passed but never compared.** A value with only a typical target: give it a minimum and a maximum in the data sheet, and do not write `fail: true` for the
+  target. A limit with `fail: false`: take `fail: false` out. Then run CACE again.
+* **Monte Carlo that "passed" without limits, or with samples that are all the same,** says nothing. Set limits, look whether something really varies, and run it again.
+* **Monte Carlo in a project with a circuit file and a drawing** tested the circuit file. To test the drawing, take the netlist out of the settings of the analog simulation and run it again.
+* **Slow wires:** a sentence such as "The repair solved it" could be wrong when something else got worse. When it was your last build, no new build is needed: press Ctrl+Shift+P, choose
+  **Show the timing paths** and read the new sentence. For an older build it cannot be shown. This was read in the source and not tried.
+* **A digital project that was green can now be not green.** 0.5.0-rc.9 looked only at the newest run. NanoMuck now also sees when Verilator and Icarus Verilog, the other simulator, gave different
+  answers for the same files. Look at the run that failed, then run both again.
+* **Results can read "Out of date" once after the update,** because more files are watched now. Run them again. Three changes are not noticed for old results: a file that was renamed or removed,
+  an older copy put over a file, and a file moved in from another drive. When you did one of these, run the check again.
+
+### Tests of your circuit
+
+* **A new test bench, the file that tests your circuit, is made from the pins of your circuit.** Choose **Add files**, then Testbench. When the project has several circuits, choose the
+  **Circuit to test**. The test has the pins, a clock, a reset, waves and a time limit. It fails until you write the first value that you expect. Before, the new file was an empty frame that checked
+  nothing. This was tried in Verilator and in Icarus Verilog.
+* **Look at each line with the word "guessed".** NanoMuck reads from your code whether the reset is active at 0 or at 1. When it is not certain, the test says "guessed". An input is
+  also taken for a clock when the code waits for its edge, such as a data line in `always @(negedge rxd)`, and no word says so: look at each line that begins with `always #`, too.
+* **When the pins cannot be read** (interfaces, arrays), you get the empty frame, and the window says why.
+* **When your project uses no circuit with pins yet, the window names one that is not used,** also one that stands under the test files by mistake, and says how to move it. When the project uses
+  another circuit already, it does not name the unused one: look whether the test is for the right circuit.
+* **Rules for random values that Verilator leaves out are no success any more.** The run reads **Needs review**, with the file, the line and what to write instead. When your code switches this warning off
+  (`lint_off CONSTRAINTIGN`), NanoMuck cannot see it either.
+* **`covergroup` and `##1` get a hint** that says what to write instead. The Verilator of NanoMuck does not know them.
+* **A project can have several tests,** up to 64. F5 runs all of them, one after the other, also when one fails. **Run output** has one line for each test: how it ended, how long it took and what it said.
+  **Run failed tests again** runs only those. A chip build says before it starts when a test has failed. A new test file becomes a test of its own when you leave the tick
+  **Run it as a test of its own** on. For a file that is there already, press Ctrl+Shift+P and choose **Add another test…**.
+* **A test can have options and a random number.** Press Ctrl+Shift+P, choose **Change the test…** and open **More**. With several tests, **Change…** beside a test in **Run output** opens the same window. An option such as `+LEN=20` tells the test something when it runs. The random number can be the same
+  each time, or a new one each time. After a failure the same number is taken again until the test passes. In Icarus Verilog the test has to read the number itself, and the result says so when it does not.
+* **NanoMuck shows which lines no test ever used.** Tick **Measure which lines the test reaches** beside **Simulate**. The list leads to each line, and with several tests there is one list for all.
+  It works with Verilator only. Reached does not mean tested: whether the result is right, your test has to compare.
+* **The parameters of the top module have a form:** **Project settings**, **RTL inputs**. Write another value, for example 16 beside `WIDTH`, and the source stays as it is. Both simulators, the code
+  check, **Check the timing** and the chip build use it, and the result says "With WIDTH 16." Your test has to hand the value on to the circuit. When it does not, the result reads **Needs review** and says
+  which value was really tested. When NanoMuck cannot see the value, for example because the circuit stands in a `generate` block of the test, the result reads **Needs review**, too, and says that. The proof of the top module and the estimate of the gates cannot use the values yet: they do not start and say so.
+  In a project for Tiny Tapeout, wafer.space or ORFS no run starts with such a value: write the value into the source there.
+
+### Digital simulation and messages
+
+* **A missing module is said before the run,** with a similar name ("Did you mean …?") or with the file that has it and a button **Use …**. This holds for a simulation, the code check, the timing
+  check and a build. A proof finds it only while it runs.
+* **When two files have a different text for one package or interface that the run uses,** NanoMuck now asks which one counts, as it did for modules before. Two files with the same text give this
+  question only in Icarus Verilog.
+* **About 30 common messages of Verilator and Icarus Verilog are said in plain words,** with what to do. The words of the tool stand behind "Details: the tool's own words". Repair the first error
+  first: the others can follow from it.
+* **One mistake is one entry.** A wrong width is no longer listed once for each place and each copy of a module.
+* **Two `assign` lines for one signal are named before the run.** The run starts all the same, so read the warning: Verilator does not show this fault in the wave. An output that is set to `z` and
+  read again in the same module gets a warning, too: declare it as `inout`.
+* **A failed test says its own words,** for example "The simulation failed: got 4."
+* **NanoMuck says when the two simulators do not agree.** "Simulate with Icarus Verilog" is now in the search of commands (Ctrl+Shift+P).
+* **When your design has several clocks,** the next step is the clock and reset review, before the first build. A clock that is made inside the design is not counted.
+
+### Proofs
+
+* **A proof without an answer is not a failure any more.** It reads **Not decided** and says how many steps were checked. The next step of your project goes on.
+* **A running proof shows its time and its step.** The files of a proof can be ticked in a list, and earlier proofs show their own result.
+
+### Waves and block diagram
+
+* **A bus can be drawn as a curve:** press `D`, or choose **Draw as** in the menu of the row. The height and the sign can be changed.
+* **The filter finds blocks, too,** and the first view shows the pins of the tested circuit. Buttons can be reached in a low panel.
+* **The hierarchy has a block diagram.** A double click goes into a block, Backspace goes back. Every branch of an `if` or `case` is drawn with its condition. It shows how blocks are connected,
+  not what the code does between them. Of a large level it shows the 40 largest blocks.
+
+### Chip builds
+
+* **NanoMuck asks before a build when a changed value is not applied yet:** **Apply and build**, **Build without them** or **Go back**. It lists each change. The timing check and experiments ask, too.
+* **A chip that is too small is named before the build,** after **Check the timing**, with a button for a size that should be enough, for example **Use 500×500 µm**. When a build fails because the
+  gates do not fit, it says so with numbers and offers a size, too. These sizes are an estimate. One of them was tried in a real build, and the chip was accepted. For a chip with pads, for Tiny Tapeout
+  and for wafer.space, NanoMuck does not check before the build whether the gates fit. For these and for a single block there is no such button. You set the size of a chip with pads in **Chip & pads**.
+  The sentence "large enough for these pads" there is about the pads only, not about the gates.
+* **Stop works during the last checks of a build.** Before, it could take up to an hour. A stopped build is never accepted. When it has a picture already, this says "Layout of a stopped build, not checked".
+  This was tried with one small chip: it stopped after one second while the picture was drawn, and after up to 50 seconds while the files were being copied. It was not tried in a long build.
+* **One word for ending a run: Stop.** When a run is older than a minute, a question says first what runs, and what is kept or lost. **Stop the experiment**
+  and the **Stop** of one run in an experiment do not ask. The Inference lab still says **Cancel** and does not ask. The run is told to end as soon as you press.
+* **Most runs that you start right after the start of the PC wait** until Windows answers, and say so. Stop ends the waiting. **Check the timing** waits without a line in the list. The terminal,
+  Magic and KLayout do not wait: open them again. This was not tried on a PC that really does not answer.
+* **A build that ends before its first step says at the right place why.** A mistake in the pad plan stands at the pads and no longer at the code check. When the memory was full, your code is not
+  blamed.
+* **A timing check is called a timing check** in most places, and no longer an incomplete build.
+* **A new chip size does not make the timing check old.** The check does not read the size.
+
+### Slow wires and timing
+
+* **The timing card names the slowest path** with the names of your design, and says what to do: build, take a slower clock, or put a register in the middle.
+* **A missing clock is named,** with what to do. When your project has a timing file, you get the line to copy: write the right period of this clock into it. When NanoMuck made this file, the
+  line often stands in it already, behind a `#`: write the period there and take the `#` away. When the project has no timing file, the message names the command that makes one. In a chip with pads the
+  message does not name the clock. A reset is no longer offered as the clock. With several clocks, the card says which one is slow. This was not tried with a real chip
+  with two clocks.
+* **Advice for slow wires has a number,** for example **Try a repair margin of 20**, and says that it can help or harm. A slow wire is a wire whose signal changes too slowly. The repair margin says how
+  much stricter the tools repair than the limit asks.
+* **Allow more inputs comes first in two cases, on SKY130 only.** In both, the tools had to share signals with extra gates. Either at least half of the slow wires hang on these gates, or the chip is also too
+  slow and two or more of these gates stand on its slowest path. This advice rests on a few small chips. When your timing file sets the limit, the button is **Open the timing file**.
+* **The comparison with the build before also says what got worse.** A finding about slow wires names two limits: the one that your build asks for, and the one of the gates.
+* **wafer.space:** the page offers the repair for slow wires before the first build (**Switch it on for this project**). Nothing is switched on by itself.
+
+### Analog circuits
+
+* **NMOS and PMOS can be drawn on the sheet,** with width, length and fingers, for SKY130 and GF180MCU. For other processes the buttons are grey and say why.
+* **A sheet with transistors of another process says which process it needs,** and which setting to change.
+* **A field "Temperature"** stands in Analysis settings, from -100 to 250 °C. Run SPICE and Monte Carlo use it. The simulations after the layout and CACE do not.
+* **A limit can be the frequency of a curve,** for example of an oscillator. Let the run hold at least five equal periods, up to its end.
+* **New: Test hot, cold, slow, fast.** One button runs your circuit with its limits in every corner, at three temperatures and at three supply voltages, one after the other, for example 45 runs. A table
+  shows the lowest, typical and highest value of each limit and names the worst case. The test needs at least one limit. Find it with Ctrl+Shift+P and *hot*. This takes time: a small SKY130 circuit needed about 20 seconds for each case on
+  our PC. Other sources than the chosen supply stay as they are.
+* **Common SPICE faults have a place and a next step:** a wire that hangs in the air, an unknown transistor model, and a 5 V transistor at a supply that is too low for it.
+* **Run SPICE no longer asks which circuit you mean** when the test sheet already holds your drawing.
+* **RTL → SPICE can be used again after the project was opened again,** when a simulation had passed.
+* **Monte Carlo on SKY130 with `process` or `combined` now really varies.** It works only at the corner Typical (tt) and only for some transistor sizes, for example width of one finger 1, 3, 5 or 7 µm
+  with length 0.5 or 1 µm, and for most 1.8 V transistors also length 0.15 µm. When a size is not there, the run stops and the message names the transistor. Take `mismatch` or the five corners then.
+* **Monte Carlo is honest and faster.** Without limits it says "measured" and not "passed". It names the circuit that it tests and can test a drawing. Six samples with two SKY130 transistors took
+  104 seconds and not 275.
+* **A long digital wave can be the source of an analog circuit,** up to 256 MB. Before, the limit was 16 MB.
+
+### CACE
+
+* **A table shows each value of the data sheet** with its limit, the lowest, typical and highest value, and the worst case. Press a value to see its cases. The table was tried only with the files of
+  earlier runs, not with a new run of CACE. A run from before this version has no table: run CACE again.
+* **"Not checked" in the table means that CACE did not compare the value.** The run as a whole can still say "Passed" then, so read the table.
+* **A run that misses a limit keeps all its files** and names the value, the limit and the case.
+* **CACE now also reads a drawing with new SKY130 transistors.** Before, it stopped there.
+* **Several cases run at the same time,** eight at most. The log says what limits the number.
+
+### Layout
+
+* **New: Start the layout from the drawing.** While the layout is empty, this button lets Magic make the parts of your drawing in their size, in rows with room between them. What Magic cannot make, for
+  example a source, is named. Your part is to move the parts to their place and to draw all wires. It never writes over a layout that has something in it. It was tried with the real Magic for SKY130 and
+  GF180MCU, not for the IHP processes.
+* **What this start needs:** a layout file and a drawing under **Analog layout & extraction** in Project settings, and pins in the drawing.
+* **What is normal after this start:** a check says that layout and drawing do not match, because the wires are still missing. Some parts also have small faults of the design rules. Repair them while
+  you draw the wires.
+* **The layout check can compare with the drawing itself.** You no longer have to export a netlist file, and the layout settings fill themselves in from the project.
+* **When a layout is not compared with the circuit yet, the next step says so.**
+* **Two different parts must not have the same name.** Magic then gives one of them another name, such as `quarter__0`, and the comparison with the drawing can fail. Give one of the two its own name in
+  Magic. **Start the layout from the drawing** looks for such names and tells you both, but it does not see every case. It says nothing when two of your finished layouts each use a different part
+  with the same name, when the other part lies in a folder of the Linux part, such as `/home/me/cells`, or when the file of the other part is missing. It cannot look into a folder that begins with `~` or `$`. Old layouts can have this fault, too.
+* **When a part lies outside the project, the check stops and names the part.** Put that folder into the project. When the project has a file of the same name, the check names it and asks whether it is
+  the right one: it is only taken when both are the same drawing. When the layout names the part with its whole path, the check goes on and reads the part there, but NanoMuck does not see when that file
+  changes.
+* **A passed check no longer counts when it is not certain any more which file a part comes from.** Then run it again.
+* **An empty layout, or one with only metal,** says that there is nothing to compare yet, and leads to Magic. Place the parts first.
+
+### Pads, memories and finished blocks
+
+* **Memories and finished blocks have a form** in Project settings. Before, you had to type text in a special form (JSON).
+* **A pad plan that was made for another circuit says so,** with **Make a new plan for …** and **Take this plan over**. **Remove chip plan** is there, too. **Put it back** brings the plan
+  back, but only until you close the page or begin a new plan.
+* **The wafer.space page shows which part of your chip reads each input pad.** A finished block that you typed there no longer disappears.
+
+### Your project, your files and the window
+
+* **A file that a run does not read no longer makes most results out of date.** Before, a new timing file could make a proof out of date. A sign-off still looks at every file.
+* **A project inside another project is refused,** and the message names a way out. **Import RTL / FPGA → ASIC** can still take a folder that has a project below it.
+  Copy your Verilog files into a new folder first, without the other project, and import that folder.
+* **What you type while a save is running stays,** except in the process forms (micro and nano): wait there until it is saved. Renaming or deleting a file with unsaved text is one question now. A file
+  that was renamed outside can be opened under its new name.
+* **NanoMuck no longer says that a file was changed outside** when you saved it in its own Xschem or Magic.
+* **Project settings can be closed as soon as "Settings saved." is there.** A new row that is not complete yet is not red at once, and a new chip part takes the process of your project.
+  They also close again when **Build experiments** was open before. Before, they could stay on the screen, and neither Escape nor **Close** helped.
+* **Red messages cover a button only in a very full window now,** and they go when their cause is gone. An empty list of findings says why it is empty.
+* **"Check the code" starts the check.** Before, it only opened the page.
+* **Moving a file to the trash asks once** and says that you can bring it back.
+
+### Setup of the Linux part
+
+* **Opening and saving a file no longer wait for Linux.** When the Linux tools answered slowly, for example on a busy PC, their questions could hold up everything else in the window for half a minute.
+* **A tool that answers too late is no longer called missing.** NanoMuck asks again a few times. Then it says that the tool gave no answer and that Linux may be busy, and offers **Ask again**. Nothing has
+  to be installed then. This was tested with small test programs, not with a Linux that really hangs.
+* **The setup shows its steps** with Done, Running or Waiting, and when it last gave a sign. NanoMuck tells you when the setup has ended, also when you closed its window.
+* **The drive of Windows is checked, too,** also when the Linux part goes to another drive. It needs about 5 GB free, or 2 GB when WSL (the part of Windows that runs Linux) is there already. The Linux
+  part needs at least 20 GB more, better 40 GB. The setup of a customer stopped because the drive of Windows was full. When the Linux part is installed already, this check stops nothing.
+* **Everything that you have to do before Resume setup stands in one list.** A folder that cannot be used is said, with a free one beside it. Nothing is deleted.
+* **This new display was not seen on a fresh PC.** It was tested only with small test programs, not with a real installation. When it says something that does not fit, tell us what stood there.
+
+### After you install it
+
+* **Automatic updates are inside but switched off.** This version looks for nothing. They were never tried with a real update, and neither was the way back after a failed one. You install the next
+  version by hand.
+* **Way back:** 0.5.0-rc.9 refuses a project that uses the temperature field, a frequency limit, a Monte Carlo run of a drawing without a circuit file, several tests, a test that is set to Icarus Verilog,
+  options or a random number of a test, or values for the parameters of the top module. It names the place: take the setting out there. Better, keep a copy of your project from before the update. The sign-off page of 0.5.0-rc.9 does not count runs of this version.
+* **Way back and layouts:** 0.5.0-rc.9 cannot compare a layout with a drawing. It opens such a project, but its layout check needs a netlist file: export one and choose it in the layout settings.
+  This was read in the source and not tried.
+
+### What is still open
+
+* **Some known limits of 0.5.0-rc.9 are still there.** For example: a new timing file for GF180MCU has no limit for slow edges and load, and **Check the timing** is not there for ASAP7. Read the known limits
+  in the notes of 0.5.0-rc.9, too. Not each of them was looked at again.
+
+Chips and digital:
+
+* **"Simulate with Icarus Verilog" runs only the first of several tests.** Every test but the first one can always run in Icarus: set it in the window of this test,
+  behind **More**. The first test does not have this choice.
+* **The build reads less of the newer SystemVerilog than the simulator does.** A line with `inside`, for example, can pass the simulation and stop the build. Write it in the older way.
+* **A line behind `return`, `break` or `disable` counts as reached together with its block,** also when it was skipped. A block that the code can leave early can read "not known".
+* **A stopped build cannot go on.** The next build starts from the beginning. Stop a long build only when you have to.
+* **A chip build begins late on a busy PC.** It asks Linux about 20 small questions first, one after the other. On our PC this took about half a minute, and up to three minutes when the PC was busy. The
+  window says that it waits for Linux.
+* **The size of a chip is advice.** One recorded build failed when the gates used only 61 % of the room, because the tools add gates. Take a larger size when a build says that it is too full.
+* **A larger repair margin can make slow wires worse.** Change one value and build. Then press Ctrl+Shift+P, choose **Show the timing paths** and read the comparison with the build before.
+* **A finished memory of the process works only in a wafer.space chip on GF180MCU,** and so does a block that has only layout files.
+* **The block diagram can be wrong in rare ways of writing Verilog:** it misses an arrow, or it overlooks that the code drives a wire, too.
+* **Proofs still use the solver that is built into Yosys,** not SymbiYosys. For large open-source projects the import can still propose a wrong list of files: compare it with the documents of that
+  project.
+
+Analog and layout:
+
+* **There is no table of the voltages at rest (`.op`) and no sweep of a parameter.** The guide shows a way with the DC transfer sweep.
+* **Test hot, cold, slow, fast changes only the transistors in a corner:** resistors and capacitors of the process stay typical. The simulations after the layout do not have this test.
+* **CACE still makes a folder `gds` in your project.** Run output names it.
+* **A transistor turned by 90 degrees, and transistors of processes other than SKY130 and GF180MCU,** can only be changed in Xschem.
+* **Of the IHP processes, only the chips for Tiny Tapeout (SG13CMOS5L) were built with the real tools for this version.** No chip was built on IHP SG13G2, and no circuits and layouts of either process
+  were tried again.
+
+Window, Linux and setup:
+
+* **Linux can still stop answering.** The cause is not known. NanoMuck asks again by itself, also a tool. When nothing goes on for some minutes, press **Stop**, and close the
+  terminal and every Linux tool with a window of its own (Xschem, Magic, KLayout, GTKWave). Then open **Setup and health**, press **Health**, go to **Restart the Linux environment** and press **Restart the environment**. When this button is grey, the text beside it
+  says what is still open. Else you see first what it stops: press **Run it** to start it. The entry is there when no tool answers.
+* **A panel can open behind an enlarged panel.** Press Escape first.
+* **The setup shows no time that is left and no size of the download.** It loads several gigabytes. Use a connection without a data limit, and switch off sleep.
+* **The help has no pictures and opens over the window.** There is no button yet that makes an Inference lab. The list of materials is short, and the masks of a process are not taken from the mask
+  set.
+* **A shared project can ask for fixed tool versions only when your PC has one of the sets that NanoMuck knows by name.** Each run still keeps its own versions.
+* **The installer is not signed,** so Windows warns before it starts. When Smart App Control or a rule of your school or company blocks it, do not switch the protection off: this version cannot be
+  used on that PC.
+* **Not tried at all:** a second screen with another text size, printing, and a chip that came back from a factory.
+
 ## 0.5.0-rc.9 — 24 December 2026
 
 **Windows 11 x64 release candidate. The installer is UNSIGNED.** It replaces 0.5.0-rc.8 and older versions, installs over them and keeps projects, builds, settings and the Linux environment.

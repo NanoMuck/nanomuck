@@ -358,6 +358,7 @@ class Job(BaseModel):
         "asic_flow",
         "characterization",
         "monte_carlo",
+        "conditions",
         "tapeout_signoff",
         "rtl_lint",
         "digital_verification",
@@ -384,6 +385,10 @@ class Job(BaseModel):
     # parts of the design that it does not have. Each has an "id" and a "text". Left out when
     # there is none, so any other record stays as it was.
     remarks: list[dict[str, str]] = Field(default_factory=list, exclude_if=lambda said: not said)
+    # Which test of the project a simulation ran: its "name", in a project that names its tests, and
+    # what it was given: its random number "seed" and its options "plusargs". Without any of them
+    # (project_tests.record_of) it is left out, so any other record stays as it was.
+    test: dict[str, Any] | None = Field(default=None, exclude_if=lambda value: value is None)
     logs: list[str] = Field(default_factory=list)
     # What a simulation has written into its folder so far; it grows while the test runs.
     writtenBytes: int | None = None
@@ -435,9 +440,15 @@ class EarlierRunList(BaseModel):
 
 class SimulationStartRequest(BaseModel):
     descriptorPath: str
-    engine: Literal["verilator", "iverilog"] = "verilator"
+    # Without them it is the first test, in the simulator that its settings name.
+    engine: Literal["verilator", "iverilog"] | None = None
+    test: str | None = Field(default=None, max_length=60)
+    # The random number of this one run, in place of the one that the settings of the test give.
+    seed: int | None = Field(default=None, ge=1, le=2147483647)
     # The person has read the question before the start (start_checks.start_question).
     anyway: bool = False
+    # Count which lines of the design the test reaches (reached.py).
+    measure: bool = False
 
 
 class AsicFlowStartRequest(BaseModel):
@@ -477,6 +488,7 @@ class FlowAdapterStatus(BaseModel):
     available: bool
     toolAvailable: bool
     pdkAvailable: bool
+    state: Literal["ready", "off", "missing", "other_version", "no_answer"] | None = None
     version: str | None = None
     detail: str
     pdk: str

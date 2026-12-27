@@ -10,12 +10,14 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from nanomuckd.app import app
+from nanomuckd.failures import SYNTAX_HINT
 from nanomuckd.freshness import settings_digest
 from nanomuckd.models import Job
-from nanomuckd.overview import CHECK_HINTS, _result
+from nanomuckd.overview import CHECK_HINTS, _result, simulation_rows
 from nanomuckd.projects import ProjectService
 from nanomuckd.start_checks import start_question
 from nanomuckd.targets.tt_export import ExportError, export_repository
+from nanomuckd.tool_words import MISSING_HINT
 
 
 def _job(root: Path, job_id: str, checks: list[dict], accepted: bool, **extra) -> None:
@@ -153,7 +155,7 @@ def test_failed_simulation_points_at_the_source_line(tmp_path: Path) -> None:
     body = client.get("/api/v1/projects/overview", params={"descriptorPath": path}).json()
     problem = next(item for item in body["problems"] if item["source"] == "simulation")
     assert (problem["file"], problem["line"]) == ("tb/counter_tb.sv", 12)
-    assert problem["message"].startswith("syntax error")
+    assert problem["message"].endswith("just before: syntax error, unexpected endmodule.")
 
 
 def test_a_syntax_error_says_where_the_semicolon_is_probably_missing(tmp_path: Path) -> None:
@@ -173,7 +175,7 @@ def test_a_syntax_error_says_where_the_semicolon_is_probably_missing(tmp_path: P
         return next(item for item in body["problems"] if item["source"] == "simulation")["hint"]
 
     current = {**run, **_today(project, "simulation")}
-    assert hint(current) is None  # line 3 ends with a bracket: it could be complete
+    assert hint(current) == SYNTAX_HINT  # line 3 ends with a bracket: it could be complete
     bench.write_text(bench.read_text(encoding="utf-8").replace("$display(1)", "x = 1"),
                      encoding="utf-8")
     assert hint({**run, **_today(project, "simulation")}) == (
@@ -524,20 +526,20 @@ def test_a_module_in_a_file_that_the_project_does_not_use_can_be_used(
 
     run()
     found = failed()
-    assert "useFile" not in found and found["hint"] is None   # no file holds it: nothing to offer
+    assert "useFile" not in found and found["hint"] == MISSING_HINT   # no file holds it
     (root / "src" / "debounce.sv").write_text("module debounce; endmodule\n", encoding="utf-8")
     found = failed()
     assert found["useFile"] == "src/debounce.sv" and found["file"] == "src/counter.sv"
     assert found["useFor"] == "test"   # only the run asked for it, no source of the design does
     assert found["hint"] == ("The module debounce is in src/debounce.sv, which the project does "
                              "not use yet. Add it and run again.")
-    # The design index says the same about the design itself.
+    # The design index says the same about the design itself, in the same entry.
     counter = root / "src" / "counter.sv"
     counter.write_text(counter.read_text(encoding="utf-8").replace(
         "endmodule", "  debounce u_d ();\nendmodule", 1), encoding="utf-8")
     run()
     body = _overview(client, project["descriptorPath"])
-    design = next(item for item in body["problems"] if item["source"] == "design")
+    [design] = [item for item in body["problems"] if "debounce" in item["message"]]
     assert design["useFile"] == "src/debounce.sv" and design["severity"] == "error"
     assert design["useFor"] == "design"
     assert (failed()["useFile"], failed()["useFor"]) == ("src/debounce.sv", "design")
@@ -1388,3 +1390,66 @@ def test_a_hint_names_only_settings_that_the_panel_has() -> None:
     assert "RUN_POST_GRT_DESIGN_REPAIR" in named
     assert not {name for name in named if f'"{name}"' not in panel}
     assert "only for a test" in CHECK_HINTS["fill_drc"]
+
+
+def test_one_test_gives_the_row_of_before(tmp_path: Path) -> None:
+    """No entry for each test, and the same words. A run of a test that the project has no more, as
+    after a way back to an older version, does not hide the one of before."""
+    client, project = _project(tmp_path, "counter")
+    root, path = Path(project["root"]), project["descriptorPath"]
+
+    def row() -> dict:
+        return next(item for item in _overview(client, path)["results"]
+                    if item["kind"] == "simulation")
+
+    assert row() == {"kind": "simulation", "label": "RTL simulation", "state": "not_run",
+                     "detail": "Not run yet."}
+    projects = ProjectService()
+    opened = projects.open(path)
+    good = {"stage": "complete", "benchId": "counter_tb", "commands": [["verilator"], ["sim"]],
+            "logs": ["$ verilator", "$ sim", "PASS: 3 checks"],
+            "settingsDigest": settings_digest(opened.descriptor, "simulation"),
+            "inputFingerprint": projects.input_fingerprint(opened)}
+    _record(root, "sim-1", "simulation", "succeeded", "2026-12-01T00:00:00Z", **good)
+    one = row()
+    assert (one["state"], one["job"], one["checked"]) == ("passed", "sim-1", True)
+    assert "parts" not in one and one["detail"].startswith("RTL simulation passed.")
+    _record(root, "sim-2", "simulation", "failed", "2026-12-02T00:00:00Z",
+            **good | {"test": {"name": "Reset"}, "settingsDigest": "of another test"})
+    assert row() == one
+    seen = _overview(client, path)
+    assert all(item.get("job") != "sim-2" for item in seen["problems"])
+    assert (seen["guide"][2]["status"], seen["guide"][2]["evidence"]) == ("done", "sim-1")
+    [only] = simulation_rows(opened, [json.loads((root / ".wafersmith/runs/sim-1/job.json")
+                                                 .read_text(encoding="utf-8"))],
+                             projects.input_fingerprint(opened))
+    assert (only["label"], only["state"], only["job"]) == ("counter_tb", "passed",
+                                                               "sim-1")
+
+
+def test_a_failed_build_leads_to_the_line_that_the_tool_named(tmp_path: Path) -> None:
+    client, project = _project(tmp_path, "counter")
+    root, path = Path(project["root"]), project["descriptorPath"]
+    projects = ProjectService()
+    opened = projects.open(path)
+    now = {"settingsDigest": settings_digest(opened.descriptor, "asic_flow"),
+           "inputFingerprint": projects.input_fingerprint(opened), "stage": "lint"}
+    place = {"message": "src/counter.sv, line 12: The Verilog text has a mistake here.",
+             "file": "src/counter.sv", "line": 12}
+
+    def row(job_id: str) -> dict:
+        return next(one for one in _overview(client, path)["problems"]
+                    if one["source"] == "build" and one.get("job") == job_id)
+
+    _record(root, "asic-1", "asic_flow", "failed", "2026-12-01T00:00:00Z", **now,
+            error=place["message"], errorDetails=place)
+    one = row("asic-1")
+    assert (one["action"], one["file"], one["line"]) == ("open.file", "src/counter.sv", 12)
+    # The settings or the command that it names come first, and without either it is the steps.
+    _record(root, "asic-2", "asic_flow", "failed", "2026-12-02T00:00:00Z", **now, error="No Magic.",
+            errorDetails=place | {"action": "tools.readiness"})
+    assert row("asic-2")["action"] == "tools.readiness" and "file" not in row("asic-2")
+    _record(root, "asic-3", "asic_flow", "failed", "2026-12-03T00:00:00Z", **now, error="No Magic.")
+    assert row("asic-3")["action"] == "run.steps"
+    # What an earlier build named can stand in another line by now.
+    assert row("asic-1")["action"] == "run.steps" and "file" not in row("asic-1")

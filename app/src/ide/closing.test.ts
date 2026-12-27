@@ -80,6 +80,19 @@ describe("the question about what runs", () => {
     expect(runLines(Array.from({ length: 8 }, () => build), NOW)).toHaveLength(6);
     expect(runLines(Array.from({ length: 8 }, () => build), NOW).at(-1)).toBe("And 3 more");
   });
+  it("puts the time behind a sentence that has a full stop, without the full stop in the middle", () => {
+    expect(runLines([{ kind: "job", id: "t", summary: "The tests of Demo are running.", startedAt: build.startedAt }], NOW)).toEqual(["The tests of Demo are running, 22 min so far"]);
+    expect(runLines([{ kind: "job", id: "t", summary: "The tests of Demo are running." }], NOW)).toEqual(["The tests of Demo are running."]);
+  });
+  it("does not call a run running that only waits for Linux to start", () => {
+    const starting: RunningWork = { kind: "job", id: "start-1", summary: "alpha: RTL simulation is starting" }, chip = { ...starting, id: "start-2", summary: "alpha: chip build is starting" };
+    const asked = runQuestion([starting])!;
+    expect(asked).toMatchObject({ yes: "finish", other: "stop", question: { title: "A run is just starting", list: ["alpha: RTL simulation is starting"], yes: "Continue in the background", other: "Stop the run and close", danger: "other" } });
+    expect(asked.question.message).toBe("Nothing has run yet: NanoMuck still asks Linux for the tools. In the background it waits for the answer, also when that takes long, and then does the run.");
+    expect(runQuestion([starting, chip])!.question).toMatchObject({ title: "A chip build is just starting", other: "Stop the build and close" });
+    for (const other of [{ ...starting, id: "sim-1", summary: "alpha: RTL simulation is running" }, build]) expect(runQuestion([starting, other])!.question.title).toMatch(/ is running$/);
+    expect(runQuestion([starting], true)!.question).toMatchObject({ title: "A run is just starting", message: "Closing the window stops the run.", yes: "Stop the run and close" });
+  });
   it("uses the word that fits, and offers no background when the service ends with the window", () => {
     expect(runQuestion([build])!.question.message).toMatch(/^Stop the build, or let it continue in the background\?/);
     expect(runQuestion([{ kind: "job", id: "sim-1", summary: "alpha: simulation is running" }])!.question.other).toBe("Stop the run and close");
@@ -89,6 +102,8 @@ describe("the question about what runs", () => {
   it("cannot stop an installation, and says when nobody knows; a tool and a terminal do not count here", () => {
     expect(runQuestion([{ kind: "toolchain_install", id: "t", summary: "Installing the tools" }])).toMatchObject({ yes: "finish", question: { yes: "Close" } });
     expect(runQuestion([{ kind: "toolchain_install", id: "t", summary: "Installing the tools" }])!.other).toBeUndefined();
+    expect(runQuestion([{ kind: "toolchain_install", id: "t", summary: "Installing the tools" }])!.question.message).toBe("It finishes this in the background and then ends.");
+    expect(runQuestion([{ kind: "toolchain_install", id: "t", summary: "Installing the tools" }], true)!.question.message).toBe("Closing the window stops this. You can go on with it at the next start.");
     expect(runQuestion([{ kind: "unknown", id: "u", summary: "" }])!.question.title).toBe("Something may still run");
     expect(runQuestion([{ kind: "native_tool", id: "n", summary: "" }, { kind: "terminal", id: "x", summary: "" }])).toBeNull();
   });

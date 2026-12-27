@@ -2,6 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { projectMenu, type CommandState } from "../ide/commands";
 import { stageMarks, type StageEvidence } from "../ide/stages";
 import { menuEntries } from "./appMenuEntries";
 import { TopBar, type TopBarProps } from "./TopBar";
@@ -31,6 +32,22 @@ it("is the banner of the window, with one navigation named Stages that holds the
   const nav = host.querySelector('nav[aria-label="Stages"]')!;
   expect([...nav.querySelectorAll("button")].map(button => button.getAttribute("aria-label"))).toEqual(["Write", "Simulate, not run", "Build, not run", "Review"]);
   expect([...nav.querySelectorAll("button")].map(button => button.getAttribute("aria-keyshortcuts"))).toEqual(["Alt+1", "Alt+2", "Alt+3", "Alt+4"]);
+});
+
+it("the checks of the installed program find a name only when the project is open", async () => {
+  // @ts-ignore no types of Node in the window's program
+  const { readFileSync } = await import("node:fs");
+  const name = async (patch: Partial<TopBarProps>, query: string) => (await mount(<TopBar {...props(patch)} />)).querySelector(query)?.textContent ?? "";
+  for (const script of ["gui", "evidence"]) {
+    const asked = /async function openProjectName\(\) \{[\s\S]*?locator\('([^']+)'\)/.exec(readFileSync(`../scripts/smoke-installed-${script}.mjs`, "utf8"))![1]!;
+    expect(await name({}, asked)).toBe("Counter");
+    expect(await name({ project: null, opening: "Counter" }, asked)).toBe("");
+    expect(await name({ project: null }, asked)).toBe("No project open");
+  }
+  // The browser tests wait for the name in the whole button.
+  expect(await name({ project: null, opening: "Counter" }, '[data-testid="project-switcher"]')).toBe("");
+  expect(await name({ project: null, opening: "Counter" }, '[data-testid="project-opening"]')).toBe("Opening Counter\u2026");
+  expect(await name({ project: { name: "Opening doors", dirty: false } }, '[data-testid="project-switcher"]')).toBe("Opening doors");
 });
 
 it("marks the current stage with aria-current=step, and only that one", async () => {
@@ -121,6 +138,13 @@ it("the menu button opens the registry's menu: File, View and Help, with the cur
   expect(run).toHaveBeenCalledWith("stage.simulate");
 });
 
+it("the menu of the project has its heading above the projects that were open last", async () => {
+  const recent = ["One", "Two"].map(name => ({ path: `C:/p/${name}.nanomuck`, name, folder: "C:/p" }));
+  const host = await mount(<TopBar {...props({ projectMenu: menuEntries(projectMenu({ project: true, recent } as unknown as CommandState), vi.fn()) })} />);
+  await click(host.querySelector('[data-testid="project-switcher"]'));
+  expect([...document.querySelector('[role="menu"]')!.children].slice(0, 5).map(item => item.getAttribute("role") === "separator" ? "-" : item.textContent)).toEqual(["Recent projects", "One, C:/p", "Two, C:/p", "-", expect.stringMatching(/^New project/)]);
+});
+
 it("search is named Find an action and shows its shortcut; the gear is named Settings", async () => {
   const onSearch = vi.fn(); const onSettings = vi.fn();
   const host = await mount(<TopBar {...props({ onSearch, onSettings })} />);
@@ -133,4 +157,11 @@ it("search is named Find an action and shows its shortcut; the gear is named Set
   expect(gear).toBeDefined();
   await click(gear);
   expect(onSettings).toHaveBeenCalledTimes(1);
+});
+
+it("says which project is being opened, and only without one that no project is open", async () => {
+  const name = (host: Element) => host.querySelector(".project-name")!.textContent;
+  expect(name(await mount(<TopBar {...props({ project: null, opening: "Many Core" })} />))).toBe("Opening Many Core…");
+  expect(name(await mount(<TopBar {...props({ project: null })} />))).toBe("No project open");
+  expect(name(await mount(<TopBar {...props({ opening: "Many Core" })} />))).toBe("Counter");
 });

@@ -140,6 +140,10 @@ export const KEYMAP = {
   "rows.rename": [{ key: "F2" }],
   "rows.group": [{ key: "g", ctrl: true }],
   "rows.expand": [{ key: "e" }],
+  "rows.curve": [{ key: "d" }],
+  "rows.curveSigned": [{ key: "d", shift: true }],
+  "rows.higher": [{ key: "h" }],
+  "rows.lower": [{ key: "h", shift: true }],
   "view.measure": [{ key: "k" }],
   // W5a: the analog features (commands/analog.ts); the modes never share a command, so a key may mean two things.
   "analog.fit": [{ key: "f" }],

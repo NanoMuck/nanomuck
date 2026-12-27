@@ -1,10 +1,11 @@
 import { PARAMETER_GROUPS } from "../components/KeyParameters";
 import { describe, expect, it } from "vitest";
 import { COMMANDS } from "./commands";
-import { CHECK_FIXES, fixesFor, recheckResult } from "./problemFixes";
+import { CHECK_FIXES, fixesFor, recheckResult, sizeFix } from "./problemFixes";
 
 const pipeline = Object.values(import.meta.glob("../../../daemon/nanomuckd/pipeline.py", { query: "?raw", import: "default", eager: true }))[0] as string;
 const constraints = Object.values(import.meta.glob("../../../daemon/nanomuckd/constraints.py", { query: "?raw", import: "default", eager: true }))[0] as string;
+const size = Object.values(import.meta.glob("../../../daemon/nanomuckd/chip_size.py", { query: "?raw", import: "default", eager: true }))[0] as string;
 const panel = Object.values(import.meta.glob("../components/ProjectSettingsPanel.tsx", { query: "?raw", import: "default", eager: true }))[0] as string;
 const problem = (check: string, more = {}) => ({ check, job: "asic-1", severity: "warning" as const, scope: "current" as const, ...more });
 const labels = (...args: Parameters<typeof fixesFor>) => fixesFor(...args).map(fix => fix.label);
@@ -43,6 +44,7 @@ describe("the fixes of a problem", () => {
     expect(fixesFor(wrong, false)).toEqual([
       { kind: "use-top", at: "simulation.top", name: "small_cpu_tb", label: "Use small_cpu_tb as top", title: "Writes small_cpu_tb into the project settings as the top module of the simulation. Nothing runs." },
       expect.objectContaining({ kind: "use-top", name: "reset_check" })]);
+    expect(fixesFor({ ...wrong, useTop: { at: "simulation.moreTests.1.top", names: ["reset_tb"] } }, false)[0]!.title).toBe("Writes reset_tb into the project settings as the top module of the test. Nothing runs.");
     expect(fixesFor({ ...wrong, severity: "info" }, false)).toEqual([]); // of an older state of the project
   });
   it("says for a data file and for a folder to which list it goes", () => {
@@ -93,6 +95,38 @@ describe("the fixes of a problem", () => {
     expect(fixesFor(stopped, true)).toMatchObject([{ kind: "command", command: "tools.chip", label: "Open Chip & pads" }]);
     expect(fixesFor({ ...stopped, severity: "info", scope: "historical" }, true)).toEqual([]);
     expect(fixesFor({ ...stopped, action: "run.steps" }, true)).toEqual([]);
+  });
+  it("opens Setup and health for a build that the tools of this PC have stopped", () => {
+    const stopped = { severity: "error", scope: "current", job: "asic-1", action: "tools.readiness", message: "Yosys is not installed in the runtime. Run setup (Setup and health), then build again." } as const;
+    // A tool can also be there and give no answer, so the button does not say that one is missing.
+    expect(fixesFor(stopped, true)).toEqual([{ kind: "command", command: "tools.readiness", label: "Open Setup and health", title: "Shows what is ready on this PC and what is not. Set that up there, then build again." }]);
+    expect(COMMANDS.some(command => command.id === "tools.readiness")).toBe(true);
+    expect(fixesFor({ ...stopped, severity: "info", scope: "historical" }, true)).toEqual([]);
+    expect(fixesFor({ severity: "error", action: "tools.readiness", message: "The runtime does not answer." }, true)).toEqual([]); // the setup itself, no build
+  });
+  it("opens the size of the chip, the tile or the slot for a build whose gates found no place", () => {
+    const full = { severity: "error", scope: "current", job: "asic-1", message: "The design is too full for the chip area: not all gates could be placed." } as const;
+    const place = /^WHERE = "(.+)"$/m.exec(size)![1]!, fixes = (more: object) => fixesFor({ ...full, ...more }, false);
+    expect(fixes({ action: "settings.asic", hint: `Give the chip more area: ${place}, width and height.` })).toMatchObject([{ kind: "settings", section: "asic", field: "asic.dieArea", label: "Open the size of the chip" }]);
+    expect(fixes({ action: "tools.tinytapeout", hint: "A tile has a fixed size." })).toMatchObject([{ kind: "command", command: "tools.tinytapeout", label: "Open Tiny Tapeout" }]);
+    expect(fixes({ action: "tools.waferspace", hint: "A slot has a fixed size." })).toMatchObject([{ kind: "command", command: "tools.waferspace", label: "Open wafer.space settings" }]);
+    expect(COMMANDS.map(command => command.id)).toEqual(expect.arrayContaining(["tools.tinytapeout", "tools.waferspace"]));
+    // One press is better than a page of settings, when the service knows the size.
+    expect(fixes({ action: "settings.asic", useSize: [140, 140] })).toMatchObject([{ kind: "size", size: [140, 140], label: "Use 140×140 µm" }]);
+    for (const action of ["settings.asic", "tools.tinytapeout", "tools.waferspace"]) {
+      expect(fixes({ action, severity: "info", scope: "historical" }), action).toEqual([]); // of an earlier build
+      expect(fixes({ action, job: undefined }), action).toEqual([]); // a finding about the settings, not about a build
+    }
+  });
+  it("opens the variable that fixes the room, where another width and height would change nothing", () => {
+    const names = /^FRAMES = \("(\w+)", "(\w+)"\)/m.exec(size)!.slice(1);
+    expect(names).toHaveLength(2);
+    for (const name of names) {
+      const hint = `The setting ${name} of this build fixes the room, so another width and height change nothing.`;
+      expect(sizeFix(hint), name).toMatchObject({ kind: "settings", section: "asic", field: "asic.overrides", label: "Open the build settings" });
+      expect(fixesFor({ severity: "error", scope: "current", job: "asic-1", action: "settings.asic", hint }, false)).toEqual([sizeFix(hint)]);
+    }
+    expect(size).toContain('f"The setting {own} of this build fixes the room, so another width and height "');
   });
   it("names the field of the clock, not only its section", () => {
     const [clock] = fixesFor(problem("setup"), false), [frame] = fixesFor(problem("constraints"), true);

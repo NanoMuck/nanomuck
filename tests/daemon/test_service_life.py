@@ -22,9 +22,11 @@ from nanomuckd.events import EventHub
 from nanomuckd.flows import FlowFailed
 from nanomuckd.jobs import FlowJobManager, JobManager
 from nanomuckd.pipeline_runs import PipelineManager
+from nanomuckd.tests_run import ListManager
 from nanomuckd.updates.activity import ActivityMonitor, Reason, manager_sources
 from pipeline_fixtures import CLASSIC_STAGES, new_project
 from test_service_start import free_port, start_service, stop_tree
+from test_tests_row import NAMES, ThreeTests
 
 GONE = 0xFFFFFFF0                       # no process of Windows has a number like this
 
@@ -395,14 +397,16 @@ class Real(World):
         self.tool, events = SlowTool(available=available), EventHub()
         self.simulations = JobManager(self.tool, events, projects)
         self.builds = FlowJobManager(self.tool, events, projects, CLASSIC_STAGES)
+        self.lists = ListManager(self.simulations, events, projects)
         self.pipelines = PipelineManager(projects, events, self.simulations,
                                          {"librelane": self.builds},
-                                         SimpleNamespace(get=lambda _id: self.tool))
+                                         SimpleNamespace(get=lambda _id: self.tool), self.lists)
         managers = (self.simulations, self.builds)
         self.life._monitor = ActivityMonitor(manager_sources(
-            job_managers=lambda: managers, pipelines=self.pipelines))
+            job_managers=lambda: managers, pipelines=self.pipelines, test_lists=self.lists))
         self.life._stop_work = lambda: service_life.stop_all(
-            pipelines=self.pipelines, experiments=Runs([]), managers=lambda: managers)
+            pipelines=self.pipelines, experiments=Runs([]), managers=lambda: managers,
+            test_lists=self.lists)
 
     def hang(self) -> list[int]:
         """Linux gives no answer any more, until the question is ended. Says how often it was."""
@@ -512,6 +516,71 @@ async def test_a_stop_reaches_a_pipeline_that_is_still_asking_the_tools(
     assert not world.simulations._jobs and not world.builds._jobs, "nothing was begun any more"
     await asyncio.sleep(0.8)
     assert world.ended == 1
+
+
+# ---------------------------------------------------------------------- a list of several tests
+
+
+class Several(Real):
+    """A project with three tests. ``between`` is called when the first of them has ended and the
+    second has not begun: no job is there then."""
+
+    def __init__(self, folder: Path, between) -> None:
+        super().__init__(folder)
+        self.project = ThreeTests(folder).project
+        self.tool.answer.set()
+        wait, self.paused = self.simulations.wait, 0
+
+        async def ended(job_id: str):
+            job = await wait(job_id)
+            if not self.paused:
+                self.paused += 1
+                assert not self.simulations.active() and not self.simulations._starting
+                await between(self)
+            return job
+
+        self.simulations.wait = ended
+
+
+async def test_a_pause_between_two_tests_is_not_the_end(tmp_path) -> None:
+    async def between(world: Several) -> None:
+        [seen] = world.life.holds()
+        assert (seen.kind, seen.id, seen.summary) == (
+            "job", started["id"], "The tests of Several are running")
+        assert await world.life.end(world.shell, "finish") == "finishing"
+
+    world = Several(tmp_path, between)
+    started = await world.lists.start(world.project)
+    record = await world.lists.wait(started["id"])
+    assert world.paused and record["status"] == "done", record
+    assert [how for _job, how in world.tool.ran] == ["to its end"] * 3 and world.ended == 0
+    await world.look(service_life.LOOKS)
+    assert world.ended == 1
+
+
+async def test_a_stop_ends_a_list_before_its_run() -> None:
+    order: list[str] = []
+    lists, tests = Runs(order, "tl-1"), Jobs(order, "sim-1", kind="simulation")
+    await service_life.stop_all(pipelines=Runs(order, "run-1"), experiments=Runs(order),
+                                managers=lambda: [tests], test_lists=lists)
+    assert order == ["tl-1", "run-1", "sim-1"]
+
+
+async def test_a_stop_between_two_tests_of_a_pipeline_starts_nothing_more(tmp_path) -> None:
+    async def between(world: Several) -> None:
+        stopping.append(asyncio.create_task(world.life._stop_work()))
+        while not world.lists._at_work[world.project.root].cancel.is_set():
+            await asyncio.sleep(0)
+
+    stopping: list[asyncio.Task] = []
+    world = Several(tmp_path, between)
+    run = await world.pipelines.start(world.project)
+    done = await world.pipelines.wait(run["id"])
+    await asyncio.wait_for(stopping[0], 5)
+    assert (done["status"], done["error"]) == ("cancelled", "Cancelled.")
+    assert [test["name"] for test in done["tests"] if test["jobId"]] == [NAMES[0]]
+    assert len(world.simulations._jobs) == 1 and not world.builds._jobs
+    assert not world.lists.live_ids() and not world.pipelines.live_ids()
 
 
 # --------------------------------------------------------------------------------- the two routes

@@ -455,7 +455,7 @@ export function InferenceLab({ project, revision, beforeAction, onProjectChanged
 
   const runStep = (key: StepKey) => run(key, async signal => {
     await beforeAction?.();
-    if (key === "asic" && onBuild) { onBuild(); setNotice({ tone: "info", text: "The ASIC build was started in the ASIC flow panel. Refresh here when it ends." }); return; }
+    if (key === "asic" && onBuild) { onBuild(); setNotice({ tone: "info", text: "The build is started from the ASIC flow panel. If a question is open, answer it first. Refresh here when the build has ended." }); return; }
     await stepJob(key, signal);
   });
   /** Runs the steps in order and stops at the first one that does not succeed. */

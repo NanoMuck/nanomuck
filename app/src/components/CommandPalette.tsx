@@ -93,6 +93,7 @@ export function CommandPalette({ commands, onClose }: { commands: IdeCommand[]; 
   useEffect(() => { setChosenId(results[0]?.id ?? null); setRefusedId(null); if (list.current) list.current.scrollTop = 0; }, [query]);
   const refused = results.find((command) => command.id === refusedId && command.enabled === false);
   const setUp = refused?.reason === REASON.tool ? commands.find((command) => command.id === "tools.runtime" && command.enabled !== false) : undefined;
+  const chipBuild = refused?.reason === REASON.asic ? commands.find((command) => command.id === "project.chip-build" && command.enabled !== false) : undefined;
   const execute = (command: IdeCommand | undefined) => {
     if (!command) return;
     if (command.enabled === false) { setChosenId(command.id); setRefusedId(command.id); input.current?.focus(); return; }
@@ -112,6 +113,7 @@ export function CommandPalette({ commands, onClose }: { commands: IdeCommand[]; 
       <div className="palette-refused">
         <p role="status">{!refused ? "" : refused.reason ? `Cannot run now: ${refused.reason}` : "Cannot run now."}</p>
         {setUp && <Button onClick={() => execute(setUp)}>Set up tools</Button>}
+        {chipBuild && <Button onClick={() => execute(chipBuild)}>Set up the chip build</Button>}
       </div>
       <ul ref={list} id={listId} role="listbox" aria-label="Matching actions">
         {results.map((command, position) => <li key={command.id} id={optionId(position)} role="option" aria-selected={position === index}

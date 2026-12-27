@@ -20,6 +20,8 @@ export type CoreAction =
   | { type: "rows/move"; keys: string[]; delta: -1 | 1 }
   | { type: "rows/radix"; keys: string[]; radix: Radix | undefined }
   | { type: "rows/color"; keys: string[]; color: number | undefined }
+  /** Buses as a curve (`null`: as numbers again); what is left out stays as it is. */
+  | { type: "rows/curve"; keys: string[]; curve?: "steps" | "line" | null; signed?: boolean; height?: number }
   | { type: "rows/names"; key: string; names: Record<string, string> | undefined }
   | { type: "rows/replace"; rows: ViewRow[]; record?: boolean }
   | { type: "select"; keys: string[]; anchor?: string | null }

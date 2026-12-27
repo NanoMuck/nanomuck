@@ -1,5 +1,6 @@
 import { LAYOUT_RUNS } from "./layoutRuns";
 import { formatWhen, whenTitle } from "./dates";
+import type { Job } from "../types";
 /** The exact instant the service's run names end with: "11 Oct 2026, 07:30:00 UTC". `whenTitle` writes "5 Oct". */
 const UTC_STAMP = /\b\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}, \d{2}:\d{2}:\d{2} UTC\b/;
 /** A run's name for a list: that instant in the one date form ("11 Oct 13:00"). Keep the full name for the tooltip.
@@ -23,12 +24,13 @@ export function outputFolder(path: string): string {
   return path.replace(/\\/g, "/").replace(/^(\.wafersmith\/runs\/[^/]+|live)\//, "").replace(/^design\/runs\/[^/]+\//, "")
     .split("/").slice(0, -1).join("/");
 }
-const KINDS: Record<string, string> = { simulation: "RTL simulation", asic_flow: "ASIC build", analog_simulation: "SPICE simulation", layout_verification: LAYOUT_RUNS.verification.name, rtl_lint: "RTL lint", digital_verification: "Digital verification", characterization: "CACE characterization", monte_carlo: "Monte Carlo", rc_transient: LAYOUT_RUNS.rc.name, post_layout_simulation: LAYOUT_RUNS.transient.name, tapeout_signoff: "Target checks", microfabrication: "Exploratory mask review export" };
+const KINDS: Record<string, string> = { simulation: "RTL simulation", asic_flow: "ASIC build", analog_simulation: "SPICE simulation", layout_verification: LAYOUT_RUNS.verification.name, rtl_lint: "RTL lint", digital_verification: "Digital verification", characterization: "CACE characterization", monte_carlo: "Monte Carlo", conditions: "Test hot, cold, slow, fast", rc_transient: LAYOUT_RUNS.rc.name, post_layout_simulation: LAYOUT_RUNS.transient.name, tapeout_signoff: "Target checks", microfabrication: "Exploratory mask review export" };
 /** The digital checks of one kind, by the start of their run's id: the names of their cards too (`run_names.py` has the same four). */
 export const CHECK_NAMES = { formal: "Formal checks", equivalence: "Reference equivalence", cdc: "Clock / reset review", constraints: "Draft constraints" } as const;
 const kindName = (kind: string, id?: string) => (kind === "digital_verification" && CHECK_NAMES[(id ?? "").split("-")[0] as keyof typeof CHECK_NAMES]) || (KINDS[kind] ?? kind.replaceAll("_", " "));
 const ANALYSES: Record<string, string> = { ac: "AC", dc: "DC", transient: "Transient", op: "Operating point" };
-type Recorded = { id?: string; kind: string; benchId?: string | null; runOptions?: object | null; artifacts?: readonly { name: string }[] };
+type Tested = { /** The test of a simulation; it has a name in a project that names its tests. */ test?: Job["test"] };
+type Recorded = Tested & { id?: string; kind: string; benchId?: string | null; runOptions?: object | null; artifacts?: readonly { name: string }[] };
 const recorded = (run: Recorded, name: "analysis" | "circuit" | "corner"): string | null => {
   const value = (run.runOptions as Record<string, unknown> | null | undefined)?.[name];
   return typeof value === "string" && value ? value : null;
@@ -38,13 +40,16 @@ export const runAnalysis = (run: Recorded): string | null => recorded(run, "anal
 /** What a run was: "AC, circuit.cir, ss" for a circuit, as far as it is recorded, else its kind. */
 export function runWhat(run: Recorded): string {
   const analysis = runAnalysis(run);
+  if (run.test?.name) return ofTest(run, kindName(run.kind, run.id));
   return [ANALYSES[analysis ?? ""] ?? kindName(run.kind, run.id), recorded(run, "circuit") ?? run.benchId?.split(/[\\/]/).at(-1), recorded(run, "corner")].filter(Boolean).join(", ");
 }
+/** A run with its test, as the service names it: "RTL simulation / Reset". */
+const ofTest = ({ test }: Tested, label: string) => test?.name ? `${label} / ${test.name.slice(0, 40)}` : label;
 /** Display metadata never replaces the stable run ID used by APIs or artifact paths. */
-export function runName(run: { id?: string; runName?: string | null; projectName?: string; kind: string; createdAt?: string; label?: string }): string {
+export function runName(run: Tested & { id?: string; runName?: string | null; projectName?: string; kind: string; createdAt?: string; label?: string }): string {
   if (run.runName?.trim()) return run.runName;
   const stamp = formatWhen(run.createdAt) || "Undated run";
-  return `${run.projectName ?? "Project"} · ${run.label ?? kindName(run.kind, run.id)} · ${stamp}`;
+  return `${run.projectName ?? "Project"} · ${run.label ?? ofTest(run, kindName(run.kind, run.id))} · ${stamp}`;
 }
 /** What the service writes between the project's name and the date of a run it named itself ("ASIC build / alu"), and that date.
  * Null for a name that a person gave. */

@@ -16,6 +16,7 @@ from nanomuckd.blocks import check_sources, frame_notes, missing_files
 from nanomuckd.failures import first_error, parse_diagnostics, with_syntax_hint
 from nanomuckd.hdl import beside_folders, compiler_options
 from nanomuckd.models import JobArtifact
+from nanomuckd.module_parameters import flags, values
 from nanomuckd.start_checks import DESIGN, before_start
 
 # Verilator's warnings about every pin of an empty frame, whatever the design does with it.
@@ -45,6 +46,7 @@ class RtlLintAdapter(VerilatorAdapter):
             raise failed("Nothing was started", wrong)
         command = ["verilator", "--lint-only", "--timing", "-Wall", "-Wno-fatal",
                    "--top-module", design["top"],
+                   *flags(values(project.descriptor), "verilator", design["top"]),
                    *compiler_options(design, beside_folders(project, self.projects,
                                                             sources.files)),
                    *(p.relative_to(root).as_posix() for p in paths)]

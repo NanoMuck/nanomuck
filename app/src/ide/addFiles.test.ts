@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectInfo } from "../types";
-import { NEW_FILE_TYPES, folderFor, isListed, kindOfFile, moduleIn, moduleNameProblem, newFilePath, newFileText, newTop, readText, rowState, withFiles, withUsedFile, type PickedRow } from "./addFiles";
+import { NEW_FILE_TYPES, addedWords, folderFor, isListed, kindOfFile, leftOut, moduleIn, moduleNameProblem, newFilePath, newFileText, newTop, ownTests, readText, rowState, withFiles, withUsedFile, type PickedRow } from "./addFiles";
 
 type Descriptor = ProjectInfo["descriptor"];
 const empty: Descriptor = { schemaVersion: 1, name: "demo" };
@@ -137,6 +137,43 @@ describe("adding files from the Explorer", () => {
     expect(next.simulation).toEqual({ engine: "verilator", top: "adder_tb", trace: true });
     expect(withFiles(empty, [{ path: "tb/adder_tb.sv", kind: "testbench", text: "module adder_tb; endmodule" }])).toBeNull();
   });
+  describe("a new test file beside a test", () => {
+    const tested: Descriptor = { ...design, design: { ...design.design!, testbenches: ["tb/counter_tb.sv"] }, simulation: { engine: "icarus", top: "counter_tb", trace: false } };
+    const bench = (name: string, ports = "", inside = "counter") => ({ path: `tb/${name}.sv`, kind: "testbench" as const, text: `// A test for counter.\nmodule ${name}${ports};\n  ${inside} dut (.clk(clk));\nendmodule\n` });
+    const own = (file: ReturnType<typeof bench>) => ({ ...file, own: true as const });
+    it("becomes a test of its own when that was said, and the test that was there stays as it is", () => {
+      const file = bench("my_test"), next = withFiles(tested, [own(file)])!;
+      expect(ownTests(tested, [file])).toEqual([{ path: "tb/my_test.sv", top: "my_test" }]);
+      expect(next).toEqual({ ...tested, design: { ...tested.design!, testbenches: ["tb/counter_tb.sv", "tb/my_test.sv"] },
+        simulation: { ...tested.simulation!, files: ["tb/counter_tb.sv"], moreTests: [{ name: "my_test", top: "my_test", files: ["tb/my_test.sv"] }] } });
+      expect(withFiles(tested, [file])!.simulation).toEqual(tested.simulation); // not said
+      const two = withFiles(next, [own(bench("a_tb")), own({ ...bench("MY_TEST"), path: "tb/again.sv" })])!;
+      expect(two.simulation!.moreTests!.map(test => [test.name, test.top])).toEqual([["my_test", "my_test"], ["a_tb", "a_tb"], ["MY_TEST 2", "MY_TEST"]]);
+      expect(withFiles(empty, [own(file)])).toBeNull();
+    });
+    it("does not when it is a model with ports, a file that the project has, or the first test", () => {
+      expect(ownTests(tested, [bench("flash_model", " (input clk)")])).toEqual([]);
+      expect(withFiles(tested, [own(bench("flash_model", " (input clk)"))])!.simulation).toEqual(tested.simulation);
+      expect(ownTests(tested, [{ ...bench("counter_tb"), path: "./tb/counter_tb.sv" }])).toEqual([]);
+      expect(ownTests(tested, [{ path: "rtl/check.sv", kind: "rtl", text: bench("check").text }])).toEqual([]);
+      expect(ownTests({ ...tested, simulation: undefined }, [bench("my_test")])).toEqual([]);
+      const full = { ...tested, simulation: { ...tested.simulation!, moreTests: Array.from({ length: 62 }, (_, n) => ({ name: `T${n}`, top: "t" })) } };
+      expect(ownTests(full, [bench("a_tb"), bench("b_tb")]).map(test => test.top)).toEqual(["a_tb"]); // 64 is the limit
+    });
+    it("an own circuit with its own test leaves one test in the starter, and in a project with several tests all of them stay", () => {
+      const starter: Descriptor = { ...tested, simulation: { ...tested.simulation!, engine: "verilator" }, design: { ...tested.design!, sources: ["src/counter.sv"] } };
+      const files = [{ path: "src/cpu.v", kind: "verilog" as const, text: "module cpu (input clk);\nendmodule\n" }, bench("cpu_tb", "", "cpu")];
+      expect([ownTests(starter, files, true), ownTests(starter, files, false)]).toEqual([[], [{ path: "tb/cpu_tb.sv", top: "cpu_tb" }]]);
+      expect(withFiles(starter, files)!.simulation).toEqual({ ...starter.simulation, top: "cpu_tb" });
+      expect(ownTests(starter, [...files, bench("other_tb", "", "cpu")], true).map(test => test.top)).toEqual(["other_tb"]);
+      const several = withFiles(starter, [own(bench("reset_tb"))])!, chip = [{ path: "src/chip.v", kind: "verilog" as const, text: "module chip (input clk);\n  counter u (.clk(clk));\nendmodule\n" }, bench("chip_tb", "", "chip")];
+      expect(newTop(several, chip)).toEqual({ top: "chip", test: "chip_tb", because: "holds" });
+      expect(ownTests(several, chip, true)).toEqual([{ path: "tb/chip_tb.sv", top: "chip_tb" }]);
+      const next = withFiles(several, [chip[0]!, own(chip[1] as ReturnType<typeof bench>)])!;
+      expect([next.design!.top, next.simulation!.top, next.simulation!.moreTests!.map(test => test.name)]).toEqual(["chip", "counter_tb", ["reset_tb", "chip_tb"]]);
+      expect(withFiles(several, chip)!.simulation).toEqual(several.simulation);
+    });
+  });
   it("makes the first circuit of a project the one that is simulated, and leaves the next one alone", () => {
     const drawn = withFiles(empty, [{ path: "schematic/filter.sch", kind: "schematic", text: "" }])!;
     expect(drawn.analog).toMatchObject({ engine: "ngspice", schematic: "schematic/filter.sch", analysis: { type: "transient", signals: ["v(in)", "v(out)"] } });
@@ -170,9 +207,61 @@ describe("adding files from the Explorer", () => {
       expect(await readText(one, true), one.name).toEqual({ data: true });
     expect(await readText(file("vref.lef", [0x6d, 0x0a]), true)).toEqual({ text: "m\n" });
     expect(await readText(file("t.csv", [0x47, 0xfc]), true)).toEqual({ text: "G\u00fc", encoding: "windows-1252" });
-    for (const bad of [file("all.zip", [0x50, 0]), file("top.v", [0x41], 6 * 1024 * 1024), file("chip.gds", [0], 257 * 1024 * 1024)])
+    for (const bad of [file("tables.xyz", [0x50, 0]), file("top.v", [0x41], 6 * 1024 * 1024), file("chip.gds", [0], 257 * 1024 * 1024)])
       expect(await readText(bad, true), bad.name).toEqual({ problem: expect.stringContaining("Windows Explorer") });
     expect(await readText(file("vref.gds", [0, 6]))).toHaveProperty("problem"); // nobody there who can store it
+  });
+  it("a ZIP is explained, and only a data file gets the way through Windows Explorer", async () => {
+    const file = (name: string, bytes: number[], size = bytes.length) => ({ name, size, arrayBuffer: async () => new Uint8Array(bytes).buffer });
+    const said = async (...args: Parameters<typeof file>) => ((await readText(file(...args), true)) as { problem: string }).problem, pack = [0x50, 0x4b, 3, 4, 0];
+    const unpack = "Unpack it first and add the files that were in it. A whole project that somebody shared opens with Open a shared project (ZIP) in the File menu.";
+    expect(await said("design.zip", pack)).toBe(`design.zip is not a text file, it is a ZIP. ${unpack}`);
+    expect(await said("DESIGN.ZIP", [], 40 * 1024 * 1024)).toBe(`DESIGN.ZIP is not a text file, it is a ZIP. ${unpack}`); // the size changes nothing
+    expect(await said("design_zip.v", pack)).toBe(`design_zip.v is no Verilog text, it is a ZIP. ${unpack}`);
+    expect(await said("top.sv", [0x7f, 0x45, 0])).toBe("top.sv is no Verilog text. Save it again as text (UTF-8) in the program that made it, and choose it once more.");
+    expect(await said("notes.txt", [0x41, 0])).toBe("notes.txt is no text. Save it again as text (UTF-8) in the program that made it, and choose it once more.");
+    expect(await said("table.dat", [0x41, 0])).toContain("Windows Explorer");
+    // Many other files are a ZIP inside. To unpack a table or a text of an office program helps nobody.
+    for (const name of ["table.dat", "pin list.xlsx", "exercise.docx"]) expect(await said(name, pack)).toBe(`${name} is not a text file. Copy it into the project folder with Windows Explorer; it then appears here by itself.`);
+  });
+  it("an ending is looked for in the list of endings, and nowhere else", () => {
+    for (const name of ["notes.constructor", "a.toString", "b.valueOf"]) expect(kindOfFile(name)).toBeUndefined();
+  });
+  it("says in one short sentence why a file of the list stayed out", async () => {
+    const zip = { name: "tools.zip", size: 5, arrayBuffer: async () => new Uint8Array([0x50, 0x4b, 3, 4, 0]).buffer }, row = (more: Partial<PickedRow>): PickedRow => ({ name: "a.v", path: "src/a.v", text: "", ...more });
+    const why = (one: PickedRow, taken: string[] = []) => leftOut(one, rowState(one, [one], taken, path => path.includes("..") ? "Stay inside the project folder." : null)).why;
+    expect(why(row({ name: "tools.zip", why: ((await readText(zip)) as { problem: string }).problem }))).toBe("It is not a text file, it is a ZIP.");
+    expect(why(row({ why: ((await readText({ ...zip, name: "a.v", size: 6 * 1024 * 1024 })) as { problem: string }).problem }))).toBe("It is larger than 5 MB.");
+    expect(why(row({}), ["src/A.v"])).toBe("The project has a file with this name.");
+    expect(why(row({ path: "../a.v" }))).toBe("Stay inside the project folder.");
+    expect(why(row({ encoding: "windows-1252" }))).toBe("It is not UTF-8.");
+    expect(why(row({ encoding: "windows-1252", replace: true }), ["src/a.v"])).toBe("It is not UTF-8.");
+    expect(leftOut(row({}), { state: "exists", words: "x" }).name).toBe("a.v");
+  });
+  it("lists a data file that an added circuit or test reads, and no other one", () => {
+    const rom = { path: "src/rom.v", kind: "verilog" as const, text: "module rom;\n  initial $readmemh(\"inst_data.mem\", rom);\n  // $readmemh(\"old.mem\", rom);\nendmodule\n" };
+    const table = (path: string) => ({ path, text: "00\n" }), files = [table("inst_data.mem"), rom, table("old.mem")];
+    const next = withFiles(design, files)!;
+    expect(next.design).toMatchObject({ sources: ["rtl/counter.sv", "src/rom.v"], dependencies: ["inst_data.mem"] });
+    expect(withFiles(empty, files)!.design!.dependencies).toEqual(["inst_data.mem"]);
+    const test = { path: "tb/rom_tb.sv", kind: "testbench" as const, text: "module rom_tb;\n  initial $readmemb ( \"tables/good.mem\", g);\nendmodule\n" };
+    expect(withFiles({ ...design, design: { ...design.design!, dependencies: ["a.mem"] } }, [test, table("tables/good.mem")])!.design!.dependencies).toEqual(["a.mem", "tables/good.mem"]);
+    expect(withFiles(design, [table("inst_data.mem")])).toBeNull(); // nobody reads it here: the start check of a run knows the other files
+    // A table can also have the ending of a note.
+    const notes = (path: string) => ({ ...table(path), kind: "notes" as const }), named = { ...rom, text: rom.text.replace("inst_data.mem", "rom.txt") };
+    expect(withFiles(design, [named, notes("docs/rom.txt"), notes("docs/plan.txt")])!.design!.dependencies).toEqual(["docs/rom.txt"]);
+  });
+  it("says which files the settings name now, which are only copied, and why one was left out", () => {
+    const row = (path: string, kind?: PickedRow["kind"]) => ({ path, kind, text: kind === "verilog" ? "module a (input b); endmodule" : "" });
+    const files = [row("src/a.v", "verilog"), row("include/a.svh", "header"), row("inst_data.mem")];
+    expect(addedWords(files, withFiles(design, files), 0)).toBe("Added src/a.v, include/a.svh and listed in the project settings. Only copied, not listed: inst_data.mem");
+    expect(addedWords(files.slice(0, 1), withFiles(design, files), 2)).toBe("Added src/a.v and listed in the project settings. 2 files left out");
+    expect(addedWords(files, null, [{ name: "b.v", why: "The project has a file with this name." }])).toBe("Added src/a.v, include/a.svh, inst_data.mem. Left out: b.v (The project has a file with this name.)");
+    // The browser test of the dialog waits for these words (app/e2e/add-files.spec.ts).
+    const two = [row("src/mul.v", "verilog"), row("src/div.v", "verilog")];
+    expect(addedWords(two, withFiles(design, two), [{ name: "adder.sv", why: "The project has a file with this name." }])).toBe("Added src/mul.v, src/div.v and listed in the project settings. Left out: adder.sv (The project has a file with this name.)");
+    const many = ["1", "2", "3", "4", "5"].map(name => row(`src/${name}.v`, "verilog")), notes = many.map(file => ({ ...file, path: file.path.replace(".v", ".mem"), kind: undefined }));
+    expect(addedWords([...many, ...notes], withFiles(design, many), 1)).toBe("Added 5 files and listed in the project settings. Only copied, not listed: src/1.mem, src/2.mem, src/3.mem and 2 more. 1 file left out");
   });
   it("puts the files of a finished layout to the layouts, and into no list of the project", () => {
     for (const name of ["vref.gds", "vref.GDS2", "vref.oas", "vref.lef", "vref.lib", "vref.def"]) expect(folderFor(kindOfFile(name), empty), name).toBe("layout");

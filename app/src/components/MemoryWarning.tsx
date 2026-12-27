@@ -35,7 +35,7 @@ export function MemoryWarning({ job, onStop }: { job: Job | null; onStop: (jobId
   if (!shown) return null;
   return <div ref={box} className="toast early-finding" role="alert">
     <span><strong>The memory for {warning.build ? `the build of ${warning.build}` : "this build"} is {warning.state}.</strong> {warning.text}
-      <small>{warning.build ? "Your build waits for it. Nothing is stopped by itself. To stop that build: in its project, Problems & run history, History, Cancel in its row."
+      <small>{warning.build ? "Your build waits for it. Nothing is stopped by itself. To stop that build: in its project, Problems & run history, History, Stop in its row."
         : "Nothing is stopped by itself. Stop the build: its finished steps are kept, and Linux is quick again. The next build starts from the beginning."}</small></span>
     {!warning.build && <button className="arrival-open" onClick={() => onStop(job.id)}>Stop the build</button>}
     <button className="arrival-open" onClick={() => { goesOn.add(key); if (warning.state === "almost used up") goesOn.add(key.replace(/almost used up$/, "short")); redraw(count => count + 1); }}>Let it go on</button>

@@ -1,0 +1,10 @@
+%Warning-CONSTRAINTIGN: c.sv:1:52: Constraint ignored (unsupported)
+                                 : ... note: In instance 'c'
+    1 | class P; rand int x; randc bit [1:0] y; constraint a { x < 10; } constraint b { x > 0; } endclass
+      |                                                    ^
+                        ... For warning description see https://verilator.org/warn/CONSTRAINTIGN?v=5.020
+                        ... Use "/* verilator lint_off CONSTRAINTIGN */" and lint_on around source to disable this message.
+%Warning-CONSTRAINTIGN: c.sv:1:77: Constraint ignored (unsupported)
+                                 : ... note: In instance 'c'
+    1 | class P; rand int x; randc bit [1:0] y; constraint a { x < 10; } constraint b { x > 0; } endclass
+      |                                                                             ^

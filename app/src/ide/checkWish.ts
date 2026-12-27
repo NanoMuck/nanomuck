@@ -2,10 +2,10 @@ import { useSyncExternalStore } from "react";
 
 /**
  * The card of "Characterization & signoff" that somewhere else in the window sends one to ("Show me" of a lesson). The panel goes to
- * the tab of the card and to its button; it never starts anything. `open` is for the card with the timing paths: it only reads reports,
- * so the panel shows them at once. Asked for before the panel is open, the wish waits for it.
+ * the tab of the card and to its button and starts nothing. `open` presses the button too, for two cards: the timing paths, which only
+ * reads reports, and the check of the code, for the button "Check the code". Asked for before the panel is open, the wish waits for it.
  */
-export type CheckCardId = "lint" | "formal" | "equivalence" | "cdc" | "constraints" | "timing" | "cace" | "mc" | "review" | "signoff";
+export type CheckCardId = "lint" | "formal" | "equivalence" | "cdc" | "constraints" | "timing" | "cace" | "mc" | "conditions" | "review" | "signoff";
 
 let wish: { card: CheckCardId; open?: boolean } | null = null;
 const listeners = new Set<() => void>();

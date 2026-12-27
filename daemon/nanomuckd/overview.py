@@ -18,25 +18,39 @@ from types import SimpleNamespace
 from typing import Any
 
 from nanomuckd import (
+    bench_words,
+    chip_size,
     corner_table,
     drc_findings,
     earlier_runs,
     failures,
+    module_parameters,
     problem_rows,
+    project_tests,
+    proof_files,
     proof_words,
     repair_advice,
+    tests_row,
     timing_check,
 )
 from nanomuckd.build_evidence import stopped_early
 from nanomuckd.constraints import NOT_PINS
-from nanomuckd.design_hierarchy import design_needs, hierarchy, unlisted_modules, where_unlisted
+from nanomuckd.design_hierarchy import (
+    design_needs,
+    hierarchy,
+    index_project,
+    unlisted_modules,
+    where_unlisted,
+)
+from nanomuckd.file_times import last_touched
 from nanomuckd.flow_steps import live_run_directory
-from nanomuckd.freshness import FILES_CHANGED, changed_files, staleness
+from nanomuckd.freshness import FILES_CHANGED, RULES, changed_files, staleness
 from nanomuckd.freshness import said as changed
 from nanomuckd.guide import _jobs, chip_build, chip_guide, support_run
 from nanomuckd.jobs.manager import UNOWNED_ERROR, UNOWNED_STAGE
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
+from nanomuckd.reached import measured
 from nanomuckd.run_names import run_name
 from nanomuckd.run_verdict import (
     MODES,
@@ -59,6 +73,7 @@ KIND_LABELS = {
     "post_layout_simulation": "Simulation with wire capacitance",
     "rc_transient": "Simulation with wire resistance and capacitance",
     "characterization": "CACE characterization", "monte_carlo": "Monte Carlo",
+    "conditions": "Test hot, cold, slow, fast",
     "tapeout_signoff": "Target checks",
     "microfabrication": "Exploratory mask review export",
 }
@@ -70,6 +85,9 @@ DIGITAL_LABELS = {"formal": "Formal check", "equivalence": "Equivalence check",
 WORST = ("failed", "running", "review", "stale", "passed", "not_run")
 OLD_FAILURE = "This belongs to an older state of the project. Run it again."
 NOT_ASKED = "The project no longer asks for this check."
+MORE_AREA = "Give the chip more area. "
+OLDER = ("it is from an earlier version, which did not record every file, and something in the "
+         "{} changed since. Run it again")
 
 CHECK_HINTS = {
     # A build whose repairs are known gets the words of repair_advice.py for these three.
@@ -186,6 +204,7 @@ def _reported(job: dict[str, Any],
 
 
 CAUSE = "cause"
+FIRST = "Repair this one first: the others can follow from it."
 
 
 def _with_cause(job: dict[str, Any], found: list[failures.Reason]) -> list[failures.Reason]:
@@ -200,9 +219,102 @@ def _with_cause(job: dict[str, Any], found: list[failures.Reason]) -> list[failu
             *(replace(item, hint=None) if item in errors else item for item in found)]
 
 
+def _with_wires(found: list[failures.Reason], tests: Collection[str]) -> list[failures.Reason]:
+    """The first thing that the test itself reports, with the warnings that are often its cause."""
+    first = next((item for item in found if item.severity == "error"), None)
+    note = problem_rows.look_first(found, tests) if first and first.by_test and first.hint else None
+    return [replace(item, hint=f"{item.hint} {note}") if note and item is first else item
+            for item in found]
+
+
+def _simulator(job: dict[str, Any]) -> str | None:
+    """The simulator that made this run, as the window calls it."""
+    first = (job.get("commands") or [[]])[0]
+    names = " ".join([*(job.get("toolVersions") or {}), *map(str, first)])
+    return ("Icarus Verilog" if "iverilog" in names or "icarus" in names else
+            "Verilator" if "verilator" in names else None)
+
+
+def _answer(job: dict[str, Any], row: dict[str, Any], files_now: dict[str, str]) -> str | None:
+    """"fails" or "passes": what the test of this run said. None: it did not come to that, or it
+    was on other files. A run can also end because its owner is gone, the disk is full or the
+    system stopped it, and then the test has said nothing."""
+    if (row["state"] == "stale" or job.get("status") not in {"succeeded", "failed"}
+            or job.get("stage") == UNOWNED_STAGE or (said := bench_words.printed(job)) is None):
+        return None
+    if row["state"] == "failed":
+        return "fails" if (job["status"] == "succeeded"
+                           or any(bench_words.judged(line) == "fail" for line in said)
+                           or any(item.by_test for item in _reported(job, files_now)[0])) else None
+    return ("passes" if row["state"] in {"passed", "review"} and row.get("checked", True)
+            else None)
+
+
+def _simulation_row(jobs: list[dict[str, Any]], newest: dict[str, Any] | None,
+                    result: Callable[[dict[str, Any] | None], dict[str, Any]],
+                    files_now: dict[str, str]) -> dict[str, Any]:
+    """The row of the simulation: the newest run, and whether the other simulator said something
+    else about the same files. ``result`` makes the row of one run."""
+    row = result(newest)
+    if newest is not None and measured(newest):
+        row = {**row, "measured": True}   # it can say which lines it reached (reached.py)
+    if newest is None or not (said := _answer(newest, row, files_now)) or not (
+            one := _simulator(newest)):
+        return row
+    # With another random number a test does something else, whatever simulator runs it.
+    other = current_run(job for job in jobs if _simulator(job) not in {one, None}
+                        and project_tests.number_of(job) == project_tests.number_of(newest))
+    against = _answer(other, result(other), files_now) if other else None
+    if against is None or against == said:
+        return row
+    text = (f"The two simulators do not agree on the same files: the test {said} with {one} and "
+            f"{against} with {_simulator(other)}.")
+    # A line in a list shows the beginning: what failed, or else why it needs a look.
+    failed = said == "fails"
+    return {**row, "state": "failed" if failed else "review", "detail":
+            f"{_ended(row['detail'])} {text}" if failed else f"{text} {row['detail']}",
+            "differs": {"job": other["id"], "text": text}}
+
+
+def _tested(project: ProjectInfo, known: list[dict[str, Any]], files_now: dict[str, str]
+            ) -> list[tuple[project_tests.ProjectTest, dict[str, Any] | None, dict[str, Any]]]:
+    """Each test of the project, its run that counts and the row of this run."""
+    def result(run: dict[str, Any] | None) -> dict[str, Any]:
+        return _result(run, "simulation", project.descriptor, files_now, Path(project.root))
+
+    return [(test, run := current_run(runs), _simulation_row(runs, run, result, files_now))
+            for test, runs in tests_row.runs_of(known, project.descriptor)]
+
+
+def simulation_rows(project: ProjectInfo, known: list[dict[str, Any]],
+                    files_now: dict[str, str]) -> list[dict[str, Any]]:
+    """What each test of the project says, for ``tests_row.one_row``. ``known``: the records, each
+    with the status that it really has."""
+    return [tests_row.part(test, row, run) for test, run, row in _tested(project, known, files_now)]
+
+
+_CLOCKS: dict[tuple[Any, ...], list[str]] = {}
+
+
+def _clocks(project: ProjectInfo, projects: ProjectService, files_now: dict[str, str]) -> list[str]:
+    """The clocks of the design, as far as its text shows them. Reading a large design takes long,
+    so the answer is kept until a file changes."""
+    from nanomuckd.port_timing import clock_inputs  # it needs the adapters, too
+
+    key = (project.root, *sorted(map(str, files_now.items())))
+    if key not in _CLOCKS:
+        if len(_CLOCKS) >= 32:
+            _CLOCKS.clear()
+        try:
+            _CLOCKS[key] = clock_inputs(project, index_project(project, projects, "synthesis")[0])
+        except (OSError, ValueError):
+            return []   # the index says that the files cannot be read
+    return _CLOCKS[key]
+
+
 def _in_problems(job: dict[str, Any], files_now: dict[str, str]) -> str:
     """What a passed simulation has in Problems, for the line of its result."""
-    errors, warnings = map(len, _reported(job, files_now))
+    errors, warnings = (sum(item.places for item in items) for items in _reported(job, files_now))
     said = []
     if errors:
         said.append(f"The test printed {errors} error line{'s' * (errors != 1)} and went on")
@@ -309,6 +421,27 @@ def _said(job: dict[str, Any], root: Path, tests: Collection[str]) -> dict[str, 
     return {"state": said.state, "checked": said.checked, "short": said.short}
 
 
+def _only_beside(job: dict[str, Any], names: list[str], files_now: dict[str, str],
+                 root: Path) -> str | None:
+    """The folder that something was done in, when that alone makes a record of an earlier version
+    old: it is silent about these files, and none of them has to be another one than then."""
+    recorded = job.get("inputFingerprint") or {}
+    if not names or str(recorded.get("descriptor")).startswith(RULES) or any(
+            name in recorded or name not in getattr(files_now, "later", ()) for name in names):
+        return None
+    folders = []
+    for name in names:
+        places = [Path(name), *Path(name).parents][:-1]
+        try:
+            newest = max(places, key=lambda place: last_touched(root / place))
+        except OSError:
+            return None
+        if newest == places[0]:
+            return None
+        folders.append(f"folder {newest.as_posix()}")
+    return folders[0]
+
+
 def _result(job: dict[str, Any] | None, kind: str, descriptor: dict[str, Any],
             files_now: dict[str, str], root: Path) -> dict[str, Any]:
     label = KIND_LABELS.get(kind, kind)
@@ -323,6 +456,7 @@ def _result(job: dict[str, Any] | None, kind: str, descriptor: dict[str, Any],
         base["waveform"] = next((str(item["path"]) for item in job.get("artifacts") or []
                                  if str(item.get("path", "")).lower().endswith((".vcd", ".fst"))),
                                 None)
+        descriptor, files_now = project_tests.as_run(job, descriptor, files_now)
     unowned = job.get("stage") == UNOWNED_STAGE
     if unowned:
         base["stage"] = UNOWNED_STAGE
@@ -336,6 +470,8 @@ def _result(job: dict[str, Any] | None, kind: str, descriptor: dict[str, Any],
         state, detail = "failed", proof_words.error_of(job) or f"{label} failed."
         if ending := proof_words.ending(job):
             base["ending"] = ending
+            if ending == "not_decided":   # no fault: a person decides if it is enough
+                state = "review"
     elif kind == "asic_flow" and evidence:
         review = [check for check in evidence.get("checks", []) if is_open(check)
                   and not waiver_for(descriptor, job["id"], check["id"])]
@@ -375,6 +511,12 @@ def _result(job: dict[str, Any] | None, kind: str, descriptor: dict[str, Any],
                       "not checked.")
         if kind == "simulation" and state != "failed" and base.get("checked", True):
             detail += _in_problems(job, files_now)
+    if kind == "simulation" and state == "failed" and not unowned:
+        found = simulator_findings(job, files_now, True)
+        first = next((item for item in found if item.severity == "error"), None)
+        note = problem_rows.look_first(found, bench_files(descriptor))
+        if note and (first.by_test if first else job.get("status") == "succeeded"):
+            detail = f"{_ended(detail)} {note}"
     if (kind == "asic_flow" and state == "failed" and job.get("status") != "cancelled"
             and not unowned):      # how it ended is unknown: no check is named for it
         name, said = build_failure(root, job)
@@ -384,9 +526,12 @@ def _result(job: dict[str, Any] | None, kind: str, descriptor: dict[str, Any],
         detail = " ".join([_ended(detail), *(one["text"] for one in job.get("remarks") or [])])
     if stale:
         said = detail if detail.endswith((".", "!", "?")) else f"{detail}."
-        why = changed(changed_files(job, files_now)) if stale == FILES_CHANGED else stale
-        return {**base, "state": "stale", "detail": f"{said} Out of date: {why}.",
-                "staleReason": stale, "underlying": state}
+        names = changed_files(job, files_now, descriptor) if stale == FILES_CHANGED else []
+        folder = _only_beside(job, names, files_now, root)
+        if folder:
+            stale = OLDER.format(folder)
+        return {**base, "state": "stale", "staleReason": stale, "underlying": state, "detail":
+                f"{said} Out of date: {changed(names) if names and not folder else stale}."}
     return {**base, "state": state, "detail": detail}
 
 
@@ -401,8 +546,9 @@ def _one_row(parts: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
         if several and result.get("status") == "cancelled":
             detail = f"{label}: cancelled."
         elif result["state"] == "not_run":
-            detail = f"{label}: not run yet."
-        elif several and result.get("underlying", result["state"]) == "failed":
+            detail = f"{label}: not run yet." + (f" {result['why']}" if result.get("why") else "")
+        elif several and ("ending" in result
+                          or result.get("underlying", result["state"]) == "failed"):
             detail = f"{label}: {detail}"
         if several and not detail.endswith((".", "!", "?")):
             detail += "."
@@ -495,11 +641,12 @@ def _early(jobs: list[dict[str, Any]], root: Path,
 def overview(project: ProjectInfo, projects: ProjectService,
              owned: Callable[[], set[str]] | None = None,
              scratch_root: Callable[[], Path | None] | None = None,
-             stopping: Callable[[], set[str]] | None = None) -> dict[str, Any]:
+             stopping: Callable[[], set[str]] | None = None,
+             at_work: Callable[[], dict[str, Any] | None] | None = None) -> dict[str, Any]:
     """``owned`` returns the ids of the records this daemon speaks for (``owned_job_ids``); without
     it the saved records are taken as they are. ``scratch_root`` returns the folder where the
     runtime keeps the builds that are going; ``stopping`` the ids of those that were told to
-    stop."""
+    stop; ``at_work`` the list of tests that this project runs now, when there is one."""
     descriptor = project.descriptor
     damaged: list[str] = []
     jobs = _jobs(project, damaged)
@@ -517,8 +664,9 @@ def overview(project: ProjectInfo, projects: ProjectService,
             and not support_run(job) and (mode is None or (check_mode(job) or "") == mode))
 
     def old(job: dict[str, Any]) -> str | None:
-        return (staleness(job, descriptor, files_now)
-                or _file_is_back(job, Path(project.root)))
+        stale = staleness(job, descriptor, files_now) or _file_is_back(job, Path(project.root))
+        return (timing_check.out_of_date(project, job, stale) if timing_check.part_run(job)
+                else stale)
 
     # A proof and a comparison have settings of their own; the reviews need only the design.
     asked = descriptor.get("digitalVerification") or {}
@@ -527,6 +675,13 @@ def overview(project: ProjectInfo, projects: ProjectService,
                and mode in ("formal", "equivalence")]
     counted = [(mode, run) for mode, run in digital
                if mode not in ("formal", "equivalence") or mode in asked]
+
+    # Signals that go from one clock to another are seen in no simulation, so this review is asked
+    # for as soon as there are two.
+    clocks = _clocks(project, projects, files_now) if descriptor.get("design") and not any(
+        mode == "cdc" for mode, _run in counted) else []
+    if len(clocks) > 1:
+        counted.append(("cdc", None))
 
     kinds = [kind for kind, present in (
         ("simulation", descriptor.get("simulation")), ("rtl_lint", descriptor.get("design")),
@@ -537,13 +692,25 @@ def overview(project: ProjectInfo, projects: ProjectService,
         ("rc_transient", (descriptor.get("layout") or {}).get("postLayout")),
         ("characterization", descriptor.get("characterization")),
         ("monte_carlo", descriptor.get("monteCarlo")),
+        ("conditions", descriptor.get("analog") and latest("conditions")),  # nobody has to run it
         ("tapeout_signoff", descriptor.get("signoff")),
         ("microfabrication",
          descriptor.get("microfabrication") or latest("microfabrication"))) if present]
     root, tests = Path(project.root), bench_files(descriptor)
-    results = [_one_row([(mode, _result(run, kind, descriptor, files_now, root))
-                         for mode, run in counted]) if kind == "digital_verification"
-               else _result(latest(kind), kind, descriptor, files_now, root) for kind in kinds]
+
+    def result_of(run: dict[str, Any] | None, kind: str) -> dict[str, Any]:
+        return _result(run, kind, descriptor, files_now, root)
+
+    tested, several = _tested(project, known, files_now), project_tests.several(descriptor)
+    simulated = tests_row.one_row([tests_row.part(test, row, run) for test, run, row in tested],
+                                  at_work() if at_work else None) if several else (
+        tested[0][2] if tested else None)
+    results = [simulated if kind == "simulation"
+               else _one_row([(mode, result_of(run, kind) if run or mode != "cdc" else
+                               {**result_of(None, kind), "why": f"The design has {len(clocks)} "
+                                f"clocks: {', '.join(clocks[:-1])} and {clocks[-1]}."})
+                              for mode, run in counted]) if kind == "digital_verification"
+               else result_of(latest(kind), kind) for kind in kinds]
     for row in results:
         if row["kind"] == "layout_verification" and _empty_drawing(project):
             row["empty"] = descriptor["layout"]["source"]
@@ -578,8 +745,11 @@ def overview(project: ProjectInfo, projects: ProjectService,
         target = {"kind": "chip", "title": "Custom SKY130 pad ring", "action": "tools.chip"}
 
     problems: list[dict[str, Any]] = []
+    speaker = ""   # the test whose run is read now, when there are several
 
     def add(**problem: Any) -> None:
+        if speaker and not problem.get("file"):
+            problem["message"] = f"{speaker}: {problem['message']}"
         problem.setdefault("id", f"{problem['source']}-{len(problems)}")
         problem.setdefault("scope", "current")
         problems.append(problem)
@@ -601,6 +771,8 @@ def overview(project: ProjectInfo, projects: ProjectService,
         if point := points.get(message):
             told.add(message)
             return {key: point[key] for key in OFFERS if point.get(key)}
+        if use := proof_files.offer(message):
+            return use
         name = failures.missing_module(message)
         if not name:
             return {}
@@ -612,7 +784,7 @@ def overview(project: ProjectInfo, projects: ProjectService,
         if not files:
             return {}
         one = len(files) == 1
-        what = "it" if one else "one of them in Project settings, RTL inputs, sources"
+        what = "it" if one else "one of them in Project settings, RTL inputs, Circuit files"
         return {"hint": f"The module {name} is {where_unlisted(files)}. Add {what} and run again.",
                 **({"useFile": files[0], "useFor": needed_by} if one else {})}
 
@@ -629,13 +801,22 @@ def overview(project: ProjectInfo, projects: ProjectService,
         rows = [(item, why) for item in items
                 if not (why := past or problem_rows.aged(run, item.file, files_now, stale))
                 or not (item.file in settled and problem_rows.of_the_text(item))]
+        errors = [item for item, why in rows if item.severity == "error" and not why]
         for item, why in rows[:limit]:
+            first, declared = bool(errors) and item is errors[0], problem_rows.declared(root, item)
             if not item.hint:
                 item = replace(item, hint=_syntax_hint(root, item, run, files_now))
+            if not why:
+                item = problem_rows.at_declaration(root, item)
+            if (first and len(errors) > 1 and run.get("status") == "failed" and not item.by_test
+                    and item.category != CAUSE):
+                item = replace(item, hint=f"{item.hint} {FIRST}" if item.hint else FIRST)
             note = {"scope": "historical", "severity": "info", "hint": why}
             add(**{"source": "simulation", "severity": item.severity, "message": item.message,
                    "job": run["id"], "hint": item.hint, "code": item.code,
                    **({"loop": list(item.loop)} if item.loop and not why else {}),
+                   **({"said": list(item.said)} if item.said else {}),
+                   **({"declared": declared} if declared else {}),
                    **({"kind": "judge"} if item.category == "judge" and not why else {}),
                    **_leads_to(item, "open.file" if limit else "run.open"),
                    **({"cause": True, "file": item.file, "line": item.line}
@@ -676,9 +857,7 @@ def overview(project: ProjectInfo, projects: ProjectService,
                 action="tools.tinytapeout")
 
     # Simulation: what the simulator reports, located in the sources; warnings of a passed run too.
-    simulation = latest("simulation")
-    if (simulation and simulation.get("status") in {"failed", "succeeded"}
-            and simulation.get("stage") != UNOWNED_STAGE):
+    def simulator_says(simulation: dict[str, Any], tests: Collection[str]) -> None:
         said = verdict(simulation, root, tests) if simulation["status"] == "succeeded" else None
         by_itself = said.findings if said and said.state == "failed" else ()
         found = simulator_findings(simulation, files_now, bool(by_itself))
@@ -687,10 +866,11 @@ def overview(project: ProjectInfo, projects: ProjectService,
             (simulation["status"] == "failed" or by_itself) and old(simulation)) else {}
         if simulation["status"] == "failed":
             found = _with_cause(simulation, found)
-        located(simulation, found, past.get("hint"))
+        located(simulation, _with_wires(found, tests), past.get("hint"))
         for item in by_itself if not any(item.severity == "error" for item in found) else ():
             add(**{"source": "simulation", "severity": item.severity, "job": simulation["id"],
-                   "message": item.message, "hint": item.hint, "action": "run.log", **past})
+                   "message": item.message, "action": "run.log", "hint": " ".join(filter(None, [
+                       item.hint, problem_rows.look_first(found, tests)])), **past})
         if simulation["status"] == "failed" and not any(
                 item.severity == "error" for item in found):
             why = failures.recorded(simulation)
@@ -698,6 +878,25 @@ def overview(project: ProjectInfo, projects: ProjectService,
                    "hint": why.hint, "message": why.message or simulation.get("error")
                    or "The simulation failed.", **_leads_to(why, "run.simulate"),
                    **(past or home(why.message))})
+
+    for test, run, row in tested or [(None, latest("simulation"), {})]:
+        speaker = test.name if several else ""
+        if (run and run.get("status") in {"failed", "succeeded"}
+                and run.get("stage") != UNOWNED_STAGE):
+            simulator_says(run, bench_files(project_tests.descriptor_of(descriptor, test))
+                           if several else tests)
+        # Only a comparison shows a test that depends on the order in which things happen.
+        if differs := row.pop("differs", None):
+            add(id=f"simulation-{differs['job']}-differs", source="simulation", severity="warning",
+                message=differs["text"], job=differs["job"], action="run.open", hint=(
+                    "Often a signal has no value at the start: Icarus Verilog shows it as x, and "
+                    "Verilator takes 0 or 1. Or the test changes a signal at the same moment as "
+                    "the clock. Compare the first place where the two runs differ."))
+        if run and run.get("status") == "succeeded" and not old(run) and (
+                other := module_parameters.told(run, descriptor)):
+            add(id=f"simulation-{run['id']}-parameters", source="simulation", severity="warning",
+                job=run["id"], **other)
+    speaker = ""
 
     # ASIC builds: every check that did not pass, each with its step; review items of the
     # current build are waivable. Findings of earlier builds stay listed for history, as
@@ -766,10 +965,22 @@ def overview(project: ProjectInfo, projects: ProjectService,
                     # Name what failed, not only the exit code ("Setup timing failed: ...").
                     said = build_failure(Path(project.root), build)[1] or error
                     why = failures.recorded(build)
+                    # It had no room. A line of the design below that knows a size counts instead.
+                    small = (why.action == "settings.asic" and not past_build
+                             and not (build.get("runOptions") or {}).get("block"))
+                    other = next((point["hint"] for point in points.values() if small
+                                  and point.get("useSize") and not point.get("known")), None)
+                    hint = MORE_AREA + other.partition(f"{chip_size.WHERE}. ")[2] if (
+                        other) else why.hint
+                    size = chip_size.offered(
+                        descriptor, timing_check.steps_of(project.root, build)) if (
+                        small and not other and not build.get("experiment")) else None
                     add(source="build", severity="info" if past_build else "error",
-                        message=f"{prefix}{said}", job=build["id"], action="run.steps"
-                        if past_build else why.action or "run.steps",
-                        **({"hint": why.hint} if why.hint and not past_build else {}),
+                        message=f"{prefix}{said}", job=build["id"],
+                        **({"action": "run.steps"} if past_build
+                           else _leads_to(why, "run.steps")),
+                        **({"hint": hint} if hint and not past_build else {}),
+                        **({"useSize": size} if size else {}),
                         scope="historical" if past_build else "current")
 
     # What the check before the layout left without a time. A build that ended later says it itself.
@@ -785,7 +996,8 @@ def overview(project: ProjectInfo, projects: ProjectService,
     if (lint and lint_run and lint.get("underlying", lint["state"]) == "review"
             and (said := verdict(lint_run, root))):
         located(lint_run, problem_rows.of_lint(said.findings, lint_run, files_now), limit=None)
-    checks = {part["mode"]: part for row in results for part in row.get("parts") or []}
+    checks = {part["mode"]: part for row in results if row["kind"] == "digital_verification"
+              for part in row.get("parts") or []}
     for row, run, there in ((checks.get(mode), dict(counted).get(mode), "tools.characterization")
                             for mode in ("cdc", "formal")):
         if not row or row["state"] != "review" or not run or not (said := verdict(run, root)):
@@ -815,8 +1027,10 @@ def overview(project: ProjectInfo, projects: ProjectService,
                     errors := _reported(recorded, files_now)[0]):
                 located(recorded, errors, past)
                 continue
+            undecided = not past and proof_words.ending(recorded) == "not_decided"
             add(**{"source": "simulation",
-                   "severity": "error" if recorded["status"] == "failed" and not past else "info",
+                   "severity": "warning" if undecided else
+                   "error" if recorded["status"] == "failed" and not past else "info",
                    "message": f"{label}: {proof_words.error_of(recorded) or recorded['status']}",
                    "job": recorded["id"], "scope": "historical" if past else "current",
                    **_leads_to(why, _places(project, recorded) or "run.open"),
@@ -824,7 +1038,8 @@ def overview(project: ProjectInfo, projects: ProjectService,
                    "Open the recorded outputs and technical log; "
                    "correct the reported cause before rerunning.",
                    # What stands wrong in a line is a fault, also for a proof that never began.
-                   **({"kind": "broken"} if not past and problem_rows.SYNTAX.search(why.message)
+                   **({"kind": "undecided"} if undecided else
+                      {"kind": "broken"} if not past and problem_rows.SYNTAX.search(why.message)
                       else {}),
                    **({} if past else home(why.message))})
 
@@ -843,12 +1058,13 @@ def overview(project: ProjectInfo, projects: ProjectService,
     # Results recorded on other files or settings.
     for result in results:
         if result["state"] == "stale":
-            add(source="results", severity="info", message=f"{result['label']} is out of date: "
+            add(source="results", severity="info", message=f"{result['label']}: {result['detail']}"
+                if result is simulated and several else f"{result['label']} is out of date: "
                 f"{result['staleReason']}.", job=result.get("job"),
                 action="run.simulate" if result["kind"] == "simulation" else
                 "run.build" if result["kind"] == "asic_flow" else "run.open")
 
-    guide = chip_guide(project, projects)
+    guide = chip_guide(project, projects, simulated if several else None)
     workbench, damaged_files = _workbench(project, projects)
     for path, words in damaged_files:
         add(source="target", severity="info", action="tools.microfabrication", file=path,
@@ -921,8 +1137,10 @@ def overview(project: ProjectInfo, projects: ProjectService,
     next_stage = next((stage for stage in guide["stages"] if stage["number"] == guide.get("next")
                        or not guide.get("next") and stage["status"] in {"todo", "blocked"}), None)
     order = {"error": 0, "warning": 1, "info": 2}
-    problems[:] = problem_rows.finished(problems, jobs, lambda job: DIGITAL_LABELS.get(
-        check_mode(job) or "", KIND_LABELS.get(job.get("kind", ""), "Run")))
+    test_of = {run["id"]: test.name for test, run, _row in tested if run and several}
+    problems[:] = problem_rows.finished(problems, jobs, lambda job: test_of.get(
+        job["id"]) or DIGITAL_LABELS.get(
+            check_mode(job) or "", KIND_LABELS.get(job.get("kind", ""), "Run")))
     problems.sort(key=lambda item: order.get(item["severity"], 3))
     names = {job["id"]: run_name(job) for job in jobs}
     ending = stopping() if stopping else set()

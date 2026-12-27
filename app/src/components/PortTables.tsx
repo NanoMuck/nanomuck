@@ -8,6 +8,7 @@ import { type DesignPort, type PortTimes, type PortTiming, readPortName, timesHi
 import type { ProjectInfo } from "../types";
 import { NumberInput } from "../ui";
 import { useCopy } from "./CopyCommand";
+import { HelpMark } from "./FieldHelp";
 import { type OnFormProblem, useFieldProblems, useSaid } from "./CurveLimits";
 import "./port-tables.css";
 
@@ -85,8 +86,8 @@ export function PortTimesTable({ value, change, onProblem }: { value: unknown; c
   const names = [...new Set([...Object.keys(saved), ...Object.keys(open)])];
   const rows = (seen?.ports ?? []).filter(port => port.direction !== "inout" && !seen!.clocks.includes(port.name));
   const strange = names.filter(name => !rows.some(port => port.name === name));
-  const timesOf = (name: string): PortTimes => open[name] ?? (name in saved && !broken(saved[name]) ? saved[name] : {});
-  const problems = names.map(name => [name, (!open[name] && broken(saved[name]) ? "Its two times are no numbers. Fill them in, or remove the entry." : null) ?? timesProblem(timesOf(name)) ?? (strange.includes(name) ? strangeName(name, seen, names, "times") : null)] as const)
+  const timesOf = (name: string): PortTimes => Object.hasOwn(open, name) ? open[name] : Object.hasOwn(saved, name) && !broken(saved[name]) ? saved[name] : {};
+  const problems = names.map(name => [name, (!Object.hasOwn(open, name) && broken(saved[name]) ? "Its two times are no numbers. Fill them in, or remove the entry." : null) ?? timesProblem(timesOf(name)) ?? (strange.includes(name) ? strangeName(name, seen, names, "times") : null)] as const)
     .flatMap(([name, said]) => typeof said === "string" ? [[name, said] as const] : said?.wrong ? [[name, said.said] as const] : []);
   useSaid(isGroup(value) ? numbers.reason ?? (problems.length ? `${problems[0][0]}: ${problems[0][1]}` : null) : "This is no list of ports. Correct it under Edit as text.",
     numbers.typed || Object.keys(open).length > 0, onProblem);
@@ -117,7 +118,7 @@ export function PortTimesTable({ value, change, onProblem }: { value: unknown; c
       {note(wrong ?? (odd && <>{odd.said}{odd.right && <> <button type="button" onClick={() => change({ ...without(saved, name), [odd.right!]: saved[name] })}>Use {odd.right}</button></>}</>) ?? timesHint(times, periodNs), Boolean(wrong || odd?.wrong))}</Fragment>;
   };
   return <div className="port-tables">
-    <p>Min and Max say when a signal changes outside the chip, counted from the clock edge. Inputs: a new value arrives Min to Max after the edge. Outputs: the next chip needs the value Max before the edge; with Min 0 it may change right after it.{periodNs ? ` Usual start values: 0 and ${USUAL_PERCENT} % of the clock period, here ${usual.maxNs} ns.` : ""}</p>
+    <p>Min and Max say when a signal changes outside the chip, counted from the clock edge. <HelpMark name="Min and Max" text="Inputs: a new value arrives Min to Max after the edge. Outputs: the next chip needs the value Max before the edge; with Min 0 it may change right after it." />{periodNs ? ` Usual start values: 0 and ${USUAL_PERCENT} % of the clock period, here ${usual.maxNs} ns.` : ""}</p>
     <TypedPort label="Name of a port with times" taken={names} add={name => put(name, usual.maxNs === undefined ? { minNs: 0 } : usual)} />
     <div className="port-side">
       {(rows.length > 0 || strange.length > 0) && <div className="port-scroll"><table aria-label="Times outside the chip">
@@ -167,7 +168,7 @@ export function PortClocksTable({ value, change, onProblem }: { value: unknown; 
       <td>{said && <button type="button" aria-label={`Remove the clock of ${name}`} onClick={() => change(without(chosen, name))}>Remove</button>}</td></tr>;
   };
   return <div className="port-tables">
-    <p>Choose the clock whose edges the input follows. "No clock" is for a signal that changes at any time, for example a button: the check then looks for a synchronizer behind it.</p>
+    <p>Choose the clock whose edges the input follows. <HelpMark name="an input without a clock" text={'"No clock" is for a signal that changes at any time, for example a button: the check then looks for a synchronizer behind it.'} /></p>
     <TypedPort label="Name of an input with a clock" taken={names} add={name => put(name, clocks[0] ?? NO_CLOCK)} />
     {rows.length > 0 && clocks.map(clock => <button key={clock} type="button" onClick={() => change({ ...chosen, ...Object.fromEntries(rows.map(port => [port.name, clock])) })}>All inputs follow {clock}</button>)}
     {(rows.length > 0 || strange.length > 0) && <div className="port-scroll"><table aria-label="Clock of each input">

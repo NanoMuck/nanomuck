@@ -8,6 +8,7 @@ from pathlib import Path
 import klayout.db as db
 import pytest
 from nanomuckd import gds_palette, gds_view, pdks
+from nanomuckd.runtime.base import NoAnswer
 from nanomuckd.tools import EXTENSIONS
 from pipeline_fixtures import new_project
 
@@ -32,6 +33,9 @@ class Kit:
     async def read_text(self, path: str, limit: int = 65536) -> str | None:
         self.asked.append(path)
         return self.files.get(path.removeprefix("/pdk/"))
+
+    async def path_is_file(self, path: str) -> bool:
+        return path.removeprefix("/pdk/") in self.files
 
 
 @pytest.fixture(autouse=True)
@@ -116,16 +120,35 @@ async def test_the_reason_is_said_when_there_are_no_names(tmp_path: Path) -> Non
         assert layers is None and note.startswith("Generated colours: NanoMuck has no layer names")
 
 
-async def test_a_linux_that_does_not_answer_keeps_no_layout_waiting(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    class Asleep(Kit):
-        async def read_text(self, path: str, limit: int = 65536) -> str | None:
-            await asyncio.Event().wait()
+class Asleep(Kit):
+    async def read_text(self, path: str, limit: int = 65536) -> str | None:
+        await asyncio.Event().wait()
 
+
+class Busy(Kit):
+    """The text does not come. ``said``: what Linux answers when it is asked for the file."""
+
+    def __init__(self, said: bool | None) -> None:
+        super().__init__()
+        self.said = said
+
+    async def read_text(self, path: str, limit: int = 65536) -> str | None:
+        return None
+
+    async def path_is_file(self, path: str) -> bool:
+        if self.said is None:
+            raise NoAnswer
+        return self.said or await asyncio.Event().wait()
+
+
+@pytest.mark.parametrize("silent", [Asleep(), Busy(None), Busy(True), Busy(False)],
+                         ids=["the text hangs", "no answer", "the file is there", "then it hangs"])
+async def test_a_linux_that_does_not_answer_keeps_no_layout_waiting(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, silent: Kit) -> None:
     monkeypatch.setattr(gds_palette, "ANSWER_S", 0.05, raising=False)
     project, root = project_with(tmp_path, layout={"pdk": "gf180mcuD"})
     path = layout_file(root / "layout" / "vref.gds")
-    assert await asyncio.wait_for(gds_palette.palette(project, path, Asleep()), 5) == (
+    assert await asyncio.wait_for(gds_palette.palette(project, path, silent), 5) == (
         None, "Generated colours: Linux gave no answer, so the layers have no names. Close the "
               "file and open it again to try once more.")
     # Not kept: the next time Linux may be awake.

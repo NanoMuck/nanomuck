@@ -1,0 +1,3 @@
+%Warning-CONSTRAINTIGN: mode.sv:6:18: constraint_mode ignored (unsupported)
+%Warning-CONSTRAINTIGN: mode.sv:6:42: rand_mode ignored (unsupported)
+%Warning-CONSTRAINTIGN: mode.sv:2:41: Constraint ignored (unsupported)

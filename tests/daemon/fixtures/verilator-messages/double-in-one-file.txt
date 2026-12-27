@@ -1,0 +1,12 @@
+%Warning-MODDUP: rtl/m.v:4:8: Duplicate declaration of module: 'm'
+    4 | module m (input clk);
+      |        ^
+                 rtl/m.v:1:8: ... Location of original declaration
+    1 | module m (input clk, input s, input [3:0] a, output reg [3:0] q);
+      |        ^
+                 ... For warning description see https://verilator.org/warn/MODDUP?v=5.020
+                 ... Use "/* verilator lint_off MODDUP */" and lint_on around source to disable this message.
+%Warning-UNUSEDSIGNAL: rtl/m.v:1:28: Signal is not used: 's'
+                                   : ... note: In instance 'm'
+    1 | module m (input clk, input s, input [3:0] a, output reg [3:0] q);
+      |                            ^

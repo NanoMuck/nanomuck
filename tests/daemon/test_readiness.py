@@ -12,6 +12,7 @@ import asyncio
 import itertools
 import os
 import re
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PureWindowsPath
@@ -50,6 +51,9 @@ from nanomuckd.readiness import (
     parse_memory,
     redact_proxy,
 )
+from nanomuckd.runtime.base import NoAnswer
+from nanomuckd.runtime.drives import MIB
+from nanomuckd.runtime.stops import AGAIN, Reason
 from nanomuckd.toolchain import TOOLS
 
 NOW = datetime(2026, 11, 23, 12, 0, tzinfo=UTC)
@@ -112,6 +116,12 @@ class FakeSetup:
         if self.error:
             raise self.error
         return self.state
+
+    def stopped(self, _: RuntimeSetupState) -> tuple[Reason | None, bool]:
+        return None, False
+
+    def answered(self, _: RuntimeSetupState) -> bool:
+        return True
 
     def record_verified(self, detail: str) -> RuntimeSetupState:
         self.recorded.append(detail)
@@ -222,12 +232,16 @@ class FakeHost(SystemHost):
                  drives: tuple[str, ...] = ("C:\\",),
                  local_app_data: str | None = "C:\\Users\\Ada\\AppData\\Local",
                  env: dict[str, str] | None = None,
-                 folders: dict[str, tuple[bool, bool, bool]] | None = None) -> None:
+                 folders: dict[str, tuple[bool, bool, bool]] | None = None,
+                 temporary: str | None = "C:\\Users\\Ada\\AppData\\Local\\Temp\\",
+                 disks: dict[str, int] | None = None,
+                 packed: dict[str, str] | None = None) -> None:
         self._system, self._windows, self._machine = system, windows, machine
         self._wsl, self._virtualization, self._memory = wsl, virtualization, memory
         self._wslconfig, self._free, self._volume = wslconfig, free or {"C": 200 * GIB}, volume
         self._drives, self._local, self._env = drives, local_app_data, env or {}
-        self._folders = folders or {}
+        self._folders, self._disks, self._packed = folders or {}, disks or {}, packed or {}
+        self._temporary = temporary
 
     def system(self) -> str:
         return self._system
@@ -267,6 +281,21 @@ class FakeHost(SystemHost):
 
     def folder_state(self, path: str) -> tuple[bool, bool, bool]:
         return self._folders.get(path, (False, False, False))
+
+    def windows_folder(self) -> str | None:
+        return "C:\\Windows"
+
+    def temporary_folder(self) -> str | None:
+        return self._temporary
+
+    def linux_disk(self, folder: str) -> int | None:
+        return self._disks.get(folder)
+
+    def folder_packed(self, path: str) -> str | None:
+        """As Windows does it: a new folder takes that from the one it is made in."""
+        folder = PureWindowsPath(path)
+        return next((how for packed, how in self._packed.items()
+                     if PureWindowsPath(packed) in (folder, *folder.parents)), None)
 
 
 def make_service(
@@ -384,7 +413,7 @@ def runtime_case(**changes: Any) -> dict[str, Any]:
     ("last run failed", dict(distributionInstalled=False, status="failed", error="no disk"),
      "not_configured", "blocked", "failed: no disk"),
     ("setup running", dict(status="installing_toolchain", progress=0.5, detail="Installing x"),
-     "available", "working", "Setup is running: Installing x"),
+     "available", "working", "Setup is running: installing the chip tools."),
 ])
 async def test_the_runtime_before_it_is_verified(name, setup, runtime_status, state,
                                                  phrase) -> None:
@@ -568,6 +597,22 @@ async def test_a_process_kit_that_a_silent_linux_does_not_show_is_not_called_mis
             pdk=FakePdk(absent), toolchain=FakeToolchain(toolchain))), "pdk")
         assert kit.state == state
         assert "pdk.setup" in [action.id for action in kit.actions]
+
+
+@pytest.mark.parametrize("pdk", [FakePdk(error=NoAnswer()), FakePdk(delay=5)],
+                         ids=["no answer", "it hangs"])
+@pytest.mark.parametrize("name, title", [
+    ("sky130A", "SkyWater SKY130"), ("ihp-sg13g2", "IHP SG13G2")])
+async def test_a_silent_linux_says_nothing_about_the_process_kit(pdk, name, title) -> None:
+    kit = part(await report_for(
+        make_service(pdk=pdk, projects=FakeProjects({"asic": {"pdk": name}}),
+                     timeouts={"runtime": 2.0, "setup": 2.0, "tools": 2.0, "pdk": 0.05}),
+        descriptor_path="x.sbproj"), "pdk")
+    assert (kit.state, kit.detail) == ("unknown", "Check again when nothing else runs.")
+    assert kit.summary == ("Linux did not answer every question, so it is not known yet whether "
+                           f"{title} is installed.")
+    # Nothing is known to be missing, so nothing is offered for installing.
+    assert [action.id for action in kit.actions] == ["pdk.verify", "pdk.guide"]
 
 
 FLOW_TOOLS = ("librelane", "yosys", "openroad", "klayout", "magic", "netgen")
@@ -777,6 +822,8 @@ async def test_while_setup_runs_the_tools_and_pdk_are_working_and_unprobed() -> 
     report = await report_for(service)
     for name in ("runtime", "tools", "pdk"):
         assert states(report)[name] == "working"
+    # The step in the words of the window, not the last line of the script.
+    assert part(report, "runtime").summary == "Setup is running: installing the chip tools."
     assert report.overall == "working" and report.ready is False
     assert toolchain.calls == 0 and pdk.calls == 0
 
@@ -1020,7 +1067,7 @@ def test_the_preflight_route_is_computed_on_request(api) -> None:
             "location": "D:\\NanoMuck\\wsl"}).json()
     assert set(body) == {
         "checkedAt", "location", "suggestedLocation", "alternativeLocation", "minimumFreeBytes",
-        "recommendedFreeBytes", "minimumDerivation", "canStart", "summary", "checks"}
+        "recommendedFreeBytes", "minimumDerivation", "canStart", "summary", "checks", "stop"}
     assert body["minimumFreeBytes"] == MINIMUM_FREE_BYTES
     assert body["recommendedFreeBytes"] == RECOMMENDED_FREE_BYTES
     assert body["minimumDerivation"] == MINIMUM_DERIVATION
@@ -1092,10 +1139,9 @@ async def test_another_verilator_than_the_checked_one_is_named() -> None:
                 "simulates is refused; nothing else compares it." in tools.detail) is named
 
 
-def run_preflight(host: FakeHost, location: str | None = None, current: str | None = None):
-    service = make_service(host=host)
-    service._preflight.current_location = lambda: current
-    return service._preflight.run(location)
+def run_preflight(host: FakeHost, location: str | None = None,
+                  setup: RuntimeSetupState | None = None):
+    return make_service(host=host)._preflight.run(location, setup)
 
 
 def checks(preflight: Any) -> dict[str, Any]:
@@ -1162,12 +1208,171 @@ def test_virtualization_off_blocks_and_unknown_stays_unknown() -> None:
     (30 * GIB, "attention"), (RECOMMENDED_FREE_BYTES, "ok"), (400 * GIB, "ok"), (None, "unknown"),
 ])
 def test_free_disk_space_against_the_documented_minimum(free, state) -> None:
-    preflight = run_preflight(FakeHost(free={"C": free}))
+    preflight = run_preflight(FakeHost(free={"C": 200 * GIB, "D": free}), "D:\\chips")
     check = checks(preflight)["disk"]
-    assert check.state == state
+    assert check.state == state and check.label == "Drive D: (the Linux disk)"
     assert preflight.canStart is (state != "blocked")
     if state == "blocked":
-        assert "20 GB" in check.message
+        assert "Setup needs at least 20 GB free and drive D: has" in check.message
+
+
+@pytest.mark.parametrize(("wsl", "needs"), [(False, 25), (True, 22), (None, 22)])
+def test_one_drive_for_everything_needs_room_for_windows_too(wsl, needs) -> None:
+    for free, state in ((needs * GIB - 1, "blocked"), (needs * GIB, "attention"),
+                        (RECOMMENDED_FREE_BYTES, "ok")):
+        found = checks(run_preflight(FakeHost(free={"C": free}, wsl=(wsl, None)), "C:\\chips"))
+        assert found["disk"].state == state and found["disk"].label == "Free disk space"
+        assert not {"windows-drive", "temporary-drive"} & set(found)
+        if state == "blocked":
+            assert f"at least {needs} GB free and drive C: has" in found["disk"].message
+
+
+# A PC of 26 December 2026: the program was in D:\nanomuck, and that folder was chosen for the
+# Linux disk too. The drive of Windows was full.
+FULL_C = dict(free={"C": 465 * MIB, "D": 201 * GIB}, drives=("C:\\", "D:\\"), wsl=(False, None),
+              folders={"D:\\nanomuck": (True, True, True)})
+
+
+def test_a_full_windows_drive_is_named_although_the_linux_disk_goes_to_another_one() -> None:
+    preflight = run_preflight(FakeHost(**FULL_C), "D:\\nanomuck")
+    found = checks(preflight)
+    windows, linux, folder = found["windows-drive"], found["disk"], found["location"]
+    assert f"{windows.label}: {windows.value}" == "Drive C: (Windows and WSL): 465 MB free"
+    assert f"{linux.label}: {linux.value}" == "Drive D: (the Linux disk): 201 GB free"
+    assert (windows.state, linux.state, folder.state) == ("blocked", "ok", "blocked")
+    assert preflight.canStart is False
+    assert preflight.summary == ("Fix before installing: Where the Linux disk goes and "
+                                 "Drive C: (Windows and WSL).")
+    assert "at least 5 GB there" in windows.message and "Free up space on drive C:" in \
+        windows.nextStep
+    # With no folder chosen, the one that is filled in is not inside that of the program either.
+    host = FakeHost(**{**FULL_C, "folders": {"D:\\NanoMuck": (True, True, True)}})
+    assert run_preflight(host).location == "D:\\NanoMuck-linux"
+    # The program itself is in that folder.
+    said = f"{folder.message} {folder.nextStep}"
+    assert "is not empty" in said and "for example D:\\nanomuck-linux." in said
+    assert not re.search(r"\bempty (it|the folder)|\bdelete\b|\bremove\b", said, re.I)
+
+
+def test_what_helps_against_a_full_drive_is_named() -> None:
+    """With C: nearly full, "choose a folder on a roomier drive" led to the next stop: Windows and
+    WSL need C: in any case. And on a PC with one drive there is no roomier one."""
+    def step(wsl: bool = False, location: str = "C:\\chips", **free: int) -> str:
+        host = FakeHost(free=free, wsl=(wsl, None), drives=tuple(f"{name}:\\" for name in free))
+        check = checks(run_preflight(host, location))["disk"]
+        assert check.state == "blocked"
+        return check.nextStep
+
+    storage = " Windows shows what takes the space: Settings, System, Storage."
+    # One drive.
+    assert step(C=23 * GIB) == (
+        "Free up space on drive C:, so that at least 25 GB are free there." + storage)
+    # Another drive has the room: it is named, but only what stays on C: has to be freed there.
+    other = "for example D:\\NanoMuck\\wsl"
+    assert step(C=3 * GIB, D=201 * GIB) == (
+        f"Free up space on drive C:, so that at least 5 GB are free there.{storage} Then choose a "
+        f"folder on another drive for the Linux disk, {other}.")
+    assert "at least 2 GB are free there" in step(True, C=1 * GIB, D=201 * GIB)
+    assert step(C=6 * GIB, D=201 * GIB) == (
+        f"Choose a folder on another drive, {other}. Or free up space on drive C:, so that at "
+        "least 25 GB are free there.")
+    # The other drive is too full as well, or it is the one of Windows, which needs more.
+    assert "another drive" not in step(C=6 * GIB, D=19 * GIB)
+    assert "another drive" not in step(location="D:\\chips", C=24 * GIB, D=3 * GIB)
+    assert "for example C:\\NanoMuck\\wsl" in step(location="D:\\chips", C=25 * GIB, D=3 * GIB)
+    # The disk of an environment that is there cannot go to another drive.
+    host = FakeHost(free={"C": 201 * GIB, "D": 1 * GIB}, drives=("C:\\", "D:\\"))
+    assert "folder" not in checks(run_preflight(host, None, setup_state()))["disk"].nextStep
+
+
+def test_free_space_is_never_rounded_up_to_what_is_needed() -> None:
+    """24.6 GB were called 25 GB, of the 25 GB that setup needs."""
+    found = checks(run_preflight(FakeHost(free={"C": 25 * GIB - 400 * MIB}, wsl=(False, None))))
+    assert found["disk"].value == "24 GB free" and "drive C: has 24 GB" in found["disk"].message
+    host = FakeHost(free={"C": 5 * GIB - 30 * MIB, "D": 201 * GIB}, wsl=(False, None))
+    assert checks(run_preflight(host, "D:\\chips"))["windows-drive"].value == "4.9 GB free"
+
+
+@pytest.mark.parametrize("there", [2.6, 3, 5.7])
+def test_the_room_that_is_named_is_enough(there: float) -> None:
+    """With 2.6 GB in the disk it said "needs at least 17 GB free and drive D: has 17 GB"."""
+    where = "D:\\NanoMuck-linux"
+    stopped = setup_state(status="failed", distributionInstalled=False, installLocation=where)
+    wrong, needed = [], set()
+    for tenths in range(135, 186):
+        host = FakeHost(free={"C": 200 * GIB, "D": tenths * GIB // 10},
+                        folders={where: (True, True, True)}, disks={where: int(there * GIB)})
+        preflight = make_service(host=host)._preflight.run(where, stopped, answered=False)
+        disk = checks(preflight)["disk"]
+        free, needs = (int(re.search(pattern, text)[1]) for pattern, text in (  # type: ignore[index]
+            (r"^(\d+) GB free$", disk.value), (r"(\d+) GB (?:free and|needed)", disk.message)))
+        if (disk.state == "blocked") is not (needs > free) or (
+                disk.state == "blocked" and f"{needs} GB are free there" not in disk.nextStep):
+            wrong.append(f"{tenths / 10} GB: {disk.value}. {disk.message} {disk.nextStep}")
+        needed |= {needs * GIB, preflight.minimumFreeBytes}
+    assert wrong == [] and len(needed) == 1                    # one figure, also under the folder
+
+
+def test_the_folder_for_temporary_files_can_be_on_a_third_drive() -> None:
+    host = FakeHost(free={"C": 6 * GIB, "D": 201 * GIB, "T": 300 * MIB}, wsl=(False, None),
+                    temporary="T:\\temp\\")
+    found = checks(run_preflight(host, "D:\\chips"))
+    assert [check.label for check in (found["windows-drive"], found["temporary-drive"],
+                                      found["disk"])] == [
+        "Drive C: (Windows and WSL)", "Drive T: (temporary files)", "Drive D: (the Linux disk)"]
+    assert found["temporary-drive"].state == "blocked"
+    assert "swap file" in found["temporary-drive"].message
+    assert "swap file and the download" not in found["windows-drive"].message
+    # On the drive of the Linux disk both needs count.
+    both = checks(run_preflight(FakeHost(free={"C": 99 * GIB, "D": 20 * GIB},
+                                         temporary="D:\\temp"), "D:\\chips"))
+    assert both["disk"].label == "Drive D: (temporary files and the Linux disk)"
+    assert both["disk"].state == "blocked" and "21 GB" in both["disk"].message
+    assert "temporary-drive" not in both
+    # Windows did not say where it is: no guess.
+    assert "temporary-drive" not in checks(run_preflight(FakeHost(temporary=None), "D:\\chips"))
+
+
+def test_a_folder_that_is_named_or_filled_in_passes_the_next_check() -> None:
+    """The temporary files on D: need room there too, and Windows needs its own on C:."""
+    def pc(d: float, **changes: Any) -> FakeHost:
+        return FakeHost(**{**dict(free={"C": 6 * GIB, "D": int(d * GIB)}, wsl=(False, None),
+                                  drives=("C:\\", "D:\\"), temporary="D:\\temp\\"), **changes})
+    named = "for example D:\\NanoMuck\\wsl"
+    assert named not in checks(run_preflight(pc(20.5), "C:\\chips"))["disk"].nextStep
+    assert named in checks(run_preflight(pc(21), "C:\\chips"))["disk"].nextStep
+    assert run_preflight(pc(21), "D:\\NanoMuck\\wsl").canStart
+    # The same for the folder that is filled in when Windows compresses the drive.
+    packed = {"C:\\": "compressed"}
+    for d, taken in ((20.5, False), (21, True)):
+        filled = run_preflight(pc(d, packed=packed, free={"C": 200 * GIB, "D": int(d * GIB)}))
+        assert (filled.location == "D:\\NanoMuck\\wsl") is filled.canStart is taken
+    for c, taken in ((24, False), (25, True)):
+        filled = run_preflight(pc(200, packed={"D:\\": "compressed"}, local_app_data="D:\\Ada",
+                                  free={"C": c * GIB, "D": 200 * GIB}, temporary=None))
+        assert (filled.location == "C:\\NanoMuck\\wsl") is filled.canStart is taken
+
+
+@pytest.mark.parametrize(("wsl", "free", "state"), [
+    (False, 5 * GIB - 1, "blocked"), (False, 5 * GIB, "attention"), (False, 10 * GIB, "ok"),
+    (True, 2 * GIB - 1, "blocked"), (True, 2 * GIB, "attention"), (True, 4 * GIB, "ok"),
+    (None, 2 * GIB, "attention"), (False, None, "unknown"),
+])
+def test_the_windows_drive_needs_less_when_wsl_is_there(wsl, free, state) -> None:
+    host = FakeHost(free={"C": free, "D": 201 * GIB}, wsl=(wsl, None))
+    assert checks(run_preflight(host, "D:\\chips"))["windows-drive"].state == state
+
+
+def test_a_repair_is_never_told_to_wait_for_room() -> None:
+    host = FakeHost(free={"C": 465 * MIB, "D": 1 * GIB}, disks={"D:\\NanoMuck": 17 * GIB},
+                    folders={"D:\\NanoMuck": (True, True, True)})
+    preflight = run_preflight(host, "D:\\NanoMuck", setup_state(status="failed"))
+    found = checks(preflight)
+    assert preflight.canStart and found["location"].state == "ok"
+    assert found["windows-drive"].state == found["disk"].state == "attention"
+    assert "3.0 GB" in found["disk"].message or "3 GB" in found["disk"].message  # 17 are there
+    # A folder in the question is not needed: the environment has one.
+    assert run_preflight(host, None, setup_state()).location == "D:\\NanoMuck"
 
 
 def test_the_minimum_is_derived_from_recorded_figures() -> None:
@@ -1227,11 +1432,127 @@ def test_the_chosen_location(location, folders, volume, state, phrase) -> None:
     assert check.nextStep
 
 
-def test_the_folder_of_the_existing_install_may_be_reused() -> None:
+def test_only_the_folder_of_an_environment_that_is_there_may_have_content() -> None:
+    """A setup that stopped has recorded its folder too. That folder cannot take the disk, and
+    "Resume setup" stopped there again and again."""
     host = FakeHost(folders={"D:\\NanoMuck": (True, True, True)})
     assert checks(run_preflight(host, "D:\\NanoMuck"))["location"].state == "blocked"
-    resumed = run_preflight(host, "D:\\NanoMuck", current="D:\\NanoMuck")
-    assert checks(resumed)["location"].state == "ok"
+    assert checks(run_preflight(host, "d:\\nanomuck", setup_state()))["location"].state == "ok"
+    stopped = setup_state(status="failed", distributionInstalled=False)
+    assert checks(run_preflight(host, "D:\\NanoMuck", stopped))["location"].state == "blocked"
+
+
+def test_a_linux_disk_that_is_in_the_folder_already_is_named_and_left_alone() -> None:
+    where = "D:\\chips\\wsl"
+    facts = dict(folders={where: (True, True, True), "D:\\chips\\wsl-2": (True, True, False)},
+                 disks={where: 3 * GIB})
+    stopped = setup_state(status="failed", distributionInstalled=False, installLocation=where)
+    check = checks(run_preflight(FakeHost(**facts), where, stopped))["location"]
+    assert check.state == "blocked" and "ext4.vhdx" in check.message
+    assert "does not touch it" in check.message and "D:\\chips\\wsl-3." in check.nextStep
+    # WSL has not answered: nobody can say whether that disk is the one of NanoMuck.
+    silent = make_service(host=FakeHost(**facts, free={"D": 18 * GIB}))._preflight
+    found = checks(silent.run(where, stopped, answered=False))
+    assert found["location"].state == "unknown" and "ext4.vhdx" in found["location"].message
+    assert found["disk"].state == "attention"               # 3 of the 20 GB are in the disk already
+    assert checks(silent.run(where, answered=False))["location"].state == "blocked"
+
+
+def test_an_environment_whose_folder_nobody_recorded_is_left_alone() -> None:
+    """Its disk can be in the folder that would be suggested. It is not somebody else's."""
+    own = "C:\\Users\\Ada\\AppData\\Local\\NanoMuck-Linux"
+    host = FakeHost(folders={own: (True, True, True)}, disks={own: 17 * GIB})
+    preflight = run_preflight(host, None, setup_state(installLocation=None))
+    found = checks(preflight)
+    assert preflight.canStart and found["location"].state == "ok"
+    assert "was not recorded" in found["location"].message
+    assert "disk" not in found and "windows-drive" in found       # nobody knows its drive
+
+
+@pytest.mark.parametrize(("how", "word"), [("compressed", "compressing"),
+                                           ("encrypted", "encrypting")])
+def test_a_folder_that_windows_compresses_or_encrypts_cannot_take_the_disk(
+        how: str, word: str) -> None:
+    own = "C:\\Users\\Ada\\AppData\\Local\\NanoMuck-Linux"
+    check = checks(run_preflight(FakeHost(packed={"D:\\chips": how}), "D:\\chips"))["location"]
+    assert check.state == "blocked"
+    assert check.nextStep == f"Choose a folder that is not {how}, for example {own}."
+    # The folder that is filled in is looked at too, although nobody asked for it by name.
+    only = FakeHost(packed={"C:\\": how}, drives=("C:\\",))
+    preflight = run_preflight(only)
+    check = checks(preflight)["location"]
+    assert preflight.location == own and not preflight.canStart and check.state == "blocked"
+    assert f"Windows keeps what is in this folder {how}" in check.message
+    assert check.nextStep == (
+        "Make a new folder, right-click it, choose Properties, then Advanced, and clear the tick "
+        f"for {word}. Then choose that folder.")
+
+
+def test_a_folder_that_can_take_the_disk_is_filled_in() -> None:
+    """Often only the folder of the account is compressed."""
+    profile = {"C:\\Users\\Ada": "compressed"}
+    preflight = run_preflight(FakeHost(packed=profile))
+    assert preflight.location == "C:\\NanoMuck\\wsl" and preflight.canStart
+    assert checks(preflight)["location"].message.startswith("No folder chosen yet.")
+    # All of C: is: then another drive, and not because C: is too full.
+    two = run_preflight(FakeHost(packed={"C:\\": "compressed"}, drives=("C:\\", "D:\\"),
+                                 free={"C": 200 * GIB, "D": 60 * GIB}))
+    assert two.location == "D:\\NanoMuck\\wsl" and two.canStart
+    assert two.alternativeLocation is None
+    # The roomiest drive is no help when its folder cannot take the disk.
+    three = run_preflight(FakeHost(packed={"E:\\": "compressed"}, drives=("C:\\", "D:\\", "E:\\"),
+                                   free={"C": 9 * GIB, "D": 60 * GIB, "E": 900 * GIB}))
+    assert three.location == three.alternativeLocation == "D:\\NanoMuck\\wsl"
+
+
+def test_a_linux_disk_in_the_suggested_folder_is_named_before_the_start() -> None:
+    own = "C:\\Users\\Ada\\AppData\\Local\\NanoMuck-Linux"
+    preflight = run_preflight(FakeHost(folders={own: (True, True, True)}, disks={own: 3 * GIB}))
+    check = checks(preflight)["location"]
+    assert check.state == "blocked" and f"for example {own}-2." in check.nextStep
+
+
+class StoppedSetup(FakeSetup):
+    def __init__(self, reason: Reason | None, again: bool, **changes: Any) -> None:
+        super().__init__(setup_state(**{"status": "failed", "error": "x",
+                                        "distributionInstalled": False, **changes}))
+        self.answer = reason, again
+
+    def stopped(self, _: RuntimeSetupState) -> tuple[Reason | None, bool]:
+        return self.answer
+
+
+async def test_the_check_says_what_a_stopped_setup_needs_and_nothing_twice() -> None:
+    space = Reason("space", "Probably: drive C: is too full.", "Free up space.", "no space")
+    full = make_service(setup=StoppedSetup(space, True), host=FakeHost(**FULL_C))
+    answer = await full.preflight("D:\\nanomuck")               # no WSL, and the record names it
+    assert [check.id for check in answer.checks if check.state == "blocked"] == [
+        "location", "windows-drive"]
+    stop = answer.stop
+    assert stop is not None and stop.at == NOW and stop.again
+    assert stop.why == 'Probably: drive C: is too full. The log says: "no space"'
+    assert stop.wayOut is None                                 # the line of drive C: says it
+    # No line covers it: the way out is named here.
+    room = make_service(setup=StoppedSetup(space, False))
+    assert (await room.preflight("D:\\x")).stop.wayOut == "Free up space."
+    # The cause is not known. The second time there is one thing left to try.
+    for again in (False, True):
+        unknown = make_service(setup=StoppedSetup(Reason("unknown", "Not known."), again))
+        stop = (await unknown.preflight("D:\\x")).stop
+        assert stop.again is again and stop.wayOut == (AGAIN if again else None)
+    # Nothing to do can be named: then nothing is promised.
+    bare = (await make_service(setup=StoppedSetup(None, True)).preflight("D:\\x")).stop
+    assert (bare.why, bare.wayOut, bare.again) == (None, None, False)
+    assert (await make_service().preflight("D:\\x")).stop is None
+
+
+async def test_the_check_after_a_stop_does_not_use_an_older_answer() -> None:
+    setup = StoppedSetup(None, False)
+    failed, setup.state = setup.state, setup_state(status="installing_wsl")
+    service = make_service(setup=setup)
+    await report_for(service)
+    setup.state = failed
+    assert (await service.preflight("D:\\x")).stop is not None
 
 
 @pytest.mark.parametrize(("total", "wslconfig", "state", "phrase"), [
@@ -1310,6 +1631,22 @@ def test_the_real_host_answers_without_guessing() -> None:
     assert host.folder_state("Z:\\definitely\\not\\here\\" + "q" * 20) == (False, False, False)
     assert host.wslconfig_memory() is None or host.wslconfig_memory() > 0
     assert isinstance(host.fixed_drives(), list)
+    for folder in (host.windows_folder(), host.temporary_folder()):
+        assert Path(folder).is_dir() if host.system() == "windows" else folder is None
+    assert host.linux_disk(str(Path.home() / "not-there")) is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="folder attributes exist on Windows only")
+def test_the_real_host_sees_a_compressed_folder(tmp_path: Path) -> None:
+    host = SystemHost()
+    before = host.folder_packed(str(tmp_path / "new" / "wsl"))
+    folder = tmp_path / "packed"
+    folder.mkdir()
+    done = subprocess.run(["compact.exe", "/C", str(folder)], capture_output=True, check=False)
+    if done.returncode:
+        pytest.skip("this drive cannot compress")
+    assert before is None
+    assert host.folder_packed(str(folder / "new" / "wsl")) == "compressed"
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="drive letters exist on Windows only")

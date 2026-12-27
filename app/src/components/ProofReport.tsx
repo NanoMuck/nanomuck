@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
-import type { ResultWord } from "../ide/resultWords";
+import { endingOf, type ResultWord } from "../ide/resultWords";
 import { CHECK_NAMES } from "../ide/runName";
 import type { Job } from "../types";
 import { Chip } from "../ui";
+import { HelpMark } from "./FieldHelp";
 
 interface Line { name: string | null; file: string | null; line: number | null; text: string | null }
 interface Rule extends Line { result: "proven" | "broken" | "not_decided" | "not_checked"; /** Whether the if around the rule was ever true; null: not known. */ tried: boolean | null }
@@ -31,6 +32,16 @@ export function coverWord({ result, withinSteps }: Cover): ResultWord {
   if (result === "reached") return { status: "passed", label: "Reached" };
   if (result === "not_reached") return { status: "needs-review", label: `Not reached within ${steps(withinSteps ?? 0)}` };
   return result === "not_decided" ? { status: "needs-review", label: "Not decided" } : { status: "not-run", label: "Not checked" };
+}
+
+/** The setting that the service speaks of after a proof without its result (daemon/nanomuckd/proof_reason.py and proof_files.py). */
+const SETTINGS = "settings.digitalVerification", NOT_LISTED = /not on the list of the proof\b/;
+/** What to do after a proof without its result, and the way to the setting. Nothing for a broken rule, whose line and waveform say more, and for other runs. */
+export function ProofAdvice({ job, onSettings }: { job: Job; onSettings?: (section: "digitalVerification", field?: string) => void }) {
+  const { hint, action } = job.errorDetails ?? {};
+  if (!job.id.startsWith("formal-") || job.status !== "failed" || !hint && action !== SETTINGS) return null;
+  const [field, label] = endingOf(job) === "not_decided" ? ["depth", "Open the number of clock steps"] : NOT_LISTED.test(job.error ?? "") ? ["sources", "Open the files of the proof"] : [null, "Open the settings of the proof"];
+  return <p>{hint}{onSettings && action === SETTINGS && <>{hint && " "}<button className="eng-link" onClick={() => onSettings("digitalVerification", `digitalVerification.formal${field ? `.${field}` : ""}`)}>{label}</button></>}</p>;
 }
 
 /** Every line that a proof was about: the rules, what it took as true, and the states it looked for. Nothing for other runs. */
@@ -62,8 +73,8 @@ export function ProofReport({ job, onSource }: { job: Job; onSource: (path: stri
       note="The proof takes these lines as true and does not check them. A wrong one can hide a fault." />}
     {covers.length > 0 && <Lines title="Cover lines" rows={covers.map(line => ({ line, word: coverWord(line) }))} onSource={onSource}
       note={covers.every(cover => cover.result === "not_checked") ? "They are looked for only after the rules hold." : "A cover line asks if the design can get to a state at all."} />}
-    {startValues.length > 0 && <p className="eng-muted">The proof begins with the start values that your files give to {startValues.slice(0, NAMES).map(item => item.name).join(", ")}{startValues.length > NAMES ? ` and ${startValues.length - NAMES} more` : ""}. In a chip they can have any value when the power comes: a register needs a reset, and a memory has to be written first.</p>}
-    {severalClocks && (clocks?.length ?? 2) > 1 && <p className="eng-muted">This proof has more than one clock. A step is one clock edge, and each clock ticks at its own time: take more steps than with one clock. Edges of several clocks at the same moment are one step. In the proof all bits that go from one clock to another arrive at the same moment. In a chip they do not, so the proof does not show that a crossing is safe. Look at "{CHECK_NAMES.cdc}" for that.</p>}
+    {startValues.length > 0 && <p className="eng-muted">The proof begins with the start values that your files give to {startValues.slice(0, NAMES).map(item => item.name).join(", ")}{startValues.length > NAMES ? ` and ${startValues.length - NAMES} more` : ""}. A chip does not have them. <HelpMark name="start values" text="In a chip they can have any value when the power comes: a register needs a reset, and a memory has to be written first." /></p>}
+    {severalClocks && (clocks?.length ?? 2) > 1 && <p className="eng-muted">This proof has more than one clock. It does not show that a crossing from one clock to another is safe. Look at "{CHECK_NAMES.cdc}" for that, and take more steps than with one clock. <HelpMark name="a proof with several clocks" text="A step is one clock edge, and each clock ticks at its own time. Edges at the same moment are one step. In the proof all bits of a crossing arrive together; in a chip they do not." /></p>}
     {memories.length > 0 && <p className="eng-muted">For the proof each word of {memories.map(item => item.name).join(", ")} became a register.</p>}
   </>;
 }

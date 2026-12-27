@@ -253,7 +253,7 @@ async def test_the_end_of_a_run_counts(monkeypatch, uses, tmp_path) -> None:
 async def test_an_environment_that_windows_does_not_list_is_left_alone(monkeypatch, uses) -> None:
     await linux(monkeypatch, 0, "NanoMuck-e2e-not-installed").path_is_file("/etc/os-release")
     monkeypatch.setattr(wsl, "_distributions", DistributionList())  # Windows was never asked
-    monkeypatch.setattr(wsl.subprocess, "run", lambda *_, **__: pytest.fail("asked Windows"))
+    monkeypatch.setattr(wsl, "run_with_service", lambda *_, **__: pytest.fail("asked Windows"))
     await linux(monkeypatch, 0).path_is_file("/etc/os-release")
     assert uses == []
 

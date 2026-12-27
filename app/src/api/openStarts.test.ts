@@ -21,6 +21,19 @@ describe("a request that may start something", () => {
     expect(mayBeStarting(performance.now() + 5001)).toBe(false);
   });
 
+  it("one that opens or saves something holds no window: nothing can run after it", async () => {
+    for (const path of ["/api/v1/projects/open", "/api/v1/projects/file", "/api/v1/projects/file-ops", "/api/v1/projects/settings", "/api/v1/chip/plan", "/api/v1/updates/last-check", "/api/v1/projects/open?again=1"])
+      void countStart({ method: "POST" }, () => new Promise<void>(() => undefined), path);
+    expect(mayBeStarting()).toBe(false);
+  });
+
+  it("every other one counts, also one that nobody has thought of", async () => {
+    for (const path of ["/api/v1/simulations", "/api/v1/flows/asic", "/api/v1/projects/openlane", "/api/v1/something/new", undefined]) {
+      forgetStarts(); void countStart({ method: "POST" }, () => new Promise<void>(() => undefined), path);
+      expect(mayBeStarting(), String(path)).toBe(true);
+    }
+  });
+
   it("one that only reads starts nothing", async () => {
     await countStart(undefined, async () => 1);
     await countStart({ method: "get" }, async () => 1);

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import type { ProjectInfo, ProjectModule, ProjectModules } from "../types";
-import { filesAt, projectModules, topChoice, withTop } from "./topModules";
+
+import { filesAt, isTopPlace, projectModules, topChoice, topWords, withTop } from "./topModules";
 
 vi.mock("../api/client", () => ({ api: { projectModules: vi.fn() } }));
 const module = (name: string, file: string, more: Partial<ProjectModule> = {}): ProjectModule => ({ name, file, line: 1, test: false, ports: 2, used: false, ...more });
@@ -42,6 +43,20 @@ describe("the modules for the top of a run", () => {
     expect(withTop(descriptor, "simulation.top", "small_cpu_tb")).toBeNull();
     expect(withTop(descriptor, "digitalVerification.equivalence.referenceTop", "small_cpu")).toBeNull();
     for (const other of ["name", "design.sources", "__proto__.top"]) expect(withTop(descriptor, other, "x")).toBeNull();
+  });
+  it("knows the place of a further test, with the files that this test gets", () => {
+    const reset = "simulation.moreTests.0.top", also = "simulation.moreTests.1.top", several = { ...descriptor, design: { ...descriptor.design!, testbenches: ["tb/cpu_test.sv", "tb/reset_tb.sv", "tb/model.sv"] },
+      simulation: { ...descriptor.simulation!, moreTests: [{ name: "Reset", top: "reset_tb", files: ["./tb/reset_tb.sv"] }, { name: "Long", top: "small_cpu_tb" }] } };
+    expect([reset, also, "simulation.moreTests.0.name", "simulation.moreTests.top", "simulation.moreTests.0.top.x.top"].map(isTopPlace)).toEqual([true, true, false, false, false]);
+    if (!isTopPlace(reset) || !isTopPlace(also)) throw new Error("no place");
+    expect(filesAt(several, reset)).toEqual(["src/cpu.v", "tb/cpu_test.sv", "tb/reset_tb.sv", "tb/model.sv"]);
+    for (const at of ["simulation.top", also] as const) expect(filesAt(several, at)).toEqual(["src/cpu.v", "tb/cpu_test.sv", "tb/model.sv"]); // the file of Reset is none of theirs
+    const modules = found([...all.modules, module("reset_tb", "tb/reset_tb.sv", { test: true, ports: 0 })]);
+    expect(topChoice(modules, several, reset, "nothing")).toMatchObject({ fits: [{ name: "small_cpu_tb" }, { name: "reset_tb" }], missing: true });
+    expect(withTop(several, reset, "reset_check")!.simulation!.moreTests!.map(test => test.top)).toEqual(["reset_check", "small_cpu_tb"]);
+    expect(several.simulation.moreTests[0]!.top).toBe("reset_tb");
+    expect([withTop(several, reset, "reset_tb"), withTop(several, "simulation.moreTests.7.top", "x"), withTop(descriptor, reset, "x")]).toEqual([null, null, null]);
+    expect(["simulation.top", reset, "digitalVerification.equivalence.referenceTop"].map(topWords)).toEqual(["The simulation", "The test", "The comparison"]);
   });
   it("asks the service once for fields that ask together, and claims nothing when it does not answer", async () => {
     vi.mocked(api.projectModules).mockResolvedValue(all);

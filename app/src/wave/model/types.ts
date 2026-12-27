@@ -431,6 +431,12 @@ export interface ViewSignalRow {
   color?: number;
   expanded?: boolean;
   names?: Record<string, string>;
+  /** A bus drawn as a curve instead of numbers: held values as steps, or a straight line from change to change. */
+  curve?: "steps" | "line";
+  /** For the curve: the highest bit is a sign. Numbers keep it, unused, for the time the bus is a curve again. */
+  signed?: boolean;
+  /** For the curve: the height of the row in px. Kept like `signed`. */
+  height?: number;
   /** Runtime only (W4), never saved: how many bit rows an expanded bus shows, at most 64. */
   bits?: number;
   /** Runtime only (W4): a derived row that shows one bit of the bus row with this key. */

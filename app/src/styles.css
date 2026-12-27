@@ -961,6 +961,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .flow-panel > header button { padding: 2px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .flow-readiness { display: flex; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); }
 .flow-readiness .tool-dot { margin-top: var(--sp-1); background: var(--warn); }
+.flow-readiness.checking .tool-dot { background: var(--muted); }
 .flow-readiness.ready .tool-dot { background: var(--ok); box-shadow: 0 0 7px color-mix(in srgb, var(--ok-line) 53%, transparent); }
 .flow-readiness strong { color: var(--text); font-size: var(--fs-caption); }
 .flow-readiness p { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-caption); line-height: 1.45; }
@@ -1108,6 +1109,8 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .tool-grid button:disabled { opacity: .35; cursor: not-allowed; }
 
 /* In a low window, or with a lesson below it, the page scrolls: "Create project" is always within reach. */
+.opening { display: grid; place-content: center; justify-items: center; gap: var(--sp-3); height: 100%; color: var(--muted); }
+.opening p { margin: 0; color: var(--text); font-size: var(--fs-title); }
 .welcome { display: grid; grid-template-columns: minmax(340px, 1fr) 390px; align-items: safe center; overflow-y: auto; box-sizing: border-box; padding: var(--sp-2) 0; gap: clamp(40px, 7vw, 110px); width: min(1050px, calc(100% - 80px)); height: 100%; margin: auto; }
 .eyebrow { color: var(--accent); font-size: var(--fs-caption); font-weight: 750; letter-spacing: .2em; }
 .welcome h1 { margin: var(--sp-4) 0 var(--sp-5); color: var(--text); font-size: var(--fs-display); line-height: .98; letter-spacing: -.055em; }
@@ -1249,6 +1252,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); font-size: var(--fs-captio
 .project-settings footer { display: flex; gap: var(--sp-3); }
 .project-settings pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .project-settings .runtime-error { color: var(--danger); }
+.project-settings .setting-waiting { color: var(--text); font-weight: 600; }
 @media (max-width: 700px) { .handoff-grid { grid-template-columns: 1fr; } }
 
 /* Build experiments */
@@ -1840,6 +1844,14 @@ button.link { background: none; border: 0; color: var(--info); padding: 0; curso
 .tile-content:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
 .tile-content { height: 100%; width: 100%; min-width: 0; min-height: 0; overflow: auto; background: var(--bg); }
 .tile-content > .editor-wrap, .tile-content > .split-output { height: 100%; width: 100%; }
+/* A tool that gave no answer: a line above the panel that shows this tool. */
+.tile-content > .tool-unasked { flex: none; margin: 0; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--panel-2); color: var(--warn); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.tool-unasked > button { height: var(--h-ctl); margin-left: var(--sp-1); padding: 0 var(--sp-3); border: 1px solid var(--border-control); border-radius: 4px; background: transparent; color: var(--text); }
+.tool-unasked > button:not([aria-disabled="true"]):hover { background: var(--panel-3); }
+.tool-unasked > button[aria-disabled="true"] { color: var(--text-disabled); cursor: default; }
+.tile-content:has(> .tool-unasked) { display: flex; flex-direction: column; }
+.tile-content:has(> .tool-unasked) > :is(.flow-panel, .simulation-panel) { flex: 1 1 0; min-height: 0; }
+.tile-content.with-tools > .tool-unasked.tool-unasked { flex: none; }
 .tile-content > .flow-panel { position: relative; inset: auto; width: 100%; height: 100%; box-shadow: none; backdrop-filter: none; border: 0; }
 /* Results sits inside its panel's view switch, so it is not a direct child of the tile. */
 .tile-content .results-browser { width: 100%; height: 100%; padding: var(--sp-3); border: 0; }

@@ -59,6 +59,19 @@ export function withoutStarterSize<T extends { asic?: unknown }>(settings: T): T
   const { dieArea: _, ...rest } = asic!;
   return { ...settings, asic: rest };
 }
+/** The settings without the values for the parameters of the top module: another module does not have the same parameters. */
+export function withoutValues<T extends { design?: unknown }>(settings: T): T {
+  const design = settings.design as { parameters?: unknown } | undefined;
+  if (design?.parameters === undefined) return settings;
+  const { parameters: _, ...rest } = design;
+  return { ...settings, design: rest };
+}
+/** The settings for a design that starts with another module now. */
+export const forAnotherTop = <T extends { asic?: unknown; design?: unknown }>(settings: T): T => withoutValues(withoutStarterSize(settings));
+/** Said after such a change, when it took values away. */
+export const VALUES_GONE = "The values of the parameters are gone, because the design starts with another module now.";
+export const valuesGone = (before: { design?: { parameters?: unknown } } | null | undefined, after: { design?: { parameters?: unknown } } | null | undefined): string =>
+  before?.design?.parameters !== undefined && after?.design && after.design.parameters === undefined ? VALUES_GONE : "";
 export interface StarterOptions { top: string; clockNs: number; physical: boolean; files: StarterFile[]; node?: StarterNode; /** The process kit of `node` is on this computer. */ nodeInstalled?: boolean }
 /** `opens`: the window in which the work on such a project begins. */
 export interface StarterPlan { files: { path: string; content: string; kind?: StarterKind }[]; settings: Partial<ProjectInfo["descriptor"]>; opens?: "microfabrication" }
@@ -99,7 +112,7 @@ export const FILE_TYPES: { kind: StarterKind; label: string; path: string; exten
 export const WORKFLOWS: Record<string, { label: string; kinds: StarterKind[]; about?: string }> = {
   digital: { label: "Digital RTL", kinds: ["rtl", "testbench", "sdc", "notes"], about: "The design is a small counter with a test that runs at once. Put your own circuit in its place." },
   analog: { label: "Analog SPICE / schematic", kinds: ["spice", "schematic", "notes"], about: "The netlist is a small RC example that can be simulated at once. The schematic is empty: draw it in Xschem." },
-  mixed: { label: "Mixed-signal starting files", kinds: ["rtl", "testbench", "sdc", "spice", "schematic", "notes"], about: "The digital and the analog files are two separate starts, not yet one mixed-signal chip." },
+  mixed: { label: "Mixed-signal starting files", kinds: ["rtl", "testbench", "sdc", "spice", "schematic", "notes"], about: "The digital and the analog files are two separate starts, not yet one mixed-signal chip. The netlist is a small RC example that can be simulated at once." },
   layout: { label: "Physical layout drawing", kinds: ["layout", "reference", "notes"], about: "The layout check compares the drawing with a circuit, a SPICE netlist. Both are empty at first, and an empty one never passes." },
   micro: { label: "Thin film / MEMS", kinds: ["process"], about: "For films, sensors and masks, not for a transistor chip. The process profile holds the values of your lab; what is not known yet says so." },
   software: { label: "Python / C / C++ host software", kinds: ["python", "c", "cpp", "cHeader", "cmake", "platformGuide"], about: "Programs for a computer, not a circuit. CMake builds the C and C++ files that are ticked here." },
@@ -194,8 +207,9 @@ export function buildStarter(options: StarterOptions): StarterPlan {
   if (rtl) settings.design = { top, sources: [paths.get("rtl"), paths.get("verilog")].filter((path): path is string => Boolean(path)), testbenches: bench ? [bench] : [], ...(includeDirectory ? { includeDirs: [includeDirectory] } : {}) };
   if (bench) settings.simulation = { engine: "verilator", top: `${top}_tb`, trace: true };
   // The process of a drawing: Xschem takes its symbols and ngspice its models from it. Only a process kit that is there: the RC example must run without one.
-  const drawn = paths.has("schematic") && options.nodeInstalled;
-  if (spice) settings.analog = { engine: "ngspice", ...(drawn ? { pdk: node.id, corner: "tt" as const } : {}), netlist: spice, analysis: { type: "transient", step: "50u", stop: "30m", signals: ["v(in)", "v(out)"] } };
+  const sheet = paths.get("schematic"), drawn = sheet && options.nodeInstalled;
+  // Without the RC example the empty drawing itself is the circuit: Run SPICE says so until something is drawn.
+  if (spice || sheet) settings.analog = { engine: "ngspice", ...(drawn ? { pdk: node.id, corner: "tt" as const } : {}), ...(spice ? { netlist: spice } : { schematic: sheet }), analysis: { type: "transient", step: "50u", stop: "30m", signals: ["v(in)", "v(out)"] } };
   // The check of a drawing needs a circuit to compare it with. An empty one never passes, so nothing looks finished too early.
   if (drawing && reference) settings.layout = { engine: "magic", source: drawing, cell, pdk: node.id, reference: { spice: reference, cell } };
   if (options.physical && rtl) settings.asic = { flow: "librelane", pdk: node.id, scl: node.scl, clock: { port: "clk", periodNs: period }, dieArea: STARTER_DIE[node.id] ?? [...OTHER_DIE], ...(paths.has("sdc") ? { sdc: paths.get("sdc") } : {}) };

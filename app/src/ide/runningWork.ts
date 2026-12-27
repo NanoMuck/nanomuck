@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { daemonUpdates } from "../api/updatesClient";
 import type { ConnectionState } from "../types";
-import type { Activity, ActivityReason } from "./updates";
+import { wholeWork, type Activity, type ActivityReason } from "./updates";
+
+export { wholeWork };
 
 /** Something that runs in the service now, in any project. */
 export type RunningWork = ActivityReason;
@@ -19,11 +21,6 @@ export function sameFolder(a: string | null | undefined, b: string | null | unde
   return plain(a) === plain(b);
 }
 
-/** One line for one thing: the build inside a pipeline run and the runs of an experiment are not listed again. */
-export function wholeWork(reasons: readonly RunningWork[]): RunningWork[] {
-  const parts = new Set(reasons.flatMap(item => item.includes ?? []));
-  return reasons.filter(item => !parts.has(item.id));
-}
 
 /** An answer to a burst of messages waits this long: a run that ends sends several at once. */
 const SETTLE_MS = 300;

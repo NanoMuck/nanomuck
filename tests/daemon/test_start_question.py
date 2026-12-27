@@ -17,7 +17,7 @@ from nanomuckd.design_hierarchy import hierarchy, wrong_clock
 from nanomuckd.freshness import settings_digest
 from nanomuckd.models import Job
 from nanomuckd.run_verdict import verdict
-from nanomuckd.start_checks import open_points, remarks, start_question
+from nanomuckd.start_checks import kept, open_points, remarks, start_question
 
 ALU = ("module alu(input wire clk, input wire a, output reg y);\n"
        "  always @(posedge clk) y <= a;\nendmodule\n")
@@ -170,9 +170,175 @@ def test_two_tests_of_one_name_count_only_for_the_simulation_that_uses_them(lab:
     assert [lab.asked(kind) for kind in KINDS] == [["double"], [], [], []]
 
 
+PACKAGE = "package my_pkg;\n  localparam int N = {};\nendpackage\n"
+BUS = "interface bus(input logic clk);\n  logic {};\nendinterface\n"
+USES = {PACKAGE: "module alu(input wire clk, input wire a, output reg y);\n  import my_pkg::*;\n"
+                 "  always @(posedge clk) y <= a;\nendmodule\n",
+        BUS: "module alu(input wire clk, input wire a, output reg y);\n  bus b(.clk(clk));\n"
+             "  always @(posedge clk) y <= a;\nendmodule\n"}
+TAKE = ("Take the other file out of the list in Project settings, RTL inputs. The file itself "
+        "stays in the project. If you need both, give one {} another name, there and where it is "
+        "used.")
+
+
+def two(lab: Lab, first: str, second: str, uses: str = ALU, **more: str) -> dict[str, list[dict]]:
+    """The question before each run, for two files in front of the design. "icarus" is the
+    simulation with the second simulator."""
+    for name, text in {"src/a.sv": first, "src/b.sv": second, "src/alu.v": uses}.items():
+        lab.file(name, text)
+    for name, text in more.items():
+        lab.file(f"src/{name}.vh", text)
+    lab.save(sources=["src/a.sv", "src/b.sv", "src/core.v", "src/alu.v"])
+    return questions(lab)
+
+
+def questions(lab: Lab) -> dict[str, list[dict]]:
+    return {"icarus": start_question(lab.project, service.projects, "simulation", tool="icarus"),
+            **{kind: start_question(lab.project, service.projects, kind) for kind in KINDS}}
+
+
+@pytest.mark.parametrize("text,said", [(PACKAGE, "package my_pkg"), (BUS, "interface bus")])
+def test_a_package_or_an_interface_in_two_files_is_asked_with_both_names(
+        lab: Lab, text: str, said: str) -> None:
+    """Icarus says only "syntax error" and the first line of the second file."""
+    asked = two(lab, text.format("x"), text.format("y"), USES[text])
+    start = f"The {said} stands in src/a.sv and src/b.sv, and the two are different. "
+    word, name = said.split()
+    depends = start + "It is not certain which one a run takes."
+    assert {kind: [one["message"] for one in points] for kind, points in asked.items()} == {
+        "icarus": [start + "Icarus Verilog stops at this."], **{kind: [depends] for kind in KINDS}}
+    for [point] in asked.values():
+        assert point["hint"] == f"Which one is right? {TAKE.format(word)}"
+        assert (point["id"], point["action"], point["choose"]) == ("double", "settings.design", {
+            "module": name, "files": ["src/a.sv", "src/b.sv"], "used": "src/a.sv", "also": {}})
+    # "Start all the same" is kept only where the run does not stop at it anyway.
+    assert kept(lab.project, asked["icarus"][0]) is None and kept(
+        lab.project, asked["simulation"][0])
+    # Problems says it once, and so does a chip build that simulates first.
+    [row] = open_points(lab.project, service.projects)
+    assert (row["message"], row["severity"], row["file"], row["choose"]) == (
+        depends, "warning", "src/b.sv", point["choose"])
+    [both] = start_question(lab.project, service.projects, "asic_flow", simulate=True)
+    assert both["message"] == depends
+    # What the hint says is a way out.
+    lab.save(sources=["src/b.sv", "src/core.v", "src/alu.v"])
+    assert not any(questions(lab).values())
+    assert open_points(lab.project, service.projects) == []
+
+
+def test_the_same_text_twice_stops_only_icarus(lab: Lab) -> None:
+    for text, uses, said in ((PACKAGE.format(3), USES[PACKAGE], "package my_pkg"),
+                             (BUS.format("x"), USES[BUS], "interface bus"),
+                             (LAMP, ALU, "module lamp")):   # used or not
+        asked = two(lab, text, f"// a copy\n{text}", uses)
+        assert [len(points) for points in asked.values()] == [1, 0, 0, 0, 0]
+        [point] = asked["icarus"]
+        assert (point["message"], point["hint"]) == (
+            f"The {said} stands in src/a.sv and src/b.sv, with the same text. Icarus Verilog stops "
+            "at this.", TAKE.format(said.split()[0]))
+        assert open_points(lab.project, service.projects) == []
+
+
+def test_a_module_with_two_texts_is_said_once(two_alus: Lab) -> None:
+    [point] = questions(two_alus)["icarus"]
+    assert point["message"].endswith("the two are different. Icarus Verilog stops at this.")
+    # Icarus stops also at one that this run does not use.
+    two_alus.file("src/lamp.v", LAMP)
+    two_alus.file("src/lamp_new.v", LAMP.replace("!z", "z"))
+    two_alus.save(sources=["src/core.v", "src/alu.v", "src/lamp.v", "src/lamp_new.v"])
+    assert [len(points) for points in questions(two_alus).values()] == [1, 0, 0, 0, 0]
+
+
+GUARD = "`ifndef GUARD\n`define GUARD\n{}`endif\n"
+
+
+@pytest.mark.parametrize("first,second,more", [
+    ('`include "p.vh"\n', '`include "p.vh"\n', {"p": PACKAGE.format(3)}),       # the same file
+    (GUARD.format(PACKAGE.format(3)), GUARD.format(PACKAGE.format(4)), {}),
+    (GUARD.format(ALU), GUARD.format(ALU.replace("<= a", "<= !a")), {}),
+    ("`define FAST\n", f"`ifdef FAST\n{PACKAGE.format(3)}`else\n{PACKAGE.format(4)}`endif\n", {}),
+    # The settings file decides which of the two has it.
+    (f'`include "cfg.vh"\n`ifndef FAST\n{PACKAGE.format(3)}`endif\n',
+     f"`ifdef FAST\n{PACKAGE.format(4)}`endif\n", {"cfg": "`define FAST\n"}),
+    (f'`include "cfg.vh"\n`ifndef FAST\n{LAMP}`endif\n', LAMP.replace("!z", "z"),
+     {"cfg": "`define FAST\n"}),
+    (PACKAGE.format(3), f"`ifdef NEVER\n{PACKAGE.format(4)}`endif\n", {}),
+    (PACKAGE.format(3), "// package my_pkg;\n/* package my_pkg; endpackage */\n", {}),
+    (PACKAGE.format(3), 'module x;\n  initial $display("package my_pkg; endpackage");\nendmodule\n',
+     {}),
+    # A port and a variable of an interface, a module that is only announced, one inside another.
+    (BUS.format("x"), "module x(bus b, interface c);\n  virtual interface bus v;\nendmodule\n"
+     "extern module lamp(input clk);\ntypedef interface class bus_t;\n", {}),
+    (f"module x;\n{LAMP}endmodule\n", f"module y;\n{LAMP.replace('!z', 'z')}endmodule\n", {}),
+    # Not known from here.
+    (PACKAGE.format(3), f"`undefineall\n{PACKAGE.format(4)}", {}),
+    (PACKAGE.format(3), f"`include `CFG\n{PACKAGE.format(4)}", {}),
+])
+def test_what_is_perhaps_not_there_twice_is_no_question(
+        lab: Lab, first: str, second: str, more: dict[str, str]) -> None:
+    uses = "// my_pkg bus lamp\n" if "module alu" in first else USES[BUS] if "bus" in first else (
+        USES[PACKAGE].replace("import", "lamp l(.clk(clk));\n  import"))
+    double = [one for points in two(lab, first, second, uses, **more).values()
+              for one in points if one["id"] == "double"]
+    assert double == []
+
+
+@pytest.mark.parametrize("label", ["", " : my_pkg", ":my_pkg  // the end", "\n  : my_pkg"])
+def test_a_package_that_the_run_does_not_use_is_no_question_for_the_others(
+        lab: Lab, label: str) -> None:
+    """The name behind the end of the package is no use of it."""
+    first, second = (PACKAGE.format(size).replace("endpackage", f"endpackage{label}")
+                     for size in (3, 4))
+    asked = two(lab, first, second, ALU)
+    assert [len(points) for points in asked.values()] == [1, 0, 0, 0, 0]
+    assert remarks(lab.project, service.projects, "simulation") == []
+    assert open_points(lab.project, service.projects) == []
+    asked = two(lab, first, second, USES[PACKAGE])
+    assert [len(points) for points in asked.values()] == [1, 1, 1, 1, 1]
+
+
+def test_a_name_behind_the_end_makes_no_other_text(lab: Lab) -> None:
+    for text, uses, name in ((PACKAGE.format(3), USES[PACKAGE], "my_pkg"),
+                             (BUS.format("x"), USES[BUS], "bus"), (LAMP, ALU, "lamp")):
+        asked = two(lab, text, f"{text.rstrip()} : {name}\n", uses)
+        assert [len(points) for points in asked.values()] == [1, 0, 0, 0, 0]
+        assert "with the same text" in asked["icarus"][0]["message"]
+
+
+def test_a_result_with_two_packages_says_it(lab: Lab) -> None:
+    two(lab, PACKAGE.format(3), PACKAGE.format(4), USES[PACKAGE])
+    assert remarks(lab.project, service.projects, "simulation") == [{"id": "double", "text": (
+        "The package my_pkg stands in src/a.sv and src/b.sv, and the two are different. It is not "
+        "certain which one a run takes.")}]
+
+
 def test_the_offer_names_what_would_go_with_a_file(two_alus: Lab) -> None:
     two_alus.file("src/alu_new.v", ALU.replace("y <= a", "y <= !a") + LAMP)
     assert two_alus.point("double")["choose"]["also"] == {"src/alu_new.v": ["lamp"]}
+
+
+def test_the_offer_names_the_packages_and_interfaces_too(lab: Lab) -> None:
+    """A run without the file would lack them, too. A module has its name alone."""
+    types = "package types_pkg;\n  typedef logic [3:0] n_t;\nendpackage : types_pkg\n"
+    more = types + BUS.format("x") + LAMP + (
+        "// package gone_pkg; endpackage\n`ifdef NEVER\npackage never_pkg;\nendpackage\n`endif\n"
+        "`ifdef FAST\npackage fast_pkg;\nendpackage\n`endif\n")
+    asked = two(lab, PACKAGE.format(3), PACKAGE.format(4) + more, USES[PACKAGE])
+    held = ["interface bus", "lamp", "package types_pkg"]
+    for [point] in asked.values():
+        assert point["choose"]["also"] == {"src/b.sv": held}
+    [row] = open_points(lab.project, service.projects)
+    assert row["choose"] == point["choose"]
+    lab.save(defines={"FAST": "1"})
+    [point] = questions(lab)["simulation"]
+    assert point["choose"]["also"] == {
+        "src/b.sv": ["interface bus", "lamp", "package fast_pkg", "package types_pkg"]}
+    # Two modules of one name: what the index says about them has the same names.
+    lab.save(defines={}, sources=["src/core.v", "src/alu.v", "src/alu_new.v"])
+    lab.file("src/alu_new.v", USES[PACKAGE].replace("y <= a", "y <= !a") + PACKAGE.format(3))
+    [row] = [one for one in hierarchy(lab.project, service.projects)["problems"]
+             if "choose" in one]
+    assert row["choose"]["also"] == {"src/alu_new.v": ["package my_pkg"]}
 
 
 def test_a_run_that_began_all_the_same_names_the_file_and_is_not_plainly_passed(
@@ -189,7 +355,8 @@ def test_a_run_that_began_all_the_same_names_the_file_and_is_not_plainly_passed(
     found = verdict(job, two_alus.root)
     assert plain is not None and found is not None
     assert found.state == ("review" if plain.state == "passed" else plain.state)
-    assert found.detail == f"{plain.detail} {said[0]['text']}"
+    # The reason stands first: a line in a list shows only the first sentence.
+    assert found.detail == f"{said[0]['text']} {plain.detail}"
 
 
 # ------------------------------------------------------------------------------- the wrong top
@@ -420,7 +587,7 @@ def test_a_clock_that_is_no_pin_is_said_also_with_a_space_or_a_timing_file(
     said = wrong_clock(lab.project, service.projects)
     assert bool(said) == (port != "clk before")   # the first word is the clock that counts
     [point] = [one for one in open_points(lab.project, service.projects) if one.get("clockPort")]
-    assert point["clockPort"] == {"port": port, "inputs": ["clk", "a"], "used": True}
+    assert point["clockPort"] == {"port": port, "inputs": ["clk"], "used": True}   # a is no clock
     assert point["severity"] == ("error" if said else "warning")
     # A timing file that sets the right clock: the build works, and the name is still wrong.
     lab.file("constraints/core.sdc", "create_clock -name clk -period 10 [get_ports clk]\n")
@@ -429,6 +596,35 @@ def test_a_clock_that_is_no_pin_is_said_also_with_a_space_or_a_timing_file(
     assert wrong_clock(lab.project, service.projects) is None and lab.asked() == []
     [point] = open_points(lab.project, service.projects)
     assert point["severity"] == "warning" and "core has no pin" in point["message"]
+
+
+@pytest.mark.parametrize("body, offered", [
+    ("  always @(posedge ck or negedge rst_n) if (!rst_n) y <= 0; else y <= a;\n", ["ck"]),
+    ("  always @(posedge rst_n or posedge ck) y <= rst_n ? 1'b0 : a;\n", ["ck"]),
+    ("  always @(posedge rst_n or posedge ck) begin y <= a; if (rst_n) y <= 0; end\n", ["ck"]),
+    # What clocks the register is not known in these. The likely one comes first.
+    ("  wire c; other u(.x(c), .a(ck));\n  always @(posedge c) y <= a;\n", ["ck", "a"]),
+    ("  wire g = ck & a;\n  always @(posedge g) y <= a;\n", ["ck", "a"]),
+    ("  `define FF(q, d) always @(posedge ck) q <= d;\n  `FF(y, a)\n", ["ck", "a"]),
+])
+def test_a_reset_is_never_offered_as_the_clock(lab: Lab, body: str, offered: list[str]) -> None:
+    """The button said "Use rst_n", and for a clock behind a gate there was no button at all."""
+    lab.file("src/core.v", "module core(input wire rst_n, input wire a, input wire ck, "
+                           f"output reg y);\n{body}endmodule\n")
+    lab.save(sources=["src/core.v"])
+    [point] = [one for one in open_points(lab.project, service.projects) if one.get("clockPort")]
+    assert point["clockPort"] == {"port": "clk", "inputs": offered, "used": True}
+
+
+def test_the_inputs_that_clock_registers_come_before_a_likely_name(lab: Lab) -> None:
+    """One clock is seen in the source. Another one can go through a gate, so its name stays."""
+    lab.file("src/core.v", "module core(input wire a, input wire clk_en, input wire clk_i, input "
+             "wire osc, input wire clk_rst_n, input wire rst_clk, output reg y, output reg z);\n"
+             "  wire g = clk_i & a & rst_clk;\n  always @(posedge osc) y <= a & clk_en;\n"
+             "  always @(posedge g) z <= y & clk_rst_n;\nendmodule\n")
+    lab.save(sources=["src/core.v"])
+    [point] = [one for one in open_points(lab.project, service.projects) if one.get("clockPort")]
+    assert point["clockPort"]["inputs"] == ["osc", "clk_i", "rst_clk"]
 
 
 def test_a_timing_file_that_takes_the_wrong_name_from_the_settings_is_asked(lab: Lab) -> None:

@@ -25,6 +25,8 @@ from nanomuckd.runtime.base import (
     Runtime,
     RuntimeUnavailable,
     ToolAnswer,
+    a_person_started,
+    asked_again,
     read_only_probe,
     version_command,
     version_line,
@@ -61,7 +63,7 @@ def project_suite(method):
     @wraps(method)
     async def scoped(self, project, *args, **kwargs):
         # asyncio.create_task inherits this context, isolated from concurrent projects.
-        with suite_scope(project):
+        with suite_scope(project), a_person_started():
             return await method(self, project, *args, **kwargs)
 
     return scoped
@@ -77,14 +79,20 @@ class SuiteRuntime(Runtime):
     def known_status(self):
         return self.delegate.known_status()
 
+    async def answered_status(self, limit=None, stop=lambda: False):
+        return await self.delegate.answered_status(limit, stop)
+
     def on_change(self, changed):
         self.delegate.on_change(changed)
 
     def default_pdk_root(self):
         return self.delegate.default_pdk_root()
 
-    async def own_version(self, executable):
-        return await self.delegate.own_version(executable)
+    def questions_ended(self, since):
+        return self.delegate.questions_ended(since)
+
+    async def own_answer(self, executable):
+        return await self.delegate.own_answer(executable)
 
     def project_wish(self, executable):
         selected = _selection.get()
@@ -145,6 +153,10 @@ class SuiteRuntime(Runtime):
     async def tool_answer(self, executable):
         if not self._named(executable):
             return await self.delegate.tool_answer(executable)
+        return await asked_again(self, lambda: self._named_answer(executable),
+                                 lambda answer: answer.state == "no_answer")
+
+    async def _named_answer(self, executable):
         try:
             answer = await self._ask(executable)
             if answer.state == "no_answer" and await self.tool_is_there(executable) is False:
@@ -156,7 +168,9 @@ class SuiteRuntime(Runtime):
     async def _ask(self, executable):
         """The version question to the program the project names. "no_answer" stands for every
         failure; only ``tool_answer`` asks further whether the program is there at all."""
-        status = self.delegate.status()
+        status = await asyncio.to_thread(self.delegate.status)
+        if status.status == "unknown":
+            status = await self.delegate.answered_status()
         if status.type == "unsupported" or (status.type == "wsl" and status.status != "available"):
             return ToolAnswer("no_answer")
         requirement = _selection.get()[1]["tools"].get(executable) or {}

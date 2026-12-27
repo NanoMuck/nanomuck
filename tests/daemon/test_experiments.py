@@ -32,7 +32,10 @@ from nanomuckd.jobs import FlowJobManager, JobManager
 from nanomuckd.models import Job, RuntimeStatus
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime
+from nanomuckd.runtime.base import waits_for_the_system
+from nanomuckd.runtime.wsl import WslRuntime
 from nanomuckd.targets import tinytapeout, wafer_space
+from test_windows_answer import windows  # noqa: F401
 
 
 class FakeFlowRuntime(Runtime):
@@ -439,6 +442,114 @@ async def test_partial_failure_and_snapshot_tampering_are_recorded(
     assert "was modified" in record.candidates[2].error
     assert record.candidates[2].jobId is None
     assert len(runtime.calls) == 2
+
+
+@pytest.mark.parametrize("workflow", ["asic", "analog"])
+async def test_an_experiment_waits_for_windows_like_every_run(
+        tmp_path: Path, pdk: Path, workflow: str) -> None:
+    """Right after the start nothing knows yet which Linux there is, and it was refused."""
+    class Late(FakeSpiceRuntime if workflow == "analog" else FakeFlowRuntime):
+        asked: list[bool] = []
+        there = False
+
+        async def tool_version(self, executable: str) -> str | None:
+            self.asked.append(waits_for_the_system())
+            return await super().tool_version(executable) if self.there else None
+
+    projects, runtime = ProjectService(), Late()
+    manager, _, _ = build(runtime, projects)
+    project = (analog_project if workflow == "analog" else auto_floorplan_project)(
+        tmp_path, projects)
+    asked = request(project, workflow=workflow, parameters=[
+        {"id": "analog.analysis.stop", "values": ["2m"]}] if workflow == "analog" else [
+        {"id": "asic.tuning.FP_CORE_UTIL", "values": [35]}])
+    with pytest.raises(ExperimentConflict):
+        await manager.create(project, asked)
+    assert runtime.asked and all(runtime.asked) and not waits_for_the_system()
+    runtime.there = True
+    record = await settle(manager, project, (await manager.create(project, asked)).id)
+    assert record.status == "completed"
+
+
+def late(runtime: FakeFlowRuntime, there: bool = True) -> FakeFlowRuntime:
+    """The tools of this runtime lie in a Linux that Windows has not named yet (``windows``)."""
+    linux, version, status = WslRuntime("NanoMuck"), runtime.tool_version, runtime.status
+
+    async def tool_version(executable: str) -> str | None:
+        assert linux.status().status != "unknown", "no tool is asked before Windows has answered"
+        return await version(executable) if there else None
+
+    runtime.status = lambda: status() if linux.status().status != "unknown" else linux.status()
+    runtime.answered_status, runtime.tool_version = linux.answered_status, tool_version
+    return runtime
+
+
+@pytest.mark.parametrize("workflow", ["asic", "analog"])
+async def test_an_experiment_is_there_with_stop_while_windows_has_not_answered(
+        windows, tmp_path: Path, pdk: Path, workflow: str) -> None:  # noqa: F811
+    """For up to a minute the button did nothing: no experiment, no word and no Stop."""
+    projects = ProjectService()
+    runtime = late(FakeSpiceRuntime() if workflow == "analog" else FakeFlowRuntime())
+    manager, _, _ = build(runtime, projects)
+    project = (analog_project if workflow == "analog" else auto_floorplan_project)(
+        tmp_path, projects)
+    asked = request(project, workflow=workflow, parameters=[
+        {"id": "analog.analysis.stop", "values": ["2m"]}] if workflow == "analog" else [
+        {"id": "asic.tuning.FP_CORE_UTIL", "values": [35]}])
+    record = await asyncio.wait_for(manager.create(project, asked), 3)
+    await asyncio.sleep(0.1)
+    assert manager.is_live(record.id) and record.status == "queued" and not runtime.calls
+    assert record.notes[-1].waitsFor == "Windows to say whether Linux is there"
+    windows.list = ["NanoMuck"]
+    done = await settle(manager, project, record.id)
+    assert done.status == "completed", [one.error for one in done.candidates]
+    assert done.notes[-1].waitsFor is None  # the window says what the last note waits for
+    tool = "ngspice" if workflow == "analog" else "librelane"
+    assert done.environment["toolVersions"][tool].endswith("test")
+    assert tool in [one.name for one in done.inputs.referenced]
+    # Again after Windows has answered: the same record, made at once.
+    after = await settle(manager, project, (await manager.create(project, asked)).id)
+    assert after.environment == done.environment
+    assert after.inputs.referenced == done.inputs.referenced
+
+
+async def test_stop_ends_an_experiment_that_waits_for_windows(
+        windows, tmp_path: Path, pdk: Path) -> None:  # noqa: F811
+    projects, runtime = ProjectService(), late(FakeFlowRuntime())
+    manager, _, _ = build(runtime, projects)
+    project = auto_floorplan_project(tmp_path, projects)
+    record = await asyncio.wait_for(manager.create(project, request(project)), 3)
+    await asyncio.sleep(0.05)
+    await manager.cancel(project, record.id)
+    done = await asyncio.wait_for(settle(manager, project, record.id), 5)
+    assert done.status == "cancelled" and not runtime.calls
+    assert {one.status for one in done.candidates} == {"cancelled"}
+    # No tool was asked, so the record names none. It can be exported and read again.
+    assert done.environment == {} and manager.export(project, record.id)
+    assert ExperimentRecord.model_validate(done.model_dump(mode="json")) == done
+
+
+async def test_an_experiment_that_waited_for_nothing_says_what_is_missing(
+        windows, tmp_path: Path, pdk: Path) -> None:  # noqa: F811
+    projects, runtime = ProjectService(), late(FakeFlowRuntime(), there=False)
+    manager, _, _ = build(runtime, projects)
+    project = auto_floorplan_project(tmp_path, projects)
+    record = await asyncio.wait_for(manager.create(project, request(project)), 3)
+    windows.list = []
+    done = await settle(manager, project, record.id)
+    assert done.status == "completed_with_failures" and not runtime.calls
+    assert {one.status for one in done.candidates} == {"failed"}
+    missing = {one.error for one in done.candidates}
+    assert len(missing) == 1 and "LibreLane" in missing.pop()
+    # When Windows has answered, a missing tool is said before there is an experiment, as ever.
+    with pytest.raises(ExperimentConflict, match="LibreLane"):
+        await manager.create(project, request(project))
+    # Once the tool is there, Retry asks again.
+    runtime.tool_version = FakeFlowRuntime().tool_version
+    await manager.retry(project, record.id, "c01")
+    done = await settle(manager, project, record.id)
+    assert next(one for one in done.candidates if one.id == "c01").status == "succeeded"
+    assert done.environment["toolVersions"] == {"librelane": "LibreLane 2.test"}
 
 
 async def test_a_waiting_experiment_names_what_it_waits_for(tmp_path: Path, pdk: Path) -> None:

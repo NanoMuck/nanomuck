@@ -68,7 +68,7 @@ export function SchematicViewer({ root, path, source, revision, pdk, onChange, o
 
   if (mode === "edit" || !root) return <div className="schematic-workspace">
     <div className="output-toolbar"><strong>{title}</strong><span>{path}</span>{toPicture}<button onClick={() => setMode("source")}><Code2 size={13} /> Source</button></div>
-    <SchematicCanvas path={path} source={source} onChange={onChange} onOpenSource={() => setMode("source")} onOpenNative={onOpenNative} />
+    <SchematicCanvas path={path} source={source} pdk={pdk} onChange={onChange} onOpenSource={() => setMode("source")} onOpenNative={onOpenNative} />
   </div>;
 
   return <div className="schematic-workspace">

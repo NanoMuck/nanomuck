@@ -803,6 +803,7 @@ describe("run steps", () => {
     expect(badge(step("asic"))).toBe("Not run");
     await click(button("Run step 4: ASIC build"));
     await waitFor(() => expect(onBuild).toHaveBeenCalledTimes(1));
+    expect(host.textContent).toContain("The build is started from the ASIC flow panel. If a question is open, answer it first."); // it cannot know what was answered
     expect(daemon.starts()).toEqual([]);
     await remount({});
     await click(button("Run step 4: ASIC build"));

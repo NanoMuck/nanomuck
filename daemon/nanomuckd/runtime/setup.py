@@ -16,12 +16,26 @@ from typing import Any
 from nanomuckd.models import RuntimeSetupRequest, RuntimeSetupState
 from nanomuckd.resource_files import shipped_file
 from nanomuckd.runtime.base import background_process_kwargs
+from nanomuckd.runtime.drives import (
+    WSL_FOLDER_BYTES,
+    DriveNeed,
+    folder_use,
+    free_words,
+    linux_disk_needs,
+    new_folder,
+    setup_drives,
+    used_folder,
+)
+from nanomuckd.runtime.stops import Reason, why_it_stopped
 from nanomuckd.runtime.wsl import DISTRIBUTION, EARLIER_DISTRIBUTIONS, WslRuntime
 
-# Setup states in which a run is (or claims to be) working.
-ACTIVE_STATUSES = frozenset({
-    "starting", "installing_wsl", "installing_distribution", "installing_toolchain", "verifying",
-})
+# Setup states in which a run is (or claims to be) working, in the words of the steps on the screen.
+STEP_WORDS = {
+    "starting": "checking Windows", "installing_wsl": "turning on or updating WSL",
+    "installing_distribution": "downloading Ubuntu",
+    "installing_toolchain": "installing the chip tools", "verifying": "checking everything",
+}
+ACTIVE_STATUSES = frozenset(STEP_WORDS)
 # An active record nobody has touched for this long, with no run of this daemon behind it, is a
 # run that was cut short (the app, the daemon or the PC stopped), not one still working.
 INTERRUPTED_AFTER = timedelta(minutes=30)
@@ -40,44 +54,7 @@ VIRTUALIZATION_OFF = (
     "Windows has restarted, but virtualization is turned off in this PC's firmware. Turn on Intel "
     "VT-x or AMD SVM, then choose Resume setup."
 )
-# What the end of the setup log can tell about a step that failed: only what the message itself
-# names. Anything else stays "not known", with the log below it.
 STEP_FAILED = re.compile(r"(failed with exit code|exited with code) -?\d+")
-CAUSE_LINES = 20
-CAUSES = (
-    (re.compile(r"no space left on device|not enough space|disk is full|0x80070070", re.I),
-     "the drive is full. Free some space, then choose Resume setup."),
-    (re.compile(r"certificate (verif|problem|has expired)|self[- ]signed cert|local issuer cert|"
-                r"proxy auth|code 407|0x80072f0d|0x80072f8f", re.I),
-     "a proxy or security program on this network changes the connection. Try another network, or "
-     "ask the person who runs this one."),
-    # Not the local sockets of Nix and systemd, which say "connection refused" too.
-    (re.compile(r"^(?!.*(socket|to bus)).*(could not resolve|could not be resolved|"
-                r"failure (in name resolution|resolving)|name or service not known|"
-                r"network is unreachable|no route to host|connection (timed out|refused|reset)|"
-                r"failed to connect|could ?n[o']t connect|"
-                r"0x80072ee7|0x80072ee2|0x80072efd)", re.I),
-     "the download server could not be reached. Check the internet connection, then choose Resume "
-     "setup."),
-    (re.compile(r"0x80370102|0x80370114|HCS_E_HYPERV_NOT_INSTALLED", re.I),
-     "virtualization is off. Turn on Intel VT-x or AMD SVM in this PC's firmware, then choose "
-     "Resume setup."),
-)
-UNKNOWN_CAUSE = "The cause is not known. The log is below."
-NO_LOG = "The cause is not known, and setup wrote no log."
-
-
-def probable_cause(logs: list[str]) -> str:
-    """What the last lines of a failed setup log say about the cause, with the line itself."""
-    lines = [line.strip() for line in logs if line.strip()][-CAUSE_LINES:]
-    if not lines:
-        return NO_LOG
-    for line in reversed(lines):
-        for pattern, meaning in CAUSES:
-            if pattern.search(line):
-                shown = line if len(line) <= 200 else line[:200] + "..."
-                return f'Probably: {meaning} The log says: "{shown}"'
-    return UNKNOWN_CAUSE
 
 
 def windows_started_at() -> datetime | None:
@@ -91,10 +68,14 @@ def windows_started_at() -> datetime | None:
     return datetime.now(UTC) - timedelta(milliseconds=ticks())
 
 
-def virtualization_is_off() -> bool:
+def this_pc() -> Any:
     from nanomuckd.readiness import SystemHost  # readiness imports this module
 
-    return SystemHost().virtualization()[0] is False
+    return SystemHost()
+
+
+def virtualization_is_off() -> bool:
+    return this_pc().virtualization()[0] is False
 
 
 def _utc(moment: datetime) -> datetime:
@@ -292,12 +273,15 @@ class WslSetupManager:
             "windowsRestarted": True,
             "detail": VIRTUALIZATION_OFF if self._virtualization[1] else WINDOWS_RESTARTED})
 
-    @staticmethod
-    def _explained(state: RuntimeSetupState) -> RuntimeSetupState:
+    def _explained(self, state: RuntimeSetupState) -> RuntimeSetupState:
         """A step that failed with nothing but an exit code gets what the log says about it."""
+        reason = self._reason(state)
+        return state.model_copy(update={"cause": reason.full}) if reason else state
+
+    def _reason(self, state: RuntimeSetupState) -> Reason | None:
         if state.status != "failed" or not STEP_FAILED.search(state.error or ""):
-            return state
-        return state.model_copy(update={"cause": probable_cause(state.logs)})
+            return None
+        return why_it_stopped(state.logs, state.error or "", lambda: self.drives(state))
 
     def _without_stale_activity(self, state: RuntimeSetupState) -> RuntimeSetupState:
         """An active record that no run stands behind any more was interrupted."""
@@ -310,9 +294,9 @@ class WslSetupManager:
             "status": "failed",
             "error": "Setup stopped before it finished (the app, the service or the PC stopped).",
             "detail": (
-                f"Setup was interrupted while it was {state.status.replace('_', ' ')} "
-                f"(last update {updated.strftime('%Y-%m-%d %H:%M')} UTC). Choose Resume setup; "
-                "steps that already finished are not repeated destructively."
+                f"Setup was interrupted while it was {STEP_WORDS[state.status]} "
+                f"(last update {updated.strftime('%Y-%m-%d %H:%M')} UTC). Choose Resume setup to "
+                "go on. What is already installed stays."
             ),
         })
 
@@ -361,8 +345,9 @@ class WslSetupManager:
         request = self._for_the_environment_in_use(request)
         current = self.status()
         # The Linux disk stays where it is: a folder in the request is for a new one only.
-        chosen = (current.installLocation if current.distributionInstalled
-                  else self._checked_folder(request.installLocation, current.installLocation))
+        chosen = (current.installLocation if current.distributionInstalled else
+                  self._checked_folder(request.installLocation, current.installLocation,
+                                       self.answered(current)))
         commands = [
             ["wsl.exe", "--install", "--no-distribution", "--web-download"],
             ["wsl.exe", "--update", "--web-download"],
@@ -412,7 +397,14 @@ class WslSetupManager:
         )
 
     @staticmethod
-    def _checked_folder(asked: str, recorded: str | None) -> str:
+    def answered(state: RuntimeSetupState) -> bool:
+        """Whether WSL has said that NanoMuck's environment is not there. ``state`` is older than
+        this question: one that WSL lists by now is nobody else's. The start and the check of the
+        PC (readiness.py) both ask here, so they never judge the same folder differently."""
+        return state.wslInstalled and WslRuntime().status().status == "not_configured"
+
+    @staticmethod
+    def _checked_folder(asked: str, recorded: str | None, answered: bool) -> str:
         location = Path(asked).expanduser()
         if not location.is_absolute():
             raise RuntimeSetupError("Choose an absolute Windows folder for the WSL distribution")
@@ -421,10 +413,12 @@ class WslSetupManager:
             raise RuntimeSetupError("The root of a drive cannot be used as the install location")
         if resolved.exists() and not resolved.is_dir():
             raise RuntimeSetupError("The selected install location is not a directory")
-        same_resume = recorded and Path(recorded) == resolved
-        if resolved.exists() and any(resolved.iterdir()) and not same_resume:
-            raise RuntimeSetupError("The selected install location must be empty")
-        return str(resolved)
+        host, folder = this_pc(), str(resolved)
+        use = folder_use(host, folder, may_be_ours=not answered and bool(
+            recorded and Path(recorded) == resolved))
+        if use != "free":
+            raise RuntimeSetupError(" ".join(used_folder(folder, use, new_folder(host, folder))))
+        return folder
 
     async def start(self, request: RuntimeSetupRequest) -> RuntimeSetupState:
         if self._task and not self._task.done():
@@ -447,6 +441,18 @@ class WslSetupManager:
         }
         encoded = base64.b64encode(json.dumps(payload).encode()).decode("ascii")
         now = datetime.now(UTC)
+        self._keep_last_stop()
+        full = self._no_room_for_wsl(planned)
+        if full:  # before Windows asks for approval: nothing has been changed yet
+            # How much has to be free is said by the check of the PC, once and with one figure.
+            stopped = planned.model_copy(update={
+                "status": "failed", "updatedAt": now,
+                "error": (f"Drive {full.letter} had {free_words(full.free or 0)} free, and WSL, "
+                          "the part of Windows that runs Linux, alone needs more than that."),
+                "detail": ("Setup did not start, and nothing was changed on this PC. When drive "
+                           f"{full.letter} has enough room, choose Resume setup.")})
+            self._write_state(stopped)
+            return stopped
         starting = planned.model_copy(
             update={
                 "startedAt": now,
@@ -496,3 +502,56 @@ class WslSetupManager:
         temporary = self.state_path.with_suffix(".tmp")
         temporary.write_text(state.model_dump_json(indent=2) + "\n", encoding="utf-8")
         os.replace(temporary, self.state_path)
+
+    @staticmethod
+    def drives(state: RuntimeSetupState) -> list[DriveNeed]:
+        """The drives that setup writes to, with the room they have now."""
+        from nanomuckd.readiness import MINIMUM_FREE_BYTES  # readiness imports this module
+
+        host, folder = this_pc(), state.installLocation
+        return setup_drives(host, folder, wsl=state.wslInstalled,
+                            linux_bytes=linux_disk_needs(host, folder, MINIMUM_FREE_BYTES))
+
+    def _no_room_for_wsl(self, planned: RuntimeSetupState) -> DriveNeed | None:
+        """The drive of Windows, when it has less room than WSL alone takes: no installation can end
+        well. "Install anyway" cannot pass this stop, so it is only for a PC that has no WSL. A
+        repair, a PC with WSL, and one whose WSL does not answer are never stopped here."""
+        if planned.wslInstalled or planned.distributionInstalled:
+            return None
+        drive = next((drive for drive in self.drives(planned) if drive.windows), None)
+        if drive is None or drive.free is None or drive.free >= WSL_FOLDER_BYTES:
+            return None
+        return drive if this_pc().wsl()[0] is False else None
+
+    # The run before this one: the script replaces the whole record, so what stopped it has a file
+    # of its own. It tells a stop at the same place for the same reason from a new one.
+    @property
+    def _last_stop_path(self) -> Path:
+        return self.state_root / "runtime-setup-last-stop.json"
+
+    def _keep_last_stop(self) -> None:
+        record, _ = self._read_record()
+        error, logs = record.get("error"), record.get("logs")
+        try:
+            if record.get("status") == "failed" and isinstance(error, str) and error:
+                lines = [line for line in logs or [] if isinstance(line, str)]
+                self._last_stop_path.write_text(json.dumps(_stop_key(error, lines)), "utf-8")
+            else:
+                self._last_stop_path.unlink(missing_ok=True)
+        except (OSError, TypeError):
+            pass  # then the next stop reads like a first one
+
+    def stopped(self, state: RuntimeSetupState) -> tuple[Reason | None, bool]:
+        """Why this setup stopped, and whether the one before it stopped in the same way."""
+        if state.status != "failed" or not state.error:
+            return None, False
+        try:
+            before = json.loads(self._last_stop_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            before = None
+        return self._reason(state), before == _stop_key(state.error, state.logs)
+
+
+def _stop_key(error: str, logs: list[str]) -> list[str]:
+    """The step, without the sizes in its words, and what the log says about it."""
+    return [re.sub(r"[\d.]+ [KMG]B", "", error), why_it_stopped(logs).kind]

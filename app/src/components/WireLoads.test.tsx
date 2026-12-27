@@ -83,7 +83,11 @@ it("never says that nothing is over the limit while pins on wires without a name
   expect(text()).not.toContain("2 more pins"); // the first sentence has them already
   expect(text()).toContain("Slowest edge on a wire with a name: 2.1 ns before, none over the limit now.");
   await show(report({ unknown: 1, before: before() }));
-  expect(text()).toContain("1 more pin is over a limit, and the netlist does not name its wire.");
+  expect(text()).toContain("Not in the list: 1 pin over a limit on a wire without a name.");
+  // The sentence of the service can have these pins already: "3 more pins" read as three others.
+  await show(report({ unknown: 3, before: before({ said: "The repair made it worse: all 7 wires are still too slow. Before, no load inside the chip was too big. Now 3 pins on wires without a name are over the limit." }) }));
+  expect(text()).toContain("Not in the list: 3 pins over a limit on wires without a name.");
+  expect(text()).not.toMatch(/more pin/);
 });
 
 it("does not call a wire better or worse when only the limit is another one", async () => {
@@ -102,7 +106,7 @@ it("names the repairs that ran and the advice, and never calls an unread netlist
   expect(text()).toContain("only the pins are known, not their wires");
   expect(text()).not.toContain("No wire inside");
   await show(report({ total: 0, wires: [], unknown: 3 }));
-  expect(text()).toContain("The netlist names no wire that is over a limit.3 more pins are over a limit, and the netlist does not name their wires.");
+  expect(text()).toContain("The netlist names no wire that is over a limit.3 pins are over a limit, and the netlist does not name their wires.");
   await show(report({ total: 0, wires: [] }));
   expect(text()).toContain("No wire inside the chip has too slow an edge or too much load.");
 });

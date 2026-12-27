@@ -9,6 +9,8 @@ export interface AnalogAnalysis {
   source?: string;
   points?: number;
   signals: string[];
+  /** Of the circuit, in °C. Without it that of the circuit file counts, or 27. */
+  temperature?: number;
 }
 
 export interface RuntimeStatus {
@@ -95,6 +97,9 @@ export interface Health {
   runtime: RuntimeStatus;
 }
 
+/** A further test of a project. What it does not say it has from the first one, `simulation` itself. */
+export interface ProjectTest { name: string; top: string; files?: string[]; engine?: "verilator" | "icarus"; /** What the test is given when it runs, such as +LEN=20. */ plusargs?: string[]; /** Its random number: the same in every run, or a new one for each. */ seed?: number | "new" }
+
 export interface ProjectInfo {
   root: string;
   descriptorPath: string;
@@ -103,8 +108,8 @@ export interface ProjectInfo {
     name: string;
     description?: string;
     microfabrication?: { profile: string; device?: string; coupon?: string };
-    design?: { top: string; sources: string[]; testbenches: string[]; includeDirs?: string[]; dependencies?: string[]; defines?: Record<string, string> };
-    simulation?: { engine: string; top: string; trace: boolean };
+    design?: { top: string; sources: string[]; testbenches: string[]; includeDirs?: string[]; dependencies?: string[]; defines?: Record<string, string>; /** Other values for the parameters of the top module; the source has the usual ones. */ parameters?: Record<string, number> };
+    simulation?: { engine: string; top: string; trace: boolean; traceDepth?: number; /** Only in a project with several tests: the name of this one, and the test files that are its own. */ name?: string; files?: string[]; plusargs?: string[]; seed?: number | "new"; moreTests?: ProjectTest[] };
     digitalVerification?: {
       formal?: { sources: string[]; top: string; depth: number; mode?: "bounded" | "induction"; multiclock?: boolean };
       equivalence?: { referenceSources: string[]; referenceTop: string; candidateSources?: string[]; candidateTop?: string; cellModels?: string[] };
@@ -169,6 +174,7 @@ export interface FlowAdapterStatus {
   available: boolean;
   toolAvailable: boolean;
   pdkAvailable: boolean;
+  state?: ToolState | null;
   version: string | null;
   detail: string;
   pdk: string;
@@ -241,7 +247,7 @@ export interface BuildEvidence {
 export interface Job {
   id: string;
   runName?: string | null;
-  kind: "simulation" | "analog_simulation" | "layout_verification" | "post_layout_simulation" | "rc_transient" | "asic_flow" | "characterization" | "monte_carlo" | "tapeout_signoff" | "rtl_lint" | "digital_verification" | "microfabrication";
+  kind: "simulation" | "analog_simulation" | "layout_verification" | "post_layout_simulation" | "rc_transient" | "asic_flow" | "characterization" | "monte_carlo" | "conditions" | "tapeout_signoff" | "rtl_lint" | "digital_verification" | "microfabrication";
   projectRoot: string;
   projectName: string;
   status: JobStatus;
@@ -260,7 +266,7 @@ export interface Job {
   error: string | null;
   errorDetails: FlowError | null;
   experiment?: { experimentId: string; candidateId: string } | null;
-  runOptions?: { toStep?: string; skipSteps?: string[]; analysis?: string; circuit?: string; corner?: string | null } | null;
+  runOptions?: { /** Of a simulation: which lines it reached is counted. */ measure?: boolean; toStep?: string; block?: string; skipSteps?: string[]; analysis?: string; circuit?: string; corner?: string | null; conditions?: ConditionsChoice } | null;
   buildEvidence?: BuildEvidence | null;
   /** What was open when the run began (daemon start_checks.py): a module in two files, or a part of the design that is not in it. */
   remarks?: { id: string; text: string }[];
@@ -270,6 +276,8 @@ export interface Job {
   settingsDigest?: string | null;
   /** The testbench a simulation ran (the digital top module, or the analog netlist). Missing: recorded before it existed. */
   benchId?: string | null;
+  /** The test that a simulation ran: its name in a project that names its tests, and the random number and the options that it was given. */
+  test?: { name?: string; seed?: number; plusargs?: string[] } | null;
   /** Only on the viewers' stand-in for an earlier run (api `earlierRunJob`), whose `id` is a view id and names no job:
    * the saved run's id, and the folder its record names. */
   runId?: string;
@@ -627,6 +635,8 @@ export interface HierarchyNode {
   ports?: { name: string; direction: string; range: string }[];
   placement?: { location: [number, number]; orientation?: string };
   truncated?: boolean;
+  /** The conditions of a generate around it, as the code writes them: "if (FAST)", "else of if (FAST)". */
+  branch?: string;
 }
 export interface DesignHierarchy {
   top: string;
@@ -669,6 +679,8 @@ export interface WaferSpaceBuild {
   detail?: string;
   job?: string;
   status?: string;
+  /** It was told to stop and has not ended yet. */
+  stopping?: boolean;
   error?: string | null;
   accepted?: boolean;
   stale?: string | null;
@@ -699,10 +711,14 @@ export interface WaferSpaceStatus {
   assets?: Record<string, { repository: string; tag?: string; commit: string; license: string }>;
   assetsError?: string;
   pads?: string[];
+  /** What reads each pad in chip_core. An empty list, only of an input pad: nothing. A pad that is missing: not known, or one for both ways that nothing reads (daemon/nanomuckd/pad_signals.py). */
+  padSignals?: Record<string, string[]>;
   padRing?: Record<"south" | "east" | "north" | "west", { cell: string; port: string; role: string }[]>;
   config?: Record<string, unknown>;
   errors: string[];
   build?: WaferSpaceBuild;
+  /** The repair for slow wires with what it did in a trial, offered before the first build; null when the project has decided (repair_offer in daemon/nanomuckd/targets/wafer_space.py). */
+  repairOffer?: { setting: string; said: string } | null;
 }
 
 export interface TinyTapeoutExport {
@@ -734,6 +750,8 @@ export interface ProcessNode {
   status: "verified" | "experimental" | "learning"; fabricable: boolean; routes: string[];
   license: string; librelanePin: string | null; defaultScl: string | null; scls: string[];
   supplies: string; analogCorners: string[]; notes: string[];
+  /** Which transistor is the fast one in the mixed corners: the kits differ. An older service does not say it. */
+  fastTransistor?: Partial<Record<"sf" | "fs", "n" | "p">>;
   domains: Record<"digital" | "analog" | "layout" | "mixedSignal" | "chip", ProcessNodeDomain>;
   installation: {
     installed: boolean; pdkRoot: string; sourceCommits: string[]; pinMatches: boolean | null;
@@ -745,10 +763,13 @@ export interface ProcessNode {
 export type AnalogCorner = "tt" | "ss" | "ff" | "sf" | "fs";
 /** The processes a factory makes and NanoMuck supports (docs/PDKS.md). */
 export type PdkNode = "sky130A" | "gf180mcuD" | "ihp-sg13g2" | "ihp-sg13cmos5l";
+/** Of the test in every corner, temperature and supply: what one run tries, and what the circuit offers (daemon adapters/conditions.py). */
+export interface ConditionsChoice { corners: string[]; temperatures: number[]; /** The id of a supply; null leaves it as it is. */ supply: string | null; factors: number[] }
+export interface ConditionsOffer { corners: { id: string; words: string }[]; temperatures: number[]; factors: number[]; supplies: { id: string; name: string; value: number }[]; /** The one that is proposed. */ supply: string | null; /** So many runs at most. */ most: number }
 /** One limit on a curve: a value at a point, or a statistic between two points. */
 export interface WaveformCheck {
   name: string; signal: string; analysis?: "transient" | "dc" | "ac";
-  at?: string; from?: string; to?: string; statistic?: "mean" | "minimum" | "maximum" | "peakToPeak";
+  at?: string; from?: string; to?: string; statistic?: "mean" | "minimum" | "maximum" | "peakToPeak" | "frequency";
   minimum?: number; maximum?: number;
 }
 
@@ -788,9 +809,13 @@ export interface ProjectResult {
   waveform?: string | null;
   /** False when the run ended well but nothing was compared with anything: finished, not passed. */
   checked?: boolean;
+  /** The run of this result measured which lines it reached (ide/reachedLines.ts). */
+  measured?: boolean;
   counts?: Record<string, number>;
-  /** The digital checks that this row stands for, each with its own answer. */
-  parts?: { mode: string; label: string; state: ResultState; underlying?: ResultState; checked?: boolean; ending?: ProofEnding; detail: string; job?: string; status?: string }[];
+  /** The digital checks that this row stands for, or the tests of a project with several of them (testsOf in ide/testList.ts), each with its own answer. */
+  parts?: { mode: string; label: string; state: ResultState; underlying?: ResultState; checked?: boolean; ending?: ProofEnding; detail: string; job?: string; status?: string;
+    /** Of a test. `failed` stays true after a correction, until the test has run again. */ failed?: boolean; seconds?: number; waveform?: string | null; createdAt?: string | null; completedAt?: string | null; staleReason?: string;
+    /** The random number of its run, and the simulator that had it. */ seed?: number; engine?: "verilator" | "iverilog" | null; /** That run measured which lines it reached. */ measured?: boolean }[];
   /** How a failed digital check ended. Only the first one is a fault of the design. */
   ending?: ProofEnding;
   /** A finished build that is slower than its clock in some cases: the numbers for the choice. */
@@ -799,6 +824,10 @@ export interface ProjectResult {
   worstNs?: number | null; judgedNs?: number | null; periodNs?: number | null; corner?: string | null; /** The run went on until the wires were there, and these are the times with them. */ routed?: boolean;
   /** What nothing timed there, in one short sentence: registers without a clock, ends without a limit. */
   untimed?: string;
+  /** The slowest path in words, and one next step (`next`, empty when none is needed). `build`: this step is the chip build. */
+  path?: { text: string; next: string; build: boolean };
+  /** The gates hardly fit the size of the chip (`small`), or most of it stays empty. */ size?: { text: string; small: boolean };
+  /** How long the check worked ("7 min"), and the case that a build is judged by, when it has one ("typical case"). */ took?: string; judgedCase?: string;
 }
 /** Where the clock period of the next build is written: a project with a timing file (SDC) has it there. */
 export interface ClockSource { periodNs: number | null; source: "settings" | "sdc"; file: string | null; line: number | null; /** How many the file has, when there are several. */ clocks?: number }
@@ -815,6 +844,8 @@ export interface Problem {
   waivable?: boolean; waiver?: Waiver | null;
   /** What to try next. */
   hint?: string | null;
+  /** What the tool itself wrote about it, one entry for each place, when the message is in our own words. */
+  said?: string[];
   /** The file of the project that holds what a run asks for and that no list names yet: one press adds it. */
   useFile?: string;
   /** The list for it: a module that the design, only a test or the proof needs, a data file, or a folder with included files. */
@@ -827,7 +858,7 @@ export interface Problem {
   choose?: { module: string; files: string[]; used: string; also: Record<string, string[]> };
   /** The process of the circuit and that of the chip, when they differ. */
   processes?: { analog: string; chip: string };
-  /** The clock of the settings is no input of the top module: the inputs that can be it. `used`: the build takes this name. */
+  /** The clock of the settings is no input of the top module: the inputs that can be it, the best one first. `used`: the build takes this name. */
   clockPort?: { port: string; inputs: string[]; used: boolean };
   /** The timing file was made for another design: the command can write a new one. */
   newTiming?: boolean;
@@ -835,6 +866,8 @@ export interface Problem {
   tried?: string[]; wires?: number;
   /** Where the limit of inputs stands that put amplifiers into the slowest path: in the settings or in the timing file. */
   inputs?: "setting" | "file";
+  /** The next number for the repair margin that no build of this chip had yet (daemon/nanomuckd/repair_advice.py). */
+  margin?: number | null;
   /** The settings and the timing file name different clock periods (ide/clockChange.ts). */
   clocks?: boolean;
   /** Earlier-run evidence stays visible but is not a current-design blocker. */

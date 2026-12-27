@@ -39,7 +39,7 @@ function detailOf(body: unknown, fallback: string): string {
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
-  try { response = await countStart(init, () => fetch(`${HTTP_BASE}${path}`, init)); }
+  try { response = await countStart(init, () => fetch(`${HTTP_BASE}${path}`, init), path); }
   catch (error) { throw new MntRequestError(connectionFailure(HTTP_BASE, !["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase())), null, [], { cause: error }); }
   const text = await response.text();
   let body: unknown = null;

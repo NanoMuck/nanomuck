@@ -9,7 +9,7 @@
  */
 import type { Store } from "../model/types";
 import { columnAt, type RowModel } from "./rows";
-import { rowAtY, rowsViewport, type PaneGeometry } from "./layout";
+import { rowAtY, rowsViewport, visibleRows, type PaneGeometry } from "./layout";
 import { nearestMarker, snapToChange, SNAP_PX, type Cursors, type Marker } from "./markers";
 import { pxPerTick, xToTime, timeToX, type TimeRange } from "./viewport";
 
@@ -99,8 +99,7 @@ export function hitTest(ctx: HitContext, x: number, y: number): Hit {
     const s = ctx.stores[selected];
     if (s) candidates = [s];
   } else {
-    const first = Math.max(0, Math.floor((g.scrollTop) / g.rowHeight));
-    const last = Math.min(g.rowCount, Math.ceil((g.scrollTop + view.height) / g.rowHeight));
+    const { first, last } = visibleRows(g);
     for (let r = first; r < last; r++) { const s = ctx.stores[r]; if (s) candidates.push(s); }
   }
   if (candidates.length > 0) {

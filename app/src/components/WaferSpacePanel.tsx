@@ -1,38 +1,23 @@
+import { clockWords } from "../ide/clockPeriod";
 import { minutesSince } from "../ide/closing";
 import { formatWhen } from "../ide/dates";
-import { Fragment, useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
-import { lefCells, type LefCell } from "../chip/lef";
-import type { ProjectInfo, WaferSpaceBlock, WaferSpaceBlockOrientation, WaferSpaceOrientation, WaferSpaceSram, WaferSpaceStatus, WaferSpaceTarget } from "../types";
-import { Modal, NumberInput, ProblemLine, useNumberProblems } from "../ui";
+import type { ProjectInfo, WaferSpaceBlock, WaferSpaceSram, WaferSpaceStatus, WaferSpaceTarget } from "../types";
+import { Modal, useNumberProblems } from "../ui";
 import { ExternalLink } from "./ExternalLink";
-import { Help, HelpMark } from "./FieldHelp";
+import { Help } from "./FieldHelp";
 import { FileLocation } from "./FileLocation";
-import { PadPicker } from "./PadPicker";
-import "./wafer-space.css";
+import { PadPicker, readBy } from "./PadPicker";
+import { OwnBlockRows, SramRows, useLefs } from "./PlacedBlocks";
+import { RepairOfferNote, withRepair } from "./RepairOffer";
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-const ORIENTATIONS: WaferSpaceOrientation[] = ["N", "S", "E", "W"];
-const BLOCK_ORIENTATIONS: WaferSpaceBlockOrientation[] = ["N", "S", "E", "W", "FN", "FS", "FE", "FW"];
-/** The key of a table row stays with its macro or block when it is changed and when another row goes away, so a wrong text cannot move to another one. */
-const rowKeys = new WeakMap<object, number>(); let rowCount = 0;
-const rowKey = (row: object): number => { if (!rowKeys.has(row)) rowKeys.set(row, rowCount++); return rowKeys.get(row)!; };
-const changeRow = <T extends object>(rows: T[], index: number, patch: Partial<T>): T[] => rows.map((row, at) => {
-  if (at !== index) return row;
-  const next = { ...row, ...patch }; rowKeys.set(next, rowKey(row));
-  return next;
-});
-const BLOCK_FILES = [["gds", "GDS", /\.gds(2|ii)?$/i], ["lef", "LEF", /\.lef$/i], ["verilog", "Verilog", /\.s?v$/i]] as const;
-const PINS: [string, string] = ["VDD", "VSS"];
-/** The sentence for a file that the project does not have, with the place of one that has the same name. A name without its ending is still being typed. */
-const missingFile = (path: string, ending: RegExp, files: string[]): string | null => {
-  const same = (other: string) => other.toLowerCase() === path.toLowerCase(), name = (of: string) => of.split("/").at(-1)!.toLowerCase();
-  if (!files.length || !ending.test(path) || files.some(same)) return null;
-  const other = files.find((file) => name(file) === name(path));
-  return `${path} is not there.${other ? ` A file with this name is at ${other}.` : ""}`;
-};
 /** The process of wafer.space, and the module that its template puts into the frame. */
 const WS_PDK = "gf180mcuD", WS_TOP = "chip_core";
+
+/** How often (ms) the page asks whether a build has ended. */
+const ASK_AGAIN = 10_000;
 
 /** Outline of a placed SRAM macro: E and W are rotated by 90°. */
 export function sramOutline(sram: WaferSpaceSram, size: [number, number]): [number, number, number, number] {
@@ -137,19 +122,29 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
   project: ProjectInfo; beforeSave: () => Promise<void>; saveProject: typeof api.saveSettings; onSaved: (project: ProjectInfo) => Promise<void>;
   onBuild: () => void; onInspect: (job: string) => void; onLocate?: (instance: string) => void; onClose: () => void;
 }) {
-  const [status, setStatus] = useState<WaferSpaceStatus & { closed?: boolean } | null>(null);
+  const [status, setStatus] = useState<WaferSpaceStatus | null>(null);
   const [draft, setDraft] = useState<WaferSpaceTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The LEF files that were chosen since the target was read. */
-  const [lefs, setLefs] = useState<Record<string, LefCell[]>>({});
+  const lefs = useLefs(project.root, (change) => setDraft((now) => now && { ...now, blocks: change(now.blocks ?? []) })), { forget } = lefs;
 
+  /** What the form was filled with, and the target of the file at that moment. An answer can take long on a busy PC; the person types on meanwhile. */
+  const filled = useRef({ form: "null", file: "null" }), typed = useRef(draft), asked = useRef(0);
+  typed.current = draft;
   const load = useCallback(async () => {
+    const turn = ++asked.current;
     try {
       const next = await api.waferSpaceStatus(project.descriptorPath);
-      setStatus(next); setDraft(next.target ? structuredClone(next.target) : null); setLefs({});
-    } catch (reason) { setError(message(reason)); }
-  }, [project.descriptorPath]);
+      if (turn !== asked.current) return; // a newer question is on its way
+      const file = JSON.stringify(next.target ?? null), edited = typed.current !== null && JSON.stringify(typed.current) !== filled.current.form;
+      setStatus(next);
+      if (edited && file === filled.current.file) return; // the file is the same: what was typed stays
+      if (edited) setError((now) => now ?? "The target was changed outside this form and read again. What you typed here and did not save is gone.");
+      filled.current = { form: file, file };
+      setDraft(next.target ? structuredClone(next.target) : null); forget();
+    } catch (reason) { if (turn === asked.current) setError(message(reason)); }
+  }, [project.descriptorPath, forget]);
   // Also when the target was changed outside this form and the file was read again: the next save writes what stands here.
   const saved = JSON.stringify(project.descriptor.target);
   useEffect(() => { void load(); }, [load, saved]);
@@ -163,56 +158,40 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
     try {
       await beforeSave();
       const next = await saveProject(project, { ...descriptor, target } as ProjectInfo["descriptor"]);
+      filled.current = { form: JSON.stringify(target), file: JSON.stringify(next.descriptor?.target ?? target) };
       await onSaved(next);
       await load();
     } catch (reason) { setError(message(reason)); } finally { setBusy(false); }
   };
   const update = (patch: Partial<WaferSpaceTarget>) => draft && setDraft({ ...draft, ...patch });
   const srams = draft?.srams ?? [];
-  const setSram = (index: number, patch: Partial<WaferSpaceSram>) => update({ srams: changeRow(srams, index, patch) });
   const blocks = draft?.blocks ?? [];
-  const setBlock = (index: number, patch: Partial<WaferSpaceBlock>) => update({ blocks: changeRow(blocks, index, patch) });
-  const lists = useId();
   const [files, setFiles] = useState<string[]>([]);
   useEffect(() => {
     if (!status?.target) return;
     let here = true;
     void (async () => { try { const found = await api.listFiles(project.root); if (here) setFiles(found.filter((file) => file.kind === "file").map((file) => file.path).sort()); } catch { /* without a list the names are typed */ } })();
     return () => { here = false; };
-  }, [project.root, status]);
-  /** A chosen LEF fills in what the row does not say yet. A name that was typed stays. */
-  const readLef = async (key: number, path: string) => {
-    const cells = lefCells(await api.readFile(project.root, path).catch(() => "")), only = cells.length === 1 ? cells[0]! : null;
-    setLefs((now) => ({ ...now, [path]: cells }));
-    if (only) setDraft((now) => {
-      const rows = now?.blocks ?? [], index = rows.findIndex((row) => rowKey(row) === key && row.lef === path), row = rows[index];
-      if (!now || !row) return now;
-      const pins = row.power ?? PINS;
-      return { ...now, blocks: changeRow(rows, index, { cell: row.cell || only.cell, power: only.pins && pins.every((pin, side) => pin === PINS[side]) ? only.pins : pins }) };
-    });
-  };
-  const setBlockFile = (index: number, kind: "gds" | "lef" | "verilog", path: string) => {
-    setBlock(index, { [kind]: path });
-    if (kind === "lef" && files.includes(path)) void readLef(rowKey(blocks[index]!), path);
-  };
-  const lefNote = (block: WaferSpaceBlock): string => {
-    const cells = lefs[block.lef] ?? [], cell = cells.find((item) => item.cell === block.cell);
-    if (!cells.length) return "";
-    if (!cell) return ` · The LEF has ${cells.length === 1 ? "the cell" : "the cells"} ${cells.map((item) => item.cell).join(", ")}.`;
-    if (!cell.pins) return "";
-    return (block.power ?? PINS).every((pin, side) => pin === cell.pins![side]) ? " · Cell and pins are as in the LEF." : ` · The supply pins in the LEF are ${cell.pins.join(" and ")}.`;
-  };
+  }, [project.root, status?.target]);
   // Sizes: from a LEF that was just chosen, else for saved blocks (the daemon reads each LEF); a renamed instance keeps its row's size.
   const blockSizes: Record<string, [number, number] | null> = {};
+  const sizeOf = (name: string) => Object.hasOwn(status?.blockSizes ?? {}, name) ? status!.blockSizes![name] : undefined;
   blocks.forEach((block, index) => {
     const saved = status?.target?.blocks?.[index];
-    blockSizes[block.instance] = lefs[block.lef]?.find((item) => item.cell === block.cell)?.size ?? status?.blockSizes?.[block.instance] ?? (saved && saved.lef === block.lef && saved.cell === block.cell ? status?.blockSizes?.[saved.instance] ?? null : null);
+    blockSizes[block.instance] = lefs.lefs[block.lef]?.find((item) => item.cell === block.cell)?.size ?? sizeOf(block.instance) ?? (saved && saved.lef === block.lef && saved.cell === block.cell ? sizeOf(saved.instance) ?? null : null);
   });
   const asyncInputs = new Set(draft?.asyncInputs ?? []);
-  const slot = status?.slots.find((item) => item.name === (draft?.slot ?? "0p5x0p5"));
+  const slot = status?.slots.find((item) => item.name === (draft?.slot ?? "0p5x0p5")), corner: [number, number] = [slot?.coreArea[0] ?? 500, slot?.coreArea[1] ?? 500];
+  const showInRtl = onLocate && ((kind: "SRAM" | "block", index: number, instance: string) => <button aria-label={`Show ${kind} ${index + 1} in RTL`} disabled={dirty} title={dirty ? "Save first" : "Show this instance in the design hierarchy"} onClick={() => onLocate(instance)}>Show in RTL</button>);
   const build = status?.build, built = Boolean(build && build.state !== "none"), closed = status?.closed;
   // The word of the record, not the state: a build that is out of date already runs all the same.
-  const building = Boolean(build?.job && ["queued", "running"].includes(build.status ?? ""));
+  const underWay = Boolean(build?.job && ["queued", "running"].includes(build.status ?? "")), stopping = underWay && Boolean(build!.stopping), building = underWay && !stopping;
+  // A build ends while this page is open. Only its lines change then: the tables, with the cursor in them, stay.
+  useEffect(() => {
+    if (!underWay) return;
+    const timer = window.setInterval(() => { void api.waferSpaceStatus(project.descriptorPath).then((next) => setStatus((now) => now && { ...now, build: next.build })).catch(() => {}); }, ASK_AGAIN);
+    return () => window.clearInterval(timer);
+  }, [underWay, project.descriptorPath]);
   const runsFor = building ? minutesSince(build!.createdAt) : null;
   // The checks explain themselves below; the reason above names them instead of repeating them.
   const open = (build?.checks ?? []).filter((check) => check.status !== "passed");
@@ -245,6 +224,7 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
         <span className={build.state === "ready" || build.state === "accepted" ? "tt-ok" : build.state === "running" ? "" : "tt-bad"}>
           {build.state === "ready" ? build.missed ? "Build completed. Enforced checks passed, and wafer.space's official precheck passed." : "Accepted, and wafer.space's official precheck passed." :
             build.state === "accepted" ? build.missed ? "Build completed. Enforced checks passed; the official precheck has not passed." : "Accepted; the official precheck has not passed." :
+            stopping ? `Build ${build.job} was stopped and saves its finished steps.` :
             build.status === "queued" ? `Build ${build.job} waits for another build. Then it starts by itself.` :
             build.state === "running" ? `Build ${build.job} is running.` :
             build.state === "stale" ? `Out of date: ${build.stale}.` : `Not accepted: ${failed.length > 0 ? `${failed.map((check) => check.label).join(", ")}. The reasons are below.` : build.error ?? "see the checklist"}`}
@@ -298,7 +278,7 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
         </div>
         <Help id="ws.cob" row><label className="ws-check"><input type="checkbox" checked={Boolean(draft.cob)} onChange={(event) => update({ cob: event.target.checked })} />Chip-on-board packaging (the precheck also checks the ID cells and the pad mask)</label></Help>
         <Help id="ws.sram" row><label className="ws-check"><input type="checkbox" checked={Boolean(draft.sram)} disabled={srams.length > 0} onChange={(event) => update({ sram: event.target.checked })} />Keep the template's two example SRAM macros (<code>sram_0</code>, <code>sram_1</code>)</label></Help>
-        <small>Clock: {clock ? `${clock} ns (${(1000 / clock).toFixed(2)} MHz)` : "not set"} — change it in Project settings → Digital ASIC build. The domain's standard-cell library must match <code>asic.scl</code> ({status.domains.find((item) => item.name === (draft.domain ?? "5v"))?.scl}).</small>
+        <small>Clock: {clock ? `${clock} ns (${clockWords(clock)})` : "not set"} — change it in Project settings → Digital ASIC build. The domain's standard-cell library must match <code>asic.scl</code> ({status.domains.find((item) => item.name === (draft.domain ?? "5v"))?.scl}).</small>
       </section>
 
       {slot && <section className="tt-section"><strong>Floorplan and pads</strong>
@@ -311,55 +291,28 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
           </div>
         </div>
         {status.padRing && <details className="ws-pinout"><summary>Pin-out for bring-up ({Object.values(status.padRing).reduce((sum, side) => sum + side.length, 0)} pads)</summary>
-          <table className="ws-table"><thead><tr><th>Side</th><th>#</th><th>chip_top port</th><th>Role</th><th>Instance in the layout</th></tr></thead><tbody>
-            {(Object.keys(status.padRing) as Side[]).flatMap((side) => status.padRing![side].map((pad, index) => <tr key={`${side}-${index}`}><td>{side}</td><td>{index + 1}</td><td><code>{pad.port}</code>{asyncInputs.has(pad.port) && <em className="ws-async-tag">async</em>}</td><td>{PAD_ROLES[pad.role] ?? pad.role}</td><td><code>{pad.cell}</code></td></tr>))}
+          <table className="ws-table"><thead><tr><th>Side</th><th>#</th><th>chip_top port</th><th>Role</th>{status.padSignals && <th>Read by</th>}<th>Instance in the layout</th></tr></thead><tbody>
+            {(Object.keys(status.padRing) as Side[]).flatMap((side) => status.padRing![side].map((pad, index) => <tr key={`${side}-${index}`}><td>{side}</td><td>{index + 1}</td><td><code>{pad.port}</code>{asyncInputs.has(pad.port) && <em className="ws-async-tag">async</em>}</td><td>{PAD_ROLES[pad.role] ?? pad.role}</td>{status.padSignals && <td>{readBy(status.padSignals[pad.port])}</td>}<td><code>{pad.cell}</code></td></tr>))}
           </tbody></table>
         </details>}
       </section>}
 
       <section className="tt-section"><strong>SRAM macros ({status.sram.macro}, {status.sram.size[0]} × {status.sram.size[1]} µm)</strong>
         <small>Each row places one macro instantiated in your <code>chip_core</code>: the instance path inside it, the lower-left corner in chip coordinates (µm) and the orientation. The build connects VDD/VSS and generates its power grid. Macros must sit inside the core area{slot ? ` (${slot.coreArea[0]}, ${slot.coreArea[1]})–(${slot.coreArea[2]}, ${slot.coreArea[3]})` : ""} and must not overlap.</small>
-        {srams.length > 0 && <table className="ws-table"><thead><tr><th>Instance <HelpMark id="ws.sramInstance" /></th><th>x (µm) <HelpMark id="ws.sramX" /></th><th>y (µm) <HelpMark id="ws.sramY" /></th><th>Orientation <HelpMark id="ws.sramOrientation" /></th><th /></tr></thead><tbody>
-          {srams.map((sram, index) => <tr key={rowKey(sram)}>
-            <td><input aria-label={`SRAM ${index + 1} instance`} value={sram.instance} onChange={(event) => setSram(index, { instance: event.target.value })} /></td>
-            <td><NumberInput label={`SRAM ${index + 1} x`} min={0} unit="µm" note={false} value={sram.location[0]} onValue={(value) => setSram(index, { location: [value, sram.location[1]] })} {...sramNumbers.guard} /></td>
-            <td><NumberInput label={`SRAM ${index + 1} y`} min={0} unit="µm" note={false} value={sram.location[1]} onValue={(value) => setSram(index, { location: [sram.location[0], value] })} {...sramNumbers.guard} /></td>
-            <td><select aria-label={`SRAM ${index + 1} orientation`} value={sram.orientation ?? "N"} onChange={(event) => setSram(index, { orientation: event.target.value as WaferSpaceOrientation })}>{ORIENTATIONS.map((item) => <option key={item}>{item}</option>)}</select></td>
-            <td className="ws-row-actions">{onLocate && <button aria-label={`Show SRAM ${index + 1} in RTL`} disabled={dirty} title={dirty ? "Save first" : "Show this instance in the design hierarchy"} onClick={() => onLocate(sram.instance)}>Show in RTL</button>}<button aria-label={`Remove SRAM ${index + 1}`} onClick={() => update({ srams: srams.filter((_, i) => i !== index) })}>Remove</button></td>
-          </tr>)}
-        </tbody></table>}
-        <ProblemLine text={sramNumbers.reason} />
-        <button disabled={Boolean(draft.sram)} onClick={() => update({ srams: [...srams, { instance: `u_sram${srams.length}`, location: [slot?.coreArea[0] ?? 500, slot?.coreArea[1] ?? 500], orientation: "N" }] })}>Add SRAM macro</button>
+        <SramRows rows={srams} change={(next) => update({ srams: next })} numbers={sramNumbers} at={corner} blocked={draft.sram ? "Own memories need the template's example SRAMs switched off" : undefined} action={showInRtl} />
       </section>
 
       <section className="tt-section"><strong>Own blocks (your own layout)</strong>
         <small>A block you drew yourself, an analog circuit for example, placed like an SRAM macro. Instantiate its cell in <code>chip_core</code> and give its GDS, LEF and Verilog black box, all made from the same layout: <b>Make block files</b> under a layout check that passed writes all three. Its supply pins must be vertical Metal4 straps, named in Power pin and Ground pin: the build joins them to the chip's grid. The block's own Metal5 must be blocked in its LEF, and the block at least 75 µm tall so a strap crosses it.</small>
-        {BLOCK_FILES.map(([kind, , ending]) => <datalist key={kind} id={`${lists}-${kind}`}>{files.filter((file) => ending.test(file)).map((file) => <option key={file} value={file} />)}</datalist>)}
-        {blocks.length > 0 && <table className="ws-table ws-blocks"><thead><tr><th>Instance <HelpMark id="ws.blockInstance" /></th><th>Cell <HelpMark id="ws.blockCell" /></th><th>x (µm) <HelpMark id="ws.sramX" /></th><th>y (µm) <HelpMark id="ws.sramY" /></th><th>Orientation <HelpMark id="ws.blockOrientation" /></th><th /></tr></thead><tbody>
-          {blocks.map((block, index) => <Fragment key={rowKey(block)}><tr className={draftCheck.badBlocks.has(index) ? "tt-bad" : undefined}>
-            <td><input aria-label={`Block ${index + 1} instance`} value={block.instance} onChange={(event) => setBlock(index, { instance: event.target.value })} /></td>
-            <td><input aria-label={`Block ${index + 1} cell`} value={block.cell} onChange={(event) => setBlock(index, { cell: event.target.value })} /></td>
-            <td><NumberInput label={`Block ${index + 1} x`} min={0} unit="µm" note={false} value={block.location[0]} onValue={(value) => setBlock(index, { location: [value, block.location[1]] })} {...blockNumbers.guard} /></td>
-            <td><NumberInput label={`Block ${index + 1} y`} min={0} unit="µm" note={false} value={block.location[1]} onValue={(value) => setBlock(index, { location: [block.location[0], value] })} {...blockNumbers.guard} /></td>
-            <td><select aria-label={`Block ${index + 1} orientation`} value={block.orientation ?? "N"} onChange={(event) => setBlock(index, { orientation: event.target.value as WaferSpaceBlockOrientation })}>{BLOCK_ORIENTATIONS.map((item) => <option key={item}>{item}</option>)}</select></td>
-            <td className="ws-row-actions">{onLocate && <button aria-label={`Show block ${index + 1} in RTL`} disabled={dirty} title={dirty ? "Save first" : "Show this instance in the design hierarchy"} onClick={() => onLocate(block.instance)}>Show in RTL</button>}<button aria-label={`Remove block ${index + 1}`} onClick={() => update({ blocks: blocks.filter((_, i) => i !== index) })}>Remove</button></td>
-          </tr>
-          <tr className={`ws-block-more${draftCheck.badBlocks.has(index) ? " tt-bad" : ""}`}><td colSpan={6}><div className="ws-block-files">
-            {BLOCK_FILES.map(([kind, name, ending]) => <Help key={kind} id="ws.blockFiles" name={`${name} file`}><label>{name} file<input aria-label={`Block ${index + 1} ${name} file`} list={`${lists}-${kind}`} placeholder={`layout/${block.cell || "block"}.${kind === "verilog" ? "v" : kind}`} aria-invalid={missingFile(block[kind], ending, files) ? true : undefined} value={block[kind]} onChange={(event) => setBlockFile(index, kind, event.target.value)} /></label></Help>)}
-            {(block.power ?? PINS).map((pin, side) => <Help key={side} id="ws.blockPins" name={side ? "Ground pin" : "Power pin"}><label>{side ? "Ground" : "Power"} pin<input aria-label={`Block ${index + 1} ${side ? "ground" : "power"} pin`} value={pin} onChange={(event) => { const power = [...(block.power ?? PINS)] as [string, string]; power[side] = event.target.value; setBlock(index, { power }); }} /></label></Help>)}
-          </div>
-            {BLOCK_FILES.map(([kind, , ending]) => missingFile(block[kind], ending, files)).filter(Boolean).map((text) => <small key={text} className="tt-bad" role="status">{text} </small>)}
-            <small>{blockSizes[block.instance] ? `${blockSizes[block.instance]![0]} × ${blockSizes[block.instance]![1]} µm` : "size: save to read the LEF"}{lefNote(block)}</small></td></tr></Fragment>)}
-        </tbody></table>}
-        <ProblemLine text={blockNumbers.reason} />
-        <button disabled={Boolean(draft.sram)} title={draft.sram ? "Own blocks need the template's example SRAMs switched off" : undefined} onClick={() => update({ blocks: [...blocks, { instance: `u_block${blocks.length}`, cell: "", gds: "", lef: "", verilog: "", location: [slot?.coreArea[0] ?? 500, slot?.coreArea[1] ?? 500], orientation: "N", power: ["VDD", "VSS"] }] })}>Add own block</button>
+        <OwnBlockRows rows={blocks} change={(next) => update({ blocks: next })} files={files} lefs={lefs} sizes={blockSizes} unknownSize="size: save to read the LEF" bad={draftCheck.badBlocks} numbers={blockNumbers} at={corner} blocked={draft.sram ? "Own blocks need the template's example SRAMs switched off" : undefined} action={showInRtl} />
       </section>
 
       <section className="tt-section"><strong>Asynchronous inputs</strong>
-        <small>A button, a switch or a serial line can change at any time, also in the moment of a clock edge. Tick a pad only if your design passes it through two registers first. Then the hold check of this pad is left out. Shift and click ticks a range.</small>
-        <PadPicker pads={status.pads ?? []} chosen={draft.asyncInputs ?? []} onChange={(asyncInputs) => update({ asyncInputs })} />
+        <small>A button, a switch or a serial line can change at any time, also in the moment of a clock edge. Tick a pad only if your design passes it through two registers first. Then the hold check of this pad is left out. Shift and click ticks a range.{status.padSignals && Object.keys(status.padSignals).length > 0 && " Beside a pad stands what reads it in your design."}</small>
+        <PadPicker pads={status.pads ?? []} signals={status.padSignals} chosen={draft.asyncInputs ?? []} onChange={(asyncInputs) => update({ asyncInputs })} />
       </section>
 
+      {!built && <RepairOfferNote status={status} busy={busy || dirty} onUse={(setting) => void save(status.target, withRepair(project.descriptor, setting))} />}
       <section className="tt-section">
         {dirty ? (draftBlocked
           ? <div className="tt-bad" role="alert"><b>Not saved: these changes would stop the build before it starts.</b><ul>{draftCheck.messages.map((item) => <li key={item}>{item}</li>)}</ul>
@@ -367,12 +320,13 @@ export function WaferSpacePanel({ project, beforeSave, saveProject, onSaved, onB
           : numberProblem ? <span className="tt-bad">Not saved: correct this number in the tables above. {numberProblem}</span>
           : <span>Unsaved changes pass the placement checks; saving re-checks every target setting.</span>)
           : status.errors.length > 0 ? <ul className="tt-bad">{status.errors.map((item) => <li key={item}>{item}</li>)}</ul> : <span className="tt-ok">Saved target settings are valid.</span>}
-        {dirty && build?.state === "running" && <small className="tt-bad">{build.status === "queued" ? `Build ${build.job} waits. It starts with the settings that are saved at that moment.` : `Build ${build.job} is running on the saved settings. Saving now does not change that build, but it will be out of date when it finishes.`}</small>}
+        {dirty && !stopping && build?.state === "running" && <small className="tt-bad">{build.status === "queued" ? `Build ${build.job} waits. It starts with the settings that are saved at that moment.` : `Build ${build.job} is running on the saved settings. Saving now does not change that build, but it will be out of date when it finishes.`}</small>}
         <div className="ws-actions"><button disabled={busy || !dirty || draftBlocked || numberProblem !== null} title={numberProblem ?? (draftBlocked ? "Fix the problems listed above first" : undefined)} onClick={() => void save()}>{dirty ? "Save target settings" : "Saved"}</button>
           <button disabled={busy || dirty} onClick={() => { setError(null); void load(); }}>Refresh</button>
           <button disabled={busy || dirty || status.errors.length > 0 || building} title={building ? "This chip is being built" : undefined} onClick={onBuild}>Build chip</button>
           {building && <button onClick={() => onInspect(build!.job!)}>Watch build</button>}</div>
         {building && <small>This chip is being built{runsFor ? `, ${runsFor} so far` : ""}.</small>}
+        {stopping && <small role="status">Build {build!.job} was stopped and saves its finished steps. A new build waits until it has ended.</small>}
         {dirty && <small>Save first: the build uses the saved project file.</small>}
       </section>
 

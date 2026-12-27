@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import itertools
 import json
 import os
+import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,17 +13,22 @@ from types import SimpleNamespace
 
 import pytest
 from nanomuckd.models import RuntimeSetupRequest, RuntimeStatus
+from nanomuckd.readiness import ReadinessService, SystemHost, WindowsInfo
 from nanomuckd.runtime import ProcessResult, Runtime, WslSetupManager
+from nanomuckd.runtime.drives import GIB, MIB, setup_drives
 from nanomuckd.runtime.setup import (
-    NO_LOG,
-    UNKNOWN_CAUSE,
     VIRTUALIZATION_OFF,
     RuntimeSetupError,
-    probable_cause,
     windows_started_at,
 )
+from nanomuckd.runtime.stops import (
+    NO_LOG,
+    UNKNOWN_CAUSE,
+    WINDOWS_STEPS,
+    why_it_stopped,
+)
 from nanomuckd.runtime.wsl import _decode_windows_output, _version_line
-from nanomuckd.toolchain import TOOLS, ToolchainService
+from nanomuckd.toolchain import SAME_MOMENT, TOOLS, ToolchainService
 
 
 class CompleteRuntime(Runtime):
@@ -92,6 +99,9 @@ def test_version_line_ignores_nix_progress_and_banner_decoration() -> None:
         "** ngspice-44 : Circuit level simulation program\n"
     )
     assert _version_line(output) == "ngspice-44 : Circuit level simulation program"
+    # Debian leaves the last pair of brackets empty.
+    assert _version_line("Icarus Verilog version 12.0 (stable) ()\n\nCopyright") == (
+        "Icarus Verilog version 12.0 (stable)")
 
 
 class WslRuntime(CompleteRuntime):
@@ -118,6 +128,55 @@ async def test_toolchain_reports_runtime_settings_an_old_install_lacks() -> None
     assert (await ToolchainService(CompleteRuntime()).status()).checks == []   # native Linux
 
 
+class SlowRuntime(CompleteRuntime):
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.answer = asyncio.Event()
+
+    async def tool_version(self, executable: str) -> str | None:
+        self.asked.append(executable)
+        await self.answer.wait()
+        return "1.0"
+
+
+async def _until_asked(runtime: SlowRuntime, count: int) -> None:
+    async with asyncio.timeout(5):
+        while len(runtime.asked) < count:
+            await asyncio.sleep(0.01)
+
+
+async def test_the_tools_are_asked_once_when_two_views_open_together() -> None:
+    # The list of tools and the readiness check: 30 programs started for one opened project.
+    runtime = SlowRuntime()
+    service = ToolchainService(runtime)
+    first, second = (asyncio.create_task(service.status()) for _ in range(2))
+    await _until_asked(runtime, len(TOOLS))
+    first.cancel()          # the window went on; the other view still gets its answer
+    await asyncio.sleep(0.05)
+    runtime.answer.set()
+    assert (await second).ready
+    assert sorted(runtime.asked) == sorted(spec[0] for spec in TOOLS)
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    # An answer that was given is not kept: a tool may have been installed since.
+    assert (await service.status()).ready
+    assert len(runtime.asked) == 2 * len(TOOLS)
+
+
+async def test_who_asks_about_the_tools_later_gets_a_newer_answer(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    runtime, now = SlowRuntime(), [100.0]
+    monkeypatch.setattr("nanomuckd.toolchain.monotonic", lambda: now[0])
+    service = ToolchainService(runtime)
+    early = asyncio.create_task(service.status())
+    await _until_asked(runtime, len(TOOLS))
+    now[0] += SAME_MOMENT + 0.1
+    late = asyncio.create_task(service.status())
+    await _until_asked(runtime, 2 * len(TOOLS))
+    runtime.answer.set()
+    assert (await early).ready and (await late).ready
+
+
 # --- INS-1 / ONBOARD-001 ----------------------------------------------------------------------
 # The setup record is "ready" only after a completed setup run or an explicit verification that
 # passed. A distribution that merely exists used to be reported ready.
@@ -129,8 +188,38 @@ RECORD_FIELDS = dict(
     error=None, updatedAt=datetime.now(UTC).isoformat())
 
 
+class Pc(SystemHost):
+    """The drives of a PC; the folders are the real ones of the test. ``wsl_there``: what WSL says
+    of itself, None while it gives no answer."""
+
+    def __init__(self, temporary: str = "C:\\Temp", wsl_there: bool | None = True,
+                 **free: int) -> None:
+        self.free, self.temporary, self.wsl_there = {"C": 200 * GIB, **free}, temporary, wsl_there
+
+    def wsl(self) -> tuple[bool | None, str | None]:
+        return self.wsl_there, None
+
+    def windows_info(self) -> WindowsInfo:
+        return WindowsInfo("11", "10.0.22631", 22631, "Professional")
+
+    def virtualization(self) -> tuple[bool | None, str]:
+        return True, "a hypervisor is running"
+
+    def fixed_drives(self) -> list[str]:
+        return [f"{letter}:\\" for letter in sorted(self.free)]
+
+    def windows_folder(self) -> str:
+        return "C:\\Windows"
+
+    def temporary_folder(self) -> str:
+        return self.temporary
+
+    def disk_free(self, path: str) -> int | None:
+        return self.free.get(path[:1].upper(), 200 * GIB)
+
+
 def manager_for(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, distribution: bool | None,
-                wsl: bool = True) -> WslSetupManager:
+                wsl: bool = True, pc: Pc | None = None) -> WslSetupManager:
     """A setup manager on Windows whose WSL answers as given; no wsl.exe is started."""
     class FakeWsl:
         def __init__(self, distribution_name: str | None = None) -> None:
@@ -144,8 +233,14 @@ def manager_for(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, distribution
     monkeypatch.setattr("nanomuckd.runtime.setup.WslRuntime", FakeWsl)
     monkeypatch.setattr(WslSetupManager, "_wsl_installed", staticmethod(lambda: wsl))
     monkeypatch.setattr("nanomuckd.runtime.setup.time.sleep", lambda _: None)
+    monkeypatch.setattr("nanomuckd.runtime.setup.this_pc", lambda: pc or Pc())
     windows_started(monkeypatch, datetime.now(UTC) - timedelta(days=1))
     return WslSetupManager(tmp_path)
+
+
+def check_beside(manager: WslSetupManager, pc: Pc) -> ReadinessService:
+    """The real check of the PC beside the real setup. Its clock stands still."""
+    return ReadinessService(None, manager, None, None, host=pc, clock=lambda: 1000.0)
 
 
 def windows_started(monkeypatch: pytest.MonkeyPatch, moment: datetime,
@@ -444,6 +539,21 @@ async def test_setup_learns_that_windows_restarted_since_it_asked(
     assert works.record_verified("Verified.").windowsRestarted is False
 
 
+@pytest.mark.parametrize(("status", "words"), [
+    ("starting", "checking Windows"), ("installing_wsl", "turning on or updating WSL"),
+    ("installing_distribution", "downloading Ubuntu"),
+    ("installing_toolchain", "installing the chip tools"), ("verifying", "checking everything")])
+def test_an_interrupted_setup_names_its_step_in_the_words_of_the_window(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, status: str, words: str,
+) -> None:
+    manager = manager_for(monkeypatch, tmp_path, distribution=True)
+    write_record(manager, record(
+        status=status, updatedAt=(datetime.now(UTC) - timedelta(minutes=31)).isoformat()))
+    state = manager.status()
+    assert state.status == "failed"
+    assert f"interrupted while it was {words} (last update" in state.detail
+
+
 def test_setup_that_a_power_cut_ended_is_interrupted_at_once(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Not only after half an hour: nothing that ran before Windows started can still run."""
@@ -575,17 +685,305 @@ def test_an_installed_environment_keeps_its_folder(
     assert gone.plan(RuntimeSetupRequest(installLocation=chosen)).installLocation == chosen
 
 
+@pytest.mark.parametrize("name", ["runtime-setup.json", "ext4.vhdx"])
+def test_a_folder_with_content_is_never_taken_twice(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Setup had recorded a folder that is not empty, took it again at every "Resume setup", and
+    stopped there again."""
+    used = (tmp_path / "nanomuck").resolve()
+    used.mkdir()
+    (used / name).write_text("x", encoding="utf-8")
+    manager = manager_for(monkeypatch, tmp_path / "state", distribution=False)
+    write_record(manager, record(status="failed", distributionInstalled=False,
+                                 installLocation=str(used)))
+    with pytest.raises(RuntimeSetupError) as refused:
+        manager.plan(RuntimeSetupRequest(installLocation=str(used)))
+    said = str(refused.value)
+    assert ("already a Linux disk" if name == "ext4.vhdx" else "is not empty") in said
+    assert f"for example {used}-linux." in said and (used / name).read_text() == "x"
+    new = manager.plan(RuntimeSetupRequest(installLocation=f"{used}-linux"))
+    assert new.installLocation == f"{used}-linux"
+    # Without WSL nobody can say whether the disk is the one of NanoMuck; the script looks later.
+    silent = manager_for(monkeypatch, tmp_path / "state", distribution=False, wsl=False)
+    if name == "ext4.vhdx":
+        assert silent.plan(RuntimeSetupRequest(installLocation=str(used))).installLocation
+    else:
+        with pytest.raises(RuntimeSetupError, match="is not empty"):
+            silent.plan(RuntimeSetupRequest(installLocation=str(used)))
+
+
+async def test_the_check_and_the_start_judge_a_linux_disk_by_one_rule(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Setup had stopped inside Linux, and WSL had not listed its environments yet: the check told
+    people to leave their own Linux disk and to choose a new folder, while the start took it."""
+    used = (tmp_path / "nanomuck-linux").resolve()
+    used.mkdir()
+    (used / "ext4.vhdx").write_text("x", encoding="utf-8")
+    pc, request = Pc(), RuntimeSetupRequest(installLocation=str(used))
+    failed = record(status="failed", distributionInstalled=False, installLocation=str(used),
+                    error="Downloading the LibreLane-pinned SKY130 PDK failed with exit code 1")
+
+    async def look(**facts: bool | None):
+        manager = manager_for(monkeypatch, tmp_path / "state", pc=pc, **facts)
+        write_record(manager, failed)
+        answer = await check_beside(manager, pc).preflight(str(used))
+        try:
+            taken = manager.plan(request).installLocation == str(used)
+        except RuntimeSetupError:
+            taken = False
+        return next(check for check in answer.checks if check.id == "location"), taken
+
+    # `wsl --version` answers, the list does not: nobody knows yet whose disk it is.
+    check, taken = await look(distribution=None)
+    assert taken and check.state == "unknown"
+    said = f"{check.message} {check.nextStep}"
+    assert "ext4.vhdx" in said and "WSL has not said yet whether" in said
+    assert "Go on with setup" in said and "choose a new folder" not in said
+    # No WSL that works: the same.
+    check, taken = await look(distribution=False, wsl=False)
+    assert taken and check.state == "unknown"
+    # WSL has listed what it has, and NanoMuck is not in it: another disk, both refuse.
+    check, taken = await look(distribution=False)
+    assert not taken and check.state == "blocked" and "choose a new folder" in check.nextStep
+    check, taken = await look(distribution=True)
+    assert taken and check.message == "The Linux disk is in this folder."
+
+
+async def test_a_list_that_comes_between_two_questions_makes_nobody_leave_the_own_disk(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The state was read before WSL listed its environments, and WSL was asked again after it: that
+    NanoMuck's was in the list by then was taken for "it is not there"."""
+    used = (tmp_path / "nanomuck-linux").resolve()
+    used.mkdir()
+    (used / "ext4.vhdx").write_text("x", encoding="utf-8")
+    pc = Pc()
+    manager = manager_for(monkeypatch, tmp_path / "state", distribution=None, pc=pc)
+    write_record(manager, record(status="failed", distributionInstalled=False,
+                                 installLocation=str(used), error="x"))
+    answers = itertools.cycle(["unknown", "available"])
+    monkeypatch.setattr("nanomuckd.runtime.setup.WslRuntime.status", lambda _: RuntimeStatus(
+        type="wsl", status=next(answers), detail="fake"))
+    answer = await check_beside(manager, pc).preflight(str(used))
+    folder = next(check for check in answer.checks if check.id == "location")
+    assert "choose a new folder" not in folder.nextStep and folder.state == "unknown"
+    assert manager.plan(RuntimeSetupRequest(installLocation=str(used))).installLocation == str(used)
+
+
+NO_ROOM = "There is not enough space on the disk."
+
+
+def why(line: str, step: str, pc: Pc, location: str = "D:\\linux", wsl: bool = False) -> str:
+    return why_it_stopped([line], step, lambda: setup_drives(
+        pc, location, wsl=wsl, linux_bytes=20 * GIB)).full
+
+
+def test_the_full_drive_is_named_with_its_free_space() -> None:
+    """D: had 201 GB and the drive of Windows 465 MB, and all that was said was "the drive is
+    full"."""
+    pc, step = Pc(C=465 * MIB, D=201 * GIB), "Installing Windows Subsystem for Linux failed with"
+    said = why(NO_ROOM, step, pc)
+    assert said.startswith("Probably: drive C: has too little free space (465 MB). Free up space "
+                           "on drive C:, so that at least 5 GB are free there.")
+    assert said.endswith(f'Then choose Resume setup. The log says: "{NO_ROOM}"')
+    assert "D:" not in said
+    linux = why("tar: write: No space left on device", "Installing base packages failed with",
+                Pc(D=3 * GIB))
+    assert "drive D: has too little free space (3.0 GB)" in linux and "C:" not in linux
+    # The download goes to the temporary files, wherever they are.
+    temporary = why(NO_ROOM, f"{WINDOWS_STEPS[-1]} into the selected location failed with",
+                    Pc(D=201 * GIB, T=200 * MIB, temporary="T:\\temp"))
+    assert "drive T: has too little free space (200 MB)" in temporary
+    # One drive for everything.
+    assert "drive C: has too little free space (3.0 GB)" in why(
+        NO_ROOM, step, Pc(C=3 * GIB), "C:\\linux")
+
+
+def test_the_room_that_a_stop_asks_for_is_more_than_there_is(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Partly(Pc):
+        def linux_disk(self, folder: str) -> int | None:
+            return 2662 * MIB                                                       # 2.6 GB
+
+    manager = manager_for(monkeypatch, tmp_path, distribution=False,
+                          pc=Partly(D=17 * GIB + 200 * MIB))
+    write_record(manager, record(
+        status="failed", distributionInstalled=False, installLocation="D:\\linux",
+        error="Installing base packages failed with exit code 1",
+        logs=["tar: write: No space left on device"]))
+    assert ("drive D: has too little free space (17 GB). Free up space on drive D:, so that at "
+            "least 18 GB are free there.") in (manager.status().cause or "")
+
+
+@pytest.mark.parametrize(("step", "who", "drives"), [
+    ("Updating WSL failed with", "Windows", "drive C: has 60 GB free."),
+    ("Installing Ubuntu's base packages failed with", "Linux",
+     "drive C: has 60 GB free, drive D: has 201 GB free."),
+])
+def test_no_drive_is_called_full_when_all_have_room(step: str, who: str, drives: str) -> None:
+    said = why(NO_ROOM, step, Pc(C=60 * GIB, D=201 * GIB), wsl=True)
+    assert said == (f"{who} reported that there is no space, although there is room now: {drives} "
+                    f'Choose Resume setup. The log says: "{NO_ROOM}"')
+    assert "full" not in said
+
+
+@pytest.mark.parametrize("step", ["Setup process exited with code 1", ""])
+def test_nobody_is_named_when_the_step_is_not_known(step: str) -> None:
+    """Linux may not even exist yet."""
+    said = why(NO_ROOM, step, Pc(C=60 * GIB, D=201 * GIB))
+    assert said.startswith("The log says that there was no space, although there is room now: "
+                           "drive C: has 60 GB free, drive D: has 201 GB free.")
+    assert "Linux" not in said and "Windows" not in said
+
+
+def test_the_steps_that_work_in_windows_have_the_words_of_the_script() -> None:
+    script = (Path(__file__).resolve().parents[2] / "runtime" / "windows" / "setup-wsl.ps1"
+              ).read_text(encoding="utf-8")
+    for words in WINDOWS_STEPS:
+        assert f'"{words}' in script, words
+
+
+def test_a_download_that_nix_tries_again_is_not_the_cause() -> None:
+    tried = ("warning: unable to download 'https://cache.example/x.narinfo': Timeout was reached "
+             "(28) Operation timed out after 15001 milliseconds with 0 bytes received; retrying "
+             "in 330 ms")
+    assert why_it_stopped([tried]).full == UNKNOWN_CAUSE
+    assert "No space left" in why_it_stopped(["tar: x: No space left on device", tried]).full
+    last = "error: unable to download 'https://cache.example/x.narinfo': Timeout was reached (28)"
+    assert "could not be reached" in why_it_stopped([tried, last]).full
+
+
+async def stopped_run(manager: WslSetupManager, request: RuntimeSetupRequest, **changes: object):
+    """One start whose script ends with this record."""
+    async def run(script: Path, encoded: str) -> None:
+        write_record(manager, record(**{
+            "status": "failed", "distributionInstalled": False,
+            "installLocation": request.installLocation, **changes}))
+
+    manager._run_setup = run                                            # type: ignore[assignment]
+    await manager.start(request)
+    if manager._task:
+        await manager._task
+    return manager.stopped(manager.status())
+
+
+async def test_a_second_stop_at_the_same_place_is_known(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    manager = manager_for(monkeypatch, tmp_path / "state", distribution=False)
+    request = RuntimeSetupRequest(installLocation=str((tmp_path / "linux").resolve()))
+    step = "Installing Windows Subsystem for Linux failed with exit code -1"
+
+    async def stop(error: str = step, line: str = NO_ROOM, **changes: object) -> bool:
+        reason, again = await stopped_run(manager, request, error=error, logs=[line], **changes)
+        return again
+
+    assert await stop() is False
+    assert await stop() is True and await stop() is True
+    assert await stop(line="something else") is False                # another reason
+    assert await stop(line="something else") is True
+    assert await stop("Updating WSL failed with exit code 1", "something else") is False
+    # A setup that was cut off, or one that ended well in between, is no stop at the same place.
+    await stop(status="reboot_required", error=None)
+    assert await stop("Updating WSL failed with exit code 1", "something else") is False
+    # Another service of the same PC sees it too.
+    again = manager_for(monkeypatch, tmp_path / "state", distribution=False)
+    assert (await stopped_run(again, request, error="Updating WSL failed with exit code 1",
+                              logs=["something else"]))[1] is True
+
+
+async def test_the_new_folder_that_is_named_is_the_one_that_setup_uses(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    used = (tmp_path / "nanomuck").resolve()
+    used.mkdir()
+    (used / "nanomuck.exe").write_text("x", encoding="utf-8")
+    manager = manager_for(monkeypatch, tmp_path / "state", distribution=False, wsl=False)
+    write_record(manager, record(status="failed", distributionInstalled=False,
+                                 installLocation=str(used), error="x"))
+    with pytest.raises(RuntimeSetupError) as refused:
+        await manager.start(RuntimeSetupRequest(installLocation=str(used)))
+    new = re.search(r"for example (.+)\.$", str(refused.value)).group(1)  # type: ignore[union-attr]
+    given: list[str] = []
+
+    async def run(script: Path, encoded: str) -> None:
+        given.append(json.loads(base64.b64decode(encoded))["installLocation"])
+
+    monkeypatch.setattr(manager, "_run_setup", run)
+    await manager.start(RuntimeSetupRequest(installLocation=new))
+    await manager._task                                                 # type: ignore[misc]
+    assert given == [new] and manager.status().installLocation == new
+
+
+async def test_setup_does_not_start_without_room_for_wsl(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pc = Pc(C=465 * MIB, wsl_there=False)
+    manager = manager_for(monkeypatch, tmp_path / "state", distribution=False, wsl=False, pc=pc)
+    ran: list[str] = []
+
+    async def run(script: Path, encoded: str) -> None:
+        ran.append(encoded)
+
+    monkeypatch.setattr(manager, "_run_setup", run)
+    request = RuntimeSetupRequest(installLocation="D:\\nanomuck-linux-of-a-test")
+    state = await manager.start(request)
+    assert state.status == "failed" and ran == [] and manager._task is None
+    assert state.error == ("Drive C: had 465 MB free, and WSL, the part of Windows that runs "
+                           "Linux, alone needs more than that.")
+    assert state.detail == ("Setup did not start, and nothing was changed on this PC. When drive "
+                            "C: has enough room, choose Resume setup.")
+    assert manager.status().error == state.error
+    # How much room is said once, by the check: a second figure sent people there twice.
+    answer = await check_beside(manager, pc).preflight(request.installLocation)
+    blocked = [check for check in answer.checks if check.state == "blocked"]
+    assert [check.id for check in blocked] == ["windows-drive"]
+    assert "so that at least 5 GB are free there" in blocked[0].nextStep
+    assert not re.search(r"\d GB", f"{state.error} {state.detail}")
+    # The same figure with WSL there, and for a repair, starts.
+    for facts in (dict(distribution=False, wsl=True), dict(distribution=True, wsl=True)):
+        there = manager_for(monkeypatch, tmp_path / f"state-{len(ran)}", pc=pc, **facts)
+        monkeypatch.setattr(there, "_run_setup", run)
+        assert (await there.start(request)).status == "starting"
+        await there._task                                               # type: ignore[misc]
+    assert len(ran) == 2
+
+
+async def test_a_wsl_that_is_slow_to_answer_is_not_taken_for_a_missing_one(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """"Install anyway" cannot pass that stop, so it is only for a PC that has no WSL."""
+    async def run(script: Path, encoded: str) -> None:
+        return None
+
+    request = RuntimeSetupRequest(installLocation="D:\\nanomuck-linux-of-a-test")
+    for name, there, status in (("slow", None, "starting"), ("there", True, "starting"),
+                                ("missing", False, "failed")):
+        pc = Pc(C=1100 * MIB, wsl_there=there)
+        manager = manager_for(monkeypatch, tmp_path / name, distribution=False, wsl=False, pc=pc)
+        monkeypatch.setattr(manager, "_run_setup", run)
+        assert (await manager.start(request)).status == status, name
+
+
+async def test_the_second_of_two_stops_in_a_row_is_the_one_that_is_told(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stop before the start never shows a setup that works, so the answer of the check was that
+    of five seconds ago, about the stop before, and the window left it out."""
+    pc = Pc(C=465 * MIB, wsl_there=False)
+    manager = manager_for(monkeypatch, tmp_path / "state", distribution=False, wsl=False, pc=pc)
+    check = check_beside(manager, pc)
+    request = RuntimeSetupRequest(installLocation="D:\\nanomuck-linux-of-a-test")
+    for again in (False, True):
+        state = await manager.start(request)
+        stop = (await check.preflight(request.installLocation)).stop
+        assert (stop.at, stop.again) == (state.updatedAt, again)
+
+
 @pytest.mark.parametrize(("line", "phrase"), [
     ("curl: (6) Could not resolve host: artifacts.nixos.org", "internet connection"),
     ("The server name or address could not be resolved", "internet connection"),
     ("Error code: Wsl/InstallDistro/0x80072ee7", "internet connection"),
     ("curl: (60) SSL certificate problem: unable to get local issuer certificate", "proxy"),
-    ("error: writing to file: No space left on device", "drive is full"),
     ("Error code: Wsl/Service/CreateVm/HCS/0x80370102", "virtualization"),
 ])
 def test_the_log_names_a_probable_cause(line: str, phrase: str) -> None:
-    cause = probable_cause(["[nanomuck] Installing base packages", line, "", "More text",
-                            "Installing base packages failed with exit code 6"])
+    cause = why_it_stopped(["[nanomuck] Installing base packages", line, "", "More text",
+                            "Installing base packages failed with exit code 6"]).full
     assert cause.startswith("Probably: ") and phrase in cause and f'"{line}"' in cause
 
 
@@ -595,9 +993,9 @@ def test_the_log_names_a_probable_cause(line: str, phrase: str) -> None:
     "error: cannot connect to socket at '/nix/var/nix/daemon-socket/socket': Connection refused",
     ""])
 def test_a_cause_the_log_does_not_name_stays_unknown(line: str) -> None:
-    assert probable_cause([line]) == (UNKNOWN_CAUSE if line else NO_LOG)
+    assert why_it_stopped([line]).full == (UNKNOWN_CAUSE if line else NO_LOG)
     old = ["curl: (6) Could not resolve host: x", *["retried"] * 30]   # long before the failure
-    assert probable_cause(old) == UNKNOWN_CAUSE
+    assert why_it_stopped(old).full == UNKNOWN_CAUSE
 
 
 def test_only_a_bare_exit_code_gets_a_cause(

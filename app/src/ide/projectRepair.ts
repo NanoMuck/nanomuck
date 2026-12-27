@@ -62,8 +62,10 @@ function placeOf(text: string, path: string[]): number | null {
 export function wrongLine(message: string, text: string): number | null {
   const said = /\bline (\d+):/i.exec(message);
   if (said) return Number(said[1]);
-  const setting = /^Invalid project descriptor at (.+?): /.exec(message), extra = /'([^']+)' was unexpected/.exec(message);
+  const setting = /^Invalid project descriptor at (.+?): /.exec(message);
   if (!setting) return null;
-  const path = [...setting[1]!.replace(/ \([^)]*\)/g, "").split(".").filter(part => part !== "project"), ...(extra ? [extra[1]!] : [])];
+  // A name that is not known there, the first of several; the second form is that of an earlier service.
+  const extra = /^"([^"]+)".* not known here\.|'([^']+)' was unexpected/.exec(message.slice(setting[0].length)), name = extra?.[1] ?? extra?.[2];
+  const path = [...setting[1]!.replace(/ \([^)]*\)/g, "").split(".").filter(part => part !== "project"), ...(name ? [name] : [])];
   try { const at = path.length ? placeOf(text, path) : null; return at === null ? null : text.slice(0, at).split("\n").length; } catch { return null; }
 }

@@ -32,8 +32,15 @@ it("an empty sheet of a project with a process can be drawn here", async () => {
   expect(document.querySelectorAll(".schematic-part")).toHaveLength(1);
 });
 
-it("a sheet with transistors is shown, not changed, and leads to Xschem", async () => {
+it("the transistors of the project's process can be drawn here", async () => {
   await mount(<Page source={OTA} pdk="sky130A" />);
+  expect(button("Open in native Xschem")).toBeUndefined();
+  await click(button("NMOS")!);
+  expect(text).toMatch(/\nC \{sky130_fd_pr\/nfet_01v8\.sym\} .*\{name=\w+ W=1 L=0\.15 nf=1 mult=1 model=nfet_01v8 spiceprefix=X\}\r?\n$/);
+});
+
+it("a sheet with transistors of another process is shown, not changed, and leads to Xschem", async () => {
+  await mount(<Page source={OTA} pdk="gf180mcuD" />);
   expect(document.querySelectorAll(".schematic-part").length).toBeGreaterThan(10);
   expect(button("Resistor")!.disabled).toBe(true);
   await click(button("Open in native Xschem")!);

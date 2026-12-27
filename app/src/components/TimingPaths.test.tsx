@@ -28,6 +28,14 @@ const show = (timing: Timing) => act(async () => { root.render(<TimingPaths timi
 beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("div"))); Element.prototype.scrollIntoView = scrolled; });
 afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ""; vi.clearAllMocks(); });
 
+it("says the ends of the path in the names of the source, where they are known", async () => {
+  const known = answer();
+  known.worst!.setup = { ...known.worst!.setup!, from: "the register one.w_im[12]", to: "the register one.ii[30]" };
+  await show(known);
+  expect(text()).toContain("Slowest path of the last build: the register one.w_im[12] to the register one.ii[30]. 11.99 ns spare");
+  expect(text()).toContain("Fastest path: _1455_ to _1456_.");
+});
+
 it("names the slowest path in one sentence before any file, and brings it into sight", async () => {
   await show(answer());
   expect(text()).toContain("Slowest path of the last build: rst_n to _1536_. 11.99 ns spare (hot and slow, 125 °C, 1.08 V, typical wires).");

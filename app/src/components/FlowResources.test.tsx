@@ -3,10 +3,10 @@ import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { unsavedWork } from "../ide/unsaved";
-import type { Job, WaferSpaceStatus } from "../types";
+import { openForms, unsavedWork } from "../ide/unsaved";
+import type { FlowAdapterStatus, Job, WaferSpaceStatus } from "../types";
 import { click, describedBy, mount, typeText } from "../ui/testing";
-import { FlowPanel } from "./FlowPanel";
+import { BuildEvidenceList, FlowPanel } from "./FlowPanel";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -29,6 +29,22 @@ it("shows saved CPU settings under the names on the screen, saves a changed one 
     await act(async () => button.click());
     expect(save).toHaveBeenCalledWith({ threads: 8, klayoutWorkers: 1 });
   } finally { await act(async () => root.unmount()); }
+});
+
+it("does not call the build tools missing when the question about them had no answer", async () => {
+  const panel = (unchecked: boolean) => <FlowPanel tool={null} unchecked={unchecked} job={null} asic={asic} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} />;
+  const shown = await mount(panel(true)), head = () => document.querySelector(".flow-readiness")!.textContent;
+  expect(head()).toBe("Runtime not checkedThe question had no answer.");
+  await shown.rerender(panel(false));
+  // Linux can need a minute to answer: nothing is said to be missing before that.
+  expect(head()).toBe("Checking the runtime…Looking for LibreLane and the PDK.");
+  expect(document.querySelector(".flow-readiness")!.className).toBe("flow-readiness checking");
+});
+
+it("says that Linux gave no answer about the build tools", async () => {
+  const tool: FlowAdapterStatus = { id: "librelane", name: "LibreLane Classic", available: false, toolAvailable: false, pdkAvailable: false, state: "no_answer", version: null, detail: "LibreLane gave no answer. Linux may be busy. Try again.", pdk: "sky130A", scl: "sky130_fd_sc_hd", pdkRoot: "" };
+  await mount(<FlowPanel tool={tool} job={null} asic={asic} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} />);
+  expect(document.querySelector(".flow-readiness")!.textContent).toBe(`No answer from Linux${tool.detail}`);
 });
 
 it("says what was open when the build began", async () => {
@@ -107,6 +123,75 @@ it("keeps what is typed when the project is read again with the same settings", 
   await rerender(draw(12));
   expect(field("Build thread limit").value).toBe("4");
   expect(field("Clock period").value).toBe("12");
+});
+
+it("keeps the other open changes of a form when an advice changes one setting", async () => {
+  const draw = (more: Partial<Asic>) => <FlowPanel tool={null} job={null} asic={{ ...asic, resources: { threads: 2 }, ...more }} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} onApplyConstraints={vi.fn()} onSaveResources={vi.fn()} />;
+  const { rerender } = await mount(draw({}));
+  await typeText(field("Clock period"), "12"); await typeText(field("Build thread limit"), "4");
+  await rerender(draw({ dieArea: [0, 0, 120, 100], resources: { threads: 2, staWorkers: 3 } }));
+  expect([field("Clock period").value, field("X max").value, field("Build thread limit").value, field("Parallel timing corners").value]).toEqual(["12", "120", "4", "3"]);
+  await typeText(field("X max"), "150");
+  await rerender(draw({ dieArea: [0, 0, 120, 100], resources: { threads: 2, staWorkers: 3 }, clock: { port: "clk", periodNs: 9 } }));
+  expect([field("Clock period").value, field("X max").value]).toEqual(["9", "150"]);
+});
+
+it("says for the question before a build what is changed, how it is applied and where a mistake is", async () => {
+  const apply = vi.fn().mockResolvedValue(true), save = vi.fn().mockResolvedValue(false);
+  const draw = (job: Job | null, busy = false) => <FlowPanel tool={null} job={job} asic={{ ...asic, dieArea: [0, 0, 100, 100], resources: { threads: 2 } }} busy={busy} onRun={vi.fn()} onCancel={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} onApplyConstraints={apply} onSaveResources={save} />;
+  const { rerender } = await mount(draw(null));
+  expect(openForms("flow")).toEqual([]);
+  await typeText(field("Clock period"), "12"); await typeText(field("X max"), "150");
+  await typeText(field("Build thread limit"), ""); await typeText(field("Parallel DRC workers"), "3");
+  const forms = () => openForms("flow");
+  expect(forms().map(form => form.changes)).toEqual([["Clock period: 12 ns instead of 10 ns", "Fixed die area: 0, 0, 150, 100 µm instead of 0, 0, 100, 100 µm"], ["Build thread limit: the default instead of 2", "Parallel DRC workers: 3 instead of the default"]]);
+  expect(forms().map(form => [form.mistake, form.wait])).toEqual([[null, null], [null, null]]);
+  const worked: unknown[] = [];
+  await act(async () => { for (const form of forms()) worked.push(await form.apply()); });
+  expect(worked).toEqual([true, false]);
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ clockPeriodNs: 12, dieArea: [0, 0, 150, 100] });
+  expect(save).toHaveBeenCalledExactlyOnceWith({ klayoutWorkers: 3 });
+  await click(document.querySelector(".flow-sizing input")!);
+  expect(forms()[0]!.changes[1]).toBe("Fixed die area: off instead of 0, 0, 100, 100 µm");
+  await click(document.querySelector(".flow-sizing input")!);
+  await typeText(field("X min"), "200");
+  expect(forms()[0]!.mistake).toBe("X max must be larger than X min.");
+  await act(async () => forms()[0]!.show());
+  expect(document.activeElement).toBe(field("X max"));
+  await rerender(draw(null, true)); // the window is busy with the start that asks
+  expect(forms()[0]!.wait).toBeNull();
+  await rerender(draw({ id: "asic-1", kind: "asic_flow", status: "running", stage: "work", progress: 0.1, createdAt: "2026-12-23T10:00:00Z", startedAt: null, completedAt: null, stages: [], logs: [], artifacts: [] } as unknown as Job));
+  expect(forms().map(form => form.wait)).toEqual(["A build is running", "A build is running"]);
+});
+
+it("names no size that nobody typed: while the size is wrong only the mistake is said", async () => {
+  await open(asic);
+  await click(document.querySelector(".flow-sizing input")!);
+  const form = () => openForms("flow")[0]!;
+  expect([form().mistake, form().changes]).toEqual(["X max: Enter a number.", []]);
+  await typeText(field("Clock period"), "abc"); // the mistake of the clock is said first, and the one of the size is not forgotten
+  expect(form().mistake).toMatch(/^Clock period: /);
+  expect(form().changes).toEqual(["X max: Enter a number."]);
+  await typeText(field("Clock period"), "10"); await typeText(field("X max"), "150"); await typeText(field("Y max"), "100");
+  expect([form().mistake, form().changes]).toEqual([null, ["Fixed die area: 0, 0, 150, 100 µm instead of off"]]);
+});
+
+it("says beside a build that found no room what to do, and leads to the size of the chip", async () => {
+  const onOpenSettings = vi.fn(), hint = "Give the chip more area: Size of the chip, under Digital ASIC build in Project settings, width and height. Try 140 x 140 µm.";
+  const job = { id: "asic-1", kind: "asic_flow", status: "failed", stage: "placement", progress: 1, createdAt: "2026-12-23T10:00:00Z", startedAt: null, completedAt: null, stages: [], logs: [], artifacts: [],
+    errorDetails: { stage: "placement", tool: "librelane", message: "The design is too full for the chip area.", category: "runtime", rawLogReference: "", action: "settings.asic", hint } } as unknown as Job;
+  const draw = (shown: Job) => <FlowPanel tool={null} job={shown} asic={asic} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} onOpenSettings={onOpenSettings} />;
+  const { rerender } = await mount(draw(job));
+  expect(document.querySelector(".flow-error")!.textContent).toContain(hint);
+  await click(button("Open the size of the chip"));
+  expect(onOpenSettings).toHaveBeenCalledExactlyOnceWith("asic", "asic.dieArea");
+  await rerender(draw({ ...job, errorDetails: { ...job.errorDetails!, hint: "The setting CORE_AREA of this build fixes the room, so another width and height change nothing." } }));
+  expect(button("Open the size of the chip")).toBeUndefined();
+  await click(button("Open the build settings"));
+  expect(onOpenSettings).toHaveBeenLastCalledWith("asic", "asic.overrides");
+  await rerender(draw({ ...job, errorDetails: { ...job.errorDetails!, action: null, hint: "Give the block more area." } })); // a block: no page has its size
+  expect(document.querySelector(".flow-error")!.textContent).toContain("Give the block more area.");
+  expect(button("Open the size of the chip") ?? button("Open the build settings")).toBeUndefined();
 });
 
 it("reads a clock with a comma, and says why the constraints cannot be applied", async () => {
@@ -293,4 +378,64 @@ it("lets the slot or the tile decide the size: no number can be typed and none i
   expect(says()).toBe("The slot 0p5x0p5 decides the size.");
   await rerender(draw({ profile: "tiny-tapeout-ihp27a", tiles: "1x2" }));
   expect(says()).toBe("The tile 1x2 decides the size.");
+});
+
+/** A build as the service gives it, on the panel. */
+const panelOf = (more: Partial<Job>, props: Partial<Parameters<typeof FlowPanel>[0]> = {}) => <FlowPanel tool={null} asic={asic} busy={false} onRun={vi.fn()} onCancel={vi.fn()} onApplyConstraints={vi.fn()} onOpenOutput={vi.fn()} onOpenNative={vi.fn()} {...props}
+  job={{ id: "asic-1", kind: "asic_flow", status: "succeeded", stage: "completed", progress: 1, createdAt: "2026-12-01T10:00:00Z", startedAt: null, completedAt: null, stages: [], logs: [], artifacts: [], metrics: null, ...more } as unknown as Job} />;
+
+it("keeps what is typed while the clock and the size are being saved, and takes a value from elsewhere", async () => {
+  let answer!: (saved: boolean) => void, change!: (next: Partial<Asic>) => void;
+  function Window() {
+    const [held, hold] = useState<Asic>(asic); change = next => hold(now => ({ ...now, ...next }));
+    // The window shows the saved project before it answers the form.
+    return panelOf({}, { job: null, asic: held, onApplyConstraints: async next => {
+      if (await new Promise<boolean>(resolve => { answer = resolve; })) { hold(now => ({ ...now, clock: { ...now.clock, periodNs: next.clockPeriodNs }, ...(next.dieArea && { dieArea: next.dieArea as Asic["dieArea"] }) })); return true; }
+      return false;
+    } });
+  }
+  await mount(<Window />);
+  const said = async (saved: boolean) => { await act(async () => answer(saved)); await act(async () => { await Promise.resolve(); }); };
+  await typeText(field("Clock period"), "12"); await click(document.querySelector(".flow-sizing input")!);
+  await typeText(field("X max"), "150"); await typeText(field("Y max"), "150");
+  await click(button("Apply constraints"));
+  await typeText(field("Clock period"), "13"); await typeText(field("X max"), "160");
+  await said(true);
+  expect([field("Clock period").value, field("X max").value, field("Y max").value]).toEqual(["13", "160", "150"]);
+  expect(openForms("flow")[0]!.changes).toEqual(["Clock period: 13 ns instead of 12 ns", "Fixed die area: 0, 0, 160, 150 µm instead of 0, 0, 150, 150 µm"]);
+  await click(button("Apply constraints")); await said(false); // refused: nothing is on its way any more
+  await act(async () => change({ clock: { port: "clk", periodNs: 13 }, dieArea: [0, 0, 160, 150] })); // the same values, now from somewhere else
+  await typeText(field("Clock period"), "14");
+  await act(async () => change({ clock: { port: "clk", periodNs: 9 }, dieArea: [0, 0, 200, 200] }));
+  expect([field("Clock period").value, field("X max").value]).toEqual(["9", "200"]);
+});
+
+it("calls a timing check a timing check, and a build that was asked to stop earlier a partial run", async () => {
+  const { host, rerender } = await mount(panelOf({ stage: "partial", runOptions: { toStep: "OpenROAD.STAPrePNR" } as Job["runOptions"] }));
+  expect(host.querySelector(".job-status")!.textContent).toBe("timing check");
+  expect(host.textContent).not.toContain("partial run"); expect(host.querySelector(".flow-error")).toBeNull();
+  await rerender(panelOf({ stage: "partial", runOptions: { toStep: "OpenROAD.Floorplan" } as Job["runOptions"] }));
+  expect(host.querySelector(".job-status")!.textContent).toBe("partial run");
+  expect(host.querySelector(".flow-error")).not.toBeNull();
+});
+
+it("calls the picture and the numbers of a stopped build what they are", async () => {
+  const picture = [{ name: "layout-preview.png", path: "p", mediaType: "image/png" }], metrics = { wns: 1, tns: 0, areaUm2: null, cellCount: null, utilizationPercent: null, wirelengthUm: null, drcCount: null };
+  const more = { artifacts: picture, metrics } as unknown as Partial<Job>;
+  const { host, rerender } = await mount(panelOf({ ...more, status: "cancelled" }));
+  const words = () => [host.querySelector(".layout-preview figcaption span")!.textContent, host.querySelector(".flow-metrics strong")!.textContent];
+  expect(words()).toEqual(["Layout of a stopped build, not checked", "Numbers of a stopped build, not checked"]);
+  await rerender(panelOf(more));
+  expect(words()).toEqual(["Final routed layout", "Final metrics"]);
+});
+
+it("offers to do later only the check that Stop cut off, not one that was left out", async () => {
+  const check = (id: string, detail: string) => ({ id, label: id, status: "not_performed", required: true, value: null, detail, step: null });
+  const checks = [check("pad_orientation", ""), check("magic_drc", "The build was stopped before this check had ended. The next build does it again."), check("pad_rails", "The project has switched this check off.")];
+  const job = { id: "asic-1", status: "cancelled", buildEvidence: { accepted: false, policy: "p", checks } } as unknown as Job, onRecheck = vi.fn();
+  const { host } = await mount(<BuildEvidenceList job={job} onRecheck={onRecheck} />);
+  const offered = [...host.querySelectorAll<HTMLButtonElement>(".evidence-fix")];
+  expect(offered.map(item => item.closest("li")!.querySelector(".evidence-label")!.textContent)).toEqual(["magic_drc"]);
+  await click(offered[0]!);
+  expect(onRecheck).toHaveBeenCalledExactlyOnceWith(job);
 });

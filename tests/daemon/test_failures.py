@@ -82,11 +82,12 @@ def located(lines: list[str], names: tuple[str, ...] = ()) -> list[tuple]:
 
 
 BENCH = ("descriptor", "src/counter.sv", "tb/counter_tb.sv")
+MISTAKE = "The Verilog text has a mistake here or just before: syntax error"
 
 
 @pytest.mark.parametrize(("lines", "names", "expected"), [
     (["%Error: tb/counter_tb.sv:12:5: syntax error, unexpected endmodule"], (),
-     [("error", "syntax error, unexpected endmodule", "tb/counter_tb.sv", 12)]),
+     [("error", f"{MISTAKE}, unexpected endmodule.", "tb/counter_tb.sv", 12)]),
     # A $fatal: its second line says nothing, but it knows the folder.
     (["[15] %Fatal: counter_tb.sv:31: Assertion failed in counter_tb: count mismatch: got 255",
       "%Error: tb/counter_tb.sv:31: Verilog $stop", "Aborting..."], (),
@@ -99,8 +100,8 @@ BENCH = ("descriptor", "src/counter.sv", "tb/counter_tb.sv")
     (["%Error: src/light.sv:32:7: syntax error, unexpected end", "   32 |       end",
       "      |       ^~~", "%Error: src/light.sv:55:11: syntax error, unexpected default",
       "%Error: Cannot continue"], (),
-     [("error", "syntax error, unexpected end", "src/light.sv", 32),
-      ("error", "syntax error, unexpected default", "src/light.sv", 55)]),
+     [("error", f"{MISTAKE}, unexpected end.", "src/light.sv", 32),
+      ("error", f"{MISTAKE}, unexpected default.", "src/light.sv", 55)]),
     (["%Warning-UNOPTFLAT: src/watch.v:10:14: Signal unoptimizable: Circular logic: 'tb.carry'",
       "                    : ... In instance tb.dut", "%Error: Exiting due to 1 warning(s)"], (),
      [("warning", "Signal unoptimizable: Circular logic: 'tb.carry'", "src/watch.v", 10)]),
@@ -108,7 +109,7 @@ BENCH = ("descriptor", "src/counter.sv", "tb/counter_tb.sv")
       "%Error: src/dice.sv:12:5: This may be because there's no search path specified with "
       "-I<dir>.",
       "%Error: Exiting due to 2 error(s)"], (),
-     [("error", "Cannot find file containing module: 'debounce'", "src/dice.sv", 12)]),
+     [("error", "No file on the list has the module debounce.", "src/dice.sv", 12)]),
     # A data file is no source file, and a file of the tool is none of the project.
     (["%Warning: tb/golden.hex:0: $readmem file not found",
       "%Warning-X: /usr/share/verilator/include/verilated_std.sv:9:1: odd"], (), []),
@@ -137,7 +138,7 @@ def test_a_stop_without_a_word_before_it_is_the_failure() -> None:
 
 @pytest.mark.parametrize(("name", "expected"), [
     ("icarus-fatal.txt", ("count mismatch at cycle 3: got 2", "tb/counter_tb.sv", 22)),
-    ("icarus-fatal-bare.txt", ("$fatal called", "tb/tt_counter_tb.sv", 24)),
+    ("icarus-fatal-bare.txt", ("FAIL: reset, got 3", "tb/tt_counter_tb.sv", 24)),   # printed before
     ("icarus-stop.txt", (STOP_SAID, "tb/counter_tb.sv", 44)),
     ("verilator-fatal.txt", ("count mismatch at cycle 3: got 2", "tb/counter_tb.sv", 22)),
     ("verilator-finish.txt", None),
@@ -148,15 +149,14 @@ def test_both_simulators_name_the_failing_line(name: str, expected: tuple | None
 
 
 @pytest.mark.parametrize(("lines", "expected"), [
-    # Icarus while it compiles.
+    # Icarus while it compiles. The second row follows from the first one.
     (["tb/counter_tb.sv:12: syntax error", "tb/counter_tb.sv:12: error: Invalid module item.",
       "I give up."],
-     [("error", "syntax error", "tb/counter_tb.sv", 12),
-      ("error", "Invalid module item.", "tb/counter_tb.sv", 12)]),
+     [("error", f"{MISTAKE}.", "tb/counter_tb.sv", 12)]),
     (["src/top.sv:4: error: Unknown module type: debounce", "2 error(s) during elaboration."],
-     [("error", "Unknown module type: debounce", "src/top.sv", 4)]),
+     [("error", "No file on the list has the module debounce.", "src/top.sv", 4)]),
     (["src/top.sv:4: warning: Port 2 (q) of alu expects 8 bits, got 4."],
-     [("warning", "Port 2 (q) of alu expects 8 bits, got 4.", "src/top.sv", 4)]),
+     [("warning", "The pin q of alu has 8 bits, and 4 are connected.", "src/top.sv", 4)]),
     (["src/top.sv:1: Include file defs.vh not found"],
      [("error", "Include file defs.vh not found", "src/top.sv", 1)]),
     (["src/top.sv:9: sorry: constant selects are not supported."],
@@ -177,7 +177,7 @@ def test_the_lines_of_icarus_and_of_a_test(lines: list[str], expected: list[tupl
 @pytest.mark.parametrize(("lines", "expected"), [
     (["%Warning-WIDTH: src/a.sv:3:4: odd", "%Error: src/a.sv:32:7: syntax error, unexpected end",
       "%Error: src/a.sv:40:1: later", "%Error: Exiting due to 2 error(s)"],
-     Reason("syntax error, unexpected end", "src/a.sv", 32)),
+     Reason(f"{MISTAKE}, unexpected end.", "src/a.sv", 32)),
     # The first one, also when only a later one names a file of the project.
     (["%Error: Specified --top-module 'chip' was not found in design.",
       "%Error: src/a.sv:3:4: later"],
@@ -251,7 +251,8 @@ MORE_ROOM = "Give the chip more area."
     ("ERROR: Module `\\vref' referenced in module `\\top' in cell `\\u1' is not part of the "
      "design.",
      Reason("The module vref is used in top, but no file that the project uses holds it.",
-            hint="Correct the name, or add its file in Project settings, RTL inputs, sources.")),
+            hint="Correct the name, or add its file in Project settings, RTL inputs, Circuit "
+                 "files.")),
     ("ERROR: Module `\\adder' referenced in module `\\top' in cell `\\u1' does not have a port "
      "named 'cary'.",
      Reason("The module adder has no port cary, but top connects one in u1.",
@@ -270,8 +271,8 @@ MORE_ROOM = "Give the chip more area."
      Reason("The chip area is too small for the power lines.", hint=MORE_ROOM)),
     ("ERROR: Re-definition of module `$abstract\\alu'!", Reason(
         "The module alu stands in two files. The chip build stops at this.", hint="Take one of the "
-        "two files out of the list in Project settings, RTL inputs, sources. The file itself stays "
-        "in the project.")),
+        "two files out of the list in Project settings, RTL inputs, Circuit files. The file itself "
+        "stays in the project.")),
     ("ERROR: std::bad_alloc", Reason(
         "The PC did not have enough memory for this step.", hint="Close other programs and build "
         "again. If it happens again, set a lower Build thread limit under Build performance.")),

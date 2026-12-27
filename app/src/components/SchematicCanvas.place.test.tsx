@@ -497,7 +497,7 @@ describe("the Wire tool and another sheet", () => {
 describe("a sheet with parts that only Xschem knows", () => {
   const OTA = (readFileSync("../examples/sky130-ota/schematic/follower.sch", "utf8") as string).replace(/\r\n/g, "\n");
   const all = () => [...document.querySelectorAll<HTMLButtonElement>(".schematic-palette button")];
-  it.each([["a drawing of a process", OTA, "nfet_01v8 and pfet_01v8"], ["a part of the project", `${RC}C {mine/res.sym} 600 0 0 0 {name=X1}\n`, "res"], ["a line that is no Xschem", `${RC}??\n`, "Line 20"]])("is shown whole and never changes: %s", async (_, source, words) => {
+  it.each([["a drawing of a process", OTA, "This sheet has transistors of SKY130A."], ["a part of the project", `${RC}C {mine/res.sym} 600 0 0 0 {name=X1}\n`, "res"], ["a line that is no Xschem", `${RC}??\n`, "Line 20"]])("is shown whole and never changes: %s", async (_, source, words) => {
     await sheet(source);
     expect(document.querySelector(".schematic-text-only")!.textContent).toContain(words);
     expect([parts().length, wires().length]).toEqual([source.match(/^C /gm)!.length, source.match(/^N /gm)!.length]);

@@ -27,7 +27,7 @@ silently overridden.
 
 | Owner | Where to set it | Examples |
 | --- | --- | --- |
-| Design identity and sources | Project settings → RTL inputs | `DESIGN_NAME`, `VERILOG_FILES`, include dirs, defines |
+| Design identity and sources | Project settings → RTL inputs | `DESIGN_NAME`, `VERILOG_FILES`, include dirs, defines, `SYNTH_PARAMETERS` from the parameters of the top module |
 | Target | Project settings → Digital ASIC build | `PDK`, `STD_CELL_LIBRARY` |
 | Timing intent | ASIC build → clock / SDC | `CLOCK_PORT`, `CLOCK_PERIOD`, `PNR_SDC_FILE`, `SIGNOFF_SDC_FILE` |
 | Floorplan geometry | ASIC build → die area | `DIE_AREA`, `FP_SIZING` |
@@ -353,6 +353,12 @@ final DEF (inside a pad cell, at a seam within 1 µm of a pad outline, or elsewh
   recorded result stays as it was.
 * **A check that cannot run fails the build**, like a missing report. So does a report with
   fewer places than the build counted, and a layout that Magic could not read.
+* **Stop** during these checks ends the check that runs, and no other one is started. When LibreLane
+  had finished the chip, the run is *cancelled*: nothing is judged, and it is never accepted. Its
+  list has the files of the layout, but nothing says that they are good. When LibreLane had ended
+  with an error, the build stays *failed* and keeps its reasons. What needs no tool is judged all
+  the same: the pad orientation, all that KLayout found, and what Magic found outside the pads.
+  What waited for the check of the pad ring or for Magic is *not performed*: the next build does it.
 * **Pad orientation**: a pad whose bond pad faces the core fails the build. LVS and
   routing DRC cannot detect an inside-out ring.
 * **A missing report fails a finished build.** Because LibreLane's own switches are
@@ -504,8 +510,8 @@ Pad-ring chips with blocks are SKY130A only, because the chip planner is.
 
 1. **Hierarchy limits.** Digital blocks can be hardened and placed as macros (see
    above) on SKY130A, GF180MCU-D and IHP SG13G2, and inside a SKY130A pad-ring chip, but
-   only one level deep and not together with a shuttle target. There is no graphical floorplan editor; macro origins are entered in
-   the project file.
+   only one level deep and not together with a shuttle target. There is no graphical floorplan editor: the
+   places are typed in Project settings ([Pads, memories and blocks](user-guide/PADS_AND_BLOCKS.md)) or in the project file.
 2. **Analog in the chip flow** relies on an abstract (LEF) and GDS of the analog
    block exported from Magic. Full-chip LVS with analog devices and pad CDLs is
    not proven by NanoMuck tests.
@@ -536,9 +542,15 @@ not run anything itself except through the same managers as the single-stage but
 
 * **Run RTL to GDS** runs the project's simulation, then the ASIC build, as one recorded run
   (`.wafersmith/pipelines/<id>/pipeline.json` names the two jobs). A failed simulation stops the
-  run before the build starts, and the record then shows the build as *not run*. *Stop after*
+  run before the build starts, and the record then shows the build as *not run*. A project with
+  several tests runs all of them, also when one fails, and the build starts only when every test
+  has a result and none has failed. *Stop after*
   uses LibreLane's `--to` for a partial run. One run per project at a time; cancel stops the
-  child job, whose finished steps are copied into the project.
+  child job, whose finished steps are copied into the project. Right after the start of the PC
+  Windows may not have said yet whether Linux is there. The run then waits for it, and after it
+  for Linux to say which tools it has; the page names what it waits for, and **Stop** ends the
+  run at once. A chip build, a simulation and an experiment of their own wait the same way, and
+  their log or notes say so.
 * **Eleven stages**: Sources & constraints, RTL simulation, Lint & clock-domain checks, Synthesis,
   Floorplan & power grid, Placement, Clock tree, Routing, Timing & power analysis, Physical
   verification, GDSII & report. Each LibreLane step directory is assigned to the stage whose
@@ -591,7 +603,8 @@ not run anything itself except through the same managers as the single-stage but
   or tool is refused with 409 before anything is recorded.
 
 API: `POST /api/v1/pipelines`, `GET /api/v1/pipelines`, `GET /api/v1/pipelines/{id|latest}`,
-`POST /api/v1/pipelines/{id}/cancel`, `POST /api/v1/pipelines/external-outcome`,
+`POST /api/v1/pipelines/{id}/cancel`, `GET /api/v1/test-lists`, `POST /api/v1/test-lists`,
+`POST /api/v1/test-lists/{id}/cancel`, `POST /api/v1/pipelines/external-outcome`,
 `GET /api/v1/gds/info`, `GET /api/v1/gds/window`.
 
 `GET /api/v1/gds/window` takes the window (`x0`, `y0`, `x1`, `y1`), `layers`, `maxShapes`, `top`, `minSize`

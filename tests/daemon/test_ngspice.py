@@ -240,7 +240,7 @@ async def test_ihp_netlist_loads_corner_and_passes_pdk_environment(tmp_path: Pat
     assert runtime.commands[1][:4] == ["env", "PDK_ROOT=/opt/siliconbench/pdks",
                                        "PDK=ihp-sg13g2", "ngspice"]
 
-    with pytest.raises(SimulationFailed, match="mosvar.osdi is missing.*OpenVAF"):
+    with pytest.raises(SimulationFailed, match="mosvar.osdi is missing.*compiles the models"):
         await NgSpiceAdapter(MissingOsdiRuntime(), projects).run(
             Job(id="ihp2", projectRoot=project.root, projectName="IHP"), project,
             asyncio.Event(), ignore, ignore)
@@ -293,6 +293,51 @@ async def test_a_part_that_was_left_out_fails_the_run(tmp_path: Path) -> None:
     assert job.errorDetails.hint == "A resistor needs a value, for example 1k."
     # The curves stay for a look.
     assert [item.name for item in job.artifacts] == ["waveforms.csv", "simulation.cir"]
+
+
+async def test_a_transistor_for_five_volts_at_a_low_supply_is_a_hint(tmp_path: Path) -> None:
+    circuit = ("* inverter\nVdd vdd 0 1.8\nVin in 0 0\nR1 vdd out 1k\n"
+               "XM1 out in 0 0 sky130_fd_pr__nfet_g5v0d10v5 w=1 l=0.5\n")
+    _, job = await spice_run(tmp_path, TalkingRuntime(), circuit, pdk="sky130A")
+    assert job.status == "succeeded"
+    assert [line for line in job.logs if "XM1 is a 5 V transistor" in line and "Hint: " in line]
+
+
+AIR = "* c\nVin in 0 1\nR1 in out 1k\nC1 out net1 1n\nI1 0 net1 1u\n"
+AIR_WARNING = "Warning: singular matrix:  check node net1"
+
+
+def hints(job) -> list[str]:
+    return [line for line in job.logs if "Hint: " in line]
+
+
+async def test_a_node_that_nothing_holds_is_a_hint_when_the_run_ended_well(tmp_path: Path) -> None:
+    """ngspice says it again at every step and at every point of a sweep."""
+    _, job = await spice_run(tmp_path, TalkingRuntime(*[AIR_WARNING] * 40), AIR)
+    assert job.status == "succeeded"
+    assert len(hints(job)) == 1 and "the node net1 (it is at C1 and I1)" in hints(job)[0]
+    (tmp_path / "b").mkdir()
+    _, job = await spice_run(tmp_path / "b", TalkingRuntime(
+        AIR_WARNING, "Transient op failed, timestep too small", returncode=1), AIR)
+    assert "The node net1 hangs in the air" in job.error and not hints(job)
+    (tmp_path / "c").mkdir()
+    _, job = await spice_run(tmp_path / "c", TalkingRuntime(), AIR)
+    assert job.status == "succeeded" and not hints(job)
+
+
+async def test_the_first_line_behind_the_models_counts(tmp_path: Path) -> None:
+    circuit = "C1 out net1 1n\nI1 0 net1 1u\nVin in 0 1\nR1 in out 1k\n"
+    _, job = await spice_run(tmp_path, TalkingRuntime(AIR_WARNING), circuit, pdk="sky130A")
+    assert [line for line in hints(job) if "(it is at C1 and I1)" in line], job.logs[-5:]
+
+
+async def test_the_samples_of_a_statistical_run_do_not_say_it_one_by_one(tmp_path: Path) -> None:
+    class Sample(NgSpiceAdapter):
+        async def run(self, *arguments, **more):
+            return await super().run(*arguments, random_seed=7, **more)
+
+    _, job = await spice_run(tmp_path, TalkingRuntime(AIR_WARNING), AIR, adapter=Sample)
+    assert job.status == "succeeded" and not hints(job)
 
 
 async def test_the_part_that_was_left_out_is_the_reason_of_a_stopped_run(tmp_path: Path) -> None:
@@ -579,6 +624,22 @@ async def test_a_drawing_with_two_names_on_a_wire_says_so(tmp_path: Path) -> Non
     assert "one of the two labels" in job.errorDetails.hint
 
 
+async def test_a_drawing_with_an_open_input_names_the_part(tmp_path: Path) -> None:
+    class OpenGate(FakeNgSpiceRuntime):
+        async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+            await on_output("Error: undriven node: #net1")
+            folder = Path(cwd, command[command.index("--netlist_path") + 1])
+            Path(folder, f"{Path(command[-1]).stem}.spice").write_text(
+                "** a\nXM1 out net1 0 0 nfet_01v8\n.end\n", encoding="utf-8")
+            return ProcessResult(returncode=10, cancelled=False)
+
+    project, job = await spice_run(tmp_path, OpenGate())
+    drawing = project.descriptor["analog"]["schematic"]
+    assert job.error == (f"{drawing}: An input of XM1 is not connected. "
+                         "(Xschem netlisting failed with exit code 10)")
+    assert "connect it with a wire" in job.errorDetails.hint
+
+
 async def test_a_run_of_millions_of_periods_does_not_begin(tmp_path: Path) -> None:
     circuit = "* t\nVin in 0 PULSE(0 1.8 0 1n 1n 5n 10n)\nR1 in out 1k\nC1 out 0 1p\n"
     runtime = FakeNgSpiceRuntime()
@@ -599,3 +660,54 @@ async def test_a_run_of_millions_of_periods_does_not_begin(tmp_path: Path) -> No
         "type": "dc", "source": "Vin", "start": "0", "stop": "0.03", "step": "0.01",
         "signals": ["v(in)", "v(out)"]})
     assert job.status == "succeeded", job.error
+
+
+# ----------------------------------------------------------------- the temperature of an analysis
+
+WARM = "* divider\nVin in 0 1\nR1 in out 1k\nR2 out 0 1k\n{}.end\n"
+
+
+def at(degrees: float, **more) -> dict:
+    return {"type": "transient", "step": "50u", "stop": "30m", "signals": ["v(in)", "v(out)"],
+            "temperature": degrees, **more}
+
+
+def deck(project, job) -> str:
+    return (Path(project.root) / ".wafersmith/runs" / job.id / "simulation.cir").read_text("utf-8")
+
+
+@pytest.mark.parametrize(("degrees", "written"), [(125, "125"), (-40, "-40"), (0, "0"),
+                                                  (36.6, "36.6")])
+async def test_the_temperature_of_the_settings_stands_behind_the_circuit(
+        tmp_path: Path, degrees: float, written: str) -> None:
+    project, job = await spice_run(tmp_path, TalkingRuntime(), WARM.format(""),
+                                   analysis=at(degrees))
+    assert job.status == "succeeded"
+    # Behind the last line of the circuit, so that the numbers of its lines stay the same.
+    assert f"R2 out 0 1k\n.temp {written}\n.control\n" in deck(project, job)
+    assert job.runOptions["temperature"] == degrees
+    assert any(f"Temperature: {written} °C." in line for line in job.logs)
+
+
+async def test_without_a_temperature_nothing_is_written(tmp_path: Path) -> None:
+    project, job = await spice_run(tmp_path, TalkingRuntime(), WARM.format(".temp 85\n"))
+    assert deck(project, job).count(".temp") == 1 and "temperature" not in job.runOptions
+
+
+@pytest.mark.parametrize(("own", "said"), [
+    (".temp 85\n", "85"), (".options reltol=1e-4 TEMP = 85\n", "85"), (".temp {t}\n", "{t}")])
+async def test_two_temperatures_are_refused_before_the_run(tmp_path: Path, own: str,
+                                                           said: str) -> None:
+    runtime = TalkingRuntime()
+    _, job = await spice_run(tmp_path, runtime, WARM.format(own), analysis=at(125))
+    assert job.status == "failed" and not runtime.commands
+    assert job.error == (f"analog/mine.cir, line 5: The circuit has a temperature of its own, "
+                         f"{said}, and the analysis settings have 125 °C.")
+    assert job.errorDetails.hint == (
+        "Keep one of them: take this line out, or empty Temperature in Analysis settings.")
+
+
+@pytest.mark.parametrize("own", [".temp 125.0\n", ".option temp=125\n", "* .temp 85\n"])
+async def test_the_same_temperature_twice_is_no_mistake(tmp_path: Path, own: str) -> None:
+    _, job = await spice_run(tmp_path, TalkingRuntime(), WARM.format(own), analysis=at(125))
+    assert job.status == "succeeded"

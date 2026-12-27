@@ -195,10 +195,12 @@ test("a fresh profile on a PC without the Linux runtime shows the Setup banner a
   await dialog.getByRole("button", { name: "Check this PC" }).click();
   const checks = dialog.getByRole("list", { name: "PC checks" });
   await expect(checks).toBeVisible({ timeout: 30_000 });
-  for (const label of ["Windows version", "Windows Subsystem for Linux", "Virtualization", "Where the Linux disk goes", "Free disk space", "Memory", "Network proxy"]) {
+  for (const label of ["Windows version", "Windows Subsystem for Linux", "Virtualization", "Where the Linux disk goes", "Memory", "Network proxy"]) {
     await expect(checks).toContainText(label);
   }
-  await expect(checks.locator(".rd-next")).toHaveCount(7);
+  await expect(checks).toContainText(/Free disk space|the Linux disk\)/);                    // one line, or one for each drive that setup writes to
+  expect(await checks.locator(".rd-next").count()).toBeGreaterThanOrEqual(7);
+  // Needs 22 GB free on the drive of the test profile when it is the one of Windows, 25 GB without WSL.
   await expect(dialog.locator(".rd-pre-summary")).not.toContainText("Fix before installing");
 
   // Carry that folder into Runtime Setup. The dialog has to be on top and usable, and it must not

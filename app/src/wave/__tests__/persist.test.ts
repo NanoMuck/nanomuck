@@ -91,6 +91,18 @@ describe("W6-A1 the view file", () => {
     expect(read.problems.length).toBeGreaterThan(3);
   });
 
+  it("keeps the curve of a bus and what numbers remember of it, holds its height inside what a row can have and drops an unknown kind", () => {
+    const row = (patch: Record<string, unknown>) => validateViewState({ ...EVERY_FIELD, rows: [{ type: "signal", path: "ok", ...patch }] });
+    expect(row({ curve: "steps", signed: false }).state!.rows).toEqual([{ type: "signal", path: "ok", curve: "steps" }]);
+    expect([1e9, -4, 100.4].map((height) => (row({ curve: "line", height }).state!.rows[0] as { height?: number }).height)).toEqual([256, 48, 100]);
+    expect(row({ curve: "line", height: "tall", signed: 1 }).state!.rows).toEqual([{ type: "signal", path: "ok", curve: "line" }]);
+    expect(row({ signed: true, height: 1e9 }).state!.rows).toEqual([{ type: "signal", path: "ok", signed: true, height: 256 }]);
+    expect(row({ signed: "yes", height: null }).state!.rows).toEqual([{ type: "signal", path: "ok" }]);
+    const odd = row({ curve: "spline", signed: true, height: 96 });
+    expect(odd.state!.rows).toEqual([{ type: "signal", path: "ok" }]);
+    expect(odd.problems.join(" ")).toContain("curve");
+  });
+
   it("W6-A1 is not polluted by __proto__, constructor and prototype keys", () => {
     const source = `{"format":"${VIEW_FORMAT}","version":1,"kind":"digital","__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":2}},
       "rows":[{"type":"signal","path":"a","__proto__":{"radix":"bin"},"names":{"__proto__":"x","constructor":"y","prototype":"z","1":"ONE"}}],
@@ -175,6 +187,6 @@ describe("W6-A1 keys and file names", () => {
     expect(matchView(view, { ...data, kind: "analog" }).ok).toBe(false);
     // The same test with another simulator: one writes an outer TOP, the other leaves it out.
     expect(matchView(view, { ...data, names: new Set(["TOP.a", "TOP.b", "TOP.c", "TOP.d"]) })).toEqual({ ok: true, missing: [] });
-    expect(referencedNames(EVERY_FIELD)).toEqual(["TOP.tb.clk", "TOP.tb.count", "TOP.tb.dut.state", "TOP.tb.dut.ovf", "v(out)"]);
+    expect(referencedNames(EVERY_FIELD)).toEqual(["TOP.tb.clk", "TOP.tb.count", "TOP.tb.code", "TOP.tb.dut.state", "TOP.tb.dut.ovf", "v(out)"]);
   });
 });

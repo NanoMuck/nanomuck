@@ -16,7 +16,7 @@ export function findingScope(problem: Problem, runs: ProjectRun[]): "current" | 
 export interface RepairStep { text: string; fix?: ProblemFix | "evidence" | "build" }
 /** The settings for a finding that no check names. */
 const PLACES: ProblemFix = { kind: "settings", section: "target", label: "Open macro placement", title: "Opens the places of the memory blocks in the settings of the target." };
-const CLOCKS: ProblemFix = { kind: "settings", section: "digitalVerification", label: "Open clock settings", title: "Says which input belongs to which clock. It does not change the design." };
+const CLOCKS: ProblemFix = { kind: "settings", section: "digitalVerification", field: "digitalVerification.cdc.inputDomains", label: "Open clock settings", title: "Says which input belongs to which clock. It does not change the design." };
 /** What to do about a finding, in order: look at it, change what causes it, build again. The buttons are the ones of the Problems list, and what the
  * service says about the check (`hint`) is the sentence: neither is written a second time here. */
 export function repairSteps(problem: Problem, fixes: readonly ProblemFix[]): RepairStep[] {

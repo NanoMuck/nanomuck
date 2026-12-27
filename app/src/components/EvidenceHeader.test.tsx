@@ -51,6 +51,22 @@ describe("the evidence header", () => {
     expect(header.getAttribute("data-line")).toBe("43");
   });
 
+  it("shows a short message as it is, and folds a long line and several lines", async () => {
+    const said = (message: string) => <EvidenceHeader key={message} evidence={{ ...setup(), message }} />, one = "[ERROR GPL-0302] Use a higher -density or re-floorplan with a larger core area.";
+    const host = await mount(said(one));
+    const answer = () => [...host.querySelectorAll(".ev-row")].find(row => text(row).startsWith("LibreLane says:"))!;
+    expect(text(answer())).toBe(`LibreLane says: ${one}`);
+    expect(answer().querySelector("details, summary")).toBeNull();
+    expect(answer().querySelector(".ev-message")!.getAttribute("aria-label")).toBe("LibreLane's message");
+    const long = `[ERROR GRT-0116] ${"Global routing finished with congestion. ".repeat(4)}`.trim();
+    await act(async () => root!.render(said(long)));
+    expect(answer().querySelector("summary .ev-preview")!.textContent).toBe(long);
+    expect(answer().querySelector("details > .ev-message")!.textContent).toBe(long);
+    await act(async () => root!.render(said(`${one}\n* placement`)));
+    expect(answer().querySelector("summary .ev-shown")!.textContent).toBe("Full message");
+    expect(answer().querySelector("details > .ev-message")!.textContent).toBe(`${one}\n* placement`);
+  });
+
   it("shows the advice of a failed finding without a click, and folds that of a finding to review", async () => {
     let host = await mount(<EvidenceHeader evidence={setup()} />);
     const advice = () => [...host.querySelectorAll(".ev-row")].find(row => text(row).startsWith("What to try: Lengthen the clock period"))!;

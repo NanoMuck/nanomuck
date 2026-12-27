@@ -115,6 +115,27 @@ def pins(text: str, cell: str) -> list[str] | None:
     return None
 
 
+def is_drawing(path: str) -> bool:
+    """A sheet of Xschem in the place of a circuit file."""
+    return path.lower().endswith(".sch")
+
+
+def without_circuit(text: str, cell: str) -> str:
+    """The netlist without the circuit ``cell`` (from its .subckt to its .ends). Xschem writes the
+    drawn circuit under the test that uses it; a run after the layout brings the one from there."""
+    kept: list[str] = []
+    depth = 0
+    for line in text.splitlines():
+        words = line.lower().split()
+        if words[:1] == [".subckt"] and (depth or words[1:2] == [cell.lower()]):
+            depth += 1
+        if not depth:
+            kept.append(line)
+        elif words[:1] == [".ends"]:
+            depth -= 1
+    return "\n".join(kept) + "\n"
+
+
 def pins_like(wanted: list[str], text: str, cell: str) -> str:
     """The netlist with the pins of ``cell`` in the order ``wanted``. A bench connects them by
     position; inside the circuit they go by name, so only the .subckt line changes."""

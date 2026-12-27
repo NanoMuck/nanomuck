@@ -3,7 +3,7 @@
  * in a 50-step history; selection, viewport, zoom history, cursors, markers, layout and scrolling are not (SIG-15).
  * The reducer is pure: pane size and trace bounds are part of the state, so a zoom needs nothing from the outside.
  */
-import type { ViewRow, ViewSignalRow } from "../../model/types";
+import type { Radix, ViewRow, ViewSignalRow } from "../../model/types";
 import { clampScroll, scrollToRow, visibleRows } from "../../view/layout";
 import type { Cursors, Marker } from "../../view/markers";
 import {
@@ -56,6 +56,8 @@ function setProp<T extends ViewRow>(row: T, name: string, value: unknown): T {
   if (value === undefined) delete next[name]; else next[name] = value;
   return next as unknown as T;
 }
+
+const isDecimal = (radix: Radix | undefined): boolean => radix === "udec" || radix === "sdec";
 
 /** Moves the selected top-level rows one place (Alt+Arrow); null when nothing can move. */
 export function moveBlock(rows: readonly ViewRow[], keys: ReadonlySet<string>, delta: -1 | 1): ViewRow[] | null {
@@ -186,7 +188,9 @@ export function reduceCommon(state: CommonState, action: WaveAction): CommonStat
     case "rows/radix":
       return withEdit(state, mapSignals(state.edits.present.rows, new Set(a.keys), (row) => {
         const next = setProp(row, "radix", a.radix);
-        return next.radix === row.radix ? row : next;
+        if (next.radix === row.radix) return row;
+        // A curve has one sign: the decimal radix and the scale go together.
+        return row.curve && isDecimal(a.radix) ? setProp(next, "signed", a.radix === "sdec" || undefined) : next;
       }));
     case "rows/color": {
       const order = signalRows(state.edits.present.rows).map(rowKeyOf);
@@ -194,6 +198,22 @@ export function reduceCommon(state: CommonState, action: WaveAction): CommonStat
         const next = setProp(row, "color", a.color ?? (Math.max(0, order.indexOf(rowKeyOf(row))) % 8) + 1);
         return next.color === row.color ? row : next;
       }));
+    }
+    case "rows/curve": {
+      const keys = new Set(a.keys);
+      const next = withEdit(state, mapSignals(state.edits.present.rows, keys, (row) => {
+        const { curve: was, signed: wasSigned, height: wasHeight, ...rest } = row;
+        const curve = a.curve === undefined ? was : a.curve;
+        // Numbers remember the sign and the height of the curve they were, so a way round ends where it began.
+        if (!curve) return was ? setProp(row, "curve", undefined) : row;
+        // Decimal numbers say themselves whether they have a sign.
+        const signed = a.signed ?? (!was && isDecimal(row.radix) ? row.radix === "sdec" : wasSigned === true);
+        const height = a.height ?? wasHeight;
+        if (curve === was && signed === (wasSigned === true) && height === wasHeight) return row;
+        return { ...rest, ...(isDecimal(row.radix) ? { radix: signed ? "sdec" : "udec" } : {}), curve, ...(signed ? { signed } : {}), ...(height === undefined ? {} : { height }) };
+      }));
+      const at = next === state ? -1 : flatRows(next.edits.present.rows).findIndex((entry) => keys.has(entry.key));
+      return at < 0 ? next : { ...next, scrollTop: scrollToRow(paneGeometry(next), at) };
     }
     case "rows/names":
       return withEdit(state, mapSignals(state.edits.present.rows, new Set([a.key]), (row) => {

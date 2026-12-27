@@ -213,7 +213,7 @@ async def test_a_project_tool_suite_probes_in_both_settings(tmp_path: Path, monk
 # -------------------------------------------------------------------------------- the catalogue
 
 
-class NixRuntime:
+class NixRuntime(base.Runtime):
     """A managed runtime whose LibreLane environment is missing, slow or present."""
 
     def __init__(self, *, version: str | None = "LibreLane 3.test", lines=(),
@@ -222,6 +222,9 @@ class NixRuntime:
         self.delay = delay
         self.commands: list[list[str]] = []
         self.stopped = False
+
+    def status(self) -> RuntimeStatus:
+        return RuntimeStatus(type="wsl", status="available", detail="test")
 
     async def tool_version(self, executable: str) -> str | None:
         return self.version

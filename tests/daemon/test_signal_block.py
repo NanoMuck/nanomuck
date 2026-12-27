@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from nanomuckd import mixed_bridge
 from nanomuckd.freshness import settings_digest, staleness
 from nanomuckd.mixed_bridge import BridgeError, bridge_pwm, bridged
 from nanomuckd.models import Job, JobArtifact
@@ -120,13 +121,40 @@ def test_a_bundle_drives_one_node_for_each_wire():
     assert count == 4 + 4  # four wires that stay at 0, and b0_n
 
 
-@pytest.mark.parametrize("deck", [
-    "* no block\n.end\n", DECK + PWM, DECK + DECK, "* two\n" + PWM + PWM,
-    DECK.replace("* END AUTO SIGNALS", "* END AUTO PWM"), DECK.replace("* END AUTO SIGNALS\n", ""),
+# The way for a circuit without such a block, by the name that the command has in the window.
+NO_BLOCK = ('. Without one, take the command "Use a digital signal in an analog circuit…": it '
+            "makes a source from any recorded signal, and your netlist gets one line.")
+MANY = (", and this file has {}. Keep one, from its line * BEGIN AUTO to its line * END AUTO, and "
+        "take the rest out.")
+NO_END = (". The line * END AUTO {} is missing here: write it below the block, at the start of a "
+          "line.")
+
+
+@pytest.mark.parametrize(("deck", "what"), [
+    ("* no block\n.end\n", NO_BLOCK), ("* t\n " + PWM, NO_BLOCK), (DECK + PWM, MANY.format(2)),
+    (DECK + DECK, MANY.format(2)), ("* three\n" + PWM * 3, MANY.format(3)),
+    (DECK.replace("* END AUTO SIGNALS\n", "") + PWM, MANY.format(2)),
+    (DECK.replace("* END AUTO SIGNALS", "* END AUTO PWM"), NO_END.format("SIGNALS")),
+    (DECK.replace("* END AUTO SIGNALS\n", ""), NO_END.format("SIGNALS")),
+    ("* END AUTO PWM\n" + PWM.replace("* END AUTO PWM\n", ""), NO_END.format("PWM")),
 ])
-def test_a_deck_needs_exactly_one_block(deck):
-    with pytest.raises(BridgeError, match="one marked AUTO PWM or AUTO SIGNALS block"):
+def test_a_deck_needs_exactly_one_block(deck, what):
+    """The next step fits what is there: a copy of the block would only make one more."""
+    needs = " needs one marked AUTO PWM or AUTO SIGNALS block"
+    with pytest.raises(BridgeError) as refused:
         bridged(deck, VCD)
+    assert str(refused.value) == f"The analog netlist{needs}{what}"
+    with pytest.raises(BridgeError) as refused:
+        bridged(deck, VCD, model="amp.cir")
+    copy = ", as amp.cir has it. Copy the lines from * BEGIN AUTO to * END AUTO from there."
+    assert str(refused.value) == ("The test circuit of the layout" + needs
+                                  + (copy if what == NO_BLOCK else what))
+
+
+def test_a_block_can_begin_on_the_first_line():
+    """ngspice takes this line for the title, and it is a remark either way."""
+    deck, _ = bridged(PWM + ".end\n", VCD.replace("b1_n", "pwm_out"))
+    assert deck.startswith("* BEGIN AUTO PWM - written by RTL to SPICE\nVPWM PWM 0 PWL(\n")
 
 
 def test_the_pwm_block_is_written_as_before():
@@ -182,6 +210,32 @@ def test_the_button_writes_both_decks_and_can_be_pressed_again(lab):
     assert staleness(spice, project.descriptor, files) == "design files changed since"
 
 
+def test_the_advice_of_a_refusal_is_about_the_file_that_it_names(lab):
+    """The command puts its line into the circuit of Run SPICE. The test circuit of the layout is
+    another file, and it needs the block that the first one has."""
+    _, _, root, decks, _, press = lab
+    command = '"Use a digital signal in an analog circuit…"'
+    (root / decks[1]).write_text("* no block\n.end\n", encoding="utf-8")
+    refused = press()
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == (
+        f"{decks[1]}: The test circuit of the layout needs one marked AUTO PWM or AUTO SIGNALS "
+        f"block, as {decks[0]} has it. Copy the lines from * BEGIN AUTO to * END AUTO from there.")
+    assert (root / decks[0]).read_text(encoding="utf-8") == DECK  # none is changed
+    (root / decks[0]).write_text("* no block\n.end\n", encoding="utf-8")
+    said = press().json()["detail"]
+    assert said.startswith(f"{decks[0]}: The analog netlist needs one marked") and command in said
+
+
+def test_a_drawing_as_the_test_of_the_layout_can_hold_the_block(tmp_path):
+    before, after = 'v {xschem}\nC {code.sym} 0 0 0 0 {name=s1 value="\n', '"}\n'
+    edges, decks = bridge(tmp_path, {"amp.cir": "* c\n" + PWM, "test.sch": before + PWM + after},
+                          VCD.replace("b1_n", "pwm_out"))
+    block = decks["amp.cir"].removeprefix("* c\n")
+    assert edges == 2 and "VPWM PWM 0 PWL(" in block
+    assert decks["test.sch"] == before + block + after
+
+
 def test_the_pwm_block_has_the_voltage_of_the_chip(lab):
     project, _, root, decks, job, press = lab
     for name in decks:
@@ -193,6 +247,68 @@ def test_the_pwm_block_has_the_voltage_of_the_chip(lab):
     path.write_text(json.dumps(descriptor), encoding="utf-8")
     assert press().status_code == 200
     assert "+ 0 5.0\n" in (root / decks[0]).read_text()
+
+
+def bridge(root: Path, decks: dict[str, str], wave: str):
+    """The decks after RTL to SPICE and the number of edges, or the refusal."""
+    for name, text in {**decks, "trace.vcd": wave}.items():
+        (root / name).write_text(text, encoding="utf-8")
+    try:
+        count = bridge_pwm(ProjectService(), str(root), list(decks), root / "trace.vcd", 3.3)
+    except BridgeError as error:
+        assert {name: (root / name).read_text() for name in decks} == decks
+        return str(error)
+    return count, {name: (root / name).read_text() for name in decks}
+
+
+def pwm_waves():
+    """Waves with ``pwm_out``, also what is refused."""
+    one = VCD.replace("b1_n", "pwm_out")
+    yield from (VCD, one, one.replace("wire 1 !", "tri 1 !"))
+    yield one.replace("$endd", "$upscope $end\n" * 2 + "$endd")       # one scope too few
+    yield one.replace("wire 4 # code", "wire 4 # pwm_out")            # another one with four wires
+    yield one.replace("b0_n", "pwm_out")                              # two of one name
+    yield one.replace(" # code", " 1! code").replace(" #\n", " 1!\n")  # a name like a value
+    for wrong in ("x!\n", "#5\n", "#5x\n", "b1 !\n", "$dumpoff\nx!\n"):
+        yield one + wrong
+    yield one.replace("#0\n1!\n", "#0\n") + "1!\n"                  # nothing at time zero
+
+
+def test_a_long_wave_is_read_in_pieces_and_says_the_same(tmp_path, monkeypatch):
+    filter_deck, seen = "* filter\n" + PWM + ".end\n", set()
+    for wave in pwm_waves():
+        long = wave.replace("#10000\n", "$comment " + "1! " * 3000 + "$end\n#10000\n")
+        for decks in ({"a.cir": filter_deck}, {"a.cir": filter_deck, "b.cir": DECK},
+                      {"a.cir": DECK, "b.cir": DECK.replace("b1_n=B1N ", "")},
+                      {"a.cir": DECK.replace("edge=1n", "")}):
+            whole = bridge(tmp_path, decks, long)
+            with monkeypatch.context() as patch:
+                patch.setattr(mixed_bridge, "WHOLE_WAVE", 2000)
+                patch.setattr(mixed_bridge, "PIECE", 100)
+                patch.setattr(mixed_bridge, "signal_sources", lambda asked, text, real=(
+                    mixed_bridge.signal_sources): short(text) and real(asked, text))
+                patch.setattr(mixed_bridge, "pwm_edges", lambda text, real=(
+                    mixed_bridge.pwm_edges): short(text) and real(text))
+                assert bridge(tmp_path, decks, long) == whole, (decks, wave)
+            seen.add(whole if isinstance(whole, str) else "written")
+    assert "written" in seen and len(seen) > 6, seen
+
+
+def short(text: str) -> bool:
+    assert len(text) < 2000, "the whole file is in the memory"
+    return True
+
+
+def test_rtl_to_spice_has_the_limit_of_the_other_way(tmp_path, monkeypatch):
+    """The same words, and no deck is changed."""
+    decks = {"a.cir": DECK, "b.cir": "* filter\n" + PWM + ".end\n"}
+    busy = VCD.replace("b1_n", "pwm_out", 1) + "".join(
+        f"#{2 * tick}000\n{tick % 2}!\n" for tick in range(20, 180))
+    monkeypatch.setattr(mixed_bridge, "WHOLE_WAVE", 700)
+    assert "change too often" in bridge(tmp_path, decks, busy)
+    monkeypatch.setattr(mixed_bridge, "LONGEST_WAVE", 1000)
+    said = bridge(tmp_path, decks, busy)
+    assert said == "This wave file has 0.0 MB. Up to 0 MB can be used. Record a shorter time"
 
 
 def test_a_refused_deck_leaves_the_other_one_as_it_was(lab):

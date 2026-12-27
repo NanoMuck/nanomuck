@@ -181,6 +181,9 @@ describe("W6-A4 saved views in the document", () => {
     await until(() => mounted!.host.querySelector('[data-chip="updated"]') !== null);
     expect(third.current!.getViewport()).toEqual({ from: "1", to: "9" });
     expect(mounted.host.querySelector('[data-chip="updated"]')!.textContent).toBe("Saved view updated");
+    // The word about the saved view stands in the status line and takes no row from the waves.
+    expect(mounted.host.querySelector('[data-chip="updated"]')!.closest(".wave-statusbar")).not.toBeNull();
+    expect(mounted.host.querySelector(".wave-notices")).toBeNull();
   });
 
   it("W6-A4 a re-run reloads in place: the window and rows stay, missing rows become ghost rows with a chip", async () => {

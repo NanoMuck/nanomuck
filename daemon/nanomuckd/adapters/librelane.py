@@ -7,13 +7,24 @@ import math
 import re
 import shutil
 import xml.etree.ElementTree as ET
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
+from contextvars import ContextVar
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from nanomuckd import blocks, build_evidence, cdc, chip_size, pdks, timing_file, wire_report
+from nanomuckd import (
+    blocks,
+    build_evidence,
+    cdc,
+    chip_size,
+    module_parameters,
+    pdks,
+    timing_file,
+    wire_report,
+)
 from nanomuckd.build_resources import apply_cpu_limits
 from nanomuckd.chip import magic_review, ring_proof
 from nanomuckd.chip.drc_scope import (
@@ -42,13 +53,18 @@ from nanomuckd.chip.finishing import (
 )
 from nanomuckd.chip.lef import LefMacro
 from nanomuckd.chip.magic_log import scan_magic_logs
-from nanomuckd.chip.planner import ChipPlanError
+from nanomuckd.chip.planner import (
+    ChipCodeError,
+    ChipPlanError,
+    ChipSetupError,
+    PadPlanError,
+)
 from nanomuckd.chip.service import GENERATED_DIR, ChipService
 from nanomuckd.chip.startup import SCENARIOS, parse_startup, startup_testbench
 from nanomuckd.constraints import unused_timing
 from nanomuckd.earlier_name import scratch_directory
 from nanomuckd.failures import MORE_ROOM, Reason, sentence
-from nanomuckd.flows import FlowAdapter, FlowFailed
+from nanomuckd.flows import FlowAdapter, FlowFailed, cannot_start
 from nanomuckd.flows.base import now_line
 from nanomuckd.hdl import beside_folders, dependencies, used_unlisted
 from nanomuckd.librelane_vars import LibreLaneCatalogue, OverrideError, resolve_overrides
@@ -63,10 +79,23 @@ from nanomuckd.models import (
 )
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime, RuntimeUnavailable
+from nanomuckd.runtime.base import NoAnswer, stops_with_run
 from nanomuckd.targets import tinytapeout, wafer_space
+from nanomuckd.tool_ready import tool_status
 
 CLOCKS, STARTS = "Clock domains and resets (structural CDC)", "Start values without a reset"
 MEASURE_TRIES = 3  # of the KLayout measurement in _review_magic
+CUT_OFF = ("[nanomuck] Stopped during the last checks. The files of the layout are in the project, "
+           "but nothing says that they are good. Build again for a checked result.")
+NOT_ENDED = "The build was stopped before this check had ended. The next build does it again."
+
+# The Stop of the build that runs in this task, for the tools of its last checks. A check of a build
+# that ended long ago runs in another task and has none.
+_stop: ContextVar[asyncio.Event | None] = ContextVar("stop of this build", default=None)
+
+
+def _stop_signal() -> asyncio.Event:
+    return _stop.get() or asyncio.Event()
 
 # Brings a finished run from its Linux scratch folder to the project. LibreLane 3.1 leaves links
 # between a run's files, which Windows cannot open, so a link to a file of the run becomes a copy.
@@ -100,31 +129,53 @@ async def _ignore_line(_: str) -> None:
     return None
 
 
-def too_full(run: Path, tiles: str | None) -> str | None:
-    """Plain words for a placement that failed because the cells do not fit, or None.
+def _chip_stopped(error: ChipPlanError) -> FlowFailed:
+    """The failed build for what stopped it before its first step, each kind at its own place. A
+    kind that is not here goes on as it is: then no stage and no button claims it."""
+    if isinstance(error, PadPlanError):  # the floorplan makes the pad ring
+        said = f"Chip plan: {error}"
+        return FlowFailed(said, stage="floorplan", category="configuration",
+                          reason=Reason(said, action="tools.chip"))
+    if isinstance(error, ChipCodeError):
+        return FlowFailed(str(error), stage="lint", category="runtime", reason=error.reason)
+    if isinstance(error, ChipSetupError):  # neither the code nor the plan was looked at
+        said = str(error)
+        if error.silent:
+            return FlowFailed(said, category=error.category, reason=Reason(said))
+        if "Setup and health" not in said:
+            said = f"{said.rstrip('. ')}. Check Setup and health, then build again."
+        return FlowFailed(said, category=error.category,
+                          reason=Reason(said, action="tools.readiness"))
+    raise error
+
+
+def too_full(run: Path, tiles: str | None, kind: str = "tile", last: bool = False) -> str | None:
+    """Plain words for a placement that failed because the gates do not fit, or None.
 
     GPL-0301 is OpenROAD's "more cells than room". DPL-0036 only says that placing failed, so it
-    counts as too full only when the placer itself reported at least 80 % use.
+    counts as too full only when the run, or the placer itself, reported at least 80 % use.
+    ``last``: no larger tile helps.
     """
-    try:
-        errors = (run / "error.log").read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    errors = chip_size.errors_of(run)
+    overfull = chip_size.TOO_MANY in errors
+    if not overfull and chip_size.NO_PLACE not in errors:
         return None
-    overfull = "[GPL-0301]" in errors
-    if not overfull and "[DPL-0036]" not in errors:
-        return None
+    room = f"its {tiles} {kind}" if tiles else "the chip area"
+    larger = ("Make the design smaller." if tiles and last else
+              f"Choose a larger {kind}, or make the design smaller." if tiles else
+              "Give it more area, or make the design smaller.")
+    many = f"The design is too full for {room}: not all gates could be placed."
+    if not overfull and (fill := chip_size.fill_of(run)):   # the placer also counts other things
+        return f"{many} {fill.told()} {larger}" if fill.full else None
     used = re.findall(r"\[GPL-0301\] Utilization\s+([\d.]+)\s*%", errors)
     for log in [] if used else sorted(run.glob("*-openroad-globalplacement*/*.log")):
         used += re.findall(r"\[INFO GPL-0019\] Utilization:\s+([\d.]+)\s*%",
                            log.read_text(encoding="utf-8", errors="replace"))
     if not used or (not overfull and float(used[-1]) < 80):
         return None
-    room = f"its {tiles} tile" if tiles else "the chip area"
-    larger = "Choose a larger tile" if tiles else "Give it more area"
-    problem = (f"The design does not fit in {room}: its cells need" if overfull
-               else f"The design is too full for {room}: not all cells could be placed. They need")
-    return (f"{problem} about {float(used[-1]):.0f} % of the room. "
-            f"{larger}, or make the design smaller.")
+    problem = (f"The design does not fit in {room}: its gates need" if overfull
+               else f"{many} They need")
+    return f"{problem} about {float(used[-1]):.0f} % of the room. {larger}"
 
 
 def _overlap_boxes(feedback: Path) -> list[tuple[str, Box]]:
@@ -204,24 +255,33 @@ class LibreLaneAdapter(FlowAdapter):
         )
 
     async def probe(self, pdk: str, scl: str) -> FlowAdapterStatus:
-        version = await self.runtime.tool_version("librelane")
+        tool = await tool_status(self.runtime, "librelane", "")
+        version, state = tool.version if tool.available else None, tool.state
         root = pdks.pdk_root(pdk, self.runtime)
-        pdk_ready = await self._pdk_ready(root, pdk, scl)
         profile = pdks.node(pdk)
         own = profile.toolchain if profile else None
-        if own and pdk_ready:  # both the PDK and the LibreLane that builds with it
-            pdk_ready = await pdks.own_toolchain_ready(profile, self.runtime)
+        pdk_ready, silent = False, None
+        if state != "no_answer":
+            try:
+                pdk_ready = await self._pdk_ready(root, pdk, scl)
+                if own and pdk_ready:  # both the PDK and the LibreLane that builds with it
+                    pdk_ready = await pdks.own_toolchain_ready(profile, self.runtime)
+            except NoAnswer as error:
+                pdk_ready, silent = False, str(error)
         if not version:
-            detail = "LibreLane is not available. Install it from Setup and health."
+            detail = tool.detail
         elif own and scl not in profile.scls:
             own = None  # nothing the build downloads would bring this library
-            detail = f"{profile.title} has no cell library {scl}."
+            state, detail = "missing", f"{profile.title} has no cell library {scl}."
+        elif silent:
+            own, state, detail = None, "no_answer", silent
         elif own:
             version = own.librelane
             detail = (f"{profile.title} builds with its own LibreLane {own.librelane}"
                       + (", which is ready." if pdk_ready else
                          f". The first build downloads it and the PDK ({own.download})."))
         elif not pdk_ready:
+            state = "missing"
             detail = f"LibreLane is ready, but {pdk}/{scl} was not found under {root}."
         else:
             detail = f"LibreLane and {pdk}/{scl} are ready."
@@ -232,6 +292,7 @@ class LibreLaneAdapter(FlowAdapter):
             toolAvailable=version is not None,
             pdkAvailable=pdk_ready,
             version=version,
+            state=state,
             detail=detail,
             pdk=pdk,
             scl=scl,
@@ -337,6 +398,7 @@ class LibreLaneAdapter(FlowAdapter):
             job.toolVersions.setdefault(
                 "pdk", f"{pdk} open_pdks {', '.join(c[:12] for c in commits)} ({match})")
 
+    @stops_with_run
     async def run(
         self,
         job: Job,
@@ -345,14 +407,14 @@ class LibreLaneAdapter(FlowAdapter):
         on_stage: Callable[[str, str], Awaitable[None]],
         on_log: Callable[[str], Awaitable[None]],
     ) -> None:
+        _stop.set(cancel)
         descriptor = project.descriptor
         asic = descriptor["asic"]
         ws_target = wafer_space.target_of(descriptor)
         status = await self.probe(asic["pdk"], asic["scl"])
         # A wafer.space build brings its own LibreLane and PDK root; it needs the runtime only.
         if not status.available and not (ws_target is not None and status.toolAvailable):
-            category = "pdk" if status.toolAvailable else "missing_dependency"
-            raise FlowFailed(status.detail, category=category)
+            raise cannot_start(status)
 
         await self._record_tool_versions(job, asic["pdk"], own_tools=ws_target is not None)
         root = Path(project.root)
@@ -374,13 +436,15 @@ class LibreLaneAdapter(FlowAdapter):
             raise FlowFailed(str(error), category="configuration") from error
         chip = None
         if "chip" in descriptor:
-            await on_stage("lint", "Generating the pad ring top from the chip plan")
+            for stage in job.stages:
+                if stage.id == "floorplan":
+                    stage.label = "Pad ring & floorplan"
+            await on_log("[nanomuck] Making the pad ring from the chip plan")
             try:
                 chip = await self.chip.generate(input_project)
             except ChipPlanError as error:
-                said = f"Chip plan: {error}"
-                raise FlowFailed(said, category="configuration",
-                                 reason=Reason(said, action="tools.chip")) from error
+                raise _chip_stopped(error) from error
+            await on_stage("lint", "The pad ring top is made from the chip plan")
             for warning in chip["plan"].warnings:
                 await on_log(f"[nanomuck] chip plan: {warning}")
         tt_target = tinytapeout.target_of(descriptor)
@@ -389,7 +453,9 @@ class LibreLaneAdapter(FlowAdapter):
             try:
                 tinytapeout.manifest(verify=True, shuttle=tinytapeout.shuttle_of(descriptor))
                 ports = await self.chip.core_ports(input_project, read_only=False)
-            except (tinytapeout.TargetError, ChipPlanError) as error:
+            except ChipPlanError as error:
+                raise _chip_stopped(error) from error
+            except tinytapeout.TargetError as error:
                 raise FlowFailed(f"Tiny Tapeout target: {error}",
                                  category="configuration") from error
             problems = tinytapeout.process_errors(descriptor)
@@ -408,8 +474,10 @@ class LibreLaneAdapter(FlowAdapter):
                     ports = await self.chip.core_ports(input_project, read_only=False,
                                                        without_defines=True)
                     problems = tinytapeout.interface_errors(descriptor["design"]["top"], ports)
-                except ChipPlanError as error:
+                except ChipCodeError as error:
                     problems = [str(error)]
+                except ChipPlanError as error:
+                    raise _chip_stopped(error) from error
                 if problems:
                     raise FlowFailed(
                         "Tiny Tapeout target: its tools read the sources without this project's "
@@ -569,6 +637,8 @@ class LibreLaneAdapter(FlowAdapter):
             config["SYNTH_DEFINES"] = [
                 f"{name}={value}" for name, value in descriptor["design"]["defines"].items()
             ]
+        if module_parameters.values(descriptor) and not chip:   # else the frame hands them on
+            config["SYNTH_PARAMETERS"] = module_parameters.for_build(descriptor)
         # A chip with pads has other pins than the design inside: a file for the inner ports would
         # leave it without a clock. The flow then writes the timing from the chip plan.
         timing = chip["timing"] if chip else None
@@ -709,9 +779,17 @@ class LibreLaneAdapter(FlowAdapter):
         chip_drc: dict[str, BuildCheck] | None = None
         if chip and not stopped:
             # Also after a LibreLane failure, so DRC findings are always located.
-            chip_drc = await self._scope_drc(job, output_root, chip, asic["pdk"],
-                                             status.pdkRoot, on_log,
-                                             final=result.returncode == 0)
+            try:
+                chip_drc = await self._scope_drc(job, output_root, chip, asic["pdk"],
+                                                 status.pdkRoot, on_log,
+                                                 final=result.returncode == 0)
+            except FlowFailed:
+                if not cancel.is_set():
+                    raise
+            if cancel.is_set() and result.returncode == 0:
+                job.artifacts.extend(self._collect_artifacts(root, output_root))
+                await self._cut_off(output_root / "wafersmith-drc-scope.json", on_log)
+                return
         if stopped:
             return
         if (result.returncode == pdks.UNPREPARED and ws_run is None
@@ -726,24 +804,19 @@ class LibreLaneAdapter(FlowAdapter):
             located = [check.detail for check in (chip_drc or {}).values()
                        if check.status == "failed"]
             ended = f"LibreLane exited with code {result.returncode}"
-            full = too_full(output_root, None if tt_target is None
-                            else tt_target.get("tiles", "1x1"))
-            why = None if full or located else await asyncio.to_thread(
-                stop_reason, output_root, job.inputFingerprint)
-            if tt_target is None and ws_run is None and (
-                    full or why and why.hint == MORE_ROOM):
-                # The area is a setting of this project, and a press on the problem opens it.
-                why = replace(
-                    why or Reason(str(full)), action="tools.chip" if chip else "settings.asic",
-                    hint="Give the chip more area: its size is in Chip & pads." if chip else
-                    chip_size.larger(descriptor, output_root))
+            full = await asyncio.to_thread(no_place, output_root, descriptor)
+            why = full or (None if located else await asyncio.to_thread(
+                stop_reason, output_root, job.inputFingerprint))
+            if why and why.hint == MORE_ROOM:
+                why = replace(why, **_more_room(descriptor, output_root,
+                                                pins=why.message.startswith("The pins")))
             failed = [] if options.get("toStep") else await self._judge_failed(
                 job, root, output_root, chip, chip_drc, ws_run is not None, input_project,
                 result.returncode, on_log)
             if failed and not why:
                 why = Reason(f"{' and '.join(failed)} failed.")
             raise FlowFailed(
-                full or (f"{ended}. Chip DRC: " + "; ".join(located) if located
+                full.message if full else (f"{ended}. Chip DRC: " + "; ".join(located) if located
                          else sentence(why, ended)),
                 stage=job.stage,
                 category=self._category(job.stage),
@@ -783,15 +856,24 @@ class LibreLaneAdapter(FlowAdapter):
             self._electrical_checks, output_root, chip["plan"] if chip else None,
             wafer_space.is_pad_pin if ws_run is not None else None,
             wafer_space.pad_load_limit(descriptor) if ws_run is not None else None)
+        if cancel.is_set():
+            await self._cut_off(None, on_log)
+            return
         if chip and chip_drc is not None:
             chip_drc.update(electrical)
             if build_evidence.step_performed(build_evidence._latest_step(  # noqa: SLF001
                     output_root, "klayout-filler")):
                 chip_drc["fill_drc"] = await self._fill_check(
                     output_root, chip["top"], asic["pdk"], status.pdkRoot, on_log)
+                if cancel.is_set():
+                    await self._cut_off(output_root / "wafersmith-fill-drc.lyrdb", on_log)
+                    return
             chip_drc["startup"] = await self._startup_check(
                 output_root, chip["plan"], descriptor["chip"], asic["pdk"], status.pdkRoot,
                 on_log)
+            if cancel.is_set():
+                await self._cut_off(output_root / "wafersmith-startup.json", on_log)
+                return
         extra = (tinytapeout.target_checks(output_root, descriptor)
                  if tt_target is not None else {})
         if tt_target is not None:
@@ -801,12 +883,19 @@ class LibreLaneAdapter(FlowAdapter):
             extra.update(wafer_space.target_checks(output_root, descriptor))
             if (judged := await self._ws_magic_check(output_root, on_log)) is not None:
                 extra["magic_drc"] = judged
-            extra["ws_precheck"] = await self._ws_precheck(output_root, descriptor, on_log)
+            if not cancel.is_set():
+                extra["ws_precheck"] = await self._ws_precheck(output_root, descriptor, on_log)
         if not chip:
             extra = {**electrical, **extra}
+        if cancel.is_set():
+            await self._cut_off(None, on_log)
+            return
         await on_log(now_line(
             "looking at the clocks, the resets and the start values of the design."))
         extra.update(await self._clock_checks(input_project))
+        if cancel.is_set():
+            await self._cut_off(None, on_log)
+            return
         if asic.get("macros") and not block_name:
             used = job.toolVersions.get("blocks", "")
             extra["blocks"] = BuildCheck(
@@ -818,6 +907,13 @@ class LibreLaneAdapter(FlowAdapter):
                        "each macro as a black box connected at its pins.")
         await self._accept_build(job, output_root, chip_drc, on_log, extra,
                                  self.acceptance_exemption(input_project, output_root))
+
+    @staticmethod
+    async def _cut_off(report: Path | None, on_log: Callable[[str], Awaitable[None]]) -> None:
+        """Stop came during a last check: ``report`` holds a part of a result, which is none."""
+        if report is not None:
+            report.unlink(missing_ok=True)
+        await on_log(CUT_OFF)
 
     def acceptance_exemption(self, project: ProjectInfo,
                              run: Path) -> build_evidence.Exemption | None:
@@ -982,7 +1078,9 @@ view.save_image($output, 1200, 900)
             f"output={preview_path.relative_to(design_dir).as_posix()}",
         ]
         result = await self.runtime.run(command, design_dir, on_log, cancel)
-        if result.returncode != 0:
+        if result.returncode != 0 and cancel.is_set():
+            preview_path.unlink(missing_ok=True)  # half a picture is none
+        elif result.returncode != 0:
             await on_log(
                 "[nanomuck] Layout preview could not be rendered; GDS remains available."
             )
@@ -1079,6 +1177,10 @@ view.save_image($output, 1200, 900)
             [ring_proof.Finding(check_id, located[check_id][index][0],
                                 located[check_id][index][2])
              for check_id, index in candidates], def_text, on_log)
+        if _stop_signal().is_set():
+            return checks if final else await self._ring_cut_off(
+                run, checks, {reports[name][0]: (name, items) for name, items in located.items()},
+                rails, len(footprints))
         checks["pad_rails"] = self._rails_check(rails, len(footprints))
         if checks["pad_rails"].status == "failed":
             await on_log(f"[nanomuck] Pad ring: {checks['pad_rails'].detail}")
@@ -1179,6 +1281,48 @@ view.save_image($output, 1200, 900)
         self.projects._atomic_write(  # noqa: SLF001
             run / "wafersmith-drc-scope.json", json.dumps(summary, indent=2) + "\n"
         )
+        return checks
+
+    async def _ring_cut_off(self, run: Path, checks: dict[str, BuildCheck],
+                            located: dict[str, tuple[str, list[tuple[str, Any, Box, str]]]],
+                            rails: ring_proof.Rails | None, cells: int) -> dict[str, BuildCheck]:
+        """The chip checks of a build that LibreLane ended with an error and that was stopped while
+        its pad ring was checked. What needs no tool is judged as in _scope_drc, in the same words:
+        all that KLayout found, and what Magic found outside the pads. What waited for the pad ring
+        or for Magic was not performed. The digests are kept: the ring can be checked later."""
+        # The script for Magic is written when KLayout has ended, with a result or without one.
+        followed = rails is not None or (run / "wafersmith-window-drc.tcl").is_file()
+        checks["pad_rails"] = self._rails_check(rails, cells) if followed else BuildCheck(
+            id="pad_rails", label="Pad ring supply rails", status="not_performed",
+            detail=NOT_ENDED)
+        words = {"pad_interior": "inside foundry pad cells",
+                 "ring_seam": "at pad-ring cell seams", "elsewhere": "outside pad cells"}
+        for tool, (check_id, items) in located.items():
+            places: dict[str, Counter[str]] = {}
+            for rule, _, _, bucket in items:
+                if check_id == "klayout_drc" or bucket == "elsewhere":
+                    places.setdefault(bucket, Counter())[rule] += 1
+            waiting = len(items) - sum(rules.total() for rules in places.values())
+            said = {bucket: f"{rules.total()} {words[bucket]} (" + ", ".join(
+                f"{rule} x{count}" for rule, count in sorted(rules.items())) + ")"
+                for bucket, rules in places.items()}
+            value: int | None = len(items)
+            if faults := [text for bucket, text in said.items() if bucket != "pad_interior"]:
+                status, detail = "failed", "; ".join(f"{tool}: {text}" for text in faults) + (
+                    f". When the build was stopped, {waiting} more at the pad cells had not been "
+                    "checked yet." if waiting else "")
+            elif waiting:
+                status, value, detail = "not_performed", None, NOT_ENDED
+            elif said:
+                status, detail = "review", (f"{said['pad_interior']}. Reported, not waived; "
+                                            "review against your foundry rules.")
+            else:
+                status, detail = "passed", "0 findings."
+            checks[check_id] = BuildCheck(id=check_id, label=tool, status=status, value=value,
+                                          detail=detail)
+        self.projects._atomic_write(run / "wafersmith-drc-scope.json", json.dumps({  # noqa: SLF001
+            "layout": await asyncio.to_thread(_layout_digests, run), "findings": {}},
+            indent=2) + "\n")
         return checks
 
     @staticmethod
@@ -1309,10 +1453,12 @@ view.save_image($output, 1200, 900)
             ["iverilog", "-g2005", "-DFUNCTIONAL", "-DUSE_POWER_PINS", "-o",
              "wafersmith-startup.vvp", "wafersmith-startup_tb.v",
              f"{verilog}/sky130_ef_io.v", f"{verilog}/sky130_fd_io.v"],
-            run, collect, asyncio.Event())
+            run, collect, _stop_signal())
         results = []
         if compiled.returncode == 0:
             for scenario in SCENARIOS:
+                if _stop_signal().is_set():
+                    break
                 lines: list[str] = []
 
                 async def keep(line: str, lines: list[str] = lines) -> None:
@@ -1321,7 +1467,7 @@ view.save_image($output, 1200, 900)
                 args = ["vvp", "-n", "wafersmith-startup.vvp"]
                 if scenario == "vddio_first":
                     args.append("+vddio_first")
-                finished = await self.runtime.run(args, run, keep, asyncio.Event())
+                finished = await self.runtime.run(args, run, keep, _stop_signal())
                 log += [f"== {scenario}", *lines]
                 result = parse_startup(scenario, "\n".join(lines), names)
                 result.completed = result.completed and finished.returncode == 0
@@ -1367,7 +1513,8 @@ view.save_image($output, 1200, 900)
         label = CLOCKS
         try:
             report = await cdc.analyze(Path(project.root), project.descriptor, self.runtime,
-                                       self.projects._atomic_write)  # noqa: SLF001
+                                       self.projects._atomic_write,  # noqa: SLF001
+                                       _stop_signal())
         except (ValueError, OSError, KeyError) as error:
             return {"cdc": BuildCheck(id="cdc", label=label, status="missing", required=False,
                                       detail=f"Not analysed: {error}")}
@@ -1416,7 +1563,7 @@ view.save_image($output, 1200, 900)
         if profile is not None and profile.toolchain is not None:
             shutil.copy2(pdks.own_toolchain_script(), work / pdks.OWN_TOOLCHAIN_SCRIPT)
             command = pdks.own_toolchain_command(profile, "exec", *command)
-        result = await self.runtime.run(command, work, collect, asyncio.Event())
+        result = await self.runtime.run(command, work, collect, _stop_signal())
         self.projects._atomic_write(work / "precheck.log", "\n".join(log) + "\n")  # noqa: SLF001
         results = work / "tool" / "precheck" / "reports" / "results.xml"
         if not results.is_file():
@@ -1452,15 +1599,19 @@ view.save_image($output, 1200, 900)
             for attempt in range(MEASURE_TRIES):
                 if attempt:
                     await asyncio.sleep(wait)
+                if _stop_signal().is_set():
+                    break
                 lines.clear()
                 try:
-                    done = await self.runtime.run(args, where, collect, asyncio.Event())
+                    done = await self.runtime.run(args, where, collect, _stop_signal())
                 except (RuntimeUnavailable, OSError) as error:
                     reason = str(error)
                 else:
                     if done.returncode == 0:
                         return 0
                     reason = f"KLayout ended with code {done.returncode}: {' '.join(lines)}"
+                if _stop_signal().is_set():
+                    break
                 await on_log("[nanomuck] The N-wells of the finished chip could not be measured "
                              f"(try {attempt + 1} of {MEASURE_TRIES}): {reason[:300]}")
             return 1  # the findings stay unchecked; every other result is kept
@@ -1524,7 +1675,7 @@ view.save_image($output, 1200, 900)
              "bash", wafer_space.SCRIPT, "tool", ws_run.precheck_pdk, "precheck",
              "tool", f"../final/gds/{wafer_space.TOP}.gds", slot, wafer_space.TOP, "out",
              "cob" if wafer_space.uses_cob(descriptor) else "no-cob"],
-            work, collect, asyncio.Event())
+            work, collect, _stop_signal())
         text = "\n".join(log)
         self.projects._atomic_write(work / "precheck.log", text + "\n")  # noqa: SLF001
         steps = work / "out" / "runs" / "precheck"
@@ -1560,7 +1711,7 @@ view.save_image($output, 1200, 900)
         merged = await self.runtime.run(
             ["klayout", "-b", "-r", "wafersmith-fill-merge.py", "-rd",
              f"input={gds.relative_to(run).as_posix()}", "-rd",
-             "output=wafersmith-fill-merged.gds"], run, collect, asyncio.Event())
+             "output=wafersmith-fill-merged.gds"], run, collect, _stop_signal())
         report = run / "wafersmith-fill-drc.lyrdb"
         report.unlink(missing_ok=True)
         checked = None
@@ -1570,7 +1721,7 @@ view.save_image($output, 1200, 900)
                  "-rd", "input=wafersmith-fill-merged.gds", "-rd", f"topcell={top}",
                  "-rd", f"report={report.name}", "-rd", "feol=1", "-rd", "beol=1",
                  "-rd", "floating_metal=0", "-rd", "offgrid=1", "-rd", "seal=1",
-                 "-rd", "threads=8"], run, collect, asyncio.Event())
+                 "-rd", "threads=8"], run, collect, _stop_signal())
         (run / "wafersmith-fill-merged.gds").unlink(missing_ok=True)
         self.projects._atomic_write(  # noqa: SLF001
             run / "wafersmith-fill-drc.log", "\n".join(log) + "\n")
@@ -1622,14 +1773,14 @@ view.save_image($output, 1200, 900)
                     alone.append(single)
                 pads.append((pad, alone.index(single)))
             near.append(pads)
-        if pdk_root and gds.is_file():
+        if pdk_root and gds.is_file() and not _stop_signal().is_set():
             name = gds.relative_to(run).as_posix()
             await on_log(now_line("following every supply rail through the metal of the pad "
                                   "ring. This can take several minutes."))
             rails = await self._follow_rails(
                 run, ring_proof.ring_plan(name, top, footprints, macros, [
                     (finding.box, ring_proof.layer_of(finding.rule)) for finding in findings]))
-            if areas:
+            if areas and not _stop_signal().is_set():
                 await on_log(now_line(
                     f"checking {len(findings)} Magic finding(s) at pad cells again on the real "
                     "layout. This can take several minutes."))
@@ -1672,7 +1823,7 @@ view.save_image($output, 1200, 900)
         self.projects._atomic_write(  # noqa: SLF001
             run / "wafersmith-ring.py", ring_proof.RING_SCRIPT)
         result = await self.runtime.run(["klayout", "-b", "-r", "wafersmith-ring.py"], run,
-                                        collect, asyncio.Event())
+                                        collect, _stop_signal())
         self.projects._atomic_write(  # noqa: SLF001
             run / "wafersmith-ring.log", "\n".join(lines) + "\n")
         if result.returncode != 0 or not output.is_file():
@@ -1695,7 +1846,7 @@ view.save_image($output, 1200, 900)
 
         result = await self.runtime.run(
             ["env", f"PDK_ROOT={pdk_root}", f"PDK={pdk}", "magic", "-dnull", "-noconsole",
-             "-rcfile", rcfile, path.name], run, collect, asyncio.Event())
+             "-rcfile", rcfile, path.name], run, collect, _stop_signal())
         self.projects._atomic_write(  # noqa: SLF001
             run / "wafersmith-window-drc.log", "\n".join(lines) + "\n")
         if result.returncode != 0:
@@ -1861,3 +2012,57 @@ view.save_image($output, 1200, 900)
             wirelengthUm=number("route__wirelength"),
             drcCount=integer("route__drc_errors", "signoff__drc__errors"),
         )
+
+
+def _frame(descriptor: dict[str, Any]) -> chip_size.Frame | None:
+    """The tile or the slot that the target of this project gives it. Its size is not free."""
+    tile, slot = tinytapeout.target_of(descriptor), wafer_space.target_of(descriptor)
+    boxes: dict[str, list[float]] = {}
+    with suppress(tinytapeout.TargetError, wafer_space.TargetError, OSError, ValueError, KeyError):
+        if tile is not None:
+            shuttle = tinytapeout.shuttle_of(descriptor)
+            boxes = {name: tinytapeout.tile_area(name, shuttle) for name in shuttle.tiles}
+        elif slot is not None:
+            boxes = {one["name"]: one["dieArea"] for one in wafer_space.status(descriptor)["slots"]}
+    sizes = {name: (float(box[2]) - float(box[0]), float(box[3]) - float(box[1]))
+             for name, box in boxes.items()}
+    if tile is not None:
+        return chip_size.Frame("tile", tile.get("tiles", "1x1"), "Tile size in Tiny Tapeout",
+                               "tools.tinytapeout", sizes)
+    return None if slot is None else chip_size.Frame(
+        "slot", slot.get("slot", "0p5x0p5"), "Slot in wafer.space", "tools.waferspace", sizes)
+
+
+def _more_room(descriptor: dict[str, Any], run: Path, pins: bool = False
+               ) -> dict[str, str | None]:
+    """What to do when a build needs more room, and where: a press on the problem opens it. No
+    window has the size of a block. ``pins``: it was the pins that did not fit."""
+    if frame := _frame(descriptor):
+        return {"action": frame.action, "hint": frame.hint(chip_size.fill_of(run))}
+    fixed = chip_size.fixed_by(descriptor, pins)   # a variable, which is among the build settings
+    return {"action": None if descriptor.get("block") else
+            "tools.chip" if "chip" in descriptor and not fixed else "settings.asic",
+            "hint": chip_size.larger(descriptor, run, pins)}
+
+
+def no_place(run: Path, descriptor: dict[str, Any]) -> Reason | None:
+    """Why a build ended whose gates found no place, with a size to try, or None."""
+    errors = chip_size.errors_of(run)
+    if chip_size.TOO_MANY not in errors and chip_size.NO_PLACE not in errors:
+        return None
+    frame, fill = _frame(descriptor), chip_size.fill_of(run)
+    said = (too_full(run, frame.name, frame.kind, frame.larger(fill) == []) if frame else
+            too_full(run, None))
+    todo = _more_room(descriptor, run)
+    if said is None and chip_size.NO_PLACE in errors:
+        share = (f" They take about {100 * fill.gates / fill.room:.0f} % of the room."
+                 if fill and fill.known else "")
+        what = frame.kind if frame else chip_size.what(descriptor)
+        said = (f"Detailed placement found no place for some of the gates.{share} Two usual "
+                f"reasons: the {what} is too small for its gates and the ones that the build adds, "
+                "or too many gates stand in one spot, because of a hard block or a high placement "
+                "density.")
+        if fill and fill.known:   # there is room, so a larger chip is the second thing to try
+            todo["hint"] = ("Lower the placement density first, under Key parameters in the ASIC "
+                            f"flow panel. If that is not enough: {todo['hint']}")
+    return Reason(said, **todo) if said else None

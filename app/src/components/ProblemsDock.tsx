@@ -6,7 +6,8 @@ import type { Job, JobArtifact, Problem, ProjectRun } from "../types";
 import { duration } from "./FlowPanel";
 import { runName, shortRunName } from "../ide/runName";
 import { hasEvidence } from "../ide/evidence";
-import { openFindings } from "../ide/nextStep";
+import { TIMING_STEP, openFindings } from "../ide/nextStep";
+import { stopName } from "../ide/askToStop";
 import { RunFailureAction } from "../wave/integration/FailureAction";
 import type { WaveFocusRequest } from "../wave/model/types";
 import { runChip } from "../ide/runChip";
@@ -25,6 +26,12 @@ function SeverityMark({ problem }: { problem: Problem }) {
 }
 const SOURCES: Problem["source"][] = ["design", "target", "simulation", "build", "results", "runtime"];
 const sourceWord = (source: Problem["source"]) => source === "build" ? "Chip build" : source;
+
+/** Of a check that has to run again, in the service's words (OLD_FAILURE in overview.py). A check that the project does not ask for any more is another case. */
+const outOfDate = (problem: Problem) => problem.scope === "historical" && /older state/.test(problem.hint ?? "");
+
+/** What the tool itself wrote, one entry for each place, when the message is in our own words. */
+const said = (problem: Problem) => problem.said ?? [];
 
 /** Problems visible under the given filters, most severe first. */
 export function filterProblems(problems: Problem[], severities: Set<Problem["severity"]>, source: Problem["source"] | "all", query: string): Problem[] {
@@ -69,10 +76,14 @@ function AcceptForm({ problem, onAccept, onCancel }: { problem: Problem; onAccep
   </div>;
 }
 
+/** What a list of open findings has shown, by the press that opened it: closed and opened again, it is the same list. */
+const shownFor = new WeakMap<object, string[]>();
+
 /** The bottom dock: every problem of the project with where it lives, and every run. */
-export function ProblemsDock({ tab, problems, runs, height, initialSource, initialOpen, onTab, onAction, onOpenEvidence, fixes, onFix, checking, onOpenFailure, onWaive, onRemoveWaiver, onOpenRun, onCancelRun, onCompareRuns, onRunOutputs, earlierRuns, onShowEarlier, onResizeStart, reading, unread }: {
+export function ProblemsDock({ tab, problems, runs, height, initialSource, initialOpen, build, building, onTab, onAction, onOpenEvidence, fixes, onFix, checking, onOpenFailure, onWaive, onRemoveWaiver, onOpenRun, onCancelRun, onCompareRuns, onRunOutputs, earlierRuns, onShowEarlier, onResizeStart, reading, unread }: {
   /** The saved results are not read yet, or why they could not be: then nobody knows whether there are problems. */ reading?: boolean; unread?: string | null;
   /** Only the open findings of this build, as many as the button said that led here. */ initialOpen?: { job?: string } | null;
+  /** The last build that has ended, which the big button speaks about. */ build?: string; /** The build after it goes on, or waits in line. */ building?: boolean;
   /** Runs that came with a copied or moved folder (counted nowhere), and the way to them in Results. */ earlierRuns?: number; onShowEarlier?: () => void;
   tab: DockTab; problems: Problem[]; runs: ProjectRun[]; height: number; initialSource?: Problem["source"] | "all";
   onTab: (tab: DockTab) => void; onAction: (problem: Problem) => void;
@@ -94,7 +105,14 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
   const [source, setSource] = useState<Problem["source"] | "all">(initialSource ?? "all");
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(initialOpen ?? null);
+  // The next build has ended: the list follows its findings, as the button does. Without one there is nothing left to narrow down to.
+  if (open && build && build !== open.job) setOpen(openFindings(problems, build).length ? { job: build } : null);
   const listed = useMemo(() => open ? openFindings(problems, open.job) : problems, [problems, open]);
+  // The runs whose findings this list has shown as open. An old note of any run but these and the build says nothing about what was open here.
+  const [shownRuns, setShownRuns] = useState<string[]>(() => initialOpen ? shownFor.get(initialOpen) ?? [] : []);
+  const news = open ? listed.flatMap(problem => [problem.job, ...(problem.seen ?? []).map(run => run.job)]).filter((job): job is string => Boolean(job) && !shownRuns.includes(job!)) : [];
+  if (news.length) setShownRuns([...shownRuns, ...news]);
+  useEffect(() => { if (initialOpen) shownFor.set(initialOpen, shownRuns); }, [initialOpen, shownRuns]);
   const [waiving, setWaiving] = useState<string | null>(null);
   const visible = useMemo(() => filterProblems(listed.map(problem => {
     const run = runs.find(item => item.id === problem.job);
@@ -105,7 +123,16 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
   const counts = { error: problems.filter((p) => p.severity === "error").length, warning: problems.filter((p) => p.severity === "warning").length, info: problems.filter((p) => p.severity === "info").length };
   const clearFilters = () => { setSeverities(new Set(["error", "warning", "info"])); setSource("all"); setQuery(""); setOpen(null); };
   // A list that opened with a part of the findings says so: what is left out is one press away.
-  const shown = open ? (listed.length === 1 ? "the 1 open finding" : `the ${listed.length} open findings`) : initialSource && initialSource !== "all" && source === initialSource ? `only ${sourceWord(source).toLowerCase()}` : null;
+  const hidden = openFindings(listed, open ? open.job : build).filter(problem => !visible.some(item => item.id === problem.id)).length;
+  const without = hidden ? `${hidden} open finding${hidden === 1 ? " is" : "s are"} hidden by the filters.` : "";
+  // While the next build runs, the findings of the build before it are notes about an earlier build, and the service lists nothing of any other check that
+  // runs again: nobody repaired them. A change of the project makes them notes, too. A candidate of an experiment and a tool installation hide nothing.
+  const narrowed = open !== null && listed.length === 0;
+  const going = runs.some(run => (run.status === "running" || run.status === "queued") && !run.experiment && !run.support);
+  const none = !narrowed ? null : building ? { title: "The next build has not ended yet.", line: "Its findings appear here when it has ended." }
+    : going ? { title: "A run has not ended yet.", line: "If it leaves an open finding, it appears here." } : build !== open.job || reading || unread ? null
+    : problems.some(problem => outOfDate(problem) && problem.job && [build, ...shownRuns].includes(problem.job)) ? { title: "The project has changed since.", line: "What was found before belongs to an older state of it. Run that check again to see what is still open." } : { title: "No open finding is left." };
+  const shown = narrowed ? null : open ? (listed.length === 1 ? "the 1 open finding" : `the ${listed.length} open findings`) : initialSource && initialSource !== "all" && source === initialSource ? `only ${sourceWord(source).toLowerCase()}` : null;
   const toggle = (severity: Problem["severity"]) => setSeverities((current) => { const next = new Set(current); if (next.has(severity)) next.delete(severity); else next.add(severity); return next; });
   const running = runs.filter((run) => run.status === "running").length, waiting = runs.filter((run) => run.status === "queued").length;
 
@@ -127,10 +154,13 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
     </div>
     <div className="dock-body">
       {tab === "runs" && <EarlierRunsNote count={earlierRuns ?? 0} onShow={onShowEarlier} />}
-      {tab === "problems" && shown && <p className="dock-shown">Shown: {shown} <button type="button" className="link" onClick={clearFilters}>Show all</button></p>}
-      {tab === "problems" ? (visible.length === 0 ? (problems.length
+      {tab === "problems" && (shown || without) && <p className="dock-shown">{shown && `Shown: ${shown}${without ? "." : ""} `}{without && `${without} `}<button type="button" className="link" onClick={clearFilters}>Show all</button></p>}
+      {tab === "problems" ? (visible.length === 0 ? (none
+          ? <EmptyState icon={Info} {...none} action={problems.length > 0 && <button type="button" className="link" onClick={clearFilters}>Show all</button>} />
+          : problems.length
           ? <EmptyState icon={Info} title="No problems match the filters." action={<button type="button" className="link" onClick={clearFilters}>Clear filters</button>} />
           : reading ? <EmptyState title="Reading the project" line="Its saved results are not read yet." /> : unread ? <EmptyState title="The saved results could not be read." line={unread} />
+          : going ? <EmptyState icon={Info} title="A run has not ended yet." line="If it finds something, it appears here when it has ended." />
           : <EmptyState title="No known problems." line="Findings of runs and checks appear here." />) :
         <ul className="problem-list">{visible.map((problem) => <li key={problem.id} className={`problem sev-${problem.severity}`}>
           <span className="problem-status"><SeverityMark problem={problem} /></span>
@@ -144,6 +174,7 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
             {problem.seen && problem.seen.length > 1 && <span className="problem-hint">Also found by: {problem.seen.slice(1).map(run => run.label).join(", ")}</span>}
             {problem.hint && problem.severity !== "info" && <span className="problem-hint">Next: {problem.hint}</span>}
             {problem.hint && problem.scope === "historical" && problem.source !== "build" && <span className="problem-hint">{problem.hint}</span>}
+            {said(problem).length > 0 && <details className="problem-hint"><summary>Details: the tool&apos;s own words</summary>{said(problem).map(line => <code key={line} className="problem-hint">{line}</code>)}</details>}
             {problem.loop && <LoopSteps steps={problem.loop} onOpen={(file, line) => onAction({ ...problem, action: "open.file", file, line })} />}
             {problem.waiver && <span className="problem-waived">accepted by {problem.waiver.author}: {problem.waiver.reason}</span>}
           </div>
@@ -160,11 +191,11 @@ export function ProblemsDock({ tab, problems, runs, height, initialSource, initi
           <table className="run-table"><thead><tr><th>Run</th><th>Kind</th><th>State</th><th>Started</th><th>Took</th><th /></tr></thead><tbody>
             {runs.map((run, index) => { const previous = run.kind === "asic_flow" && !run.block ? runs.slice(index + 1).find((item) => item.kind === "asic_flow" && !item.block && !item.partial) : undefined; return <tr key={run.id}>
               <td title={runTitle(runName(run), run.id)}>{shortRunName(runName(run))}<details><summary>ID</summary><code>{run.id}</code></details></td>
-              <td>{run.label}{run.partial ? " (partial)" : ""}{run.block ? ` · block ${run.block}` : ""}</td>
+              <td>{run.toStep === TIMING_STEP ? "Timing check" : `${run.label}${run.partial ? " (partial)" : ""}`}{run.block ? ` · block ${run.block}` : ""}</td>
               <td><Chip {...runChip(run)} /></td>
               <td>{run.status === "queued" ? "" : <When value={run.startedAt ?? run.createdAt} />}</td>
               <td>{run.startedAt ? duration(run.startedAt, run.completedAt ?? null) : ""}</td>
-              <td className="run-actions"><button onClick={() => onOpenRun(run)}>{run.kind === "asic_flow" ? "Steps" : "Open"}</button>{onRunOutputs && run.status !== "running" && run.status !== "queued" && <button title="Every output this run recorded, in the Results library" onClick={() => onRunOutputs(run)}>Outputs</button>}{(run.status === "running" || run.status === "queued") && <button onClick={() => onCancelRun(run)}>Cancel</button>}{previous && onCompareRuns && <button title={`Parameters and files that differ from ${previous.id}`} onClick={() => onCompareRuns(run, previous)}>vs previous</button>}</td>
+              <td className="run-actions"><button onClick={() => onOpenRun(run)}>{run.kind === "asic_flow" ? "Steps" : "Open"}</button>{onRunOutputs && run.status !== "running" && run.status !== "queued" && <button title="Every output this run recorded, in the Results library" onClick={() => onRunOutputs(run)}>Outputs</button>}{(run.status === "running" || run.status === "queued") && !run.stopping && <button title={`Stop the ${stopName(run)}`} onClick={() => onCancelRun(run)}>Stop</button>}{previous && onCompareRuns && <button title={`Parameters and files that differ from ${previous.id}`} onClick={() => onCompareRuns(run, previous)}>vs previous</button>}</td>
             </tr>; })}
           </tbody></table>)}
     </div>

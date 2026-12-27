@@ -11,6 +11,7 @@ from typing import Any
 
 from jsonschema import ValidationError
 
+from nanomuckd.clock_net import and_so_on
 from nanomuckd.number_text import NumberText, with_point
 
 # The parts of a project by the titles they have in Project settings.
@@ -18,16 +19,21 @@ PARTS = {"design": "RTL inputs", "simulation": "Digital simulation", "asic": "Di
 KINDS = {"string": "text", "number": "a number", "integer": "a whole number",
          "boolean": "true or false", "array": "a list", "object": "a group of settings",
          "null": "null"}
-FORMS = ("10u", "v(out)", "top", "vin", "NAME", "ui[0]", "input_PAD[0]")
+FORMS = ("Random steps", "10u", "v(out)", "top", "vin", "NAME", "ui[0]", "input_PAD[0]",
+         "+LEN=20", "new")
 # Settings that go by the name of a port, and what the port gets there.
 BY_PORT = {"ioDelays": "The times are", "inputDomains": "The clock is"}
 LONGEST = 80  # characters of a value that a message repeats
+LISTED = 9  # a refusal names what is known at a place that has no more settings than this
 
 
 def refusal(error: ValidationError, descriptor: Any) -> str:
     """"<place>: <what is wrong>" for the first problem of a project file."""
     error = _innermost(error)
-    return f"{_place(error, descriptor)}: {words(error)}"
+    said = words(error) if error.validator != "additionalProperties" else _unknown(
+        error, f"{_known(error)}The project may have been saved with a newer version of NanoMuck. "
+        "Open it with that version, or correct the name")
+    return f"{_place(error, descriptor)}: {said}"
 
 
 def _innermost(error: ValidationError) -> ValidationError:
@@ -64,6 +70,24 @@ def _quoted(names: list[str], last: str = "and") -> str:
     return f" {last} ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
 
 
+def _cut(text: str) -> str:
+    return f'"{text[:LONGEST]}{"..." if len(text) > LONGEST else ""}"'
+
+
+def _known(error: ValidationError) -> str:
+    """What can stand where an unknown name stands: the file of a memory at a block, for example."""
+    names = list(error.schema["properties"])
+    return f"Known here: {_quoted(names)}. " if len(names) <= LISTED else ""
+
+
+def _unknown(error: ValidationError, todo: str) -> str:
+    """The settings that the schema does not know. ``todo`` ends with the word for their name."""
+    names = [_cut(name) for name in error.instance if name not in error.schema["properties"]]
+    several = len(names) > 1
+    return (f"{and_so_on(names, 3)} {'are' if several else 'is'} not known here. "
+            f"{todo}{'s' * several}.")
+
+
 def _ways(branches: list[dict], instance: dict) -> str:
     """What is missing, when a setting can be given in more than one way."""
     ways = [branch["required"] for branch in branches if "required" in branch]
@@ -96,11 +120,12 @@ def _bits_of_a_port(error: ValidationError) -> str | None:
 def words(error: ValidationError) -> str:
     """What is wrong with one value, as a sentence. The place is left to the caller."""
     value, rule = error.instance, error.validator_value
-    text = f'"{value[:LONGEST]}{"..." if len(value) > LONGEST else ""}"' if isinstance(
-        value, str) else "This value"
+    text = _cut(value) if isinstance(value, str) else "This value"
     match error.validator:
-        case "required" | "additionalProperties" | "const":
+        case "required" | "const":
             return error.message  # these name a setting, never its value
+        case "additionalProperties":
+            return _unknown(error, "Correct or remove the name")
         case "anyOf" if not error.absolute_path:  # a digital part, and nothing it can work on
             have = " and ".join(PARTS[name] for name in ("simulation", "asic") if name in value)
             return (f"{have} cannot work without {PARTS['design']}, and this project has none. "

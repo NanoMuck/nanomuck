@@ -536,6 +536,8 @@ def apply(projects: ProjectService, project: ProjectInfo, stage: str, values: di
     defines = {name: value for name, value in (descriptor["design"].get("defines") or {}).items()
                if name not in lab.parameters}
     defines.update({name: str(resolved[name]) for name in lab.stage_parameters(stage)})
+    if descriptor["design"].get("top") != chosen["top"]:
+        descriptor["design"].pop("parameters", None)   # they belong to the module before
     descriptor["design"]["top"] = chosen["top"]
     if defines or "defines" in descriptor["design"]:
         descriptor["design"]["defines"] = defines

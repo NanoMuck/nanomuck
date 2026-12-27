@@ -232,4 +232,125 @@ describe("an own project becomes a tile", () => {
     const { host } = await open({ design, target }, {}, { ...tile, infoErrors: [said, said] });
     expect([...host.querySelectorAll(".tt-section .tt-bad li")].map(item => item.textContent)).toEqual([said]);
   });
+
+  /** The window with its project file: a save writes the file, and each answer about the target says what stands in it. */
+  const withFile = async () => {
+    type File = ProjectInfo["descriptor"] & { target?: { tiles: string; info: Record<string, unknown> } };
+    let file = { name: "Counter", design } as unknown as File;
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    vi.mocked(api.tinyTapeoutStatus).mockImplementation(async () => ({ ...none, profiles: rounds, tiles: ["1x1", "1x2"], target: file.target ?? null, infoErrors: [], build: { accepted: false, reason: "No build." } }) as unknown as TinyTapeoutStatus);
+    const now = () => ({ ...project, descriptor: file }) as ProjectInfo;
+    const save = vi.fn(async (_: ProjectInfo, next: ProjectInfo["descriptor"]) => { file = next as File; return now(); });
+    const show = () => root!.render(<TinyTapeoutPanel project={now()} beforeSave={async () => undefined} saveProject={save} onSaved={async () => { show(); }} onBuild={vi.fn()} onClose={vi.fn()} />);
+    await act(async () => { show(); });
+    const host = document.body;
+    return {
+      host, save, target: () => file.target,
+      /** Another program writes the project file, and the window reads it. */
+      outside: (tiles: string, info: Record<string, unknown>) => act(async () => { file = { ...file, target: { ...file.target!, tiles, info: { ...file.target!.info, ...info } } } as File; show(); }),
+      shown: () => ["Title", "Author", "One-line description", "Tile size", "Clock (MHz)"].map(name => field(host, name).value),
+      press: (name: string) => act(async () => { button(host, name).click(); }),
+    };
+  };
+
+  it("a tile that was just made shows what was written, and there is nothing to save", async () => {
+    const { host, target, shown, press } = await withFile();
+    await choose(field(host, "Tile size"), "1x2");
+    await typeText(field(host, "Author"), "Ada");
+    await press("Make this a Tiny Tapeout tile");
+    expect(target()).toEqual({ profile: "tinytapeout-ihp-ttihp27a", tiles: "1x2", info: { title: "Counter", author: "Ada", clockHz: 50_000_000 } });
+    expect(shown()).toEqual(["Counter", "Ada", "", "1x2", "50"]);
+    expect(button(host, "Save details").disabled).toBe(true);
+    expect(host.textContent).toContain("Still to fill in: One-line description");
+  });
+
+  it("from a new tile to the next save: only what was typed and not saved differs from the file", async () => {
+    const { host, target, outside, shown, press } = await withFile();
+    await typeText(field(host, "Author"), "Ada");
+    await press("Make this a Tiny Tapeout tile");
+    await typeText(field(host, "One-line description"), "It counts");
+    await press("Save details");
+    expect(target()).toEqual({ profile: "tinytapeout-ihp-ttihp27a", info: { title: "Counter", author: "Ada", description: "It counts", clockHz: 50_000_000 }, tiles: "1x1" });
+    expect(button(host, "Save details").disabled).toBe(true);
+    await typeText(field(host, "Author"), "Grace");
+    await outside("1x2", { title: "A title from Git", description: "It counts up" });
+    expect(shown()).toEqual(["A title from Git", "Grace", "It counts up", "1x2", "50"]);
+    await press("Save details");
+    expect(target()).toEqual({ profile: "tinytapeout-ihp-ttihp27a", info: { title: "A title from Git", author: "Grace", description: "It counts up", clockHz: 50_000_000 }, tiles: "1x2" });
+    await outside("1x1", { author: "Linus" });
+    expect(shown()).toEqual(["A title from Git", "Linus", "It counts up", "1x1", "50"]);
+  });
+
+  it("while a tile is written nobody can type into a form that goes away; after a failure the text is still there", async () => {
+    const { host, save, press } = await withFile();
+    let fail: (reason: Error) => void = () => undefined;
+    save.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    await typeText(field(host, "Author"), "Ada");
+    await press("Make this a Tiny Tapeout tile");
+    for (const name of ["Round", "Tile size", "Clock (MHz)", "Title", "Author"]) expect(field(host, name).matches(":disabled"), name).toBe(true);
+    await act(async () => { fail(new Error("The disk is full.")); });
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain("The disk is full.");
+    expect([field(host, "Author").value, field(host, "Author").matches(":disabled")]).toEqual(["Ada", false]);
+    await press("Make this a Tiny Tapeout tile");
+    expect(field(host, "Author").value).toBe("Ada");
+    expect(button(host, "Make this a Tiny Tapeout tile")).toBeUndefined();
+  });
+});
+
+describe("somebody types while the form is read again", () => {
+  const target = { profile: "tinytapeout-ihp-ttihp27a", tiles: "1x1", info: { title: "Counter", author: "", pinout: { "ui[0]": "enable" } } };
+  type Target = Partial<Omit<typeof target, "info">> & { info?: Record<string, unknown> };
+  const answer = (more: Target = {}) => ({ ...base, tiles: ["1x1", "1x2"], target: { ...target, ...more, info: { ...target.info, ...more.info } } }) as unknown as TinyTapeoutStatus;
+  const field = (host: HTMLElement, name: string) => [...host.querySelectorAll("label")].find(label => label.firstChild!.textContent === name)!.querySelector<HTMLInputElement & HTMLSelectElement>("input, select")!;
+  const pin = (host: HTMLElement, name: string) => host.querySelector<HTMLInputElement>(`[aria-label="Use of ${name}"]`)!;
+  /** The window as the app has it: a save gives the panel the project that was written. Every reading of the target waits until the test answers it. */
+  const open = async () => {
+    const reads: ((next: TinyTapeoutStatus) => Promise<void>)[] = [];
+    vi.mocked(api.tinyTapeoutStatus).mockImplementation(() => new Promise(resolve => { reads.push(next => act(async () => { resolve(next); })); }));
+    const mountPoint = document.createElement("div"); document.body.append(mountPoint);
+    root = createRoot(mountPoint);
+    const show = (shown: ProjectInfo) => root!.render(<TinyTapeoutPanel project={shown} beforeSave={async () => undefined} saveProject={async (_, descriptor) => ({ ...project, descriptor })} onSaved={async next => { show(next); }} onBuild={vi.fn()} onClose={vi.fn()} />);
+    const project1 = { ...project, descriptor: { name: "Tile", target } } as unknown as ProjectInfo;
+    await act(async () => { show(project1); });
+    await reads[0]!(answer());
+    /** Another program wrote the project file, and the app read it. */
+    const outside = (next: Target) => act(async () => { show({ ...project, descriptor: { name: "Tile", target: { ...target, ...next } } } as unknown as ProjectInfo); });
+    return { host: document.body, reads, outside };
+  };
+
+  it("after a save the text stays as typed, and the next save writes it", async () => {
+    const { host, reads } = await open();
+    await typeText(field(host, "Author"), "Ada");
+    await act(async () => { button(host, "Save details").click(); });
+    expect(reads.length).toBeGreaterThan(1); // the form asks once more
+    await typeText(field(host, "Author"), "Grace");
+    await typeText(pin(host, "ui[1]"), "reset");
+    for (const read of reads.slice(1)) await read(answer({ info: { author: "Ada" } }));
+    expect(field(host, "Author").value).toBe("Grace");
+    expect(pin(host, "ui[1]").value).toBe("reset");
+    expect(button(host, "Save details").disabled).toBe(false);
+  });
+
+  it("a field that nobody typed in takes what another program wrote, each pin for itself", async () => {
+    const { host, reads, outside } = await open();
+    await typeText(field(host, "Author"), "Ada");
+    await typeText(pin(host, "ui[1]"), "reset");
+    const written = { tiles: "1x2", info: { title: "A title from Git", author: "", pinout: { "ui[0]": "run", "uo[7]": "carry" } } };
+    await outside(written);
+    await reads[1]!(answer(written));
+    expect([field(host, "Title").value, field(host, "Author").value, field(host, "Tile size").value]).toEqual(["A title from Git", "Ada", "1x2"]);
+    expect([0, 1].map(bit => pin(host, `ui[${bit}]`).value)).toEqual(["run", "reset"]);
+    expect(pin(host, "uo[7]").value).toBe("carry");
+  });
+
+  it("an answer that comes late does not bring the older text back", async () => {
+    const { host, reads, outside } = await open();
+    await outside({ info: { title: "First" } });
+    await outside({ info: { title: "Second" } });
+    await reads[2]!(answer({ info: { title: "Second" } }));
+    await reads[1]!(answer({ info: { title: "First" } }));
+    expect(field(host, "Title").value).toBe("Second");
+    expect(button(host, "Save details").disabled).toBe(true);
+  });
 });

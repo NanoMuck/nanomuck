@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import { useUnsaved } from "../ide/unsaved";
+import { fieldOf, leadTo } from "../ide/openSettings";
+import { useUnsaved, withSaved } from "../ide/unsaved";
 import type { LibreLaneVariable } from "../types";
 import { editorKind } from "./LibreLaneVariables";
 import { NumberInput, ProblemLine, useNumberProblems } from "../ui";
@@ -11,7 +12,7 @@ import { Explain } from "./Prose";
 export const PARAMETER_GROUPS: { title: string; help: string; names: string[] }[] = [
   { title: "Floorplan and placement", help: "Lower density gives cells room: easier routing, longer wires.",
     names: ["FP_CORE_UTIL", "FP_ASPECT_RATIO", "PL_TARGET_DENSITY_PCT", "FP_IO_MIN_DISTANCE"] },
-  { title: "Timing repair", help: "Resizer margins. Post-route repair is slower, closer to sign-off.",
+  { title: "Timing repair", help: "The repairs for late paths and for slow wires, and how much reserve they aim for. The ones after routing can make the build longer.",
     names: ["PL_RESIZER_SETUP_SLACK_MARGIN", "PL_RESIZER_HOLD_SLACK_MARGIN", "GRT_RESIZER_SETUP_SLACK_MARGIN", "GRT_RESIZER_HOLD_SLACK_MARGIN", "RUN_POST_GRT_DESIGN_REPAIR", "RUN_POST_GRT_RESIZER_TIMING", "DESIGN_REPAIR_MAX_WIRE_LENGTH", "DESIGN_REPAIR_MAX_SLEW_PCT", "DESIGN_REPAIR_MAX_CAP_PCT", "GRT_DESIGN_REPAIR_MAX_SLEW_PCT", "GRT_DESIGN_REPAIR_MAX_CAP_PCT"] },
   { title: "Constraints", help: "Default limits, used when the project SDC sets none.",
     names: ["MAX_FANOUT_CONSTRAINT", "MAX_TRANSITION_CONSTRAINT", "CLOCK_UNCERTAINTY_CONSTRAINT", "IO_DELAY_CONSTRAINT", "OUTPUT_CAP_LOAD"] },
@@ -30,13 +31,27 @@ const inOrder = (values: Overrides) => JSON.stringify(Object.entries(values).sor
 
 function display(value: unknown): string { return value === null || value === undefined ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value); }
 
+/** A value for a line of text: "60", "on", "the default (50)". */
+function inWords(values: Overrides, name: string, variable: LibreLaneVariable | undefined): string {
+  const say = (value: unknown) => typeof value === "boolean" ? value ? "on" : "off" : value === null || value === "" ? "empty" : display(value);
+  return name in values ? say(values[name]) : variable && variable.default !== null && variable.default !== undefined ? `the default (${say(variable.default)})` : "the default";
+}
+
+/** One changed setting in a line: "FP_CORE_UTIL: 45 instead of 40". A value that is set or let go without becoming another one says what changes then. */
+function changeLine(name: string, now: Overrides, was: Overrides, variable: LibreLaneVariable | undefined): string {
+  const set = name in now, held = set ? now : was, value = inWords(held, name, variable), usual = variable?.default ?? null;
+  if (set !== name in was && usual !== null && JSON.stringify(held[name]) === JSON.stringify(usual))
+    return set ? `${name}: ${value}, now set by you. The default is also ${value}.` : `${name}: the default again. It is also ${value}.`;
+  return `${name}: ${inWords(now, name, variable)} instead of ${inWords(was, name, variable)}`;
+}
+
 /** Grouped key parameters: current value (yours or the default), units and description;
  * edits become project overrides, type-checked against the installed LibreLane. */
-export function KeyParameters({ descriptorPath, overrides, disabled, focus, onFocused, onSave, onOpenAll }: {
-  descriptorPath: string; overrides: Overrides; disabled: boolean;
+export function KeyParameters({ descriptorPath, overrides, disabled, running, focus, onFocused, onSave, onOpenAll }: {
+  descriptorPath: string; overrides: Overrides; disabled: boolean; /** A build runs: nothing can be saved until it has ended. */ running?: boolean;
   /** The setting that a finding is about: its group opens and its field gets the cursor. */
   focus?: string | null; onFocused?: () => void;
-  onSave: (next: Overrides) => Promise<void>; onOpenAll: () => void;
+  /** False: not saved, and the window has said why. */ onSave: (next: Overrides) => Promise<boolean | void>; onOpenAll: () => void;
 }) {
   const [variables, setVariables] = useState<Map<string, LibreLaneVariable> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +59,8 @@ export function KeyParameters({ descriptorPath, overrides, disabled, focus, onFo
   const [saving, setSaving] = useState(false);
   const numbers = useNumberProblems();
   const [resets, setResets] = useState<Record<string, number>>({}); // a wrong text goes with its own "reset", the others stay
-  useEffect(() => { setDraft(overrides); }, [JSON.stringify(overrides)]);
+  const project = useRef(overrides);
+  useEffect(() => { const before = project.current; project.current = overrides; setDraft(typed => withSaved(typed, before, overrides)); }, [JSON.stringify(overrides)]);
   useEffect(() => {
     let alive = true;
     void api.librelaneCatalogue(descriptorPath).then((catalogue) => {
@@ -54,17 +70,26 @@ export function KeyParameters({ descriptorPath, overrides, disabled, focus, onFo
   }, [descriptorPath]);
   const groups = useMemo(() => PARAMETER_GROUPS.map((group) => ({ ...group, variables: group.names.map((name) => variables?.get(name)).filter((item): item is LibreLaneVariable => Boolean(item && item.editable && !item.ownedBy)) })).filter((group) => group.variables.length), [variables]);
   const dirty = inOrder(draft) !== inOrder(overrides);
-  useUnsaved("ASIC flow settings", dirty || numbers.reason !== null, "flow"); // this form stands in the ASIC flow panel
+  const apply = async () => { setSaving(true); try { return await onSave(draft); } finally { setSaving(false); } };
   const changed = Object.keys(draft).length;
   const elsewhere = variables ? Object.keys(draft).filter((name) => !groups.some((group) => group.variables.some((variable) => variable.name === name))).length : 0;
   const box = useRef<HTMLElement>(null);
+  useUnsaved("ASIC flow settings", dirty || numbers.reason !== null, "flow", { // this form stands in the ASIC flow panel
+    changes: Object.keys({ ...overrides, ...draft }).filter(name => JSON.stringify(draft[name]) !== JSON.stringify(overrides[name])).map(name => changeLine(name, draft, overrides, variables?.get(name))),
+    mistake: numbers.reason, wait: running ? "A build is running" : null, apply, show: () => leadTo(fieldOf(box.current, numbers.reason)) });
   const [named, setNamed] = useState<{ name: string; here: boolean } | null>(null);
   useEffect(() => {
     if (!focus || !variables) return;
-    const field = box.current?.querySelector<HTMLElement>(`[aria-label="${focus}"]`), group = field?.closest("details");
-    if (group) group.open = true;
-    field?.scrollIntoView?.({ block: "center" }); field?.focus({ preventScroll: true });
-    setNamed({ name: focus, here: Boolean(field) }); onFocused?.();
+    const field = box.current?.querySelector<HTMLElement>(`[aria-label="${focus}"]`);
+    setNamed({ name: focus, here: Boolean(field) });
+    // Behind another tab the page is not in the window yet, and a field that is switched off is scrolled to only once: so this waits for the page.
+    let frame = 0;
+    const show = (frames: number) => {
+      if (frames > 0 && !box.current?.isConnected) { frame = window.requestAnimationFrame(() => show(frames - 1)); return; }
+      leadTo(field); onFocused?.();
+    };
+    show(60);
+    return () => window.cancelAnimationFrame(frame);
   }, [focus, variables]);
 
   const set = (name: string, value: unknown) => setDraft((current) => ({ ...current, [name]: value }));
@@ -99,7 +124,7 @@ export function KeyParameters({ descriptorPath, overrides, disabled, focus, onFo
     </details>)}
     <ProblemLine text={numbers.reason} />
     <div className="ws-actions">
-      <button disabled={disabled || saving || !dirty || numbers.reason !== null} title={numbers.reason ?? undefined} onClick={() => { setSaving(true); void onSave(draft).finally(() => setSaving(false)); }}>{saving ? "Saving…" : "Apply parameters"}</button>
+      <button disabled={disabled || saving || !dirty || numbers.reason !== null} title={numbers.reason ?? undefined} onClick={() => void apply()}>{saving ? "Saving…" : "Apply parameters"}</button>
       <button onClick={onOpenAll}>All LibreLane variables…</button>
     </div>
     <small className="muted">Applying marks existing results Out of date. <Explain label="About overrides" docs="buildSettings">Values are project overrides, type-checked against the installed LibreLane before each build.</Explain></small>

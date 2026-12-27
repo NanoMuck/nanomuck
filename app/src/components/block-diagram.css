@@ -1,0 +1,36 @@
+/* The block diagram of the design hierarchy: the sheet above, the chosen block below. Semantic tokens only. */
+.hier-body.hier-blocks { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2fr) minmax(0, 1fr); }
+.hier-blocks > .hier-detail { border-top: 1px solid var(--border); }
+.blocks { display: flex; flex-direction: column; min-width: 0; min-height: 0; font-size: var(--fs-caption); }
+.blocks-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) var(--sp-5); }
+.blocks-bar nav { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.blocks-bar label { display: flex; align-items: center; gap: var(--sp-1); }
+.blocks-bar button { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.blocks-sheet { flex: 1; min-height: 0; overflow: auto; background: var(--bg); border-block: 1px solid var(--border); }
+.blocks-sheet > p { padding: var(--sp-4) var(--sp-5); }
+.blocks-sheet svg { display: block; }
+.blocks-sheet svg:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.blocks-sheet text { fill: var(--text); font: var(--fs-caption) var(--font-mono); text-anchor: middle; user-select: none; }
+.block { cursor: pointer; }
+.block rect, .block-pins rect { fill: var(--panel); stroke: var(--border-control); stroke-width: 1.5; }
+.block .block-more { fill: none; stroke-width: 1; }
+.block .block-module, .block .block-mark { fill: var(--muted); }
+.block-missing .block-mark { fill: var(--danger); }
+.block-macro rect { stroke: var(--info); }
+.block-missing rect { stroke: var(--danger); stroke-dasharray: 5 3; }
+.block:hover rect, .block.selected rect { stroke: var(--accent); }
+.block.selected > rect:first-of-type { stroke-width: 2.5; }
+.block:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.block-pins rect { fill: none; stroke-dasharray: 2 3; }
+.block-pins text { fill: var(--muted); }
+.block-wire { color: var(--muted); }
+.block-wire path { fill: none; stroke: currentColor; stroke-width: 1.3; }
+.block-wire.selected { color: var(--accent); }
+.block-wire.selected path { stroke-width: 2.2; }
+.blocks-sheet .block-wire text { text-anchor: start; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.blocks-sheet marker path { fill: var(--muted); stroke: none; }
+.blocks-notes { padding: var(--sp-1) var(--sp-5); color: var(--muted); }
+.blocks-notes p { margin: var(--sp-1) 0; }
+.blocks-notes .blocks-left { color: var(--text); }
+.blocks-said { margin: 0; padding: 0 var(--sp-5) var(--sp-1); }
+.blocks-said:empty { padding: 0; }

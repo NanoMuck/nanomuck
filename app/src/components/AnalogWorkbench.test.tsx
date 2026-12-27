@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AnalogWorkbench, openAnalysisSettings } from "./AnalogWorkbench";
-import type { ProjectInfo } from "../types";
+import { api } from "../api/client";
+import type { PdkNode, ProcessNode, ProjectInfo } from "../types";
 import { unsavedWork } from "../ide/unsaved";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-async function setup() {
+async function setup(more: Partial<NonNullable<ProjectInfo["descriptor"]["analog"]>> = {}) {
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host), apply = vi.fn();
-  const project = { root: "lab", descriptorPath: "lab/design.sbproj", descriptor: { schemaVersion: 1, name: "lab", analog: { engine: "ngspice", netlist: "analog/test.cir", analysis: { type: "ac", source: "VPWM", start: "1", stop: "1meg", points: 40, signals: ["v(out)"] } } } } as ProjectInfo;
+  const project = { root: "lab", descriptorPath: "lab/design.sbproj", descriptor: { schemaVersion: 1, name: "lab", analog: { engine: "ngspice", netlist: "analog/test.cir", analysis: { type: "ac", source: "VPWM", start: "1", stop: "1meg", points: 40, signals: ["v(out)"] }, ...more } } } as ProjectInfo;
   const render = (next: ProjectInfo) => act(async () => root.render(<AnalogWorkbench project={next} busy={false} onApply={apply} onNative={() => {}} />));
   await render(project);
   const field = (name: string) => [...host.querySelectorAll("label")].find(label => label.firstChild?.textContent === name)!.querySelector<HTMLInputElement | HTMLSelectElement>("input,select")!;
@@ -34,6 +35,36 @@ it("blocks empty signals, normalizes spaces and never submits an empty signal na
     await ui.set("Signals (space separated)", "  v(out)   v(PWM)  ");
     await act(async () => ui.save.click());
     expect(ui.apply).toHaveBeenCalledWith(expect.objectContaining({ signals: ["v(out)", "v(PWM)"] }), "tt");
+  } finally { await ui.close(); }
+});
+it("leads to the test in every corner only where somebody takes the way", async () => {
+  const ui = await setup(), wanted = vi.fn();
+  const button = () => [...ui.host.querySelectorAll("button")].find(one => one.textContent === "Test hot, cold, slow, fast…");
+  try {
+    expect(button()).toBeUndefined();
+    const root = createRoot(ui.host.appendChild(document.createElement("div")));
+    await act(async () => root.render(<AnalogWorkbench project={ui.project} busy={false} onApply={ui.apply} onNative={() => {}} onConditions={wanted} />));
+    await act(async () => button()!.click());
+    expect(wanted).toHaveBeenCalledOnce(); expect(ui.apply).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+  } finally { await ui.close(); }
+});
+it("holds the test in every corner back while a setting is typed but not saved", async () => {
+  const ui = await setup(), wanted = vi.fn(), own = ui.host.appendChild(document.createElement("div")), root = createRoot(own);
+  const button = (name: string) => [...own.querySelectorAll("button")].find(one => one.textContent === name)!;
+  const test = () => [button("Test hot, cold, slow, fast…").disabled, button("Test hot, cold, slow, fast…").title.split(" ").slice(0, 4).join(" ")];
+  try {
+    await act(async () => root.render(<AnalogWorkbench project={ui.project} busy={false} onApply={ui.apply} onNative={() => {}} onConditions={wanted} />));
+    expect(test()).toEqual([false, "Runs this circuit with"]);
+    const stop = [...own.querySelectorAll("label")].find(label => label.firstChild?.textContent === "Stop")!.querySelector("input")!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(stop, "2meg"); stop.dispatchEvent(new Event("input", { bubbles: true })); });
+    expect(test()).toEqual([true, "Save these settings first."]);
+    expect(own.querySelector(".aw-status")!.textContent).toBe("Run SPICE and Test hot, cold, slow, fast use the saved settings: save first.");
+    await act(async () => button("Test hot, cold, slow, fast…").click());
+    expect(wanted).not.toHaveBeenCalled();
+    await act(async () => button("Discard changes").click());
+    expect(test()[0]).toBe(false);
+    await act(async () => root.unmount());
   } finally { await ui.close(); }
 });
 it("rejects empty or fractional AC points and missing required analysis fields", async () => {
@@ -199,5 +230,92 @@ it("stays open while a value is typed that is for a moment the saved one, and af
     await ui.set("Start", `${start}0`);
     await act(async () => ui.save.click());
     expect(form.open).toBe(true);
+  } finally { await ui.close(); }
+});
+describe("the mixed corners", () => {
+  const kits = [
+    { id: "sky130A", fastTransistor: { sf: "n", fs: "p" } }, { id: "gf180mcuD", fastTransistor: { sf: "p", fs: "n" } },
+    { id: "ihp-sg13g2" }, // an older service does not say it
+  ] as unknown as ProcessNode[];
+  const opened = async (pdk: string, answer: () => Promise<ProcessNode[]>) => {
+    const asked = vi.spyOn(api, "processNodes").mockImplementation(answer);
+    const ui = await setup({ pdk: pdk as PdkNode, corner: "sf" }), before = asked.mock.calls.length;
+    await act(async () => { openAnalysisSettings(); await new Promise(done => setTimeout(done, 0)); });
+    const words = () => [...(ui.field("PDK corner") as HTMLSelectElement).options].slice(3).map(option => option.textContent);
+    return { ui, asked, before, words, close: async () => { await ui.close(); asked.mockRestore(); } };
+  };
+  it.each([
+    ["sky130A", ["Fast n / slow p (sf)", "Slow n / fast p (fs)"]],
+    ["gf180mcuD", ["Slow n / fast p (sf)", "Fast n / slow p (fs)"]],
+    ["ihp-sg13g2", ["sf", "fs"]],
+    ["a-kit-of-tomorrow", ["sf", "fs"]],
+  ])("in %s they read as its models do", async (pdk, expected) => {
+    const { ui, before, words, close } = await opened(pdk, async () => kits);
+    try {
+      expect(before).toBe(0); // a closed panel does not wake Linux
+      expect(words()).toEqual(expected);
+      expect((ui.field("PDK corner") as HTMLSelectElement).value).toBe("sf");
+    } finally { await close(); }
+  });
+  it("claim nothing while the service has not answered, and ask again when the panel opens again", async () => {
+    let fails = true;
+    const { ui, asked, words, close } = await opened("sky130A", async () => { if (fails) throw new Error("no answer"); return kits; });
+    try {
+      expect(words()).toEqual(["sf", "fs"]);
+      fails = false;
+      const panel = ui.host.querySelector("details")!, wait = () => new Promise(done => setTimeout(done, 0));
+      await act(async () => { panel.open = false; await wait(); });
+      await act(async () => { panel.open = true; await wait(); });
+      expect(words()).toEqual(["Fast n / slow p (sf)", "Slow n / fast p (fs)"]);
+      await act(async () => { panel.open = false; await wait(); });
+      await act(async () => { panel.open = true; await wait(); });
+      expect(asked).toHaveBeenCalledTimes(2); // once known, it stays
+    } finally { await close(); }
+  });
+});
+it("saves the open file before it starts the layout from the drawing", async () => {
+  const ui = await setup();
+  const order: string[] = [];
+  vi.spyOn(api, "canStartLayout").mockResolvedValue({ possible: true, reason: null });
+  vi.spyOn(api, "startLayoutFromDrawing").mockImplementation(async () => { order.push("start"); return { source: "layout/a.mag", placed: 1, missing: [], ideal: [], simulation: [], kept: [] }; });
+  const project = { ...ui.project, descriptor: { ...ui.project.descriptor, layout: { source: "layout/a.mag", cell: "a", pdk: "gf180mcuD", reference: { spice: "a.sch", cell: "a" } } } } as unknown as ProjectInfo;
+  const host = document.body.appendChild(document.createElement("div")), root = createRoot(host);
+  try {
+    await act(async () => root.render(<AnalogWorkbench project={project} busy={false} onApply={() => {}} onNative={() => {}} beforeLayoutStart={async () => { order.push("save"); }} />));
+    await act(async () => [...host.querySelectorAll("button")].find(item => item.textContent === "Start the layout from the drawing")!.click());
+    expect(order).toEqual(["save", "start"]);
+  } finally { await act(async () => root.unmount()); host.remove(); await ui.close(); vi.restoreAllMocks(); }
+});
+
+it("sets the temperature of the circuit in degrees Celsius, and an empty field leaves it to the circuit", async () => {
+  const ui = await setup();
+  try {
+    // The range and what an empty field means stand there whatever is typed: a wrong entry is not an empty field.
+    for (const typed of ["", "25", "-150", "abc", "-", "300"]) { // the last one is most often meant in kelvin
+      await ui.set("Temperature", typed);
+      expect(ui.field("Temperature").closest("label")!.querySelector("small")!.textContent, typed).toBe("-100 to 250; empty: that of the circuit file, or 27");
+    }
+    expect(ui.save.disabled).toBe(true);
+    await ui.set("Temperature", "-40");
+    await ui.set("Analysis", "transient"); // another kind keeps it
+    await act(async () => ui.save.click());
+    const saved = { type: "transient", step: "1u", stop: "10m", signals: ["v(out)"], temperature: -40 };
+    expect(ui.apply).toHaveBeenLastCalledWith(saved, "tt");
+    await ui.render({ ...ui.project, descriptor: { ...ui.project.descriptor, analog: { ...ui.project.descriptor.analog!, analysis: saved as never } } });
+    expect(ui.host.querySelector("summary")!.textContent).toContain(" · -40 °C · plots v(out)");
+    expect(ui.save.disabled).toBe(true); // nothing changed
+    await ui.set("Temperature", "");
+    await act(async () => ui.save.click());
+    expect(JSON.parse(JSON.stringify(ui.apply.mock.lastCall![0]))).toEqual({ type: "transient", step: "1u", stop: "10m", signals: ["v(out)"] });
+  } finally { await ui.close(); }
+});
+
+it("says that Monte Carlo runs with the same settings, where it is set up", async () => {
+  const said = "Monte Carlo uses these settings too: every sample runs this analysis up to this stop.";
+  const ui = await setup();
+  try {
+    expect(ui.host.textContent).not.toContain("Monte Carlo");
+    await ui.render({ ...ui.project, descriptor: { ...ui.project.descriptor, monteCarlo: { samples: 20, seed: 1, measurements: [] } } } as unknown as ProjectInfo);
+    expect(ui.host.textContent).toContain(said);
   } finally { await ui.close(); }
 });

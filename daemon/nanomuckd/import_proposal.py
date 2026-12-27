@@ -30,6 +30,7 @@ from nanomuckd.design_hierarchy import TEST_NAME, Module, parse, strip_comments
 from nanomuckd.hdl import HDL_FILES, INCLUDE
 from nanomuckd.interop import from_project_folder, place_of_include
 from nanomuckd.projects import ProjectError
+from nanomuckd.start_checks import above, near
 
 MOST_NAMES, MOST_HDL, MOST_BYTES, SECONDS, MOST_TOPS = 2000, 300, 1_000_000, 5.0, 8
 TEST_FOLDER = re.compile(r"(?:^|/)(?:tbs?|tests?|testbench(?:es)?|bench(?:es)?|sim)/", re.I)
@@ -347,7 +348,17 @@ def proposal(folder: Folder, top: Module, benches: list[Module],
     missing = list(dict.fromkeys(one.module for module in read for one in module.instances
                                  if one.module not in known))
     if missing:
-        notes.append(f"No file that was read has the module {', '.join(missing[:4])}.")
+        # The first one with a similar name in the folder says how it is written there. A test, or a
+        # module that needs the missing one, cannot stand in its place.
+        modules = {module.name: module for source in folder.sources.values()
+                   for module in source.modules}
+        meant = next(((name, found) for name in missing if (found := near(name, {
+            one for one, module in modules.items() if module.ports} - above(modules, {
+                module.name for module in read
+                if any(one.module == name for one in module.instances)})))), None)
+        notes.append(f"No file that was read has the module {', '.join(missing[:4])}." + (
+            f" Did you mean {meant[1]}{f' for {meant[0]}' * (len(missing) > 1)}?"
+            if meant else ""))
     inputs = {port.name for port in top.ports if port.direction == "input"}
     fits = [clock for clock in timing if clock[0] in inputs]
     if len(fits) > 1:

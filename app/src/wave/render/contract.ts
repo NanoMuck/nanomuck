@@ -201,11 +201,15 @@ export interface BusRowDraw extends RowBase {
   many: DensityBlock[];
 }
 
+export interface UnknownSpan { x0: number; x1: number; z: boolean }
+
 export interface RealRowDraw extends RowBase {
   type: "real";
   /** Polyline of [x, y] in CSS px, y already inside the row. A NaN y (a nan or inf value) lifts the pen: no line to or from it. */
   points: number[];
   labels: { x: number; text: string }[];
+  /** A bus drawn as a curve: where its value is x or z. */
+  unknown?: UnknownSpan[];
 }
 
 export interface EventRowDraw extends RowBase {

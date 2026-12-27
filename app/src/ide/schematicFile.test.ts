@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { edited, onlyShown, partTo, propertyTo, readSheet, wireTo, withEntries } from "./schematicFile";
+import { edited, onlyShown, partTo, propertyOut, propertyTo, readSheet, wireTo, withEntries } from "./schematicFile";
+import type { PdkNode } from "../types";
 
 // @ts-ignore Node built-ins have no types here.
 const { readFileSync, readdirSync } = await import("node:fs");
@@ -87,12 +88,42 @@ describe("an Xschem file", () => {
   });
 });
 
+it("keeps a value whose name every object has already", () => {
+  const [part] = readSheet("C {devices/res.sym} 0 0 0 0 {name=R1 constructor=2k toString=3 __proto__=4 constructor=9}\n").components;
+  expect(Object.entries(part!.properties)).toEqual([["name", "R1"], ["constructor", "2k"], ["toString", "3"], ["__proto__", "4"]]);
+});
+
+describe("a property that goes", () => {
+  it("takes the space before it with it and leaves every other letter", () => {
+    const line = String.raw`C {nfet_01v8.sym} 0 0 0 0 {name=M1 note="a\{b" ad=0.29` + "\npd=2.58 nf=1}\n", part = readSheet(line).components[0];
+    expect(edited(line, [...propertyOut(part, "pd"), ...propertyOut(part, "ad"), propertyTo(part, "nf", "2")])).toBe(String.raw`C {nfet_01v8.sym} 0 0 0 0 {name=M1 note="a\{b" nf=2}` + "\n");
+    expect(edited(line, propertyOut(part, "name"))).toContain(String.raw`{ note="a\{b"`);
+    expect(propertyOut(part, "as")).toEqual([]);
+  });
+});
+
 describe("a sheet is only shown", () => {
-  const why = (text: string) => onlyShown(readSheet(text));
+  const why = (text: string, pdk?: PdkNode) => onlyShown(readSheet(text), pdk);
+  it("not for the usual transistors of the project's process", () => {
+    const n = "C {sky130_fd_pr/nfet_01v8.sym} 0 0 0 1 {name=M1}\n";
+    expect(why(n, "sky130A")).toBeNull();
+    expect(why(`${n}C {sky130_fd_pr/nfet_01v8_lvt.sym} 0 0 0 0 {name=M2}\n`, "sky130A")).toContain("change: nfet_01v8_lvt. ");
+    expect(why(n.replace("0 1 {", "1 0 {"), "sky130A")).toContain("change: nfet_01v8 (turned). ");
+  });
+  it("and names the process when nothing but the choice of it is missing", () => {
+    const n = "C {sky130_fd_pr/nfet_01v8.sym} 0 0 0 1 {name=M1}\nC {res.sym} 0 0 0 0 {name=R1}\n", g = "C {symbols/pfet_03v3.sym} 0 0 0 0 {name=M2}\n";
+    expect(why(n)).toBe("This sheet has transistors of SKY130A. To change them here, choose this process in Project settings, Analog simulation.");
+    expect(why(g)).toContain("transistors of GF180MCU. To change them here");
+    expect(why(n, "gf180mcuD")).toBe("This sheet has transistors of SKY130A, but the project uses GF180MCU. To change the sheet here, both must be the same: the process stands in Project settings, Analog simulation.");
+    expect(why(n, "ihp-sg13g2")).toContain("of SKY130A, but the project uses IHP SG13G2.");
+    // Another process alone would not help here: a part that is turned or of another kind, or transistors of two processes.
+    for (const pdk of [undefined, "gf180mcuD"] as const) for (const more of ["C {sky130_fd_pr/nfet_01v8.sym} 0 0 1 0 {name=M3}\n", "C {sky130_fd_pr/nfet_01v8_lvt.sym} 0 0 0 0 {name=M3}\n", "C {mine/part.sym} 0 0 0 0 {name=X1}\n", g]) expect(why(n + more, pdk)).toContain("parts that only Xschem can draw and change: nfet_01v8");
+    expect(why(`${n}*\n`)).toContain("Line 3 of this file");
+  });
   it("when it has a part whose pins nobody knows here, or a line that is no Xschem", () => {
     expect(why(SPREAD)).toBeNull();
     expect(why("")).toBeNull();
-    expect(why("C {sky130_fd_pr/nfet_01v8.sym} 0 0 0 0 {name=M1}\nC {sky130_fd_pr/pfet_01v8.sym} 0 0 0 0 {name=M2}\nC {sky130_fd_pr/nfet_01v8.sym} 0 0 0 0 {name=M3}\n")).toContain("change: nfet_01v8 and pfet_01v8. ");
+    expect(why("C {sky130_fd_pr/nfet_01v8.sym} 0 0 0 0 {name=M1}\nC {sky130_fd_pr/pfet_01v8.sym} 0 0 0 0 {name=M2}\nC {sky130_fd_pr/nfet_01v8.sym} 0 0 0 0 {name=M3}\n")).toContain("transistors of SKY130A. ");
     expect(why("C {mine/res.sym} 0 0 0 0 {name=R1}\n")).toContain("change: res. "); // a symbol of the project can have other pins
     expect(why("v {}\nEESchema Schematic File Version 4\n")).toContain("Line 2 ");
     expect(why("C {res.sym} 0 0 0 0 {name=R1\n")).toContain("Line 1 "); // the brace is never closed

@@ -20,6 +20,7 @@
 .aw-bad { color: var(--danger); font-size: var(--fs-caption); }
 .aw-warn { color: var(--warn); font-size: var(--fs-caption); }
 .aw-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+.workspace > .aw-actions { margin: 0; padding: var(--sp-1) var(--sp-2); }
 .aw-status { color: var(--muted); font-size: var(--fs-caption); }
 .analog-workbench .aw-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -37,6 +38,7 @@
 @media (prefers-reduced-motion: reduce) { .ro-dot.checking { animation: none; } }
 .ro-run { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-box); background: var(--panel); }
 .ro-run-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.ro-run-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ro-run-head small, .ro-muted { color: var(--muted); font-size: var(--fs-caption); }
 .ro-stale { padding: 1px var(--sp-2); border-radius: var(--r-box); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-caption); }
 .ro-outputs { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
@@ -47,7 +49,7 @@
 .ro-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
 .ro-panel .ro-body button { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--fs-caption); line-height: 1.3; cursor: pointer; }
 .ro-panel .ro-body button.ro-primary { border-color: var(--accent); color: var(--accent); }
-.ro-panel .ro-body button:disabled { opacity: 0.55; cursor: not-allowed; }
+.ro-panel .ro-body button:is(:disabled, [aria-disabled="true"]) { opacity: 0.55; cursor: not-allowed; }
 .ro-panel .ro-body button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ro-run-head .job-status { font-size: var(--fs-caption); padding: 1px var(--sp-2); }
 .ro-tool strong { font-size: var(--fs-body); }

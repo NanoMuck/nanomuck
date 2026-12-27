@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 from nanomuckd import pdks
 from nanomuckd.adapters import LayoutVerificationAdapter, RcTransientAdapter
+from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.design_suite import MANIFEST, DesignSuite, binding_path
 from nanomuckd.models import RuntimeStatus, ToolLaunchRequest
 from nanomuckd.projects import ProjectError, ProjectService
@@ -240,16 +241,19 @@ async def test_what_a_project_asks_for_in_design_suite_counts(tmp_path: Path) ->
         with suite_scope(project):
             magic = await pdks.magic_for(GF180, runtime)
         assert (magic.newer, magic.warning) == (newer, warning), tools
-    # Asked for by its number, and switched off: seen in the check itself.
-    for tools, status, words in (({"magic": {"version": "8.3.660"}}, "succeeded", ""),
-                                 ({"magic": {"enabled": False}}, "failed", "missing: Magic")):
-        manifest.write_text(json.dumps({"tools": tools}), encoding="utf-8")
-        with suite_scope(project):
-            layouts, job = await run(LayoutVerificationAdapter, runtime, projects, project)
-            assert job.status == status and words in (job.error or ""), (tools, job.error)
-            if status == "succeeded":
-                _, wires = await run(RcTransientAdapter, runtime, projects, project, layouts)
-                assert wires.toolVersions["rc-transient"].startswith("8.3.660, "), wires.error
+    # Asked for by its number: seen in the check itself. Switched off: said before a run exists.
+    manifest.write_text(json.dumps({"tools": {"magic": {"version": "8.3.660"}}}), encoding="utf-8")
+    with suite_scope(project):
+        layouts, job = await run(LayoutVerificationAdapter, runtime, projects, project)
+        assert job.status == "succeeded", job.error
+        _, wires = await run(RcTransientAdapter, runtime, projects, project, layouts)
+        assert wires.toolVersions["rc-transient"].startswith("8.3.660, "), wires.error
+    manifest.write_text(json.dumps({"tools": {"magic": {"enabled": False}}}), encoding="utf-8")
+    runs = Path(project.root, ".wafersmith", "runs")
+    before = sorted(runs.iterdir())
+    with suite_scope(project), pytest.raises(SimulationFailed, match="Magic is switched off"):
+        await run(LayoutVerificationAdapter, runtime, projects, project)
+    assert sorted(runs.iterdir()) == before
     manifest.unlink()
     path = binding_path(project.root)
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -33,20 +33,42 @@ When a source file or a setting changed since a run, a line says that some resul
 
 ## Typical repairs
 
-- **A signal edge is too slow (transition).** Many pins are often a few wires: the finding names them, and **Show the wires** lists each one with its driving
-  cell, the number of its inputs and the corner. When the repair after routing (`RUN_POST_GRT_DESIGN_REPAIR`) was off, switch it on first. When it was on, the
-  finding says that it did not solve it. When the finding has **Allow more inputs**, press that first
-  ([why](../characterization-and-signoff.md#amplifiers-on-the-slowest-path)) and build again. A wire that is still far over its limit then needs fewer inputs:
-  split the signal in the source, or put a register in between and work it out one clock step earlier. A plain second copy of a register does not help, because the synthesis joins registers that are equal. A slower clock does not help either.
+- **A signal edge is too slow (transition).** See [Slow wires](#slow-wires) below.
 - **Too much load (capacitance).** Look at the clock tree, the length of the wire and the limit of the cell library.
-- **Repair settings with a large value.** `DESIGN_REPAIR_MAX_SLEW_PCT` and `DESIGN_REPAIR_MAX_CAP_PCT` say how far beyond the limit the first repair
-  goes; LibreLane takes 20. With 50 this step used 16 GB of memory on a chip with 73,635 nets and had not ended after 11 minutes. Go up in small steps.
-  `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` and `GRT_DESIGN_REPAIR_MAX_CAP_PCT` are the same for the repair after routing; LibreLane takes 10. A larger margin is a try and no cure.
+- **Repair settings with a large value.** `DESIGN_REPAIR_MAX_SLEW_PCT` and `DESIGN_REPAIR_MAX_CAP_PCT` say how far below the limit the first repair
+  aims; LibreLane takes 20. With 50 this step used 16 GB of memory on a chip with 73,635 nets and had not ended after 11 minutes. Go up in small steps.
+  `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` and `GRT_DESIGN_REPAIR_MAX_CAP_PCT` are the same for the repair after routing; LibreLane takes 10. These two are the margins that a finding speaks of.
 - **Clock or reset findings.** Look at the real synchronizer and at how the reset is released. A check of the structure alone does not prove a clock crossing.
   A memory that is written with one clock and read with another needs a FIFO, or it stands still while it is read.
 - **A memory block does not fit.** Compare the slot of the target with the full size of the block. A finding from an older, smaller slot may be gone.
 
 Do not loosen a limit to make a warning disappear. A good setup time does not clear an electrical finding.
+
+## Slow wires
+
+Many pins with too slow an edge are often a few wires. The finding names the worst one, and **Show the wires** lists each one with its driving cell, the number
+of its inputs and the corner. When the limit of the build is stricter than that of the cell library, the finding says both. On SKY130 LibreLane allows 0.75 ns,
+and the library itself allows 1.5 ns: a wire that is over the second one too is worse than one that is only over the first.
+
+The finding offers what fits this build, in this order. Change one thing, then build again.
+
+1. **Allow more inputs**, or **Open the timing file** when the number stands there. LibreLane lets one signal drive at most 10 inputs and puts gates into a signal
+   with more. They are often weak ones, and then they are the slow part themselves. The finding says how many of the slow wires are driven by such gates. In one
+   small SKY130 chip 22 pins were too slow, with the repair and without it. With 16 inputs in place of 10 there were none, and 20 gave the same result. The
+   finding offers 16 first, then 20, then 40; from 16 you can also go to 40 at once. When the slowest path is late because of such gates, it offers 40 at once.
+   In three larger chips 40 left less than half of the slow pins.
+   [More about this limit](../characterization-and-signoff.md#amplifiers-on-the-slowest-path).
+2. **Open repair switch.** This is the repair for slow wires after routing (`RUN_POST_GRT_DESIGN_REPAIR`). When it was on in the build, the finding says that it did not solve it.
+3. **Fewer inputs for the worst wire.** Split the signal in the source, or put a register in between and work it out one clock step earlier. A plain second copy of
+   a register does not help, because the synthesis joins registers that are equal.
+4. **Try a repair margin of 20**, then 30, then 40. The finding never offers a number that a build of this chip already had. A larger margin can help or harm. One
+   chip had 43 slow pins with the usual margin of 10 and none with 40. In another one 76 wires were slow in place of 73, and the worst edge went from 1.29 to 1.83 ns.
+   After the next build the page with the wires says *The repair helped*, *changed little* or *made it worse*. When one thing got better and another one worse,
+   or when you made the margin smaller, it says only what changed, beginning with *Since the build before*. When no load was too big before and one is now, the page
+   always says so, also when it is only just over its limit, and then it never says that the repair helped. The same holds for the edges, for a slowest path that was in time
+   before and is too late now, and for every other check that passed before and does not now. Keep the number of the better build.
+
+A slower clock does not repair a slow edge.
 
 ## Names of runs
 

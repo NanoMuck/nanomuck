@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import errno
+import json
 import os
 import re
 import shutil
+from importlib import import_module
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,129 @@ def test_too_long_windows_project_path_is_refused_clearly(tmp_path: Path, monkey
     assert list(deep.iterdir()) == []
     project = ProjectService().create(str(tmp_path), "short", "microfabrication-process")
     assert Path(project.descriptorPath).is_file()
+
+
+# ------------------------------------------------------------------------- the tests of a project
+
+MORE = [{"name": "Reset", "top": "reset_tb", "files": ["tb/reset_tb.sv"]},
+        {"name": "Überlauf in Icarus", "top": "overflow_tb", "engine": "icarus"}]
+
+
+def saved_with(project, **simulation) -> dict:
+    """The project file as a person writes it by hand, and as the service reads it."""
+    descriptor = json.loads(Path(project.descriptorPath).read_text(encoding="utf-8"))
+    descriptor["simulation"] |= simulation
+    Path(project.descriptorPath).write_text(json.dumps(descriptor), encoding="utf-8")
+    return ProjectService().open(project.descriptorPath).descriptor["simulation"]
+
+
+def test_a_project_names_several_tests(tmp_path: Path) -> None:
+    project = ProjectService().create(str(tmp_path), "Several", "counter")
+    first = {"name": "Counts up", "files": ["tb/counter_tb.sv"]}
+    seen = saved_with(project, **first, moreTests=MORE)
+    assert (seen["name"], seen["files"], seen["moreTests"]) == (*first.values(), MORE)
+    held = ProjectService().open(project.descriptorPath)
+    fewer = json.loads(json.dumps(held.descriptor))
+    del fewer["simulation"]["moreTests"][1]
+    ProjectService().save_settings(project.descriptorPath, held.descriptor, fewer)
+    assert saved_with(project)["moreTests"] == MORE[:1]
+    assert saved_with(project, engine="icarus")["engine"] == "icarus"
+
+
+def test_two_tests_need_two_names(tmp_path: Path) -> None:
+    for first, more in (({"name": "Reset"}, MORE), ({}, [*MORE, MORE[0] | {"name": "RESET"}]),
+                        ({}, [{"name": "Counter_TB", "top": "a"}])):
+        project = ProjectService().create(str(tmp_path), f"With {more[-1]['name']}", "counter")
+        with pytest.raises(ProjectError, match="Give each test a name of its own"):
+            saved_with(project, **first, moreTests=more)
+
+
+@pytest.mark.parametrize(("wrong", "sentence"), [
+    ({"name": ""}, "simulation.name: It is empty."),
+    ({"name": "n" * 61}, "simulation.name: It is too long. It can have 60 characters."),
+    ({"name": " Reset"}, 'simulation.name: " Reset" is not in the accepted form. An example of '
+                         "this form: Random steps"),
+    ({"name": "Reset "}, '"Reset " is not in the accepted form'),
+    ({"name": "two\nlines"}, "is not in the accepted form"),
+    ({"name": "Reset\n"}, "is not in the accepted form"),
+    ({"files": ["../other/tb.sv"]}, 'simulation.files.0: "../other/tb.sv" is not a place inside'),
+    ({"files": ["tb/./a.sv", "tb/a.sv", "."]}, "Path must be a non-empty project-relative path"),
+    ({"moreTests": []}, "simulation.moreTests: It needs at least 1 entry."),
+    ({"moreTests": [{"name": f"T{n}", "top": "a"} for n in range(64)]},
+     "simulation.moreTests: It has too many entries. It can have 63."),
+    ({"moreTests": [{"top": "a"}]}, "simulation.moreTests.0: 'name' is a required property"),
+    ({"moreTests": [{"name": "Reset"}]},
+     "simulation.moreTests.0 (Reset): 'top' is a required property"),
+    ({"moreTests": [MORE[0] | {"trace": True}]}, "simulation.moreTests.0 (Reset): \"trace\" is not "
+     'known here. Known here: "name", "top", "files", "engine", "plusargs" and "seed".'),
+    ({"plusargs": []}, "simulation.plusargs: It needs at least 1 entry."),
+    ({"plusargs": [f"+A{n}" for n in range(33)]},
+     "simulation.plusargs: It has too many entries. It can have 32."),
+    ({"plusargs": ["+" + "A" * 200]},
+     "simulation.plusargs.0: It is too long. It can have 200 characters."),
+    ({"plusargs": ["LEN=20"]}, 'simulation.plusargs.0: "LEN=20" is not in the accepted form. An '
+                               "example of this form: +LEN=20"),
+    ({"plusargs": ["+LEN=20\n"]}, "is not in the accepted form"),
+    ({"plusargs": ["+LEN=two words"]}, "is not in the accepted form"),
+    ({"seed": 0}, "simulation.seed: It must be at least 1."),
+    ({"seed": 2147483648}, "simulation.seed: It must be at most 2147483647."),
+    ({"seed": "each"}, 'simulation.seed: "each" is not in the accepted form. An example of this '
+                       "form: new"),
+    ({"seed": "new\n"}, "simulation.seed: It is too long. It can have 3 characters."),
+    ({"seed": 1.5}, "simulation.seed: It must be"),
+    ({"moreTests": [MORE[0] | {"seed": 0}]},
+     "simulation.moreTests.0 (Reset).seed: It must be at least 1."),
+    ({"moreTests": [MORE[0] | {"engine": "vcs"}]},
+     'simulation.moreTests.0 (Reset).engine: "vcs" is not possible here. Use one of these: '
+     "verilator, icarus."),
+    ({"moreTests": [MORE[0] | {"files": ["C:/other/tb.sv"]}]},
+     'simulation.moreTests.0 (Reset).files.0: "C:/other/tb.sv" is not a place inside'),
+    ({"moreTests": [MORE[0] | {"files": ["."]}]},
+     "Path must be a non-empty project-relative path"),
+])
+def test_what_a_test_cannot_have_is_named_with_its_place(tmp_path: Path, wrong, sentence) -> None:
+    project = ProjectService().create(str(tmp_path), "Several", "counter")
+    with pytest.raises(ProjectError) as refused:
+        saved_with(project, **wrong)
+    assert sentence in str(refused.value)
+
+
+def test_a_test_has_options_and_a_number(tmp_path: Path) -> None:
+    project = ProjectService().create(str(tmp_path), "Numbers", "counter")
+    asked = {"plusargs": ["+LEN=20", "+FILE=data/a-b_c.mem", "+T=1:2,3@4", "+FAST"], "seed": 48213}
+    seen = saved_with(project, **asked, moreTests=[MORE[0] | asked | {"seed": "new"}])
+    assert {key: seen[key] for key in asked} == asked
+    assert seen["moreTests"] == [MORE[0] | asked | {"seed": "new"}]
+
+
+def test_an_option_for_the_simulator_itself_is_refused(tmp_path: Path) -> None:
+    """+verilator+... changes how the simulator works: with this one a test could never fail."""
+    project = ProjectService().create(str(tmp_path), "Options", "counter")
+    for wrong in ("+verilator+error+limit+0", "+verilator+seed+5"):
+        with pytest.raises(ProjectError, match="is not in the accepted form"):
+            saved_with(project, plusargs=[wrong])
+
+
+def test_a_number_and_the_option_seed_are_refused(tmp_path: Path) -> None:
+    project = ProjectService().create(str(tmp_path), "Both", "counter")
+    with pytest.raises(ProjectError, match='The test "counter_tb" has a random number and the '
+                                           r"option \+seed\. Use one of them\."):
+        saved_with(project, plusargs=["+seed=5"], seed=7)
+
+
+def test_a_project_with_one_test_has_no_new_key(tmp_path: Path) -> None:
+    """Old versions refuse a file with a key they do not know: they still open every such project,
+    also after its settings were saved again."""
+    for number, path in enumerate(sorted((Path(__file__).parents[2] / "examples").rglob(
+            "*.sbproj"))):
+        descriptor = json.loads(path.read_text(encoding="utf-8"))
+        assert set(descriptor.get("simulation", {})) <= {"engine", "top", "trace", "traceDepth"}
+        assert descriptor.get("simulation", {}).get("engine", "verilator") == "verilator", number
+    project = ProjectService().create(str(tmp_path), "One", "counter")
+    held = ProjectService().open(project.descriptorPath)
+    ProjectService().save_settings(project.descriptorPath, held.descriptor,
+                                   held.descriptor | {"description": "changed"})
+    assert set(saved_with(project)) <= {"engine", "top", "trace", "traceDepth"}
 
 
 # ------------------------------------------------------------------------- the files of a project
@@ -105,6 +230,92 @@ def test_a_name_that_windows_cannot_use_is_refused_as_project_name(
     assert answer.status_code == 422
     assert said in answer.json()["detail"][0]["msg"]
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("ending", [".nanomuck", ".sbproj"])
+def test_a_project_is_not_made_inside_another_one(tmp_path: Path, monkeypatch, ending: str) -> None:
+    """Its files would belong to both, and the way out is named: the folder beside the other one."""
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    chips = tmp_path / "chips"
+    outer, deep = chips / "Counter one", chips / "Counter one" / "rtl" / "old"
+    deep.mkdir(parents=True)
+    (outer / f"Counter one{ending}").write_text("{}", encoding="utf-8")
+    (outer / "A copy.nanomuck").write_text(json.dumps({"design": {"sources": ["rtl/a.v"]}}))
+    (outer / "rtl" / "a.v").write_text("", encoding="utf-8")
+    before = sorted(tmp_path.rglob("*"))
+    for parent in (outer, deep):
+        answer = create(str(parent))
+        assert plain(answer) == (
+            f"{parent} belongs to the project Counter one. Its project file is "
+            f"{outer / f'Counter one{ending}'}. A project cannot stand inside another one. "
+            f"Choose {chips}, or another folder outside this project. If the file lies there by "
+            "mistake, move it to another folder and try again.")
+        checked = TestClient(app).post(f"{PROJECTS}/check", json={
+            "parentPath": str(parent), "name": "Counter Lab", "template": "empty"})
+        assert (checked.status_code, checked.json()) == (400, answer.json())
+    assert sorted(tmp_path.rglob("*")) == before
+    assert create(str(chips)).status_code == 201
+
+
+def test_a_project_file_that_lies_in_the_home_folder_blocks_nothing_below_it(
+        tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "ada"
+    (home / "chips").mkdir(parents=True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    for folder in (tmp_path, home):
+        (folder / "copy.nanomuck").write_text("{}", encoding="utf-8")
+    assert create(str(home / "chips")).status_code == 201
+    assert create(str(home / "NanoMuck")).status_code == 201
+
+
+FRIEND = json.dumps({"schemaVersion": 1, "name": "PWM", "design": {
+    "top": "pwm", "sources": ["src/pwm.v", "../elsewhere/real.v"], "testbenches": []}})
+
+
+@pytest.mark.parametrize("text", ["{}", FRIEND, "[1]", "{ not json", "\udcff"],
+                         ids=["no settings", "from a friend", "a list", "broken", "no text"])
+def test_a_loose_project_file_makes_no_project_of_the_folder_it_lies_in(
+        tmp_path: Path, monkeypatch, text: str) -> None:
+    """Somebody sent it, or it is a copy: nothing that it names is there."""
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "real.v").write_text("", encoding="utf-8")
+    for folder in (tmp_path / "NanoMuck", tmp_path / "chips"):
+        folder.mkdir()
+        assert create(str(folder), "First").status_code == 201
+        loose = folder / "from a friend.nanomuck"
+        loose.write_bytes(text.encode("utf-8", "surrogateescape"))
+        assert create(str(folder), "Second").status_code == 201
+        (folder / "empty folder").mkdir()
+        assert create(str(folder / "empty folder"), "Third").status_code == 201
+
+
+@pytest.mark.parametrize("template", ["counter", "nanowire-sensor"])
+def test_a_project_whose_folder_got_another_name_is_still_one(
+        tmp_path: Path, template: str) -> None:
+    """What its file names lies there, or the files of the MNT workbench do."""
+    made = ProjectService().create(str(tmp_path), "Counter one", template)
+    (tmp_path / "Counter one").rename(tmp_path / "Copy of it")
+    file = tmp_path / "Copy of it" / Path(made.descriptorPath).name
+    if template == "counter":  # nothing says to which of two files the folder mnt belongs
+        (file.parent / "a loose one.nanomuck").write_text(FRIEND, encoding="utf-8")
+    said = plain(create(str(file.parent), "Second"))
+    assert f"{file.parent} belongs to the project Counter one. Its project file is {file}." in said
+    assert f"Choose {tmp_path}, or another folder outside this project." in said
+
+
+def test_an_empty_project_is_one_too(tmp_path: Path) -> None:
+    ProjectService().create(str(tmp_path), "Nothing yet", "empty")
+    assert "belongs to the project Nothing yet." in plain(create(str(tmp_path / "Nothing yet")))
+
+
+def test_a_project_file_that_lies_on_the_drive_itself_blocks_nothing_below_it(
+        tmp_path: Path, monkeypatch) -> None:
+    places, drive = import_module("nanomuckd.projects.parent_folder"), Path(tmp_path.anchor)
+    monkeypatch.setattr(places, "project_files", lambda folder: (
+        [folder / "copy.nanomuck"] if folder == drive else []))
+    for parent in (tmp_path, drive):
+        places.refuse_inside_project(parent, Path("Q:/ada/NanoMuck"))
 
 
 @pytest.mark.parametrize("person", ["ada", "O'Brien", "Jürgen"])

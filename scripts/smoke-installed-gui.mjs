@@ -233,8 +233,10 @@ async function firstScreen(prefix) {
     await checks.waitFor({ state: "visible", timeout: 90_000 });
     result.texts.pcChecks = squash(await checks.innerText());
     result.texts.pcCheckSummary = squash(await panel.locator(".rd-pre-summary").innerText().catch(() => ""));
-    const labels = ["Windows version", "Windows Subsystem for Linux", "Virtualization", "Where the Linux disk goes", "Free disk space", "Memory", "Network proxy"];
-    check(`${prefix}pc-check`, "the PC check reads seven facts, each with a next step", labels.every(label => result.texts.pcChecks.includes(label)) && await checks.locator(".rd-next").count() === 7, result.texts.pcChecks.slice(0, 700));
+    const labels = ["Windows version", "Windows Subsystem for Linux", "Virtualization", "Where the Linux disk goes", "Memory", "Network proxy"];
+    // The free space has one line, or one for each drive that setup writes to.
+    const space = /Free disk space|\(the Linux disk\)|and the Linux disk\)/;
+    check(`${prefix}pc-check`, "the PC check reads its facts, each with a next step", labels.every(label => result.texts.pcChecks.includes(label)) && space.test(result.texts.pcChecks) && await checks.locator(".rd-next").count() >= 7, result.texts.pcChecks.slice(0, 700));
     note(`${prefix}pc-check-summary`, "the PC check's summary line", result.texts.pcCheckSummary);
     await shot(page, `${prefix}04b-pc-check.png`);
     if (options.reviewPlan) {

@@ -807,7 +807,7 @@ describe("the Runtime Setup panel", () => {
     await show(panel(record({ status: "ready", progress: 1 }), { onVerify: vi.fn(), toolchain: toolchain(["cace", "xschem"]) }));
     expect(headline()).toBe("ready, but 2 of 10 tools did not answer");
     await show(panel(record({ status: "failed", progress: 0, error: "x" }), { onVerify: vi.fn() }));
-    expect(headline()).toBe("failed");
+    expect(headline()).toBe("stopped");
     expect(button("Resume setup", container.querySelector<HTMLElement>(".ui-modal")!)).toBeTruthy();
     await show(panel(record({ distributionInstalled: false, wslInstalled: false, detail: "Choose where NanoMuck should store its WSL2 virtual disk." }), { onVerify: vi.fn() }));
     expect(headline()).toBe("not started");

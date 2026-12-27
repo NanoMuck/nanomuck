@@ -6,6 +6,8 @@ export const USED_FOR: Record<string, string> = {
   "design.testbenches[]": "the testbench of the simulation",
   "design.dependencies[]": "a file that the design needs",
   "design.includeDirs[]": "the folder with the header files",
+  "simulation.files[]": "a file of the first test",
+  "simulation.moreTests[].files[]": "a file of one of the other tests",
   "blocks.*.sources[]": "a part of a finished block",
   "asic.sdc": "the clock and timing rules of the chip build",
   "digitalVerification.formal.sources[]": "a part of the formal check",
@@ -45,6 +47,12 @@ const isObject = (value: Json): value is Record<string, Json> => typeof value ==
 const same = (a: Json, b: Json) => JSON.stringify(a) === JSON.stringify(b);
 const texts = (value: Json): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
 
+/** The entries of a list whose entries have names, for example the tests of a project; null for another list. */
+function byName(value: Json): Map<string, Record<string, Json>> | null {
+  if (!Array.isArray(value) || !value.every(item => isObject(item) && typeof item.name === "string")) return null;
+  return new Map(value.map(item => [item.name as string, item]));
+}
+
 function merge(now: Json, before: Json, after: Json): Json {
   if (same(before, after)) return now;
   if (texts(before) && texts(after) && texts(now)) {
@@ -58,6 +66,8 @@ function merge(now: Json, before: Json, after: Json): Json {
     }
     return next;
   }
+  const [present, had, left] = [now, before, after].map(byName);
+  if (present && had && left) return [...present].map(([name, item]) => had.has(name) && left.has(name) ? merge(item, had.get(name), left.get(name)) : item);
   return now;
 }
 

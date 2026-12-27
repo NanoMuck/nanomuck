@@ -38,6 +38,8 @@ FIELDS = {
     "design.sources[]": "design source",
     "design.testbenches[]": "testbench",
     "design.dependencies[]": "file the design depends on",
+    "simulation.files[]": "file of the first test",
+    "simulation.moreTests[].files[]": "file of a further test",
     "blocks.*.sources[]": "source of a hardened block",
     "asic.sdc": "timing constraints",
     "digitalVerification.formal.sources[]": "formal check",
@@ -47,7 +49,7 @@ FIELDS = {
     "analog.schematic": "schematic",
     "analog.netlist": "SPICE netlist",
     "layout.source": "layout",
-    "layout.reference.spice": "reference netlist of the layout check",
+    "layout.reference.spice": "reference circuit of the layout check",
     "layout.postLayout.bench": "post-layout bench",
     "characterization.datasheet": "characterization datasheet",
     "microfabrication.profile": "process profile",
@@ -81,6 +83,9 @@ KIT_LIBRARIES = ("sky130_fd_sc_", "sky130_fd_io__", "sky130_ef_io__", "gf180mcu_
 IN_HDL = re.compile(r'"([^"\n]+)"')
 IN_SPICE = re.compile(
     r"^[ \t]*\.(?:include|incl|inc|lib)[ \t]+(?:\"([^\"\n]+)\"|'([^'\n]+)'|(\S+))", re.I | re.M)
+# On a sheet it can also stand behind value=" on the same line, with a quote behind the name.
+IN_DRAWING = re.compile(r"(?:^|=\")[ \t]*\.(?:include|incl|inc|lib)[ \t]+"
+                        r"(?:\\*\"([^\"\\\n]+)|'([^'\n]+)'|([^\s\"}]+))", re.I | re.M)
 IN_XSCHEM = re.compile(r"^C \{([^{}\n]+)\}|\bschematic=([^\s{}\"']+)", re.M)
 NAMES_INSIDE = {
     **dict.fromkeys((".v", ".sv", ".vh", ".svh"), IN_HDL),
@@ -254,26 +259,44 @@ def spice_includes(project: ProjectInfo, places_of: tuple[str, ...] = SPICE_FILE
     return found
 
 
-def schematic_parts(project: ProjectInfo) -> set[str]:
+def schematic_parts(project: ProjectInfo, place: str = "analog.schematic",
+                    later: set[str] | None = None) -> set[str]:
     """The symbols, lower schematics and SPICE files that the project's schematic uses, also
-    through each other."""
+    through each other. ``place``: where the descriptor names the schematic; a netlist there has
+    no such parts. ``later`` gets those that only IN_DRAWING finds, and the answer is without them:
+    a record of an earlier version does not name them (freshness.Fingerprint)."""
     found: set[str] = set()
-    pending = [file for name in named(project.descriptor, "analog.schematic")
-               if (file := existing(project, name)) and inside(project, file)]
-    while pending:
-        path = Path(project.root) / pending.pop()
-        text = read_source_text(path)
-        names = [next(filter(None, match.groups()))
-                 for pattern in (IN_XSCHEM, IN_SPICE) for match in pattern.finditer(text)]
-        if path.suffix == ".sym":
-            names.append(f"{path.stem}.sch")
+    pending = [file for name in named(project.descriptor, place) if name.lower().endswith(".sch")
+               and (file := existing(project, name)) and inside(project, file)]
+    behind: list[tuple[Path, str]] = []
+    known: set[str] | None = None
+
+    def names_in(text: str, *patterns: re.Pattern[str]) -> list[str]:
+        return [next(filter(None, match.groups()))
+                for pattern in patterns for match in pattern.finditer(text)]
+
+    while pending or behind:
+        if pending:
+            path = Path(project.root) / pending.pop()
+            text, folder = read_source_text(path), path.parent
+            names = names_in(text, IN_XSCHEM, IN_SPICE)
+            if path.suffix == ".sym":
+                names.append(f"{path.stem}.sch")
+            behind += [(folder, name) for name in names_in(text, IN_DRAWING) if name not in names]
+        else:
+            known = set(found) if known is None else known
+            folder, name = behind.pop()
+            names = [name]
         for name in dict.fromkeys(names):
-            for place in places(project, name, path.parent):
+            for place in places(project, name, folder):
                 file = inside(project, place)
                 if file and file not in found:
                     found.add(file)
                     pending.append(file)
-    return found
+    if later is None or known is None:
+        return found
+    later |= found - known
+    return known
 
 
 def mnt_inputs(project: ProjectInfo) -> set[str]:
@@ -293,11 +316,18 @@ def drawing(project: ProjectInfo) -> tuple[str, magic_parts.Parts]:
     return "", magic_parts.Parts()
 
 
-def drawing_parts(project: ProjectInfo) -> set[str]:
+def drawing_parts(project: ProjectInfo, unsure: set[str] | None = None) -> set[str]:
     """The other drawings that the project's drawing is put together from, also through each
-    other."""
-    root = Path(project.root).resolve()
-    return {part.relative_to(root).as_posix() for part in drawing(project)[1].found.values()}
+    other. ``unsure`` gets those that make every check of the layout old: as "drawing: part" those
+    of ``magic_parts.unsure``, and as "drawing: part outside" those that lie outside the project
+    now, while a check can have had a file of the project for them (``magic_parts.was_inside``)."""
+    root, parts = Path(project.root).resolve(), drawing(project)[1]
+    if unsure is not None:
+        run = root / ".wafersmith" / "runs" / "run"
+        unsure |= {f"{part.user}: {part.name}" for part in magic_parts.unsure(root, run, parts)}
+        unsure |= {f"{part.user}: {part.name} outside" for part in parts.outside
+                   if magic_parts.was_inside(root, part)}
+    return {part.relative_to(root).as_posix() for part in parts.found.values()}
 
 
 def drawing_files(project: ProjectInfo) -> Iterator[tuple[str, str]]:
@@ -389,6 +419,9 @@ def needed(project: ProjectInfo, projects: ProjectService) -> Iterator[tuple[str
                     path.name == "xschemrc" or path.suffix in {
                         ".sch", ".sym", ".tcl", ".yaml", ".yml", ".py", ".spice"}):
                 yield name.as_posix(), "characterization"
+        from nanomuckd.run_reads import circuit_of_datasheet  # it imports this module
+
+        yield from ((name, "characterization") for name in sorted(circuit_of_datasheet(project)))
     yield from lab_files(project)
     yield from chip_record(project)
     for path in sorted((root / MNT_FOLDER).rglob("*")):
@@ -454,6 +487,9 @@ def share_list(project: ProjectInfo, projects: ProjectService) -> ShareList:
                 pending.append(item)
     for name in sorted(spice_includes(project)):
         add(name, "included by a SPICE file")
+    for place in ("analog.schematic", *SPICE_FILES):
+        for name in sorted(schematic_parts(project, place)):
+            add(name, "used by a schematic")
     lock = earlier_name.kept_name(root, LOCK_NAME, earlier_name.LOCK)
     for name, why in ((lock, "tool versions"), ("README.md", "guide"), ("GUIDE.md", "guide")):
         if (root / name).is_file():

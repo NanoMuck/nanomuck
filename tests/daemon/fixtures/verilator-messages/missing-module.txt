@@ -1,0 +1,41 @@
+%Warning-WIDTHTRUNC: src/vga_timing.v:13:15: Operator ASSIGNDLY expects 9 bits on the Assign RHS, but Assign RHS's CONST '10'h0' generates 10 bits.
+                                           : ... note: In instance 'tb_vga.dut.timing'
+   13 |             x <= 10'd0;
+      |               ^~
+                     ... For warning description see https://verilator.org/warn/WIDTHTRUNC?v=5.020
+                     ... Use "/* verilator lint_off WIDTHTRUNC */" and lint_on around source to disable this message.
+%Warning-WIDTHTRUNC: src/vga_timing.v:16:15: Operator ASSIGNDLY expects 9 bits on the Assign RHS, but Assign RHS's CONST '10'h0' generates 10 bits.
+                                           : ... note: In instance 'tb_vga.dut.timing'
+   16 |             x <= 10'd0;
+      |               ^~
+%Warning-WIDTHTRUNC: src/vga_timing.v:22:15: Operator ASSIGNDLY expects 9 bits on the Assign RHS, but Assign RHS's ADD generates 10 bits.
+                                           : ... note: In instance 'tb_vga.dut.timing'
+   22 |             x <= x + 10'd1;
+      |               ^~
+%Warning-WIDTHEXPAND: src/vga_timing.v:15:24: Operator EQ expects 10 bits on the LHS, but LHS's VARREF 'x' generates 9 bits.
+                                            : ... note: In instance 'tb_vga.dut.timing'
+   15 |         end else if (x == 10'd799) begin
+      |                        ^~
+%Warning-WIDTHEXPAND: src/vga_timing.v:32:27: Operator GTE expects 10 bits on the LHS, but LHS's VARREF 'x' generates 9 bits.
+                                            : ... note: In instance 'tb_vga.dut.timing'
+   32 |             hsync <= ~((x >= 10'd656) && (x < 10'd752));
+      |                           ^~
+%Warning-WIDTHEXPAND: src/vga_timing.v:32:45: Operator LT expects 10 bits on the LHS, but LHS's VARREF 'x' generates 9 bits.
+                                            : ... note: In instance 'tb_vga.dut.timing'
+   32 |             hsync <= ~((x >= 10'd656) && (x < 10'd752));
+      |                                             ^
+%Warning-WIDTHEXPAND: src/vga_timing.v:37:25: Operator LT expects 10 bits on the LHS, but LHS's VARREF 'x' generates 9 bits.
+                                            : ... note: In instance 'tb_vga.dut.timing'
+   37 |     assign visible = (x < 10'd640) && (y < 10'd480);
+      |                         ^
+%Warning-WIDTHTRUNC: src/vga_top.v:17:10: Output port connection 'x' expects 9 bits on the pin connection, but pin connection's VARREF 'x' generates 10 bits.
+                                        : ... note: In instance 'tb_vga.dut'
+   17 |         .x(x), .y(y),
+      |          ^
+%Error: src/vga_top.v:22:5: Cannot find file containing module: 'vga_patern'
+   22 |     vga_patern pattern (
+      |     ^~~~~~~~~~
+%Error: src/vga_top.v:22:5: This may be because there's no search path specified with -I<dir>.
+   22 |     vga_patern pattern (
+      |     ^~~~~~~~~~
+%Error: Exiting due to 2 error(s)

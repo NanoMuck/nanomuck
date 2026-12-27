@@ -6,7 +6,8 @@
 import type { PresetId } from "../layout/regions";
 import type { ProjectResult, ProjectRun } from "../types";
 import type { ChipStatus } from "../ui/Chip";
-import { FINISHED, reviewWord } from "./resultWords";
+import { FINISHED, resultWord, reviewWord } from "./resultWords";
+import { testsOf } from "./testList";
 
 export type StageId = PresetId;
 export interface StageDef { id: StageId; label: string; shortcut: string; /** One short sentence for the tooltip. */ about: string }
@@ -36,7 +37,7 @@ export interface StageEvidence {
    * The overview's results, one per kind, each of the project's own latest run: one reads "stale" when the files or the run's
    * settings digest differ from the project's, "review" when an accepted build has items nobody has waived.
    */
-  results?: readonly (Pick<ProjectResult, "job" | "state" | "staleReason"> & Partial<Pick<ProjectResult, "kind" | "status" | "stage" | "createdAt" | "underlying" | "checked" | "detail">>)[];
+  results?: readonly (Pick<ProjectResult, "job" | "state" | "staleReason"> & Partial<Pick<ProjectResult, "kind" | "status" | "stage" | "createdAt" | "underlying" | "checked" | "detail" | "ending" | "parts">>)[];
   /** Errors and warnings the project's Problems list holds now. */
   findings: number;
   hasBench: boolean;
@@ -97,20 +98,28 @@ function ownRuns({ runs, results }: StageEvidence): Run[] {
   return [...runs.filter(run => !run.experiment && !run.block && !run.support), ...unlisted];
 }
 
-interface KindMark { run: Run; mark: StageMark; /** Out of date, and it had failed. */ failedThen: boolean; /** It ended well and compared nothing with anything. */ unchecked?: boolean }
+interface KindMark { run: Run; mark: StageMark; /** Out of date, and it had failed. */ failedThen: boolean; /** It ended well and compared nothing with anything. */ unchecked?: boolean; /** It stands for several tests. */ tests?: boolean }
 
 /**
  * The mark of one kind. The overview says which run counts (a cancelled one hides no finished one) and what it is worth. Without a
  * result of this kind it is the newest full run that ended, else a run of part of the flow, else a cancelled one.
  */
 function kindMark(kind: string, own: readonly Run[], results: StageEvidence["results"], build: boolean): KindMark | null {
-  const mine = own.filter(run => run.kind === kind);
+  const mine = own.filter(run => run.kind === kind), row = results?.find(result => result.kind === kind && testsOf({ kind, parts: result.parts }));
+  // The row speaks for several tests. No run does: the newest one can have passed while another test has not run at all.
+  if (row) {
+    const word = resultWord({ state: row.state, checked: row.checked, kind }), unchecked = row.state === "passed" && row.checked === false;
+    return { run: mine.find(run => run.id === row.job) ?? latestRun(mine, [kind]) ?? { id: "", kind: "simulation", status: "cancelled", createdAt: "" }, tests: true, unchecked,
+      failedThen: row.state === "stale" && row.underlying === "failed", mark: { status: word.status, detail: row.detail ?? "", ...(unchecked && { label: word.label }) } };
+  }
   const counted = results?.find(result => result.kind === kind && result.job)?.job, ended = mine.filter(item => item.status !== "cancelled");
   const run = mine.find(item => item.id === counted) ?? latestRun(ended.filter(item => !item.partial), [kind]) ?? latestRun(ended, [kind]) ?? latestRun(mine, [kind]);
   if (!run) return null;
   const noun = NOUNS[kind] ?? "simulation";
   const saved = results?.find(result => result.job === run.id);
   let mark = fromRun(noun, run, build);
+  // A proof that ended without its answer says nothing against the design. Only a broken rule does.
+  if (mark.status === "failed" && saved?.ending && saved.ending !== "rule_broken") mark = { ...resultWord({ state: "failed", ending: saved.ending }), detail: saved.detail || mark.detail };
   const word = reviewWord(kind);
   if (mark.status === "passed" && saved?.state === "review") mark = { status: "needs-review", ...(word && { label: word }), detail: saved.detail || "The build has items to review." };
   const unchecked = mark.status === "passed" && saved?.state === "passed" && saved.checked === false;
@@ -138,23 +147,27 @@ function silentHalf(marks: readonly KindMark[], declared: ReadonlySet<string>): 
 /**
  * The mark of a stage, or null when the project has no run of its kinds. Anything running reads Running. A failure is never hidden
  * by a pass of another kind, nor is an out-of-date testbench or an out-of-date failure, a testbench that missed a limit or compared
- * nothing, or a half of a mixed project that was not run; otherwise the newest finished run decides.
+ * nothing, or a half of a mixed project or one of several tests that was not run; otherwise the newest finished run decides.
  * The overview has a result for every kind the project declares: a failure of a kind whose section was removed is history, which
  * decides only while it is the newest outcome. A cancelled or interrupted run has no outcome and hides no other kind's.
  */
 function stageOf(evidence: StageEvidence, own: readonly Run[], kinds: readonly string[], build = false): StageMark | null {
+  const marks = kinds.flatMap(kind => kindMark(kind, own, evidence.results, build) ?? []);
+  // Between two tests of a project no run is there, and the row still says which test it is.
+  const testing = marks.find(item => item.tests && item.mark.status === "running");
+  if (testing) return testing.mark;
   const going = evidence.runs.find(run => !run.experiment && !run.support && kinds.includes(run.kind) && active(run));
   if (going) return fromRun(NOUNS[going.kind] ?? "simulation", going, build);
-  const marks = kinds.flatMap(kind => kindMark(kind, own, evidence.results, build) ?? []);
   const declared = new Set((evidence.results ?? []).flatMap(result => result.kind ?? []));
   const held = marks.filter(item => declared.size === 0 || declared.has(item.run.kind));
   const bench = held.filter(item => BENCH_KINDS.includes(item.run.kind));
-  const hidden = bench.filter(item => item.unchecked).map(item => bench.length < 2 ? item : { ...item, mark: { ...item.mark, detail: `The last ${HALVES[item.run.kind] ?? NOUNS[item.run.kind]} finished, but nothing in it was checked.` } });
+  const hidden = bench.filter(item => item.unchecked).map(item => bench.length < 2 || item.tests ? item : { ...item, mark: { ...item.mark, detail: `The last ${HALVES[item.run.kind] ?? NOUNS[item.run.kind]} finished, but nothing in it was checked.` } });
   const wrong = [
     held.filter(item => item.mark.status === "failed"),
     held.filter(item => item.mark.status === "out-of-date" && (item.failedThen || BENCH_KINDS.includes(item.run.kind))),
     bench.filter(item => item.mark.status === "needs-review"),
     hidden,
+    held.filter(item => item.tests && item.mark.status === "not-run"),
   ].find(list => list.length > 0);
   const silent = wrong || build ? null : silentHalf(held, declared);
   if (silent) return silent;
@@ -174,7 +187,7 @@ export function stageMarks(evidence: StageEvidence): StageMarks {
     : stageOf(evidence, own, SIMULATE_KINDS) ?? { status: "not-run", detail: "No simulation is recorded yet." };
   const chip = stageOf(evidence, own, BUILD_KINDS, true);
   const blocks = evidence.runs.some(run => run.block && !run.experiment);
-  const build: StageMark = chip ?? (!evidence.hasAsic ? { status: "none", detail: "This project has no ASIC flow." }
+  const build: StageMark = chip ?? (!evidence.hasAsic ? { status: "none", detail: "This project has no chip build yet." }
     : { status: "not-run", detail: blocks ? "No build of the whole chip is recorded yet." : "No build is recorded yet." });
   let review: StageMark;
   if (!chip) review = { status: "none", detail: "There is no build to review yet." };

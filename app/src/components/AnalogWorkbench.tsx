@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { api } from "../api/client";
 import { formatEngineering, parseSpiceNumber, spiceProblem, spiceText } from "../ide/engineering";
 import { signalDefaults } from "../ide/signalHandoff";
 import { simulatedCircuit } from "../ide/simulatedCircuit";
 import { useUnsaved } from "../ide/unsaved";
-import type { AnalogAnalysis, AnalogCorner, ProjectInfo } from "../types";
+import type { AnalogAnalysis, AnalogCorner, ProcessNode, ProjectInfo } from "../types";
 import { NumberInput, useNumberProblems } from "../ui";
 import "./workbench.css";
 import { Help } from "./FieldHelp";
+import { LayoutStart } from "./LayoutStart";
 
 type Field = "start" | "stop" | "step";
+/** Outside it the models of a process say nothing any more, and 300 is most often meant in kelvin. The project file has the same limits. */
+const COLDEST = -100, WARMEST = 250;
 
 /** The unit of each numeric field for this analysis (a DC sweep of a current source is in A). */
 function unitOf(analysis: AnalogAnalysis, field: Field): string {
@@ -78,7 +82,8 @@ export function analysisSummary(analysis: AnalogAnalysis): string {
   const range = analysis.type === "transient" ? `0 – ${show("stop")}, step ${show("step")}`
     : analysis.type === "dc" ? `${analysis.source} ${show("start")} – ${show("stop")}, step ${show("step")}`
     : `${analysis.source} ${show("start")} – ${show("stop")}, ${analysis.points ?? 40} points/decade`;
-  return `${ANALYSIS_LABEL[analysis.type]} · ${range} · plots ${analysis.signals.join(" ") || "none"}`;
+  const { temperature } = analysis;
+  return `${ANALYSIS_LABEL[analysis.type]} · ${range}${temperature === undefined ? "" : ` · ${temperature} °C`} · plots ${analysis.signals.join(" ") || "none"}`;
 }
 
 /** Opens the panel below, wherever the person is in the design, with the cursor in its first field. */
@@ -90,10 +95,14 @@ export function openAnalysisSettings(): void {
   panel.querySelector<HTMLElement>("select, input")?.focus();
 }
 
-export function AnalogWorkbench({ project, busy, onApply, onNative }: {
+export function AnalogWorkbench({ project, busy, onApply, onNative, onConditions, onLayoutStarted, beforeLayoutStart }: {
   project: ProjectInfo; busy: boolean;
   onApply: (analysis: AnalogAnalysis, corner: AnalogCorner) => void;
   onNative: (tool: "xschem" | "magic", path: string) => void;
+  /** Goes to the choices of the test in every corner, temperature and supply. */
+  onConditions?: () => void;
+  onLayoutStarted?: () => void;
+  beforeLayoutStart?: () => Promise<void>;
 }) {
   const analog = project.descriptor.analog!, circuit = simulatedCircuit(project.descriptor);
   const [analysis, setAnalysis] = useState(analog.analysis);
@@ -114,6 +123,7 @@ export function AnalogWorkbench({ project, busy, onApply, onNative }: {
       ? { type, step: "1u", stop: "10m", signals: analysis.signals }
       : type === "dc" ? { type, source: sourceName.current, start: "0", stop: "1.8", step: "0.01", signals: analysis.signals }
       : { type, source: sourceName.current, start: "1", stop: "1meg", points: 40, signals: analysis.signals };
+    if (analysis.temperature !== undefined) next.temperature = analysis.temperature;
     setAnalysis(next);
     // The sweep of a voltage ends at the voltage of the project, when it is known and nobody has changed the new form since.
     if (type === "dc" && unitOf(next, "stop") === "V") void signalDefaults(project.descriptorPath)
@@ -128,6 +138,13 @@ export function AnalogWorkbench({ project, busy, onApply, onNative }: {
   const [open, setOpen] = useState(false);
   useEffect(() => { if (changed) setOpen(true); }, [changed]);
   const points = pointCount(analysis);
+  // The kits do not agree what sf and fs mean. The question wakes Linux, so it waits until the panel is open.
+  const [kits, setKits] = useState<ProcessNode[]>([]);
+  useEffect(() => {
+    if (open && analog.pdk && !kits.length) void api.processNodes().then(setKits, () => undefined);
+  }, [open, analog.pdk]);
+  const fast = kits.find(kit => kit.id === analog.pdk)?.fastTransistor;
+  const mixed = (name: "sf" | "fs") => <option value={name}>{fast?.[name] ? `${fast[name] === "n" ? "Fast n / slow p" : "Slow n / fast p"} (${name})` : name}</option>;
 
   const number = (field: Field, label: string) => {
     const text = analysis[field] ?? "";
@@ -154,19 +171,24 @@ export function AnalogWorkbench({ project, busy, onApply, onNative }: {
         <small className="aw-hint">1 – 1000</small></label></Help> : number("step", "Step")}
       <Help id="analog.signals" className="aw-field aw-wide"><label className="aw-field aw-wide">Signals (space separated)<input value={signals} onChange={e => setSignals(e.target.value)} placeholder="v(in) v(out) i(Vdd)" />
         <small className="aw-hint">v(node) for a node voltage, i(Vname) for a source current</small></label></Help>
-      {analog.pdk && <Help id="analog.corner"><label className="aw-field">PDK corner<select value={corner} onChange={e => setCorner(e.target.value as typeof corner)}><option value="tt">Typical (tt)</option><option value="ss">Slow (ss)</option><option value="ff">Fast (ff)</option><option value="sf">Slow n / fast p (sf)</option><option value="fs">Fast n / slow p (fs)</option></select>
+      {analog.pdk && <Help id="analog.corner"><label className="aw-field">PDK corner<select value={corner} onChange={e => setCorner(e.target.value as typeof corner)}><option value="tt">Typical (tt)</option><option value="ss">Slow (ss)</option><option value="ff">Fast (ff)</option>{mixed("sf")}{mixed("fs")}</select>
         <small className="aw-hint">process corner of the device models</small></label></Help>}
+      <Help id="analog.temperature"><label className="aw-field">Temperature<span className="aw-input"><NumberInput label="Temperature" optional min={COLDEST} max={WARMEST} note={false} value={analysis.temperature ?? null} onValue={value => setAnalysis({ ...analysis, temperature: value ?? undefined })} {...numbers.guard} /><span className="aw-unit" aria-hidden="true">°C</span></span>
+        <small className="aw-hint">{`${COLDEST} to ${WARMEST}; empty: that of the circuit file, or 27`}</small></label></Help>
     </div>
     <div className="aw-actions">
       <button disabled={busy || Boolean(validation) || !changed} title={validation || (!changed ? "No changes to save" : undefined)}
         onClick={() => { if (!validation) onApply(draft, corner); }}>Save analysis settings</button>
       <button disabled={busy || !changed} onClick={reset}>Discard changes</button>
+      {onConditions && <button disabled={changed} title={changed ? "Save these settings first." : "Runs this circuit with its limits in every corner, at every temperature and with every supply voltage you choose"} onClick={onConditions}>Test hot, cold, slow, fast…</button>}
       {analog.schematic && <button disabled={busy} onClick={() => onNative("xschem", analog.schematic!)}>Open schematic in Xschem</button>}
       {project.descriptor.layout?.source && <button disabled={busy} onClick={() => onNative("magic", project.descriptor.layout!.source)}>Open layout in Magic</button>}
-      <span className="aw-status" role="status">{validation ? "" : changed ? "Run SPICE uses the saved settings: save first." : `Saved. Run SPICE uses these settings${circuit ? ` for ${circuit.split("/").at(-1)}` : ""}.`}</span>
+      {project.descriptor.layout?.source && <LayoutStart project={project} busy={busy} onStarted={onLayoutStarted} beforeStart={beforeLayoutStart} />}
+      <span className="aw-status" role="status">{validation ? "" : changed ? `Run SPICE ${onConditions ? "and Test hot, cold, slow, fast use" : "uses"} the saved settings: save first.` : `Saved. Run SPICE uses these settings${circuit ? ` for ${circuit.split("/").at(-1)}` : ""}.`}</span>
       {validation && <p className="aw-bad" role="alert">{validation}</p>}
     </div>
     {!validation && points !== null && points > 1e6 && <p className="aw-warn" role="note">This run produces about {formatEngineering(points)} points; it may be slow and large. A bigger step is usually enough.</p>}
+    {project.descriptor.monteCarlo && <p className="aw-hint">Monte Carlo uses these settings too: every sample runs this analysis up to this stop.</p>}
     <p className="aw-hint">{analysis.type === "ac"
       ? "AC linearizes the saved circuit at its DC bias. The selected source is set to AC magnitude 1 in the run deck; magnitude and phase are separate plots. Check the other sources and bias in Xschem before running."
       : "SPICE scale factors: f p n u m k meg g t (m is milli, meg is million); a unit after them is ignored."}</p>

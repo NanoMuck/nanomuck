@@ -7,17 +7,20 @@ import json
 import re
 from pathlib import Path
 
-from nanomuckd import counterexample, proof_reason
+from nanomuckd import counterexample, module_parameters, proof_reason
 from nanomuckd.adapters.formal import Proof
 from nanomuckd.adapters.verilator import SimulationFailed, failed
 from nanomuckd.blocks import check_sources, frame_notes, missing_files
+from nanomuckd.chip.service import top_module, top_options
 from nanomuckd.digital import constraints_draft, structural_review
 from nanomuckd.failures import with_syntax_hint
 from nanomuckd.hdl import compiler_options, used_unlisted, yosys_path
-from nanomuckd.models import JobArtifact, ToolStatus
+from nanomuckd.models import JobArtifact
 from nanomuckd.projects import ProjectError
 from nanomuckd.run_verdict import report_items
+from nanomuckd.runtime.base import stops_with_run
 from nanomuckd.start_checks import CANDIDATE, DESIGN, PROOF, REFERENCE, before_start
+from nanomuckd.tool_ready import tool_status
 
 
 def quote(path):
@@ -27,6 +30,7 @@ def quote(path):
         raise SimulationFailed(str(error)) from error
 
 
+OWN_FILES = "The comparison used its own files. The values of Project settings do not reach them."
 SAFE_OPTION = re.compile(r"-[ID][A-Za-z0-9_./+=()'-]*")  # ' and (): a Verilog number, 8'd3
 
 
@@ -47,14 +51,9 @@ class DigitalAdapter:
         self.runtime, self.projects, self.mode = runtime, projects, mode
 
     async def probe(self):
-        version = await self.runtime.tool_version("yosys")
-        return ToolStatus(
-            name="yosys",
-            available=bool(version),
-            version=version,
-            detail="Yosys ready" if version else "Yosys is unavailable",
-        )
+        return await tool_status(self.runtime, "yosys", "Yosys is ready.")
 
+    @stops_with_run
     async def run(self, job, project, cancel, on_stage, on_log):
         root = Path(project.root)
         design = project.descriptor.get("design")
@@ -79,21 +78,26 @@ class DigitalAdapter:
                 raise SimulationFailed("No digital sources configured")
             return " ".join(paths)
 
-        async def ready(names, at, top, tool="yosys"):
+        async def ready(names, at, top, tool="yosys", **more):
             """The module at the top and the files that the code names, before Yosys starts."""
             wrong = await asyncio.to_thread(
-                before_start, project, self.projects, names, tool, at, top)
+                before_start, project, self.projects, names, tool, at, top, **more)
             if wrong:
                 raise failed("Nothing was started", wrong)
 
         options = " ".join(plain_option(item) for item in compiler_options(design))
+        given = module_parameters.values(project.descriptor)
         whole_design = None  # the design with its blocks, when this check reads it
+        beside = []  # what the result says as well
         relative = output.relative_to(root).as_posix()
         netlist = f"{relative}/structural.json"
         if self.mode == "formal":
             config = settings.get("formal")
             if not config:
-                raise SimulationFailed("Configure digitalVerification.formal sources/top/depth")
+                raise SimulationFailed("Set up the formal checks in Project "
+                                       "settings, Digital verification, first.")
+            if given and config["top"] == design["top"]:
+                raise failed("Nothing was started", module_parameters.not_yet(project, "proof"))
             proven = sources(config["sources"])
             await ready(config["sources"], PROOF, config["top"], "proof")
             read_command = f"read_verilog -formal -sv {options} {proven}"
@@ -101,11 +105,16 @@ class DigitalAdapter:
             config = settings.get("equivalence")
             if not config:
                 raise SimulationFailed(
-                    "Configure digitalVerification.equivalence referenceSources/top"
+                    "Set up the reference design in Project settings, Digital verification, "
+                    "first."
                 )
             models = config.get("cellModels", [])
             if "candidateSources" in config:
                 compared = models + config["candidateSources"]
+                beside = [OWN_FILES] if given else []
+            elif given:
+                raise failed("Nothing was started",
+                             module_parameters.not_yet(project, "comparison"))
             else:
                 whole_design = check_sources(
                     project.root, project.descriptor, "yosys", models=models)
@@ -113,7 +122,7 @@ class DigitalAdapter:
             candidate, reference = sources(compared), sources(config["referenceSources"])
             await ready(config["referenceSources"], REFERENCE, config["referenceTop"])
             await ready(compared, CANDIDATE if "candidateTop" in config else DESIGN,
-                        config.get("candidateTop", design["top"]))
+                        config.get("candidateTop", design["top"]), values=whole_design is not None)
             script = (
                 f"read_verilog -sv {options} {reference}\n"
                 f"prep -top {config['referenceTop']} -flatten\n"
@@ -136,13 +145,14 @@ class DigitalAdapter:
             whole_design = check_sources(project.root, project.descriptor, "yosys")
             files = sources(whole_design.files)
             await ready(whole_design.files, DESIGN, design["top"])
-            script = (
-                f"read_verilog -sv {options} {files}\n"
-                f"prep -top {design['top']} -flatten\nwrite_json {quote(netlist)}\n"
-            )
+            top = f"-top {design['top']}"
+            prepared = (f"hierarchy {top}{top_options(given, 'design.parameters')}\nprep -flatten"
+                        if given else f"prep {top} -flatten")
+            script = (f"read_verilog -sv {options} {files}\n{prepared}\n"
+                      f"write_json {quote(netlist)}\n")
             scope = "Structural clock/reset review" if self.mode == "cdc" else "Draft constraints"
         own_blocks = whole_design.own_blocks if whole_design else []
-        for note in [*(frame_notes(whole_design) if whole_design else []),
+        for note in [*beside, *(frame_notes(whole_design) if whole_design else []),
                      *await asyncio.to_thread(used_unlisted, project, self.projects, read)]:
             await on_log(f"[nanomuck] {note}")
         if self.mode == "formal":
@@ -186,7 +196,7 @@ class DigitalAdapter:
             await on_log(f"[nanomuck] {relative}/{as_written.name} is the counterexample as Yosys "
                          "wrote it.")
         report = {
-            "scope": scope,
+            "scope": ". ".join([scope, *beside]),
             "exitCode": returncode,
             "toolVersion": await self.runtime.tool_version("yosys"),
             "status": "completed" if validated else "failed",
@@ -200,7 +210,10 @@ class DigitalAdapter:
             report["passed"] = validated
             report["clockModel"] = "Yosys async2sync sampling semantics; not recovery/removal proof"
         elif returncode == 0:
-            module = json.loads((root / netlist).read_text())["modules"][design["top"]]
+            module = top_module(json.loads((root / netlist).read_text())["modules"], design["top"])
+            if module is None:
+                raise SimulationFailed(f"The answer of Yosys has no module {design['top']}. Start "
+                                       "the check again")
             if self.mode == "cdc":
                 report.update(structural_review(module, settings.get("cdc")))
                 if own_blocks:

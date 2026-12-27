@@ -103,8 +103,8 @@ candidate descriptor is validated by the project schema before anything runs.
 - Runs are sequential across all experiments, to avoid exhausting WSL memory.
   If another run of the same tool is active (for example a manual Build ASIC),
   the experiment waits.
-- **Cancel experiment** cancels the running job and marks queued candidates
-  *cancelled before start*. **Cancel run** acts on one candidate.
+- **Stop the experiment** stops the running job and marks queued candidates
+  *cancelled before start*. **Stop** stops one candidate.
 - While running, the daemon writes `owner.json` (pid and token). A second
   NanoMuck daemon opening the same project shows the experiment read-only.
 - After a crash or restart, a candidate whose job record is terminal is adopted

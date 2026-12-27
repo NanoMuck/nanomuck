@@ -28,7 +28,9 @@ from the old viewer is listed at the end.
 - A **status line** with the cursor time and up to four `name = value` pairs (the selected rows first), then `+N more`. A narrow
   window leaves whole items out, never part of a value: `+N more` counts the values that do not fit, and the clock chip stays.
 - The first time a file opens, the viewer chooses the rows itself: the clock, the reset and the signals that change, at most 24,
-  from the scope that holds the clock. The status says how many signals are shown and how many that never change are hidden,
+  from the outermost scope that holds the clock: usually the testbench, with the pins of the block it tests. A clock is known by its
+  name (`clk`, `wclk`, `sys_clock`) or by being the same wire as one with such a name.
+  The status says how many signals are shown and how many that never change are hidden,
   for example `24 of 145 signals shown (121 that never change are hidden)`.
 
 ## Reading a value
@@ -51,7 +53,7 @@ Keys work while the viewer has focus, never while you type in a text field, and 
 | Time | `F` fit, `+` or `=` zoom in, `-` zoom out, `Backspace` and `Shift+Backspace` previous and next view, `Z` zoom to the cursors, `Shift+Z` region mode, `PageUp` and `PageDown` pan, `Home` and `End`, `G` go to time |
 | Cursor | `Left` and `Right` previous and next change, `Shift+Left` and `Shift+Right` previous and next rising edge, `Ctrl+Left` and `Ctrl+Right` falling edge, `S` snap, `C` second cursor and then swap the active one, `Shift+C` remove the second, `V` find a value, `F3` and `Shift+F3` later and earlier match |
 | Markers | `M` add at the cursor, `[` and `]` (or `,` and `.`) previous and next, `Shift+M` marker table, `F2` rename, `Delete` remove |
-| Rows | `Up` and `Down` select, `Shift+Up` and `Shift+Down` extend, `Alt+Up` and `Alt+Down` move, `Delete` remove from the view, `R` and `Shift+R` change the radix, `E` expand a bus, `Ctrl+G` group, `F2` rename a group or divider, `A` add signals, `/` filter signals |
+| Rows | `Up` and `Down` select, `Shift+Up` and `Shift+Down` extend, `Alt+Up` and `Alt+Down` move, `Delete` remove from the view, `R` and `Shift+R` change the radix, `D` bus as numbers or as a curve, `Shift+D` curve with sign or without, `H` and `Shift+H` higher and lower curve, `E` expand a bus, `Ctrl+G` group, `F2` rename a group or divider, `A` add signals, `/` filter signals |
 | View | `K` measure panel, `T` values table, `?` shortcut sheet, `Ctrl+Z` undo, `Ctrl+Shift+Z` redo, `Esc` cancel |
 
 Esc cancels one thing at a time: a drag, an open tooltip, menu or find box, the second cursor, the selected marker, the selection. When there is nothing to cancel it
@@ -64,28 +66,50 @@ the rows (and zooms when every row fits), a drag pans, and in region mode (or wi
 
 Click a name to select a row, `Ctrl` and click to add one, `Shift` and click for a range. Right-click a row (or press the menu key)
 for its menu: radix (hex, unsigned decimal, signed decimal, binary, octal, ASCII), a row of colour swatches (the default and eight
-colours; the left and right arrow keys move along it), copy path and remove. Radix and colour apply to the whole selection. A signal keeps its colour when you move it or
+colours; the left and right arrow keys move along it), copy path, how a bus is drawn, and remove. Radix and colour apply to the whole selection. A signal keeps its colour when you move it or
 take other rows away. Removing a row only takes it out of the view, never out of the file. Press Enter or
 click a name to find it in the design (with the strip's Cross-probe toggle on).
 
-Row edits (rows, order, radix, colour, names) can be undone 50 steps back with `Ctrl+Z`. Moving the cursor, zooming and scrolling are not
+Row edits (rows, order, radix, colour, names, curves) can be undone 50 steps back with `Ctrl+Z`. Moving the cursor, zooming and scrolling are not
 part of that history.
+
+## A bus as a curve
+
+A bus that holds a number, such as the output of a converter or a filter, is easier to read as a curve. Select its row and press `D`:
+the first press draws steps, the second straight lines, the third the numbers again. The row menu has the same three choices under
+**Draw as** (**Numbers**, **Curve with steps**, **Curve with lines**). It works for buses of 2 to 256 bits.
+
+- **Curve with steps** shows what the signal does: it holds each value until the next change. **Curve with lines** goes straight from
+  change to change. That makes a slow wave easier to see, but the signal does not have the values between two changes.
+- `Shift+D`, or **With sign** in the menu, reads the highest bit as a sign (two's complement): `0xC8` of 8 bits is then -56, not 200.
+- `H` and `Shift+H`, or **Higher row** and **Lower row**, change the height in steps from 48 to 256 pixels.
+- The value column shows the highest value in view at the top and the lowest at the bottom, with the value at the cursor between them.
+  The curve always fills its row from the one to the other, so its scale changes when you zoom or pan. With lines an end can lie between
+  two changes, where the line crosses the edge of the view (`79.5833`). A number too long for the column
+  is written with six digits and a power of ten (`1.84467e19`). The cursor value is decimal unless you choose another radix.
+- Unknown values are never drawn as 0: `x` is hatched and `z` has a dashed outline, as in a bus row.
+- With more than one change in a pixel the curve reaches from the lowest to the highest of them, so a short spike stays visible.
+
+Kind, sign and height belong to the saved view and to the exported image. A row that shows numbers again remembers the sign and the
+height: the next `D` draws steps with both of them. When you chose a decimal radix, that radix decides about the sign.
 
 ## Finding and adding signals
 
 `A` (or the Add signals button) opens the signal browser: a drawer beside the rows on a wide panel, a sheet below on a narrow one. It lists
 the scopes of the file as a tree, with the number of signals in each scope and in all of it, and every signal with its path and change
-count in the tooltip. A signal that shares its value with another (an alias) says so. The tree only builds the rows you can see, so a scope
+count in the tooltip. A signal that is another name of the same wire (an alias) says so, there and in the tooltip of its row. The tree only builds the rows you can see, so a scope
 of 100,000 signals opens at once.
 
-`/` jumps to the filter. Plain text matches names (`cnt`, or `dut.cnt` to name the scope); `*` and `?` are wildcards (`cnt*`); text
-between slashes is a regular expression (`/^cnt\d+$/`). The field says how many signals match (`12 of 1,798`), an invalid pattern says
+`/` jumps to the filter. Plain text matches the names of signals and of scopes: `cnt` finds the signals with that word, `u_regs` the scope
+`u_regs` with all signals in it, and `dut.cnt` the signals `cnt` in `dut`. A scope that holds the whole file counts only when nothing else
+matches. `*` and `?` are wildcards (`cnt*`); text between slashes is a regular expression (`/^cnt\d+$/`). The field says how many signals match (`12 of 1,798`), an invalid pattern says
 `Not a valid pattern`, and no match says `No signals match` with a Clear filter button. Hide constants (on to begin with, and remembered)
 leaves out signals that never change after the first values; the status says how many it hid.
 
 Double-click a signal, press Enter on it, or drag it onto the rows to add it after the selected row. A signal that is already shown is
 selected instead and the status says `Already shown`. For a scope, Add scope adds its own signals (at most 200 at a time) and Add
-recursively adds everything below it (at most 500); the status says `Added 200 of 2,400` when there were more. A row's path and range
+recursively adds everything below it (at most 500 at a time). When signals are left the status says so: `Added 500 of 1,676. At most 500 at
+once: choose a smaller scope, or add again.` Adding again takes the next ones. A row's path and range
 text make its key, so `q [5]` and `q [6]` are two rows. Drag a row to reorder it, or press `Alt+Up` and `Alt+Down`.
 
 A file that is too large for memory opens with its header only. Choose signals lists the scopes with check boxes (the top scope and the
@@ -181,7 +205,7 @@ has not been checked yet (`docs/evidence/wave-sr-checklist-2026-11-30.md`).
 A file that cannot be shown says why and what to do: `This file is empty`, `No signals in this file`, `Not a VCD file`, `Could not read {name}`,
 `{name} is large (…)` and the others listed in the specification. Warnings
 (`Incomplete file`, `{n} lines skipped`, `Time order fixed`) are buttons in the status line that open an explanation; the data that was
-valid is shown. A panel narrower than 300 pixels asks to be made larger (a very short panel is not detected yet). If the viewer
+valid is shown. A panel of less than 300 by 160 pixels asks to be made larger. If the viewer
 itself fails to draw, its document says `The waveform viewer stopped` and offers `Reload viewer`; the rest of the app, unsaved
 editor text included, is not affected.
 
@@ -220,7 +244,7 @@ numbers first, each with the levels it used; the span and the definitions stand 
 
 ## Saved views, export and failed runs
 
-- **Save view** writes `waveform-views/<name>.sbview.json` in the project: rows, radices, markers, cursors and zoom (analog: lanes,
+- **Save view** writes `waveform-views/<name>.sbview.json` in the project: rows, radices, curves, markers, cursors and zoom (analog: lanes,
   hidden traces, the window, computed traces and overlaid runs). Without saving, the last view is remembered on this PC; a teammate's
   newer view file wins over that memory. A re-run opens with the same view: signals it no longer has stay as dimmed rows (analog
   results name them in a chip). Each testbench keeps its own view of a run's output, although two benches write the same file

@@ -1521,7 +1521,7 @@ async def test_a_pipeline_hand_over_is_taken_once_by_the_build_and_never_outlive
     assert "sentinel" not in await world.resolver.resolve(world.project)
     # a pipeline whose build cannot even be created must not leave its resolution behind
     class FailingBuilds(FakeBuilds):
-        async def create(self, project, *, options=None):
+        async def create(self, project, *, options=None, **_):
             raise FlowFailed("The PDK is not installed.", category="pdk")
 
     manager = pipeline_manager(world, FailingBuilds(world))
@@ -1711,7 +1711,7 @@ class FakeSimulations:
     async def _probe(self):
         return SimpleNamespace(available=True, detail="")
 
-    async def create_simulation(self, project):
+    async def create_simulation(self, project, **_):
         return SimpleNamespace(id="sim-111111111111")
 
     async def wait(self, job_id):
@@ -1728,7 +1728,7 @@ class FakeBuilds:
     def __init__(self, world: World) -> None:
         self.world, self.environments = world, []
 
-    async def create(self, project, *, options=None):
+    async def create(self, project, *, options=None, **_):
         environment = await self.world.resolver.resolve(project, run_kind="asic_flow")
         self.environments.append(environment)
         return SimpleNamespace(id="asic-222222222222")

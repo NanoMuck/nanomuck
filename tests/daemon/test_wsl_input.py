@@ -19,7 +19,7 @@ from nanomuckd.models import RuntimeStatus
 from nanomuckd.readiness import SystemHost
 from nanomuckd.repair import SubprocessWslControl
 from nanomuckd.runtime import WslSetupManager, wsl
-from nanomuckd.runtime.wsl import DistributionList, WslRuntime
+from nanomuckd.runtime.wsl import WslRuntime
 
 PACKAGE = Path(nanomuckd.__file__).resolve().parent
 STARTS = {"run", "Popen", "call", "check_call", "check_output", "create_subprocess_exec",
@@ -122,17 +122,16 @@ def test_every_program_the_service_starts_has_an_input_on_purpose() -> None:
                 empty.add(place)
     # The lists above name what is there, and the calls that start wsl.exe were really seen.
     assert silent == set(NOT_WSL) and sending == SEND_INPUT
-    assert empty >= {("runtime/wsl.py", "_ask"), ("runtime/wsl.py", "_question"),
-                     ("runtime/wsl.py", "run"), ("runtime/setup.py", "_wsl_installed"),
-                     ("runtime/setup.py", "_run_setup"), ("readiness.py", "run"),
-                     ("repair.py", "terminate")}
+    assert empty >= {("runtime/with_service.py", "run_with_service"),
+                     ("runtime/wsl.py", "_question"), ("runtime/wsl.py", "run"),
+                     ("runtime/setup.py", "_wsl_installed"), ("runtime/setup.py", "_run_setup"),
+                     ("readiness.py", "run"), ("repair.py", "terminate")}
 
 
 @pytest.mark.parametrize("ask", [
-    lambda: DistributionList(patience=10).names(),
     lambda: SystemHost().wsl(),
     lambda: SubprocessWslControl().terminate("NanoMuck"),
-    WslSetupManager._wsl_installed], ids=["list", "version", "terminate", "status"])
+    WslSetupManager._wsl_installed], ids=["version", "terminate", "status"])
 def test_a_short_question_to_wsl_has_an_empty_input(monkeypatch: pytest.MonkeyPatch, ask) -> None:  # noqa: ANN001
     inputs: list[object] = []
 

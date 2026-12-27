@@ -11,7 +11,7 @@ import { WireLoads, type WireReport } from "./WireLoads";
 
 type Answer = Awaited<ReturnType<typeof api.timingPaths>>;
 type Path = Answer["reports"][number]["paths"][number];
-type Worst = Path & { report: string; corner?: string | null };
+type Worst = Path & { report: string; corner?: string | null; /** Its ends in the names of the source, where they are known. */ from?: string; to?: string };
 type Kind = "setup" | "hold";
 /** What the service says beside the list; an older one sends the list alone. */
 export type Timing = Omit<Answer, "reports"> & {
@@ -79,7 +79,7 @@ function Part({ timing, onSource, onTimingNative, onWires, waysOut }: Go & { tim
     if (!path || path.slackNs === undefined) return null;
     const which = kind === "setup" ? "Slowest path" : "Fastest path", place = cornerOf(path.corner);
     return <div key={kind}>
-      <p><strong>{which}{early ? (build?.phase === "pre" ? " before layout" : " of the part that ran") : kind === "setup" && (build?.newest === false ? ` of the last build with ${build.final ? "timing after layout" : "times"}` : " of the last build")}: {pin(path.startpoint)} to {pin(path.endpoint)}.</strong>{" "}
+      <p><strong>{which}{early ? (build?.phase === "pre" ? " before layout" : " of the part that ran") : kind === "setup" && (build?.newest === false ? ` of the last build with ${build.final ? "timing after layout" : "times"}` : " of the last build")}: {path.from ?? pin(path.startpoint)} to {path.to ?? pin(path.endpoint)}.</strong>{" "}
         <span className={path.slackNs < 0 ? "eng-needs" : undefined}>{slackWords(path.slackNs, kind)}</span>{place && ` (${place})`}.</p>
       <div className="eng-actions">
         {database && Boolean(path.nets?.length) && <button disabled={!build?.current} title={build?.current ? "Opens the chip in OpenROAD with the wires of this path highlighted" : stale}
@@ -124,7 +124,7 @@ function Part({ timing, onSource, onTimingNative, onWires, waysOut }: Go & { tim
   </>;
   return <>
     <header className="eng-card-head"><strong>{!early ? "Timing paths" : build?.phase === "pre" ? "Timing before layout" : "Timing of a part of a build"}</strong>{build?.createdAt && !older && <small>{early ? "Checked" : "Build of"} <When value={build.createdAt} /></small>}</header>
-    {!reports.length && !unread.length && <p>No timing paths found. Run Build ASIC first; it writes the reports. For an estimate in seconds, press Check the timing.</p>}
+    {!reports.length && !unread.length && <p>No timing paths found. Run Build ASIC first; it writes the reports. For an estimate without a whole build, press Check the timing.</p>}
     {older ? <><p className="eng-needs">The newest timing check has no times. It timed no path, or it did not finish. Is the clock in the settings, or in the timing file, an input of your design?</p>
       <details><summary>Times of an older check, <When value={build.createdAt} /></summary>{body}</details></> : body}
   </>;

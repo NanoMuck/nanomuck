@@ -1,0 +1,27 @@
+/* A setup that works, in Runtime setup, and the word about its end in the main window. The words carry the state; colour only repeats it. */
+.runtime-setup .runtime-state strong { display: inline-block; text-transform: none; }
+.runtime-setup .runtime-state strong::first-letter { text-transform: uppercase; }
+.setup-progress { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.runtime-setup .setup-progress > p { margin: 0; }
+.runtime-setup .setup-todo { margin: 0; }
+.runtime-setup .setup-todo > p { margin: 0; color: var(--text); font-weight: 650; }
+.runtime-setup .runtime-state .setup-now { font-size: var(--fs-body); }
+.setup-todo > ul { display: flex; flex-direction: column; gap: var(--sp-1); margin: var(--sp-1) 0 0; padding-left: 20px; color: var(--text); font-size: var(--fs-caption); line-height: 1.5; overflow-wrap: anywhere; }
+.setup-progress small { color: var(--muted); font-size: var(--fs-caption); line-height: 1.5; }
+.setup-bar { display: flex; gap: 2px; height: 8px; }
+.setup-bar > i { flex: 1; border: 1px solid var(--border-control); border-radius: var(--r-box); background: var(--panel-3); }
+.setup-bar > i[data-state="done"] { border-color: var(--ok); background: var(--ok); }
+.setup-bar > i[data-state="running"] { border-color: var(--info); }
+@media (forced-colors: active) { .setup-bar > i[data-state="done"] { background: CanvasText; forced-color-adjust: none; } }
+.setup-steps { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+/* The state has a width of its own, so the steps stand in one line below each other. */
+.setup-steps > li { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: start; gap: var(--sp-2); }
+.setup-steps > li > .ui-chip { justify-self: start; }
+.setup-steps > li > div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.runtime-setup .setup-permission, .runtime-setup .setup-look { padding: var(--sp-2); border: 1px solid var(--warn-line); border-radius: var(--r-box); background: var(--warn-bg); color: var(--text); }
+.runtime-setup .setup-next { color: var(--text); }
+.toast.setup-end { border-left: 3px solid var(--ok-line); background: var(--panel-2); color: var(--text); }
+.toast.setup-end[data-tone="warn"] { border-left-color: var(--warn-line); }
+.toast.setup-end[data-tone="bad"] { border-left-color: var(--danger-line); }
+/* All of them have the same place. A question about a running build comes first, the sign of a busy Linux last. */
+.toast.early-finding ~ .toast.setup-end, .toast.setup-end ~ .toast.busy { display: none; }

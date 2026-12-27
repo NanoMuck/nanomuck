@@ -78,6 +78,28 @@ def test_two_tops_are_both_offered_the_larger_design_first(tmp_path):
         "adder", ["adder.v"], "adder_tb")
 
 
+def test_a_missing_module_with_a_similar_name_is_named_as_it_is_written(tmp_path):
+    def missing(files, name="cpu"):
+        write(tmp_path, files)
+        [top] = [one for one in propose(str(tmp_path))["tops"] if one["top"] == name]
+        return [note for note in top["notes"] if note.startswith("No file that was read")]
+
+    assert missing({
+        "cpu.v": "module cpu(input clk); fifo_syncc f (); clk_wiz_0 pll (); endmodule\n",
+        "fifo.v": "module fifo_sync(input clk); endmodule\n",
+        "cpu_tb.v": "module cpu_tb; cpu dut (); endmodule\n"}) == [
+        "No file that was read has the module fifo_syncc, clk_wiz_0. Did you mean fifo_sync for "
+        "fifo_syncc?"]
+    assert missing({"cpu.v": "module cpu(input clk); fifo_syncc f (); endmodule\n"}) == [
+        "No file that was read has the module fifo_syncc. Did you mean fifo_sync?"]
+    # Neither the test nor a module that needs the missing one can be meant.
+    assert missing({
+        "cpu.v": "module cpu(input clk); cpu_core c (); endmodule\n",
+        "wrap.v": "module cpu_cores(input clk); cpu u (); endmodule\n",
+        "cpu_tb.v": "module cpu_core_tb; cpu_cores dut (); endmodule\n"}, "cpu_cores") == [
+        "No file that was read has the module cpu_core."]
+
+
 def test_what_cannot_be_decided_is_said(tmp_path):
     write(tmp_path, {
         "a/top.v": "module top(input clk, input clk2);\n"

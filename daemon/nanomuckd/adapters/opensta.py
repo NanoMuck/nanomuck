@@ -8,8 +8,10 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from nanomuckd.adapters.verilator import SimulationFailed
-from nanomuckd.models import JobArtifact, ToolStatus
+from nanomuckd.models import JobArtifact
 from nanomuckd.projects import ProjectError
+from nanomuckd.runtime.base import stops_with_run
+from nanomuckd.tool_ready import tool_status
 
 
 class StaRequest(BaseModel):
@@ -34,14 +36,9 @@ class OpenStaAdapter:
         self.runtime, self.projects, self.request = runtime, projects, request
 
     async def probe(self):
-        version = await self.runtime.tool_version("sta")
-        return ToolStatus(
-            name="sta",
-            available=bool(version),
-            version=version,
-            detail="OpenSTA is ready." if version else "Install/bind OpenSTA (sta).",
-        )
+        return await tool_status(self.runtime, "sta", "OpenSTA is ready.")
 
+    @stops_with_run
     async def run(self, job, project, cancel, on_stage, on_log):
         request = self.request
         if not request or not request.trustedInputs:

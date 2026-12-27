@@ -17,6 +17,8 @@ from nanomuckd.number_text import NumberText, with_point
 
 # "1,000,000" and "1.234,5" too: with_point has a sentence for them.
 COMMA = re.compile(r"[+-]?[\d.]*\d,[\d.,]*\d(?:e[+-]?\d+)?[a-zµμΩ]*", re.I)
+# "20k,5" is 20k for ngspice. What was meant is not known: 20.5k, or two numbers.
+BEHIND_UNIT = re.compile(r"[+-]?\d[\d.]*[a-zµμΩ]+,[\d.,]*\d[a-zµμΩ]*", re.I)
 
 
 def _values(line: str) -> Iterator[tuple[str, str]]:
@@ -43,6 +45,9 @@ def comma_problem(text: str) -> tuple[int, str, str, str] | None:
         if number == 1 and titled and not line.startswith("."):
             continue
         for part, written in _values(line):
+            if BEHIND_UNIT.fullmatch(written):
+                return number, part, written, (f'"{written}" has a comma behind its unit. Write '
+                                               "one number with a decimal point, such as 20.5k.")
             if not COMMA.fullmatch(written):
                 continue
             try:

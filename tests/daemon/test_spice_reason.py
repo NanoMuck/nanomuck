@@ -6,6 +6,7 @@ import pytest
 from nanomuckd.adapters.spice_reason import (
     drawing_reason,
     lost_symbols,
+    open_input,
     refuse_unusable,
     spice_reason,
 )
@@ -42,7 +43,7 @@ def said(*lines: str, text: str = CIRCUIT, header: int = 0, pdk: str | None = No
      "ngspice does not know the command .step."),
     (("Error on line 7 or its substitute:", "  m2 out in 0 0 nch w=1",
       "could not find a valid modelname"), 7,
-     "could not find a valid modelname: M2 out in 0 0 nch w=1"),
+     "There is no transistor model nch: M2 out in 0 0 nch w=1"),
     # The number stands before or behind the words.
     (("Undefined parameter [rload]", "Netlist line no. 3"), 3,
      "The parameter rload is not defined: R1 in out {rload}"),
@@ -77,6 +78,33 @@ def test_a_line_of_another_file_is_not_taken_for_one_of_the_circuit(lines) -> No
     reason = said(*lines)
     assert (reason.file, reason.line) == (None, None)
     assert reason.message == "unknown model level: .model nch nmos level=99"
+
+
+@pytest.mark.parametrize(("header", "line", "message"), [
+    # The line of the circuit, whatever stands before it in ngspice's copy.
+    (40, 3, "ngspice stopped at this line and did not say why: R1 in out {rload}"),
+    # A line that the program wrote: no number would be true.
+    (0, None, "ngspice stopped at one line and did not say why"),
+])
+def test_the_number_of_the_copy_is_never_shown(header, line, message) -> None:
+    """The copy that ngspice gets is written by the program: its numbers are those of no file that
+    the person knows."""
+    for lines in (("Error on line 43 or its substitute:",),
+                  ("Error on line 43 or its substitute:", LAST)):
+        reason = said(*lines, header=header)
+        assert (reason.message, reason.line) == (message, line)
+        assert reason.file == (FILE if line else None)
+
+
+@pytest.mark.parametrize(("printed", "message"), [
+    ("Error: syntax error in line 43: unexpected end", "syntax error: unexpected end"),
+    ("Error in line no. 43, bad bracket", "Error, bad bracket"),
+    ("Error: bad function at line number 43", "bad function"),
+    ("Error: a line of 43 words", "a line of 43 words"),
+])
+def test_other_words_lose_the_number_of_the_copy(printed: str, message: str) -> None:
+    reason = said(printed, header=40)
+    assert (reason.message, reason.file, reason.line) == (message, None, None)
 
 
 def test_a_wrong_number_does_not_name_a_wrong_part() -> None:
@@ -178,6 +206,199 @@ def test_the_first_line_is_a_part_only_behind_the_models_of_a_process() -> None:
 ])
 def test_other_words_of_the_simulator(lines: tuple[str, ...], message: str) -> None:
     assert said(*lines, text="* c\nVin in 0 1\n").message == message
+
+
+# The words of ngspice about a node without a way to ground, in their order.
+OPEN = ("Warning: singular matrix:  check node {}", "Note: Starting dynamic gmin stepping",
+        "Trying gmin =   1.0000E-03 Warning: Dynamic gmin stepping failed",
+        "Warning: source stepping failed", "Note: Transient op started")
+FLOATING = "* c\nVin in 0 1\nR1 in out 1k\nC1 out net1 1p\nC2 net1 0 1p\nI1 0 net1 1u\n"
+
+
+@pytest.mark.parametrize("end", [
+    ("Transient op failed, timestep too small",),
+    ("Error: Transient op failed, timestep too small",),
+    ("doAnalyses: TRAN:  Timestep too small; initial timepoint: trouble with node \"net1\"",),
+    ("Error: The operating point could not be simulated successfully.",),
+    ("doAnalyses: iteration limit reached", "Error: no such vector out"),
+    ("Error: no such vector out",),
+    (),
+])
+def test_an_open_wire_is_named_with_the_way_out(end: tuple[str, ...]) -> None:
+    reason = said(*(line.format("net1") for line in OPEN), *end, text=FLOATING)
+    assert (reason.message, reason.file, reason.line) == (
+        "The node net1 hangs in the air, so the simulator found no solution.", FILE, 4)
+    assert reason.hint == ("It is at C1, C2 and I1. Connect it, or give it a way to ground, for "
+                           "example a resistor of 1G from net1 to 0.")
+
+
+def test_an_open_wire_in_a_block_is_named_with_the_block() -> None:
+    half = ".subckt half a b\nC1 a mid 1p\nC2 mid b 1p\n.ends\n"
+    other = ".subckt other a b\nx7 a b half\n.ends\n"  # its X7 is not the one of the way
+    for text, line in (("* c\nVin in 0 1\nX7 in out half\n" + half, 3),
+                       ("* c\n" + other + "X7 in out half\n" + half, 5)):
+        reason = said(*(row.format("x7.mid") for row in OPEN),
+                      "Transient op failed, timestep too small", text=text)
+        assert (reason.message, reason.line) == (
+            "The node mid in X7 hangs in the air, so the simulator found no solution.", line)
+        assert reason.hint.startswith("Connect it, or give it a way to ground")
+
+
+def test_sources_in_a_loop_are_no_open_wire() -> None:
+    text = "* c\nV1 in 0 1\nV2 in 0 1\nR1 in 0 1k\n"
+    reason = said(*(line.format("v2#branch") for line in OPEN),
+                  "Transient op failed, timestep too small", text=text)
+    assert (reason.message, reason.line) == (
+        "V2 stands in a loop of only voltage sources or coils, so its current has no single "
+        "value.", 3)
+    assert reason.hint == ("Take a part out of the loop, or put a small resistor into it, for "
+                           "example 1m.")
+
+
+def test_an_open_wire_that_the_simulator_could_solve_is_not_the_reason() -> None:
+    """The working point was found and the run went on: it stopped later for another reason."""
+    late = 'doAnalyses: TRAN:  Timestep too small; time = 1e-06, timestep = 1e-18: trouble'
+    reason = said(*(line.format("net1") for line in OPEN), late, text=FLOATING)
+    assert reason.message.startswith("The simulator found no solution: TRAN: Timestep too small")
+    reason = said(OPEN[0].format("net1"), "Error: something new", text=FLOATING)
+    assert reason.message == "something new"
+
+
+@pytest.mark.parametrize(("node", "message", "line"), [
+    ("d1#internal", "The simulator found no solution at D1.", 6),
+    ("m.xm1.msky130_fd_pr__nfet_01v8#gate", "The simulator found no solution at XM1.", 7),
+    ("m.x2.xm3.msky130_fd_pr__nfet_01v8#dbody", "The simulator found no solution at XM3.", 3),
+    ("q.x2.q1#base", "The simulator found no solution at X2.", 8),  # Q1 is there twice
+    ("q.xa.xb#base", "The simulator found no solution at q.xa.xb.", None),
+    ("q1#base", "The simulator found no solution at Q1.", 9),  # the one outside of every block
+])
+def test_a_point_inside_a_part_is_no_node_of_the_circuit(node: str, message: str, line) -> None:
+    text = ("* c\n.subckt stage a\nXM3 a a 0 0 n\nQ1 a a 0 q\n.ends\nD1 out net1 dmod\n"
+            "XM1 out in 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15\nX2 out stage\nQ1 out in 0 q\n")
+    reason = said(*(entry.format(node) for entry in OPEN),
+                  "Transient op failed, timestep too small", text=text)
+    assert (reason.message, reason.file, reason.line) == (message, FILE if line else None, line)
+    assert reason.hint == "Look at its wires: one of them can hang in the air."
+
+
+@pytest.mark.parametrize(("node", "message", "line"), [
+    ("m.xm1.m0#gate", "The simulator found no solution at XM1.", 5),  # no block stands before it
+    ("m.x2.xm1.m0#gate", "The simulator found no solution at X2.", 6),  # it can be either one
+])
+def test_a_part_with_its_name_also_in_a_block_is_told_by_the_way_to_it(
+        node: str, message: str, line: int) -> None:
+    text = ("* c\n.subckt stage a\nXM1 a a 0 0 n\n.ends\nXM1 out in 0 0 "
+            "sky130_fd_pr__nfet_01v8 w=1 l=0.15\nX2 out stage\n")
+    reason = said(*(entry.format(node) for entry in OPEN),
+                  "Transient op failed, timestep too small", text=text)
+    assert (reason.message, reason.file, reason.line) == (message, FILE, line)
+
+
+@pytest.mark.parametrize(("node", "message", "line"), [
+    ("m.x1.xm1.m0#gate", "The simulator found no solution at X1.", 6),  # amp is in another file
+    ("m.x3.xm9.m0#gate", "The simulator found no solution at X3.", 7),  # XM9 is in another block
+    ("m.x2.x4.xm9.m0#gate", "The simulator found no solution at XM9.", 13),
+    ("m.xm1.m0#gate", "The simulator found no solution at XM1.", 5),  # M0 is a part of the model
+])
+def test_a_part_of_the_same_name_elsewhere_is_not_taken_for_the_one_on_the_way(
+        node: str, message: str, line: int) -> None:
+    text = ("* c\n.include amp.spice\nM0 a b 0 0 nmod w=1u l=1u\nR1 out 0 1k\n"
+            "XM1 out in 0 0 nfet_03v3 w=1u l=0.28u\nX1 a b amp\nX3 a b amp\nX2 a b outer\n"
+            ".subckt outer a b\nX4 a b inner\n.ends\n"
+            ".subckt inner a b\nXM9 a b 0 0 nfet_03v3 w=1u l=0.28u\n.ends\n")
+    reason = said(*(entry.format(node) for entry in OPEN),
+                  "Transient op failed, timestep too small", text=text)
+    assert (reason.message, reason.file, reason.line) == (message, FILE, line)
+
+
+@pytest.mark.parametrize("solved", [
+    "Note: Dynamic gmin stepping completed", "Note: True gmin stepping completed",
+    "Note: Source stepping completed", "Note: Transient op finished successfully"])
+def test_an_open_wire_is_not_blamed_when_the_solution_was_found(solved: str) -> None:
+    """The run ended for another reason after it, for example because Linux ran out of memory."""
+    text, lines = FLOATING, [line.format("net1") for line in OPEN]
+    for end in (("Killed",), (), (lines[0], "Killed")):  # a later step in time can warn again
+        assert spice_reason([*lines, solved, *end, LAST], text, FILE, 0, None) is None
+    # What ngspice only began is no solution.
+    assert "net1 hangs in the air" in said(*lines, "Note: Starting source stepping",
+                                           text=text).message
+
+
+MODEL = "* a circuit\nVdd vdd 0 1.8\n{}\n"
+
+
+@pytest.mark.parametrize(("part", "pdk", "hint"), [
+    ("M1 out in vdd vdd pmos W=1u L=0.15u", "sky130A",
+     "A transistor of SKY130 is written with an X in front. Write this line in place of it: "
+     "XM1 out in vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.15"),
+    ("M1 out in 0 0 sky130_fd_pr__nfet_01v8_lvt w=2 l=0.5 m=4", "sky130A",
+     "A transistor of SKY130 is written with an X in front. Write this line in place of it: "
+     "XM1 out in 0 0 sky130_fd_pr__nfet_01v8_lvt w=2 l=0.5 m=4"),
+    # Shorter than the process can: the smallest length of it.
+    ("M1 out in 0 0 nch w=1e-6 l=1.5e-7", "gf180mcuD",
+     "A transistor of GF180MCU is written with an X in front. Write this line in place of it: "
+     "XM1 out in 0 0 nfet_03v3 w=1u l=0.28u"),
+    ("M1 out in 0 0 NMOS", "ihp-sg13g2",
+     "A transistor of IHP SG13G2 is written with an X in front. Write this line in place of it: "
+     "XM1 out in 0 0 sg13_lv_nmos w=0.15u l=0.13u"),
+    ("M1 out in 0 0 mine w={wn} l=1u", "sky130A",
+     "A transistor of SKY130 is written with an X in front, for example XM1 out in 0 0 "
+     "sky130_fd_pr__nfet_01v8 w=0.42 l=0.15. For a p transistor: sky130_fd_pr__pfet_01v8."),
+    # Only a name that says it tells n from p.
+    ("M1 out in 0 0 power w=1u l=0.15u", "sky130A",
+     "A transistor of SKY130 is written with an X in front, for example XM1 out in 0 0 "
+     "sky130_fd_pr__nfet_01v8 w=0.42 l=0.15. For a p transistor: sky130_fd_pr__pfet_01v8."),
+    ("M1 out in 0 0 new w=1u l=0.28u", "gf180mcuD",
+     "A transistor of GF180MCU is written with an X in front, for example XM1 out in 0 0 "
+     "nfet_03v3 w=0.22u l=0.28u. For a p transistor: pfet_03v3."),
+    ("M1 out in vdd vdd P w=1u l=0.15u", "sky130A",
+     "A transistor of SKY130 is written with an X in front. Write this line in place of it: "
+     "XM1 out in vdd vdd sky130_fd_pr__pfet_01v8 w=1 l=0.15"),
+    # Areas and edges have units that the process does not take, and nobody needs them here.
+    ("M1 out in 0 0 nmos w=1u l=0.15u ad=0.3p pd=2.6u as = 0.3p ps=2.6u m=2", "sky130A",
+     "A transistor of SKY130 is written with an X in front. Write this line in place of it: "
+     "XM1 out in 0 0 sky130_fd_pr__nfet_01v8 w=1 l=0.15 m=2"),
+    ("M1 out in 0 0 power", None,
+     "Write a line .model power nmos into the circuit, or pmos for a p transistor, or include the "
+     "file that holds the model. For a transistor of a process, choose the process first."),
+    ("M1 out in vdd vdd pmos W=1u L=0.15u", None,
+     "Write a line .model pmos pmos into the circuit, or include the file that holds the model. "
+     "For a transistor of a process, choose the process first."),
+    ("M1 out in 0 0 mine", None,
+     "Write a line .model mine nmos into the circuit, or pmos for a p transistor, or include the "
+     "file that holds the model. For a transistor of a process, choose the process first."),
+])
+def test_a_transistor_model_that_nobody_knows(part: str, pdk: str | None, hint: str) -> None:
+    text, header = MODEL.format(part), 2 if pdk else 0
+    for echo in ((f"  {part.lower()}",), ()):
+        reason = said(f"Error on line {3 + header} or its substitute:", *echo,
+                      "could not find a valid modelname", text=text, pdk=pdk, header=header)
+        name = part.split()[5]
+        assert (reason.message, reason.file, reason.line) == (
+            f"There is no transistor model {name}: {part}", FILE, 3)
+        assert reason.hint == hint
+
+
+def test_a_model_of_the_circuit_that_has_no_such_size_is_not_called_missing() -> None:
+    text = MODEL.format("M1 out in 0 0 nch w=1u l=9u") + ".model nch.1 nmos lmin=1u lmax=2u\n"
+    reason = said("Error on line 3 or its substitute:", "  m1 out in 0 0 nch w=1u l=9u",
+                  "could not find a valid modelname", text=text)
+    assert reason.message == "The model nch has no transistor of this size, w=1u l=9u."
+    assert (reason.line, reason.hint) == (3, "Check w and l, and their units.")
+
+
+@pytest.mark.parametrize(("model", "hint"), [
+    ("pmos", "sky130_fd_pr__pfet_01v8, in place of M1."),
+    ("power", "sky130_fd_pr__nfet_01v8, in place of M1. For a p transistor: "
+              "sky130_fd_pr__pfet_01v8."),
+])
+def test_a_drawn_transistor_without_a_model_is_changed_in_the_drawing(model, hint) -> None:
+    line = f"M1 out in vdd vdd {model} w=1u l=0.15u m=1"
+    reason = spice_reason(
+        ["Error on line 3 or its substitute:", f"  {line.lower()}",
+         "could not find a valid modelname", LAST], MODEL.format(line), "simulation.cir", 0,
+        "sky130A", drawn=True)
+    assert reason.hint == f"Take a transistor of SKY130 in the drawing, for example {hint}"
 
 
 def test_the_last_line_is_never_the_reason() -> None:
@@ -327,6 +548,63 @@ def test_a_wire_with_two_names_is_the_reason_not_what_follows_from_it() -> None:
                                              "schematic/adc.sch")
     assert reason.hint == "Remove one of the two labels, or part the wire between them."
     assert drawing_reason(lines[:3], "schematic/adc.sch") is None
+
+
+def test_an_input_without_its_wire_is_named_by_its_part() -> None:
+    """Xschem 3.4.6 on the SKY130 inverter without the wire to the gate of its p transistor: exit
+    code 10, "undriven node: #net1", and a circuit all the same. The window showed the number."""
+    circuit = ("** sch_path: /work/inv.sch\n**.subckt inv\nVin in 0 1.8\n"
+               "XM_P out net1 vdd vdd sky130_fd_pr__pfet_01v8 L=0.15 W=1.0\n+ mult=1 m=1\n"
+               "XM_N out in 0 0 sky130_fd_pr__nfet_01v8 L=0.15 W=0.42\nX3 y net2 amp\n"
+               "R1 out net10 1k\n**.ends\n.end\n")
+    drawing = ("C {sky130_fd_pr/pfet_01v8.sym} 400 -320 0 0 {name=M_P L=0.15}\n"
+               "C {sky130_fd_pr/nfet_01v8.sym} 400 -200 0 0 {name=M_N\nL=0.15}\n"
+               "C {amp.sym} 0 0 0 0 {name=X3}\n")
+
+    def said(*wires: str) -> Reason | None:
+        return open_input([f"Error: undriven node: {wire}" for wire in wires], "inv.sch", circuit,
+                          drawing)
+    one = said("#net1", "#net1")
+    assert (one.message, one.file) == ("An input of M_P is not connected.", "inv.sch")
+    assert one.hint == ("Open the drawing and connect it with a wire, or give it the same label "
+                        "as the wire that drives it.")
+    assert said("#net2").message == "An input of X3 is not connected."
+    # Vin stands in a text block of the drawing: a drawn source would drive the wire.
+    assert said("in").message == ("Xschem sees nothing that gives the wire in a voltage. The "
+                                  "circuit has Vin there, but only as text.")
+    assert said("in").hint.startswith("Draw Vin as a source")
+    assert said("in", "#net1").message.endswith(
+        "but only as text. Xschem sees no voltage for 1 more wire.")
+    # Seen with the real Xschem 3.4.6: an E source that is drawn, with a control pin in the air.
+    whole, sheet = circuit, drawing
+    circuit += "E1 eo 0 net9 0 2\nE2 eo 0 ctl 0 2\n"
+    drawing += "C {devices/vcvs.sym} 9 9 0 0 {name=E1 value=2}\n"
+    assert said("#net9").message == "An input of E1 is not connected."
+    # The control pin of an E source as text: it only listens.
+    assert said("ctl").message == ("Xschem sees nothing that gives the wire ctl a voltage. "
+                                   "It leads to E2.")
+    circuit, drawing = whole.replace("Vin in", "H1 in"), sheet
+    assert "The circuit has H1 there, but only as text." in said("in").message
+    # Behind a resistor, or in an included file: it is not called an input.
+    circuit = whole.replace("Vin in 0 1.8\n", "Vs a 0 1.8\nRs a in 50\n")
+    assert said("in").message == ("Xschem sees nothing that gives the wire in a voltage. "
+                                  "It leads to Rs, M_N.")
+    assert said("in").hint.endswith("only as text or in an included file: draw it.")
+    # A block of the sheet has a wire "in" and a "net1" of its own.
+    block = ".subckt amp in out\nVmeas in n1 0\nXM1 out net1 0 0 nfet\n.ends\n"
+    circuit = whole.replace("Vin in 0 1.8\n", "").replace(".end\n", block + ".end\n")
+    assert said("in").message == ("Xschem sees nothing that gives the wire in a voltage. "
+                                  "It leads to M_N.")
+    assert said("#net1", "#net2", "in").message == (
+        "An input of M_P is not connected. Xschem sees no voltage for 2 more wires.")
+    # The same drawing as a block with pins: its own lines stand between .subckt and .ends.
+    circuit = whole.replace("**.subckt inv", ".subckt inv in out").replace("**.ends", ".ends")
+    assert "The circuit has Vin there" in said("in").message
+    circuit = whole
+    circuit, drawing = circuit.replace("X3 y", "XBUF y"), drawing.replace("name=X3", "name=BUF")
+    assert said("#net2").message == "An input of BUF is not connected."  # a block, no source
+    assert said("#net7").message == "An input is not connected."  # no circuit was written
+    assert said() is None
 
 
 def lost(*names: str, pdk: str | None = None) -> Reason | None:

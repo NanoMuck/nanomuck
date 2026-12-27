@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { roundClosed, roundDate } from "../ide/dates";
+import { withSaved } from "../ide/unsaved";
 import type { ProjectInfo, TinyTapeoutExport, TinyTapeoutGitHub, TinyTapeoutInfo, TinyTapeoutRepoChecks, TinyTapeoutStatus, TinyTapeoutTarget } from "../types";
 import { Modal, NumberInput, ProblemLine, useNumberProblems } from "../ui";
 import { Help } from "./FieldHelp";
@@ -20,6 +21,14 @@ const words = (names: string[]) => names.length < 2 ? names.join("") : `${names.
 /** One production run of Tiny Tapeout, with what a project needs to become its tile. */
 export interface TinyTapeoutRound { profile: string; shuttle: string; process: string; deadline: string | null; pdk: string; scl: string; tiles: string[] }
 type Descriptor = ProjectInfo["descriptor"];
+interface Filled { file: string; info: TinyTapeoutInfo; tiles: string }
+const filledWith = (file: string, target: TinyTapeoutTarget | null | undefined): Filled => ({ file, info: target?.info ?? {}, tiles: target?.tiles ?? "1x1" });
+/** The details of the file, with what was typed since: each field and each pin for itself. */
+function withTyped(typed: TinyTapeoutInfo, before: TinyTapeoutInfo, file: TinyTapeoutInfo): TinyTapeoutInfo {
+  const pinout = withSaved(file.pinout ?? {}, before.pinout ?? {}, typed.pinout ?? {}), next = { ...withSaved(file, before, typed), pinout };
+  if (!file.pinout && !Object.keys(pinout).length) delete (next as TinyTapeoutInfo).pinout;
+  return next;
+}
 const closed = (round: TinyTapeoutRound) => roundClosed(round.deadline);
 
 /** A design without a target: the round, the size and the clock, written together with the process of the round. */
@@ -54,6 +63,8 @@ function MakeTile({ descriptor, recommended, rounds, busy, onMake, onTouched, on
     <p>Tiny Tapeout puts your design as a small tile on a chip that many people share. A round is one production run; it decides the process and the last day to hand in.</p>
     {lacks.length > 0 && <div role="status"><b>First, in Project settings:</b><ul>{lacks.map((item) => <li key={item}>{item}</li>)}</ul>{onOpenSettings && <button type="button" onClick={onOpenSettings}>Open Project settings</button>}</div>}
     <small>Every tile has the same connections: <code>ui_in[7:0]</code>, <code>uo_out[7:0]</code>, <code>uio_in[7:0]</code>, <code>uio_out[7:0]</code>, <code>uio_oe[7:0]</code>, <code>ena</code>, <code>clk</code> and <code>rst_n</code>. The top module needs exactly these; the build checks it first.</small>
+    {/* This form goes away when the tile is written: what is typed meanwhile would be lost. */}
+    <fieldset className="tt-lock" disabled={busy}>
     <Help name="Round" text="The production run that makes the chip; it decides the process, the tile sizes and the last day to hand in."><label>Round<select value={profile} onChange={(event) => { const next = sorted.find((item) => item.profile === event.target.value)!; setProfile(next.profile); setAsking(false); if (!next.tiles.includes(tiles)) setTiles(next.tiles[0]); }}>
       {sorted.map((item) => <option key={item.profile} value={item.profile}>{item.process} · {item.shuttle}{item.deadline ? ` · ${roundDate(item.deadline)}` : ""}</option>)}
     </select></label></Help>
@@ -64,6 +75,7 @@ function MakeTile({ descriptor, recommended, rounds, busy, onMake, onTouched, on
     </div>
     <Help id="tt.title"><label>Title<input value={info.title} maxLength={200} onChange={(event) => setInfo({ ...info, title: event.target.value })} /></label></Help>
     <Help id="tt.author"><label>Author<input value={info.author} maxLength={200} onChange={(event) => setInfo({ ...info, author: event.target.value })} /></label></Help>
+    </fieldset>
     {asking && <div role="alertdialog" aria-label="Change the process?" className="runtime-warning" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setAsking(false); } }}>
       <p>This round needs {round.process} with <code>{round.scl}</code>. The project is set to <code>{asic!.pdk}</code> with <code>{asic!.scl}</code>. Change it?</p>
       <p>Results of earlier builds are out of date after that. Your other build settings stay; check them.</p>
@@ -92,12 +104,19 @@ export function TinyTapeoutPanel({ project, beforeSave, saveProject, onSaved, on
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"save" | "export" | "github" | "checks" | null>(null); // the button that was pressed
 
+  /** What the file held when the form was filled or saved. An answer can take long on a busy PC; the person types on meanwhile. */
+  const filled = useRef<Filled | null>(null), asked = useRef(0);
   const load = useCallback(async () => {
+    const turn = ++asked.current, file = project.descriptorPath;
     try {
-      const next = await api.tinyTapeoutStatus(project.descriptorPath);
+      const next = await api.tinyTapeoutStatus(file);
+      if (turn !== asked.current) return; // a newer question is on its way
+      const now = filledWith(file, next.target), before = filled.current?.file === file ? filled.current : null;
+      filled.current = now;
       setStatus(next);
-      setInfo(next.target?.info ?? {}); setTiles(next.target?.tiles ?? "1x1");
-    } catch (reason) { setError(message(reason)); }
+      setInfo(typed => before ? withTyped(typed, before.info, now.info) : now.info);
+      setTiles(typed => before && typed !== before.tiles ? typed : now.tiles);
+    } catch (reason) { if (turn === asked.current) setError(message(reason)); }
   }, [project.descriptorPath]);
   // Also when the target was changed outside this form and the file was read again: the next save writes what stands here.
   const saved = JSON.stringify(project.descriptor.target);
@@ -107,7 +126,11 @@ export function TinyTapeoutPanel({ project, beforeSave, saveProject, onSaved, on
     setBusy("save"); setError(null);
     try {
       await beforeSave();
-      await onSaved(await saveProject(project, descriptor));
+      const next = await saveProject(project, descriptor);
+      asked.current++; // an answer from before the save knows the older text
+      // A new tile was typed in a form of its own: this one takes all of it from the file.
+      filled.current = status?.target ? filledWith(project.descriptorPath, descriptor.target as TinyTapeoutTarget | undefined) : null;
+      await onSaved(next);
       setTouched(false);
       await load();
     } catch (reason) { setError(message(reason)); } finally { setBusy(null); }

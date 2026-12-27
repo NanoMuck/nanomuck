@@ -1,3 +1,4 @@
+import { clockWords } from "../ide/clockPeriod";
 import { roundClosed } from "../ide/dates";
 import type { CommandArgs } from "../ide/commands";
 import { layoutRunOf } from "../ide/layoutRuns";
@@ -7,6 +8,7 @@ import type { ChipGuideStage, ProjectOverview, ProjectResult, ResultState } from
 import type { Enabled } from "../ide/commands";
 import { effectiveState, TARGET_ROW, TIMING_ROW, type NextStep } from "../ide/nextStep";
 import { resultWord, type ResultWord } from "../ide/resultWords";
+import { testsOf } from "../ide/testList";
 import { Button, Chip, Loading, type DisabledState } from "../ui";
 import "./dashboard.css";
 import { Clamp } from "./Prose";
@@ -87,20 +89,20 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
           <thead className="dash-visually-hidden"><tr role="row">{["Check", "State", "Detail", "Run ID", "Actions"].map(name => <th key={name} role="columnheader" scope="col">{name}</th>)}</tr></thead>
           <tbody>{next.row !== TARGET_ROW && extraRow}{rows.map((result) => {
           const action = result.section ? "project.settings" : resultAction(result);
-          const isNext = result === nextResult;
+          const isNext = result === nextResult, tests = testsOf(result);
           const why = !isNext ? notReady[action] : undefined;
           const whyId = why ? `journey-why-${result.kind}` : undefined;
           return <tr role="row" key={result.kind} className={isNext ? "dash-next-row" : undefined} aria-current={isNext ? "step" : undefined} data-testid={isNext ? "journey-next-row" : undefined}>
             <td role="cell">{result.label} {isNext && nextPill}</td><td role="cell">{result.section ? <Chip status="not-run" label="Not set up" /> : <Chip {...resultChip(result)} />}</td>
-            <td role="cell" className="dash-detail">{/* P14: a failed run's own sentence is a finding (Problems, Evidence); the Journey owns the state. */}{resultChip(result).status !== "failed" && result.detail}{isNext && <small className="dash-next-why">{next.detail}</small>}</td>
+            <td role="cell" className="dash-detail">{/* P14: a failed run's own sentence is a finding (Problems, Evidence); the Journey owns the state. Of several tests it says which of them failed. */}{(tests || resultChip(result).status !== "failed") && result.detail}{isNext && !(tests && next.detail === result.detail) && <small className="dash-next-why">{next.detail}</small>}</td>
             <td role="cell">{result.job && <code>{result.job}</code>}</td>
-            <td role="cell" className="dash-result-actions">{result.job && result.state !== "not_run" && result.state !== "running" && <>
-              {result.kind === "simulation" && (result.waveform
+            <td role="cell" className="dash-result-actions">{tests?.some(part => part.job) && <button onClick={() => onAction("run.log")} title="Each test with its result, its output and its waveform">Show the tests</button>}{result.job && result.state !== "not_run" && result.state !== "running" && <>
+              {result.kind === "simulation" && !tests && (result.waveform
                 ? <button onClick={() => onAction("run.open", { job: result.job })} title="Open the last run's waveform without running again">Waveform</button>
                 : <button onClick={() => onAction("run.log")} title="This run recorded no waveform. Open what the simulator said">Open log</button>)}
               {result.layout && onOpenLayout && <button onClick={() => onOpenLayout(result.job!)} title="Open the layout (GDS) this build made">Layout</button>}
               <button onClick={() => onAction("run.outputs", { job: result.job })} title="Every log, report, netlist, waveform and layout this run recorded">Outputs</button></>}
-              {isNext ? nextButton : action && <button disabled={Boolean(why)} title={why} aria-describedby={whyId} onClick={() => onAction(action, action === "tools.layout" ? { layoutRun: layoutRunOf(result.kind) } : result.section ? { section: result.section } : { job: result.job })}>{result.section ? "Set up" : resultActionLabel(action, result.state)}</button>}
+              {isNext ? nextButton : action && <button disabled={Boolean(why)} title={why} aria-describedby={whyId} onClick={() => onAction(action, action === "tools.layout" ? { layoutRun: layoutRunOf(result.kind) } : result.section ? { section: result.section } : { job: result.job })}>{result.section ? "Set up" : tests ? "Run all tests" : resultActionLabel(action, result.state)}</button>}
               {why && <small className="dash-why"><span id={whyId}>{why}</span> <button type="button" className="link" onClick={onCheckTools}>Check again</button></small>}</td>
           </tr>;
         })}{next.row === TARGET_ROW && extraRow}</tbody></table></div>}
@@ -122,7 +124,7 @@ export function Dashboard({ overview, next, nextReason, onNext, onAction, onOpen
           <dt>Top</dt><dd>{overview.technology.top ?? "—"}</dd>
           <dt>PDK</dt><dd>{overview.technology.pdk ?? "—"}</dd>
           <dt>Cells</dt><dd>{overview.technology.scl ?? "—"}</dd>
-          <dt>Clock</dt><dd>{clockNs ? `${clockNs} ns (${(1000 / clockNs).toFixed(2)} MHz)` : "—"}</dd>
+          <dt>Clock</dt><dd>{clockNs ? `${clockNs} ns (${clockWords(clockNs)})` : "—"}</dd>
         </dl>
       </div>
       </section>

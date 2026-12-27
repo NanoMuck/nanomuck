@@ -1,0 +1,3 @@
+rtl/m.v:4: error: 'm' has already been declared in this scope.
+rtl/m.v:1:      : It was declared here as a module.
+rtl/m.v:5: error: Module m was already declared here: rtl/m.v:1

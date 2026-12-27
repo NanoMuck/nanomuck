@@ -9,7 +9,7 @@ import { ContextMenu } from "./ContextMenu";
 import type { Radix } from "../model/types";
 import { RADIX_CYCLE, decimalAllowed } from "../query/radix";
 import type { RowView } from "../state/selectors";
-import { RULER_HEIGHT, visibleRows, type PaneGeometry } from "../view/layout";
+import { RULER_HEIGHT, gapAt, rowSize, rowTop, visibleRows, type PaneGeometry } from "../view/layout";
 import { RenameField } from "./digital/panels";
 import { WAVE_SIGNAL_MIME } from "./SignalTree";
 import { S, fill } from "./strings";
@@ -133,9 +133,9 @@ export function RowList(props: RowListProps) {
     options.push(
       <div
         key={view.key} role="option" aria-selected={isSelected} id={`wave-row-${index}`} data-row={view.key} data-depth={view.depth} data-active={isActive ? true : undefined}
-        tabIndex={isActive ? 0 : -1} title={view.missing ? `${view.path} (${S.notInFile})` : view.path}
+        tabIndex={isActive ? 0 : -1} title={view.missing ? `${view.path} (${S.notInFile})` : view.aliasOf ? `${view.path}\n${fill(S.aliasOf, { path: view.aliasOf })}` : view.path}
         className={`wave-row wave-row-${view.kind}${isSelected ? " is-selected" : ""}${view.missing ? " is-missing" : ""}${view.depth > 0 ? " is-nested" : ""}${view.bitOf === undefined ? "" : " is-bit"}`}
-        style={{ top: index * geometry.rowHeight - geometry.scrollTop, height: geometry.rowHeight }}
+        style={{ top: rowTop(geometry, index) - geometry.scrollTop, height: rowSize(geometry, index) }}
         onPointerDown={(event: PointerEvent) => {
           if (event.button !== 0 || view.kind !== "signal" || !props.onReorder || view.depth > 0) return;
           const keys = isSelected ? views.filter((v) => selected.has(v.key) && v.depth === 0).map((v) => v.key) : [view.key];
@@ -165,7 +165,6 @@ export function RowList(props: RowListProps) {
         ) : <span className="wave-row-name">{labels[index] ?? view.label}</span>}
         {props.trail?.(view)}
         {view.kind === "signal" && !view.missing && (!view.store || view.store.n === 0) ? <span className="wave-row-note">{S.notDumped}</span> : null}
-        {view.kind === "signal" && view.alias ? <span className="wave-row-note">{S.sharesStore}</span> : null}
       </div>,
     );
   }
@@ -198,7 +197,7 @@ export function RowList(props: RowListProps) {
           // The pointer is captured only once a drag has started: capturing it at pointer down retargets the click to the list, and a plain click never selects.
           if (!d.started) { d.started = true; try { list.current?.setPointerCapture?.(event.pointerId); } catch { /* a synthetic pointer */ } }
           const top = list.current?.getBoundingClientRect().top ?? 0;
-          setDrop(Math.max(0, Math.min(views.length, Math.round((event.clientY - top + geometry.scrollTop) / geometry.rowHeight))));
+          setDrop(gapAt(geometry, event.clientY - top + geometry.scrollTop));
         }}
         onPointerUp={() => {
           const d = drag.current;
@@ -213,7 +212,7 @@ export function RowList(props: RowListProps) {
         onPointerCancel={() => { drag.current = null; setDrop(null); }}
       >
         {options}
-        {drop !== null ? <div className="wave-drop-line" aria-hidden="true" style={{ top: drop * geometry.rowHeight - geometry.scrollTop }} /> : null}
+        {drop !== null ? <div className="wave-drop-line" aria-hidden="true" style={{ top: rowTop(geometry, drop) - geometry.scrollTop }} /> : null}
       </div>
       {menu && menuView ? (
         <ContextMenu x={menu.x} y={menu.y} className="wave-row-menu" onClose={() => setMenu(null)}>

@@ -237,11 +237,12 @@ async def stop_all(
     limit: float = STOP_SECONDS,
     end_questions: Callable[[], Any] = lambda: None,
     patience: float = ANSWER_SECONDS,
+    test_lists: Any = None,
 ) -> None:
-    """Cancel what runs now and wait until it has ended. Pipelines and experiments first: they
-    would otherwise start their next job. A tool installation is never stopped. What a window
-    starts after this moment is not touched. A run that is only starting still asks Linux for its
-    tools; when Linux hangs, no answer comes, so after ``patience`` its questions are ended."""
+    """Cancel what runs now and wait until it has ended. Lists of tests, pipelines and experiments
+    first: they would otherwise start their next job. A tool installation is never stopped. What a
+    window starts after this moment is not touched. A run that is only starting still asks Linux for
+    its tools; when Linux hangs, no answer comes, so after ``patience`` its questions are ended."""
     keep = [item for item in installs if item is not None]
 
     async def ask(cancel: Awaitable[Any], what: str) -> None:
@@ -261,10 +262,13 @@ async def stop_all(
             found.update((job_id, manager) for job_id in getattr(manager, "_starting", ()))
         return found
 
+    lists = set(test_lists.live_ids()) if test_lists is not None else set()
     runs = set(pipelines.live_ids())
     records = [record for record in tuple(experiments._records.values())  # noqa: SLF001
                if experiments.is_live(record.id)]
     asked = set(jobs())
+    for list_id in sorted(lists):
+        await ask(test_lists.cancel(list_id), list_id)
     for run_id in sorted(runs):
         await ask(pipelines.cancel(run_id), run_id)
     for record in records:
@@ -288,6 +292,7 @@ async def stop_all(
                 asked.add(job_id)
                 await ask(now[job_id].cancel(job_id), job_id)
         if (not asked & now.keys() and not runs & pipelines.live_ids()
+                and not (lists and lists & test_lists.live_ids())
                 and not any(experiments.is_live(record.id) for record in records)):
             return
         await asyncio.sleep(0.25)

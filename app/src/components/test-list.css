@@ -1,0 +1,35 @@
+/* The tests of a project, above the output of one of them. A line follows the width of its panel, not of the window. */
+.tl { container-type: inline-size; display: flex; flex-direction: column; gap: var(--sp-2); }
+.tl-said { margin: 0; overflow-wrap: anywhere; }
+.tl-said:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tl-table { width: 100%; border-collapse: collapse; font-size: var(--fs-caption); }
+.tl-table td { padding: var(--sp-1) var(--sp-2); border-top: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.tl-table td:first-child, .tl-time { width: 1%; white-space: nowrap; }
+.tl-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-name { min-width: 120px; font-weight: 600; overflow-wrap: anywhere; }
+.tl-words { width: 60%; color: var(--text); overflow-wrap: anywhere; }
+.run-number { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-1); color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-table td.tl-actions { width: 1%; text-align: right; white-space: nowrap; }
+.tl-actions button + button { margin-left: var(--sp-1); }
+.tl-open td { background: var(--accent-bg); }
+.tl-open td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.ro-panel .ro-body .tl-name button { padding: 0; border: 0; background: none; color: var(--accent); font-weight: inherit; text-align: left; overflow-wrap: anywhere; }
+.ro-panel .ro-body .tl-name button:hover { text-decoration: underline; }
+.ro-panel .ro-body .tl-name button[aria-current] { color: var(--text); text-decoration: underline; }
+@container (max-width: 559px) {
+  .tl-table, .tl-table tbody { display: block; }
+  .tl-table tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 var(--sp-2); padding: var(--sp-1) var(--sp-2); border-top: 1px solid var(--border); }
+  .tl-table tbody td, .tl-table td.tl-actions, .tl-table td:first-child { width: auto; min-width: 0; padding: 0; border: 0; }
+  .tl-name { grid-column: 2; grid-row: 1; }
+  .tl-time { grid-column: 2; grid-row: 2; }
+  .tl-actions { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1); }
+  .tl-actions button + button { margin-left: 0; }
+  .tl-table tbody td.tl-words { grid-column: 1 / -1; grid-row: 3; }
+  .tl-table td:empty { display: none; }
+  .tl-open { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+  .tl-open td:first-child { box-shadow: none; }
+}
+/* Three buttons beside a name need this much. In less the name would break inside its words. */
+@container (max-width: 479px) {
+  .tl-table tbody td.tl-actions { grid-column: 1 / -1; grid-row: 4; justify-content: flex-start; }
+}

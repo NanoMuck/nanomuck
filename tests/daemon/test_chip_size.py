@@ -88,6 +88,103 @@ def test_gates_that_do_not_fit_are_told_with_a_size_that_fits(tmp_path: Path) ->
     assert 0.45 < 40_000 / ((width - 11.04) * (height - 21.76)) <= 0.5
 
 
+def test_a_size_that_a_setting_fixes_gets_no_number_to_try(tmp_path: Path) -> None:
+    made, _ = project(tmp_path, 60, 60, overrides={"CORE_AREA": [10, 10, 50, 40]})
+    said = chip_size.advice(made.descriptor, tmp_path, GATES)
+    assert said is not None and "useSize" not in said
+    assert said["hint"].startswith("The setting CORE_AREA fixes the room, so another width")
+    made, _ = project(tmp_path / "file", 60, 60, overrides={"FP_DEF_TEMPLATE": "dir::frame.def"})
+    assert chip_size.advice(made.descriptor, tmp_path, 9 * GATES) is None
+
+
+def test_a_library_whose_edge_is_not_known_is_compared_with_the_whole_chip(tmp_path: Path) -> None:
+    made, _ = project(tmp_path, 60, 60, pdk="gf180mcuD", scl="gf180mcu_fd_sc_mcu7t5v0")
+    said = chip_size.advice(made.descriptor, tmp_path, 9_000)
+    assert said is not None and said["useSize"] == [150, 150]
+    assert said["message"].startswith(
+        "The gates need about 9,000 µm², and a chip of 60 x 60 µm has 3,600 µm² with its edge.")
+    assert "150 x 150 µm should be enough for the gates" in said["hint"]
+
+
+def test_nothing_is_called_too_large_when_the_pins_are_not_known(tmp_path: Path) -> None:
+    made, _ = project(tmp_path, 1000, 1000)
+    assert chip_size.advice(made.descriptor, tmp_path, GATES) is None
+    header = tmp_path / "05-yosys-jsonheader" / "top.h.json"
+    header.parent.mkdir()
+    header.write_text('{"modules": {"top": {"attributes": {"top": "1"}, '
+                      '"ports": {"d": {"bits": [2, 3]}}}}}', encoding="utf-8")
+    said = chip_size.advice(made.descriptor, tmp_path, GATES)
+    assert said is not None and not said["small"] and said["useSize"] == [100, 100]
+    beside = {**made.descriptor, "blocks": {"store": {}}}
+    assert chip_size.advice(beside, tmp_path, GATES) is None
+
+
+def test_the_room_that_a_hard_block_takes_is_not_offered_to_the_gates(tmp_path: Path) -> None:
+    """590 x 590 µm was called enough: beside the block the gates would have taken 95 % of it."""
+    made, _ = project(tmp_path, 450, 450)
+    block = {"blocks": {"store": {"dieArea": [0, 0, 400, 400]}}}
+    placed = {"macros": {"u_store": {"block": "store", "location": [20, 20]}}}
+    descriptor = {**made.descriptor, **block, "asic": {**made.descriptor["asic"], **placed}}
+    said = chip_size.advice(descriptor, tmp_path, 160_000)
+    # 438.96 x 428.24 µm inside the edge, without the block and the 10 µm that stay free around it.
+    assert said is not None and said["small"] and said["message"].startswith(
+        "The gates need about 160,000 µm², and a chip of 450 x 450 µm has room for 11,600 µm² "
+        "inside its edge beside its hard blocks. ")
+    assert said["useSize"] == [730, 730] and said["hint"].endswith(
+        "730 x 730 µm should be enough for the gates of this design.")
+    # The block keeps its place: no side becomes shorter.
+    long = {**descriptor, "asic": {**descriptor["asic"], "dieArea": [0, 0, 1000, 430]}}
+    said = chip_size.advice(long, tmp_path, 200_000)
+    assert said is not None and said["useSize"] == [1000, 790]
+    # Without the block there is room enough, and a block that is not placed takes none.
+    for one in (made.descriptor, {**made.descriptor, **block}):
+        assert chip_size.advice(one, tmp_path, 100_000) is None
+    # The size of a block that a setting brings is not known here, so no number is offered.
+    own = {**made.descriptor["asic"], "overrides": {"MACROS": {"ram": {"instances": {}}}}}
+    said = chip_size.advice({**made.descriptor, "asic": own}, tmp_path, 160_000)
+    assert said is not None and said["small"] and "useSize" not in said and said["hint"] == (
+        "Make it larger: Size of the chip, under Digital ASIC build in Project settings. Its hard "
+        "blocks need room as well.")
+    # And no chip that is nearly empty is told to become larger.
+    large = {**own, "dieArea": [0, 0, 2000, 2000]}
+    assert chip_size.advice({**made.descriptor, "asic": large}, tmp_path, 10_000) is None
+
+
+def test_a_nearly_empty_chip_with_an_unknown_block_is_not_told_to_grow(tmp_path: Path) -> None:
+    """The project has the block no more, and the settings still place it. "Most of it stays empty,
+    and a large chip costs more. Make it larger", said the card."""
+    header = tmp_path / "05-yosys-jsonheader" / "top.h.json"
+    header.parent.mkdir()
+    header.write_text('{"modules": {"top": {"attributes": {"top": "1"}, '
+                      '"ports": {"d": {"bits": [2, 3]}}}}}', encoding="utf-8")
+    placed = {"macros": {"u_store": {"block": "gone", "location": [10, 10]}}}
+    made, _ = project(tmp_path / "large", 2000, 2000, **placed)
+    assert chip_size.placed_blocks(made.descriptor) is None
+    assert chip_size.advice(made.descriptor, tmp_path, 200) is None
+    said = chip_size.advice(made.descriptor, tmp_path, 9_000_000)   # and gates that hardly fit are
+    assert said is not None and said["small"] and "useSize" not in said
+    del made.descriptor["asic"]["macros"]
+    said = chip_size.advice(made.descriptor, tmp_path, 200)
+    assert said is not None and not said["small"] and said["useSize"] == [100, 100]
+
+
+@pytest.mark.parametrize(("own", "made", "same"), [
+    ({}, {}, True),
+    ({"LEFT_MARGIN_MULT": "12", "TOP_MARGIN_MULT": 4.0}, {}, True),   # written as text or as 4.0
+    ({"CORE_AREA": "20 20 400 400"}, {"CORE_AREA": [20, 20, 400, 400]}, True),
+    ({"CORE_AREA": [20, 20, 400, 400]}, {}, False),
+    ({"LEFT_MARGIN_MULT": 20}, {}, False),
+    ({}, {"DIE_AREA": [0, 0, 460, 450]}, False), ({}, {"DIE_AREA": None}, False)])
+def test_a_build_had_the_size_that_the_project_asks_for(tmp_path: Path, own, made, same) -> None:
+    asked = project(tmp_path, 450, 450)[0].descriptor
+    asked = {**asked, "asic": {**asked["asic"], "overrides": own}}
+    # What LibreLane writes when nobody sets these.
+    usual = {"DIE_AREA": [0, 0, 450, 450], "CORE_AREA": None, "FP_DEF_TEMPLATE": None,
+             "LEFT_MARGIN_MULT": 12, "RIGHT_MARGIN_MULT": 12, "BOTTOM_MARGIN_MULT": 4,
+             "TOP_MARGIN_MULT": 4}
+    assert chip_size.same_size(asked, usual | made) is same
+
+
 def test_the_sentence_of_the_tool_is_said_in_plain_words() -> None:
     for line in ("[ERROR] -core_area '-0.8800000000000008' is not a positive float.",
                  "ERROR: -core_area '-0.8800000000000008' is not a positive float."):

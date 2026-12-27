@@ -14,3 +14,5 @@
 .chip-planner .chip-size-verdict svg { flex: none; }
 .chip-planner .chip-sizes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
 .chip-planner .chip-sizes small { flex-basis: 100%; }
+.chip-planner .chip-remove { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--warn-line); border-radius: var(--r-box); background: var(--warn-bg); }
+.chip-planner .chip-remove p { flex-basis: 100%; margin: 0; }

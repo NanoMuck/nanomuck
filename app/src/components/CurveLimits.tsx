@@ -3,6 +3,7 @@
  * a curve and hold it against its limits. What a row has beside the fields shown here stays in it.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { type CircuitNames, inCircuit } from "../ide/circuitNodes";
 import { formatEngineering, parseSpiceNumber, spiceProblem, spiceText } from "../ide/engineering";
 import { NumberInput, readNumber, useNumberProblems } from "../ui";
 import "./curve-limits.css";
@@ -16,8 +17,8 @@ export type LimitUse = "limits" | "samples";
 
 const KINDS = { transient: "Transient", dc: "DC sweep", ac: "AC sweep" } as Record<string, string>;
 const TAKEN: Record<LimitUse, [string, string][]> = {
-  limits: [["at", "Value at one point"], ["mean", "Mean"], ["minimum", "Lowest value"], ["maximum", "Highest value"], ["peakToPeak", "Peak to peak"]],
-  samples: [["at", "Value at one point"], ["final", "Last value"], ["mean", "Mean"], ["minimum", "Lowest value"], ["maximum", "Highest value"]],
+  limits: [["at", "Value at one point"], ["mean", "Mean"], ["minimum", "Lowest value"], ["maximum", "Highest value"], ["peakToPeak", "Peak to peak"], ["frequency", "Frequency"]],
+  samples: [["at", "Value at one point"], ["final", "Last value"], ["mean", "Mean"], ["minimum", "Lowest value"], ["maximum", "Highest value"], ["frequency", "Frequency"]],
 };
 const MOST: Record<LimitUse, number> = { limits: 64, samples: 32 };
 const WORD: Record<LimitUse, string> = { limits: "Limit", samples: "Measurement" };
@@ -31,21 +32,35 @@ const inDb = (size: number) => `${Number((20 * Math.log10(size)).toFixed(2)) || 
 /** What a row reads: a point (`at`), or the word of the file for a value over a range. */
 const taken = (row: CurveLimit) => row.at !== undefined ? "at" : text(row.statistic) || "final";
 
+/** What a row that is still being filled in lacks. It holds the button of the window back like every problem, but nothing is wrong yet: it is shown as a plain line and not in red. */
+const LACKS = {
+  name: "Give it a name. The result shows it.",
+  signal: "Say which signal, as v(node) or i(source), for example v(out).",
+  what: "Choose what is read.",
+  point: "Say at which point, for example 5m.",
+  range: "Say where the range begins and ends.",
+  part: "Fill in From and To, or leave both empty for the whole run.",
+  edge: "Fill in At least or At most. One of them is enough.",
+};
+const lacks = (problem: string) => Object.values(LACKS).includes(problem);
+
 /** Why the project file cannot take this row, or a run would only fail with it; null when it is right. */
 export function limitProblem(row: CurveLimit, all: CurveLimit[], use: LimitUse, kind = kindOf(row)): string | null {
   const name = text(row.name), low = row.minimum, high = row.maximum;
-  if (!name.trim()) return "Give it a name. The result shows it.";
+  if (!name.trim()) return LACKS.name;
   if (use === "limits" && name.length > 80) return "Use a shorter name, at most 80 characters.";
   if (use === "samples" && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return "Use only letters, digits and _ in the name, and begin with a letter: highest_output.";
   if (use === "samples" && all.filter(other => other.name === name).length > 1) return `Another measurement is called ${name} too. Give each its own name.`;
+  if (!text(row.signal).trim()) return LACKS.signal;
   if (!/^[vViI]\([A-Za-z0-9_.:+-]+\)$/.test(text(row.signal))) return "Write the signal as v(node) or i(source), for example v(out).";
-  if (use === "limits" && row.at === undefined && !TAKEN.limits.some(([key]) => key === row.statistic)) return "Choose what is read.";
-  if (row.at !== undefined) { if (!text(row.at)) return "Say at which point, for example 5m."; }
+  if (use === "limits" && row.at === undefined && !TAKEN.limits.some(([key]) => key === row.statistic)) return LACKS.what;
+  if (kind !== "transient" && taken(row) === "frequency") return `Only a curve over time has a frequency. Set ${use === "limits" ? "Analysis" : "the analysis"} to Transient.`;
+  if (row.at !== undefined) { if (!text(row.at)) return LACKS.point; }
   else if (row.from !== undefined || row.to !== undefined || use === "limits") {
-    if (!text(row.from) || !text(row.to)) return use === "limits" ? "Say where the range begins and ends." : "Fill in From and To, or leave both empty for the whole run.";
+    if (!text(row.from) || !text(row.to)) return use === "limits" ? LACKS.range : LACKS.part;
     if (spice(row.to)! <= spice(row.from)!) return "The range must end after its beginning.";
   }
-  if (use === "limits" && low === undefined && high === undefined) return "Fill in At least or At most. One of them is enough.";
+  if (use === "limits" && low === undefined && high === undefined) return LACKS.edge;
   // The curve of an AC sweep is shown in dB, the limit is held against the size: -3 would pass always, or never.
   const negative = kind === "ac" ? [low, high].find((value): value is number => typeof value === "number" && value < 0) : undefined;
   if (negative !== undefined) return `A size is never negative. Write ${negative} dB as ${Number((10 ** (negative / 20)).toPrecision(3))}.`;
@@ -53,11 +68,22 @@ export function limitProblem(row: CurveLimit, all: CurveLimit[], use: LimitUse, 
   return null;
 }
 
-/** What is allowed but will surprise: the row is saved all the same. */
-export function limitHint(row: CurveLimit, recorded: Recorded): string | null {
-  const type = text(row.analysis) || (row.analysis === undefined ? "transient" : ""), signal = text(row.signal);
+/** The signal of a row, when the simulation does not record it. */
+function notRecorded(row: CurveLimit, recorded: Recorded): string | null {
+  const signal = text(row.signal);
+  return recorded.signals?.length && signal && !recorded.signals.some(known => known.toLowerCase() === signal.toLowerCase()) ? signal : null;
+}
+/** What to do about it. A signal that the circuit does not have stops the run when it is recorded: only what the circuit has for certain is offered. */
+function missingHint(signal: string, circuit?: CircuitNames | null): string {
+  const { has, instead } = inCircuit(signal, circuit), what = /^i/i.test(signal) ? "voltage source" : "node";
+  if (has === "no") return `The circuit has no ${what} ${signal.slice(2, -1)}.${instead ? ` Did you mean ${instead}?` : ""}`;
+  return `The simulation does not record ${signal}.${has === "yes" ? "" : ` If the circuit has this ${what}, add it to the signals of the analysis.`}`;
+}
+/** What is allowed but will surprise: the row is saved all the same. `circuit`: the names in the circuit file, when its text could be read. */
+export function limitHint(row: CurveLimit, recorded: Recorded, circuit?: CircuitNames | null): string | null {
+  const type = text(row.analysis) || (row.analysis === undefined ? "transient" : ""), missing = notRecorded(row, recorded);
   if (recorded.type && type !== recorded.type) return `It counts only for ${KINDS[type]}. The analysis is set to ${KINDS[recorded.type]}.`;
-  if (recorded.signals?.length && signal && !recorded.signals.some(known => known.toLowerCase() === signal.toLowerCase())) return `The simulation does not record ${signal}. Add it to the signals of the analysis.`;
+  if (missing) return missingHint(missing, circuit);
   const sweep = type !== "transient", begin = sweep ? spice(recorded.start) : 0, stop = spice(recorded.stop);
   if (begin === null || stop === null) return null;
   const points = [row.at, row.from, row.to].map(spice).filter(point => point !== null);
@@ -100,9 +126,12 @@ function PointField({ caption, label, unit, value, onValue, onProblem }: { capti
   }} /><small id={`${id}-note`} className={problem ? "runtime-error" : undefined}>{problem ?? (typed.trim() ? `= ${formatEngineering(parseSpiceNumber(typed)!, unit)}` : "")}</small></label>;
 }
 
-export function CurveLimits({ use, value, recorded, change, onProblem }: { use: LimitUse; value: unknown; recorded: Recorded; change: (value: CurveLimit[] | undefined) => void; onProblem: OnFormProblem }) {
+export function CurveLimits({ use, value, recorded, circuit, change, onProblem, record }: { use: LimitUse; value: unknown; recorded: Recorded; circuit?: CircuitNames | null; change: (value: CurveLimit[] | undefined) => void; onProblem: OnFormProblem; /** Adds a signal to those that the simulation records. Not given when there is no room for one more. */ record?: (signal: string) => void }) {
   const rows = Array.isArray(value) ? value as CurveLimit[] : [];
   const numbers = useFieldProblems(), list = useId();
+  // The row in which a field is being typed: "1" on the way to "14u" is no mistake, so its message turns red when the field is left. Not for a list: it
+  // reports "input" before "change", and a new drawing between the two would put the old choice back.
+  const [typing, setTyping] = useState(-1);
   // A row keeps its fields, with what is typed in them, when one above it is removed.
   const made = useRef(0), keys = useRef<number[]>([]);
   while (keys.current.length < rows.length) keys.current.push(made.current++);
@@ -130,14 +159,15 @@ export function CurveLimits({ use, value, recorded, change, onProblem }: { use: 
   return <div className="curve-limits">
     <datalist id={list}>{recorded.signals?.map(signal => <option key={signal} value={signal} />)}</datalist>
     {rows.map((row, index) => {
-      const what = taken(row), who = `${word.toLowerCase()} ${index + 1}`, hint = problems[index] ? null : limitHint(use === "samples" ? { ...row, analysis: recorded.type } : row, recorded);
-      const type = typeOf(row), unit = type === "ac" ? " (size, not dB)" : /^i/i.test(text(row.signal)) ? " (A)" : " (V)";
+      const what = taken(row), who = `${word.toLowerCase()} ${index + 1}`, missing = notRecorded(row, recorded), hint = problems[index] ? null : limitHint(use === "samples" ? { ...row, analysis: recorded.type } : row, recorded, circuit);
+      const offered = missing && hint?.includes(missing) && inCircuit(missing, circuit).has === "yes" ? missing : null;
+      const type = typeOf(row), unit = what === "frequency" ? " (Hz)" : type === "ac" ? " (size, not dB)" : /^i/i.test(text(row.signal)) ? " (A)" : " (V)";
       const point = (field: "at" | "from" | "to", caption: string) => <PointField key={field} caption={caption} label={`${caption}, ${who}`} unit={axisUnit(type, recorded.type === "dc" ? recorded.source : undefined)} value={row[field]} onProblem={numbers.guard.onProblem}
         onValue={next => put(index, next || field === "at" || use === "limits" ? { ...row, [field]: next } : without(row, field))} />;
       const edge = (field: "minimum" | "maximum", caption: string) => <label>{caption}{unit}<NumberInput label={`${caption}, ${who}`} optional value={typeof row[field] === "number" ? row[field] : null}
         onValue={next => put(index, next === null ? without(row, field) : { ...row, [field]: next })} {...numbers.guard} />
         {type === "ac" && what !== "peakToPeak" && typeof row[field] === "number" && row[field] > 0 && <small>= {inDb(row[field])}</small>}</label>;
-      return <div key={keys.current[index]} role="group" aria-label={`${word} ${index + 1}`} className="curve-limit">
+      return <div key={keys.current[index]} role="group" aria-label={`${word} ${index + 1}`} className="curve-limit" onInput={event => { if (event.target instanceof HTMLInputElement) setTyping(index); }} onBlur={() => setTyping(-1)}>
         <label className="wide">Name<input aria-label={`Name, ${who}`} value={text(row.name)} onChange={event => put(index, { ...row, name: event.target.value })} /></label>
         <label>Signal<input aria-label={`Signal, ${who}`} list={list} spellCheck={false} value={text(row.signal)} onChange={event => put(index, { ...row, signal: event.target.value.trim() })} /></label>
         {use === "limits" && <label>Analysis<select aria-label={`Analysis, ${who}`} value={type} onChange={event => put(index, event.target.value === "transient" ? without(row, "analysis") : { ...row, analysis: event.target.value })}>
@@ -148,7 +178,7 @@ export function CurveLimits({ use, value, recorded, change, onProblem }: { use: 
         {what === "at" ? point("at", "At") : <>{point("from", "From")}{point("to", "To")}</>}
         {edge("minimum", "At least")}{edge("maximum", "At most")}
         <button type="button" aria-label={`Remove ${who}`} onClick={() => { keys.current.splice(index, 1); const next = rows.filter((_, at) => at !== index); change(next.length || use === "samples" ? next : undefined); }}>Remove</button>
-        {problems[index] ? <p className="runtime-error">{problems[index]}</p> : hint && <p role="status" className="settings-warning">{hint}</p>}
+        {problems[index] ? <p className={lacks(problems[index]) || typing === index ? undefined : "runtime-error"}>{problems[index]}</p> : hint && <p role="status" className="settings-warning">{hint}{offered && (record ? <> <button type="button" onClick={() => record(offered)}>Record {offered}</button></> : ` Its list of signals is full (${recorded.signals!.length}): take one out first.`)}</p>}
       </div>;
     })}
     {use === "samples" && rows.some(row => taken(row) !== "at" && row.from === undefined) && <p>Leave From and To empty to read the whole run.</p>}

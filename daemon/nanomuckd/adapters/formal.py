@@ -29,6 +29,7 @@ from nanomuckd import (
     proof_blocks,
     proof_cells,
     proof_design,
+    proof_files,
     proof_reason,
     proof_source,
     proof_tree,
@@ -320,10 +321,12 @@ class Proof:
 
     async def _yosys(self, name: str, script: str, seconds: float,
                      heard: Callable[[str], bool] = lambda _line: True,
-                     options: tuple[str, ...] = (), quiet: bool = False
+                     options: tuple[str, ...] = (), quiet: bool = False,
+                     at: Callable[[str], str | None] = lambda _line: None
                      ) -> tuple[int, list[str], bool]:
         """Exit code, lines, and whether this run was stopped here: its time was over, or ``heard``
-        wanted no more. The solver watches its own time, but not the time to write the question."""
+        wanted no more. The solver watches its own time, but not the time to write the question.
+        ``at``: where the proof is when the tool says this line."""
         path = self.folder / name
         self.write(path, script)
         command = ["yosys", "-Q", "-T", *options, "-s", path.relative_to(self.root).as_posix()]
@@ -335,6 +338,8 @@ class Proof:
             lines.append(line)
             if not quiet and not ROUTINE.match(line):
                 await self.on_log(line)
+            if here := at(line):
+                await self._now(here)
             if not heard(line):
                 stop.set()
 
@@ -352,6 +357,10 @@ class Proof:
             watcher.cancel()
         self.log += [f"$ {' '.join(command)}", *lines]
         return result.returncode, lines, result.cancelled
+
+    async def _now(self, what: str) -> None:
+        """Where the proof is. The window shows the last of these lines (ide/proofProgress.ts)."""
+        await self.on_log(f"[nanomuck] Now: {what}")
 
     async def run(self, config: dict[str, Any], read: str,
                   names: Collection[str]) -> Outcome | None:
@@ -382,11 +391,12 @@ class Proof:
             "clockModel": "Every clock edge is one step, and nothing takes any time",
         }
         said = {"top": top, "depth": depth, "induction": induction}
+        await self._now("reading the design")
         ended = await self._design(read, top, bool(config.get("multiclock")), report)
         if self.cancel.is_set():
             return None
         if ended is not None:
-            return self._unread(report, *ended, names, said)
+            return await self._unread(report, *ended, names, said)
         twice, design = self._set_twice()
         clock = self.look.alone and (*self.look.alone, self.look.between)
         self.write(self.folder / "read.il", counterexample.for_the_next_script(
@@ -437,7 +447,7 @@ class Proof:
         if twice:
             return self._end(report, code, 0, proof_reason.set_twice(twice, design))
         if stopped or code:
-            return self._unread(report, code, lines, stopped, names, said)
+            return await self._unread(report, code, lines, stopped, names, said)
         self.doubts += proof_warnings.unknown(lines)
         if sum(item.bits for item in memories) > MEMORY_BITS:
             return self._end(report, code, 0, proof_reason.too_large(memories, MEMORY_BITS))
@@ -544,13 +554,14 @@ class Proof:
         self.doubts += doubts
         return proof_design.set_twice(design, self.outputs, self.counters)
 
-    def _unread(self, report: dict[str, Any], code: int, lines: list[str], stopped: bool,
-                names: Collection[str], said: dict[str, Any]) -> Outcome:
+    async def _unread(self, report: dict[str, Any], code: int, lines: list[str], stopped: bool,
+                      names: Collection[str], said: dict[str, Any]) -> Outcome:
         reason = proof_reason.too_slow(READ_SECONDS) if stopped else None
         if any("terminate called" in line for line in lines):
             reason = proof_source.crashed({
                 name: (self.root / name).read_text(encoding="utf-8", errors="replace")
                 for name in names if (self.root / name).is_file()})
+        reason = reason or await asyncio.to_thread(proof_files.missing, self.root, names, lines)
         return self._end(report, code, 0, reason or proof_reason.of_formal(
             lines, names, **said, held=0, found=self._rules()["assert"], wave=""))
 
@@ -637,6 +648,8 @@ class Proof:
                 and answer.late != TOO_LARGE):
             reason = proof_reason.with_hard_rules(reason, held, [
                 rule for rule in found["assert"] if HARD.search(self._text(rule) or "")])
+        if reason and reason.category == proof_reason.UNDECIDED:
+            reason = replace(reason, message=_so_far(reason.message, held))
         if proven and induction and found["assume"] and reached.possible:
             # An induction is content with a way that ends a few steps behind its last question.
             later = depth + LATER_STEPS
@@ -662,7 +675,9 @@ class Proof:
                                                       answer.code, held, reason)
 
     async def _sat(self, name: str, way: str, seconds: float,
-                   heard: Callable[[str], bool], until: str = "") -> tuple[int, list[str], bool]:
+                   heard: Callable[[str], bool], until: str = "",
+                   at: Callable[[str], str | None] = lambda _line: None
+                   ) -> tuple[int, list[str], bool]:
         """Asks if the rules hold. A counterexample shows the names of the design and what the
         rules are made of."""
         return await self._yosys(f"{name}.ys", (
@@ -672,7 +687,7 @@ class Proof:
                if self.strict else "")
             + f"{until}sat {way} {self.ask} -prove-asserts -verify -timeout {QUESTION_SECONDS} "
             f"-show-ports -show @shown -dump_vcd {self._name('counterexample.vcd')}\n"),
-            seconds, heard)
+            seconds, heard, at=at)
 
     async def _forever(self, depth: int, seconds: float) -> Answer:
         """An induction begins at any step, and a register is 0 or 1 there. Only a design that asks
@@ -688,10 +703,17 @@ class Proof:
                 sizes[match[1]] = int(match[2])
             return sum(sizes.values()) <= CLAUSES
 
+        def at(line: str) -> str | None:
+            match = BASE_CASE.search(line)
+            steps = self._steps(int(match[1])) if match else 0
+            return (f"looking for a proof for all time with {steps} of at most {_count(depth)}"
+                    if steps else None)
+
+        await self._now(f"looking for a proof for all time with at most {_count(depth)}")
         way = ("-tempinduct" if self.asks_for_x or self.ask == "-set-assumes"
                else "-tempinduct-def")
         code, lines, stopped = await self._sat(
-            "forever", f"{way} -maxsteps {self._frames(depth)}", seconds, heard)
+            "forever", f"{way} -maxsteps {self._frames(depth)}", seconds, heard, at=at)
         large = sum(sizes.values()) > CLAUSES
         return Answer(code, lines, held, self._steps(held),
                       TOO_LARGE if large else TOO_LATE if stopped else None,
@@ -728,6 +750,9 @@ class Proof:
                     sizes[steps] = int(match[2])
                 return sizes.get(steps, 0) <= CLAUSES
 
+            if asked := self._steps(steps):
+                await self._now(f"checking step{f's 1 to {asked}' if asked > 1 else ' 1'} of "
+                                f"{depth}")
             code, lines, stopped = await self._sat(
                 f"steps-{steps}", f"-seq {steps}", left, heard, until)
             if self.cancel.is_set():
@@ -751,6 +776,7 @@ class Proof:
     async def _reach(self, steps: int, found: dict[str, list[Rule]]) -> Reached:
         """Each answer shows one way through the design, and it settles every point on this way."""
         told, end = Reached(), monotonic() + REACH_SECONDS
+        await self._now("checking which rules and cover lines come up")
         self.write(self.folder / "points.v", POINTS)
         told.possible = await self._possible(steps, found["assume"], told)
         if not told.possible:
@@ -901,6 +927,13 @@ def _room(sizes: dict[int, int]) -> int:
     step = ((sizes[last] - sizes[before[-1]]) / (last - before[-1]) if before
             else sizes[last] / last)
     return last + int((CLAUSES - sizes[last]) / max(step, 1))
+
+
+def _so_far(message: str, held: int) -> str:
+    """"The rules hold for 4 steps" sounds like a result. This says what is known, and what not."""
+    first = "step" if held == 1 else _count(held)
+    return message.replace(f"The rules hold for {_count(held)}.",
+                           f"No mistake found in the first {first}. Not proven for more.")
 
 
 def _count(steps: int) -> str:

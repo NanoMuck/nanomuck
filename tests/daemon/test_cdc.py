@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from nanomuckd.adapters.librelane import LibreLaneAdapter
-from nanomuckd.cdc import analyze_netlist, start_verdict, verdict
+from nanomuckd.cdc import analyze, analyze_netlist, start_verdict, verdict
 
 FIXTURES = Path(__file__).parent / "fixtures" / "cdc"
 
@@ -164,6 +165,22 @@ def test_an_undefined_start_value_is_none() -> None:
     netlist = _with_start_value([5])
     netlist["modules"]["single"]["netnames"]["q"]["attributes"]["init"] = "xxxx"
     assert analyze_netlist(netlist, "single")["startValues"] == []
+
+
+@pytest.mark.asyncio
+async def test_yosys_ends_with_the_signal_of_the_caller(tmp_path: Path) -> None:
+    class Runtime:
+        async def run(self, command, cwd, on_output, cancel):
+            heard.append(cancel)
+            return SimpleNamespace(returncode=-1)
+
+    (tmp_path / "top.v").write_text("module top; endmodule\n", encoding="utf-8")
+    descriptor = {"design": {"top": "top", "sources": ["top.v"]}}
+    heard, stop = [], asyncio.Event()
+    for given in ([stop], []):  # a build that somebody can stop, and a check of its own
+        with pytest.raises(ValueError, match="could not elaborate"):
+            await analyze(tmp_path, descriptor, Runtime(), Path.write_text, *given)
+    assert heard[0] is stop and heard[1] is not stop and not heard[1].is_set()
 
 
 @pytest.mark.asyncio

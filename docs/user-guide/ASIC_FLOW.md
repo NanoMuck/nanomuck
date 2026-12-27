@@ -10,9 +10,13 @@ On this page: [before you start](#before-you-start), [check the timing first](#c
 
 ## Before you start
 
-1. The simulation passes ([Simulate](SIMULATION.md)). A build repeats none of those tests.
+1. The simulation passes ([Simulate](SIMULATION.md)). A build repeats none of those tests. With [several tests](SIMULATION.md#several-tests) all of them have to pass:
+   when one has failed, the question before the build names it. **Run RTL to GDS** runs all tests first, also when one fails, and starts the build only when none has failed.
+   A project without a chip build says so where a build would stand. Press **Set up build** there and choose the process and
+   the clock. In the search box (Ctrl+Shift+P) the same is called **Set up the chip build**.
 2. The tools and the process kit are there. Open the panel **ASIC flow** (search with Ctrl+Shift+P for **ASIC flow**). At the top it says **Runtime ready**, or
-   what is missing. **Runtime setup** installs the tools and the SKY130 kit ([what it installs](RUNTIME_SETUP.md)).
+   what is missing. **Runtime setup** installs the tools and the SKY130 kit ([what it installs](RUNTIME_SETUP.md)). **No answer from Linux** says that nothing
+   is known yet: Linux may be busy. Wait a little, then search for **Ask the tools again**.
 3. The clock period is right. It is in the same panel under **Physical constraints**, and in **Project settings**. A new chip part starts with the usual period
    of its process: 10 ns (100 MHz) for SKY130, 25 ns (40 MHz) for GF180MCU, 20 ns (50 MHz) for the two IHP processes. Below the field stands the same as a
    frequency, and a note when you ask for much more than is usual there. The note is a rule of thumb and stops nothing.
@@ -27,20 +31,22 @@ On this page: [before you start](#before-you-start), [check the timing first](#c
    **Use these times in the chip build** writes the file.
 
 5. Nothing speaks against the build. NanoMuck looks before it starts and asks **one** question with all that it found, the most serious first: the newest simulation or
-   the check of the code failed, a module stands in two files with different text, another module uses the top of the design (then only a part of it would be built), the
-   gates need more room than the chip has, the analog circuit has another process, or the timing file names a gate of another process, for example after you changed the process, or leaves parts without a time. Below each point is a button that corrects
+   the check of the code failed, a module, a package or an interface stands in two files with different text, another module uses the top of the design (then only a part of it would be built), the
+   gates need more room than the chip has or leave most of a large chip empty, the analog circuit has another process, or the timing file names a gate of another process, for example after you changed the process, or leaves parts without a time. Below each point is a button that corrects
    it, for example **Use board as top**. It changes the settings and builds nothing: the message has **Undo**, and you start the build again yourself. **Start all the same** builds
    as it is. When the open point was a module in two files or another top module, the result says so. **Cancel** starts nothing. A simulation, a check of the code, **Check the timing** and **Run RTL to GDS** ask in the same way.
    Your answer counts for the next runs, too, until something of the point changes or NanoMuck is closed. A failed test, a failed check of the code, the timing file and a module at which the
    run stops are asked each time.
    Two things are refused before any question, and before a simulation: a chip without any room for gates (the edge alone needs about 12 x 22 µm in SKY130), and a clock that is no input
-   of the design. The message has a button for each input that can be the clock.
+   of the design. The message has a button for the inputs that clock registers. When the source does not show them, because the clock goes through a gate or a macro first, it has a
+   button for the inputs whose name looks like a clock, then for the others. A reset has none.
 
 ## Check the timing before layout
 
 You do not need a whole build to see whether your logic fits into one clock period. Press **Check the timing** in the top bar when it offers it, in the panel
 **ASIC flow**, or on the card **Timing paths** in **Characterization & signoff**. You can also search for **Check the timing before layout**. The build then runs only until the
-gates are made and timed. For a small CPU the tools needed 10 seconds. Then the slowest path opens, in one sentence, for every case.
+gates are made and timed. A small design needs seconds, a large one minutes: a small CPU took 10 seconds, a large design about 7 minutes.
+After the first check the card says how long the last one took. Then the slowest path opens, in one sentence, for every case.
 When the newest check has no times, the page says so first. The times of an older check are folded below, with their date.
 **Show the timing paths** (search) opens it again later.
 
@@ -48,12 +54,26 @@ What the answer is worth:
 
 - It is an **estimate**. The wires are not in it yet, and they make the chip slower. A build also puts in stronger gates, and they make it faster. So the finished
   chip can come out on either side. That CPU was 6.9 ns too slow in its slowest case before the layout, and 2.9 ns after it.
+- When it is too slow, the card says **where**: from which register to which one the slowest path goes, in the names of your source, through how many gates, and which
+  signal drives very many inputs. A register that the tools made has no name there, and the card says so. Then it gives the clock that this path would fit, and one next step:
+  build the chip, when the usual case keeps the clock or when signals with many inputs are the reason for every late path (the build puts amplifiers there), else a slower clock or a register in the middle of the path.
+  With several clocks in the timing file the card names the clock of this path and its line. For a path from one clock to another it says so, because a slower clock may not help there.
+  A pin of the chip has its clock from the timing file, and the file that NanoMuck writes times every pin from the first clock. When a path from one clock to another begins or ends at a pin
+  and is too slow, the card names the lines with `set_input_delay` or `set_output_delay`, if it can find them. Write the clock of the pin there, and the right time for this clock: the time was
+  worked out from the period of the first clock. An input that goes to registers of both clocks, above all a reset, belongs to no single one. It needs a synchronizer for the other clock in the design,
+  and then a `set_false_path` line for this one crossing. The card gives the line. No clock is right either for an output that registers of both clocks drive. Let one register drive it
+  in the design, and bring the signal of the other clock to it with a synchronizer.
+- A build is judged by the usual cases (the *typical* ones when you did not choose others), and the card names the worst case beside them. So one check has two numbers.
+- It says whether **the gates fit on the chip**. When they need more than three quarters of the room, or when more than nine tenths of a large chip stay empty, the card gives a size to try. A chip that is too small is
+  in **Problems**, too, with a button that takes the size, and the question before a build says the same. The gates come from your earlier runs of the same design. When a build with this very size was accepted,
+  or a run with it was routed without an error, nothing is said: there was room. Hard blocks keep their place, so no side is offered shorter than it is. After a change of this size alone you need no new check, and the paths of the check stay as they are.
+  A run that went on into the layout ([stop after a step](#a-short-test-build)) is out of date then, because the layout depends on the size.
 - **Time to spare is no promise.** Before the layout only some of the cases are timed (3 of 9 for SKY130), and none of them has wires. A chip with pads that had 1.6 ns to spare here
   was then built seven times with several settings. Two builds kept the clock in every case, five were 0.4 to 3.4 ns too slow in the worst one. So the line says how much there is to spare, in how many cases, and that the wires can take more.
 - When you let a run go on past the routing ([stop after a step](#a-short-test-build)), the line gives the times with the real wires, in all cases: *After routing*. They count more than the estimate of the same run.
-- It says which parts have **no time at all**. When a clock of the design is missing in the timing file, the line says *Needs review*, how many registers have no
+- It says which parts have **no time at all**. When a clock of the design is missing in the timing file, the line says *Needs review*, the name of this clock, how many registers have no
   clock, and the first names. No path to such a register was checked, however good the other times look, and a build is not accepted like this. Give every clock
-  its own `create_clock` line. **Problems** has a line for it too, and the button beside **Check the timing** goes to the place: **Create timing constraints** writes the file when there is none,
+  its own `create_clock` line: the message ends with it, ready to copy, and only you know the right period. **Problems** has a line for it too, and the button beside **Check the timing** goes to the place: **Create timing constraints** writes the file when there is none,
   **Open the constraints file** opens yours.
 - It does **not replace the build**. It never counts as a chip, and its line in the Overview says *Finished* or *Needs review*, never *Passed*.
 - The paths of a build stay where they are. A newer check stands beside them, and it comes first only when the design or the settings changed since that build.
@@ -80,7 +100,7 @@ The **ASIC flow** panel shows the current step (for example *Step 43 · openroad
 - **Inspect steps** lists every step, also while the build runs, with its files and the last lines of its log.
 - After the last step NanoMuck checks the finished chip once more. That can take many minutes. The line **Now** says which check runs
   and for how long.
-- **Stop flow** ends the build. Its finished steps are copied into the project first, which can take some minutes for a large chip. The panel says *Stopping* until then. The run is recorded as cancelled and keeps its log.
+- **Stop** ends the build. Its finished steps are copied into the project first, which can take some minutes for a large chip. The panel says *Stopping* until then. The run is recorded as cancelled and keeps its log. When LibreLane had ended with an error already, the run stays *failed* and keeps its reasons.
 
 A stopped build keeps its finished steps to look at, but there is no way to go on with it. The next one starts from the beginning.
 
@@ -199,6 +219,11 @@ has the same limits from the start. A project that you made before this version 
 
 All of them are in the **ASIC flow** panel. A change makes the last build out of date; it never starts one.
 
+A change counts only when it is applied. When you start a build, a timing check or a chip experiment while a change is not applied, NanoMuck lists the changes
+and asks: **Apply and build**, **Build without them** or **Go back**. For a timing check the buttons say *check*, for an experiment *start*. When a field has a
+mistake, **Show the field** leads to it. Before the build of a single block NanoMuck asks only about **Build performance · CPU**: the other settings are those of
+the whole chip.
+
 - **Physical constraints:** **Clock period** and **Fixed die area** (the rectangle in micrometres). You can write a clock as a time or as a frequency (`40`, `40 ns`, `25 MHz`); the field shows what it understood. Without a fixed area the build chooses the size: about twice the area of the cells. That is right for most designs. A very small one, such as a counter, needs a size, for example 100 x 100 µm, because the power lines need that room. In a project for wafer.space or Tiny Tapeout the slot or the tile decides the size, so there is no number to type. Then **Apply constraints**. When the project has a
   timing file (`.sdc`), the layout takes the clock from there. The line below the field names the file and the line, and **Apply constraints** offers to change both
   ([one clock in two places](#one-clock-in-two-places)).
@@ -226,7 +251,7 @@ the folder of that step and do not change the result of the build.
 ## One run, source to layout: the RTL to GDS pipeline
 
 The panel **RTL to GDS pipeline** (search for **RTL to GDS pipeline**) puts the simulation and the build into one record you can reopen. Unfold **Run options**, leave *Simulate the RTL first* ticked and
-press **Run RTL to GDS**. NanoMuck asks first, as before a build: one question with what it found for the simulation and for the build. *Stop after* is for a quick partial run. **Cancel run** ends it. Eleven stages follow: Sources & constraints, RTL simulation, Lint & clock-domain checks, Synthesis, Floorplan & power grid,
+press **Run RTL to GDS**. NanoMuck asks first, as before a build: one question with what it found for the simulation and for the build. *Stop after* is for a quick partial run. **Stop** ends it. Eleven stages follow: Sources & constraints, RTL simulation, Lint & clock-domain checks, Synthesis, Floorplan & power grid,
 Placement, Clock tree, Routing, Timing & power analysis, Physical verification, GDSII & report.
 
 * Each stage says whether it **passed**, **needs review** (it ran and something wants your attention, for example

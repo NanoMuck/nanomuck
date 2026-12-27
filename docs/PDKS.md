@@ -31,7 +31,7 @@ What stands behind each word is under [Evidence](#evidence). *Experimental* mean
 | **Digital: RTL → GDS** (LibreLane Classic, fail-closed acceptance) | verified | verified | verified | verified, with [its own LibreLane](#ihp-sg13cmos5l-its-own-librelane) |
 | **Analog: SPICE** (ngspice, the kit's transistor models) | verified | verified; 17 kinds of device tried | verified; 13 kinds of device tried, [one reads too high](#ihp-sg13g2-the-resistor-rhigh-reads-11--too-high) | experimental; 12 kinds of device tried |
 | **Corners** (slow, typical, fast transistors) | tt/ss/ff/sf/fs | tt/ss/ff/sf/fs; all other devices stay typical | as GF180MCU-D | set up as on GF180MCU-D; only the typical one was run |
-| **Random variation** (Monte Carlo with the kit's own statistics) | mismatch; process spread and both together are set up, with no recorded run | mismatch, process spread, and both together | mismatch only; the others are refused | mismatch only, for devices whose line says `mm_ok=1`; the others are refused |
+| **Random variation** (Monte Carlo with the kit's own statistics) | mismatch; process spread and both together at `tt`, [only for some sizes](#random-variation) | mismatch, process spread, and both together | mismatch only; the others are refused | mismatch only, for devices whose line says `mm_ok=1`; the others are refused |
 | **Layout** (all of Magic's design rules, the foundry's rules in KLayout, extraction, comparison with Netgen) | verified (op-amp, DAC ladder) | experimental: one inverter passed | experimental: one inverter passed; IHP's own comparison in KLayout runs too | experimental: one inverter passed, as on SG13G2 |
 | **Curves from the layout** (C transient and RC transient) | verified (op-amp, DAC ladder) | experimental: one inverter | experimental: one inverter | experimental: one inverter |
 | **Drawings** (Xschem with the kit's symbols) | verified | set up; not opened in the real program yet, and no drawing in the samples | as GF180MCU-D | as GF180MCU-D |
@@ -148,6 +148,16 @@ Magic, Xschem and KLayout open a project with the files of its process. A file o
 On GF180MCU and the two IHP nodes the corner sets the transistors. Resistors, capacitors, bipolars and diodes stay typical. The bond pad of
 SG13G2 is not loaded.
 
+**The mixed corners `sf` and `fs` mean the opposite on SKY130.** One kind of transistor is fast there and the other one slow, but the kits do not agree which:
+
+| Kit | `sf` | `fs` | How it is known |
+| --- | --- | --- | --- |
+| SKY130 | **fast n**, slow p | slow n, **fast p** | current of one transistor each (W 2, L 0.15) at `tt`, `sf` and `fs`: n 1030, 1170 and 891 µA, p 403, 276 and 531 µA |
+| GF180MCU | slow n, **fast p** | **fast n**, slow p | currents of one transistor each |
+| IHP SG13G2 and SG13CMOS5L | slow n, **fast p** | **fast n**, slow p | read in the kit's file; the delays of the SG13G2 inverter [above](#evidence) agree with it |
+
+The menu *PDK corner* shows this for the process of your project.
+
 The `.spiceinit` of the IHP kits loads compiled models. They must be there before the first circuit simulation; the next section says how.
 
 ### Random variation
@@ -159,7 +169,15 @@ The `.spiceinit` of the IHP kits loads compiled models. They must be there befor
 * **SG13G2, process spread is refused.** We read the kit's file for it and found a missing comma at this revision. Nobody has loaded it. On SG13CMOS5L it is refused
   because nobody has tried it.
 * **SG13G2, resistors.** In the files of this revision the mismatch of a resistor is drawn around +1 sigma, not around 0, so its mean moves too. This was read, not measured.
-* **GF180MCU.** Process spread works at the corner `tt` only.
+* **GF180MCU and SKY130.** Process spread works at the corner `tt` only.
+* **SKY130, process spread.** It stands in a section of its own in the kit's file, `mc`. With it the currents of `nfet_01v8` and `pfet_01v8` spread from sample to sample. Up to 0.5.0-rc.9 NanoMuck loaded the
+  section `tt`, where the switch for this spread changes nothing: every sample of `process` was the same. **Repeat the runs with `process` and with `combined`.**
+* **SKY130, only some sizes.** The section `mc` has one model for each size that was measured, where the usual corners have ranges. The run stops at any other size and names the transistor. For `nfet_01v8`, `pfet_01v8`,
+  `pfet_01v8_hvt`, `nfet_01v8_lvt`, `pfet_01v8_lvt`, `nfet_g5v0d10v5` and `pfet_g5v0d10v5` these are there: **w 1, 3, 5 and 7 (the width of one finger) with l 0.5 and with l 1**; the first four also with l 0.15. Many more
+  stand in the files `sky130_fd_pr__<name>.pm3.spice` of the kit. `mismatch` and the five corners work for every size. These parts load, too: `res_high_po_0p35`, `res_xhigh_po_0p35`, `res_generic_po`,
+  `pnp_05v5_W3p40L3p40` and `cap_mim_m3_1`.
+
+These SKY130 runs were made on 25 December 2026 with ngspice and the kit alone, not through the window.
 
 ## Installing GF180MCU and IHP SG13G2
 
@@ -171,24 +189,24 @@ The managed runtime installs SKY130 by default. The other nodes are optional, be
 | IHP SG13G2 | 407 MB, 5 files | 406,563,614 |
 | The compiler for IHP's models (OpenVAF) and its library (`libllvm18`) | 27 MB and about 28 MB | once for both IHP nodes |
 
-Unpacked they need more room on the disk; how much was not written down. Inside the runtime, run the commands below. If you used the
-program under an earlier name, `wsl --list` shows `Wafersmith` or `SiliconBench` and no `NanoMuck`: then write that name after `-d` in all commands of this page.
+Unpacked they need more room on the disk; how much was not written down.
 
-```powershell
-wsl -d NanoMuck -u root -- bash /path/to/runtime/linux/install-pdk-nodes.sh            # both
-wsl -d NanoMuck -u root -- bash /path/to/runtime/linux/install-pdk-nodes.sh gf180mcu   # one
-wsl -d NanoMuck -u root -- bash /path/to/runtime/linux/install-pdk-nodes.sh ihp-sg13g2 # the other
-```
-
-On a PC where NanoMuck is installed, the script is in the app's folder:
-`%LOCALAPPDATA%\NanoMuck\runtime\linux\install-pdk-nodes.sh`, unless you chose another folder in the
-installer. Go to its folder first, because WSL starts in the folder you are in (this way of starting it was
-not tried on an installed PC yet):
+**NanoMuck has no button for this.** The script that does it comes with the program. Stop all runs. Then open **Windows PowerShell** from the Windows
+Start menu, copy these lines and press Enter. Leave out the last or the second line if you want only one kit:
 
 ```powershell
 cd "$env:LOCALAPPDATA\NanoMuck\runtime\linux"
 wsl -d NanoMuck -u root -- bash ./install-pdk-nodes.sh gf180mcu
+wsl -d NanoMuck -u root -- bash ./install-pdk-nodes.sh ihp-sg13g2
 ```
+
+* If you chose another folder in the installer, write that folder in the first line. WSL starts in the folder you are in, so the first line is needed.
+* If you used the program under an earlier name, `wsl --list` shows `Wafersmith` or `SiliconBench` and no `NanoMuck`: then write that name after `-d`
+  in all commands of this page.
+* Afterwards open **Process nodes**, then **All details**, and press **Refresh**: the kit must read *yes, pinned*.
+
+This way of starting the script was not tried on an installed PC yet. From a copy of the source code the script is `runtime/linux/install-pdk-nodes.sh`;
+without a name behind it, it installs both.
 
 It is safe to run again: what is there is not downloaded a second time. It does four things:
 

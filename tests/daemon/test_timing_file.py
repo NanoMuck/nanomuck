@@ -76,10 +76,21 @@ def test_the_comment_of_nanomuck_above_the_line_moves_along() -> None:
     assert "# Clock: 80 MHz on clk." in made["text"] and "100 MHz" not in made["text"]
     assert [row["new"] for row in made["rows"]] == [
         "create_clock -name clk -period 12.5 [get_ports clk]", "# Clock: 80 MHz on clk."]
+    text = "# Clock: 100 MHz on clk.\ncreate_clock -period 10 clk\n"
+    for period, said in ((0.8, "1.25 GHz"), (0.05, "far too fast for any chip here"),
+                         (2000, "0.5 MHz"), (10, "100 MHz")):  # and from each one to the next
+        text = timing_file.change(text, period)["text"]
+        assert text == f"# Clock: {said} on clk.\ncreate_clock -period {period:g} clk\n"
+    old = "# Clock: 1250 MHz on clk.\ncreate_clock -period 0.8 clk\n"  # of rc.9
+    assert timing_file.change(old, 10)["text"].startswith("# Clock: 100 MHz on clk.")
     starter = "# The clock: one edge every 10 ns.\ncreate_clock -period 10 [get_ports clk]\n"
     assert "every 20 ns." in timing_file.change(starter, 20)["text"]
     sample = "# The clock: one edge every 10 ns, which is 100 MHz.\n" + starter.split("\n", 1)[1]
     assert "every 20 ns, which is 50 MHz." in timing_file.change(sample, 20)["text"]
+    for period, said in ((0.8, "1.25 GHz"), (0.05, "far too fast for any chip here"),
+                         (1000 / 999.96, "1 GHz"), (12.9, "77.52 MHz")):
+        sample = timing_file.change(sample, period)["text"]
+        assert f", which is {said}.\ncreate_clock " in sample
     # A comment that says something else already is the person's, not ours.
     odd = "# The clock: one edge every 7 ns.\ncreate_clock -period 10 [get_ports clk]\n"
     assert "every 7 ns." in timing_file.change(odd, 20)["text"]

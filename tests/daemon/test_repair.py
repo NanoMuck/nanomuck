@@ -52,6 +52,7 @@ from nanomuckd.repair import (
     terminate_command,
 )
 from nanomuckd.runtime import ProcessResult, WslSetupManager
+from nanomuckd.runtime import wsl as linux
 from nanomuckd.toolchain import TOOLS
 from nanomuckd.toolchains.installed import RUNTIME_DOCTOR
 from test_readiness import (
@@ -159,6 +160,8 @@ class Harness:
         monkeypatch.setattr(WslSetupManager, "_wsl_installed", staticmethod(lambda: wsl))
         monkeypatch.setattr("nanomuckd.runtime.setup.windows_started_at", lambda: None)
         monkeypatch.setattr("nanomuckd.runtime.setup.time.sleep", lambda _: None)
+        monkeypatch.setattr("nanomuckd.runtime.setup.this_pc", lambda: FakeHost(
+            free=free or {"C": 200 * GIB, "D": 200 * GIB}))
         self.manager = WslSetupManager(tmp_path / "NanoMuck")
         self.manager.state_root.mkdir(parents=True, exist_ok=True)
         self.runtime = runtime or RepairRuntime(kind="wsl" if distribution else "wsl",
@@ -390,6 +393,8 @@ async def test_a_setup_record_nobody_owns_is_marked_stopped_and_the_old_one_is_k
     plan = await harness.plan()
     entry = item(plan, "stale-setup-record")
     assert entry.executable and "no process is running it" in entry.problem
+    # The step has the words of the window.
+    assert "says setup is installing the chip tools, but" in entry.problem
     assert {row.label: row.value for row in entry.evidence}["Setup processes found"] == "none"
     assert harness.manager.status().status == "installing_toolchain"       # the app still says so
     assert plan.busy == []
@@ -398,6 +403,8 @@ async def test_a_setup_record_nobody_owns_is_marked_stopped_and_the_old_one_is_k
     assert result.ok and result.results[0].outcome == "done"
     state = harness.manager.status()
     assert state.status == "failed" and "no process was running it" in (state.error or "")
+    assert "while it was installing the chip tools." in state.detail
+    assert "installing toolchain" not in f"{state.detail} {state.error}".replace("_", " ")
     assert state.commands == [["wsl.exe", "-l"]] and state.installLocation == "D:\\NanoMuck"
     assert state.logs[:2] == ["[nanomuck] one", "[nanomuck] two"]
     assert state.logs[-1].startswith("[repair] Setup stopped before it finished")
@@ -542,6 +549,18 @@ async def test_what_keeps_linux_awake_ends_before_the_restart(make, monkeypatch)
     harness.record("ready")
     assert (await harness.run(["restart-wsl"])).ok
     assert order == ["awake", "terminate"]
+
+
+@pytest.mark.parametrize("stopped", [True, False])
+async def test_after_a_restart_no_old_answer_of_linux_counts(make, monkeypatch, stopped) -> None:
+    """The questions that were open get no answer any more, and the next one has to wake it."""
+    done: list[str] = []
+    monkeypatch.setattr(linux, "end_questions", lambda: done.append("questions"))
+    monkeypatch.setattr(linux.first_question, "forget", lambda: done.append("answers"))
+    harness = make(tools=tool_status(ALL_TOOLS), wsl_control=FakeWsl(ok=stopped))
+    harness.record("ready")
+    assert (await harness.run(["restart-wsl"])).ok is stopped
+    assert done == (["questions", "answers"] if stopped else [])
 
 
 async def test_a_restart_that_leaves_the_environment_silent_says_so(make) -> None:
@@ -765,6 +784,41 @@ async def test_a_failed_setup_names_what_it_said_and_a_full_disk_is_a_separate_s
     assert "No space left on device" in " ".join(row.value for row in item(
         plan, "resume-setup").evidence)
     assert "tar: write error" in item(plan, "resume-setup").problem
+    assert disk.problem.startswith("Drive D: is full, or nearly:")
+
+
+async def test_the_full_drive_can_be_the_one_of_windows_and_with_room_none_is_full(make) -> None:
+    said = dict(distributionInstalled=False, wslInstalled=False,
+                logs=["There is not enough space on the disk."],
+                error="Installing Windows Subsystem for Linux failed with exit code -1")
+    harness = make(distribution=False, wsl=False, free={"C": 465 * 1024**2, "D": 201 * GIB})
+    harness.record("failed", **said)
+    disk = item(await harness.plan(), "free-disk-space")
+    assert disk.problem.startswith("Drive C: is full, or nearly:")
+    assert {row.label: row.value for row in disk.evidence}["Drive C: (Windows and WSL)"] == \
+        "465 MB free"
+    room = make(distribution=False, wsl=False)
+    room.record("failed", **said)
+    assert ids(await room.plan()) == ["resume-setup"]
+
+
+async def test_the_plan_rounds_free_space_down_as_the_check_of_the_pc_does(make) -> None:
+    """The plan said 5.0 GB free and the check 4.9 GB, of the 5 GB that are needed."""
+    almost = 5 * GIB - 30 * 1024**2
+    low = make(free={"C": 200 * GIB, "D": almost})
+    low.record("ready")
+    disk = item(await low.plan(), "free-disk-space")
+    assert {row.label: row.value for row in disk.evidence}["Free space"] == "4.9 GB"
+    assert "is nearly full (4.9 GB free)" in disk.problem
+    full = make(distribution=False, wsl=False, free={"C": almost, "D": 201 * GIB})
+    full.record("failed", distributionInstalled=False, wslInstalled=False,
+                logs=["There is not enough space on the disk."],
+                error="Installing Windows Subsystem for Linux failed with exit code -1")
+    disk = item(await full.plan(), "free-disk-space")
+    check = next(check for check in (await full.readiness.preflight("D:\\NanoMuck")).checks
+                 if check.id == "windows-drive")
+    assert {row.label: row.value for row in disk.evidence}[check.label] == check.value
+    assert check.value == "4.9 GB free"
 
 
 async def test_a_nearly_full_drive_is_worth_a_step_only_once_the_environment_is_installed(
@@ -855,7 +909,7 @@ async def test_an_id_the_plan_does_not_list_now_is_refused_even_though_it_is_a_k
     Busy("work", "RTL-to-GDS run for counter"),
     Busy("work", "A tool installation is running in the Linux runtime"),
     Busy("work", "Could not tell whether jobs is busy (OSError: x)"),
-    Busy("setup", "The Linux runtime setup is installing toolchain"),
+    Busy("setup", "The Linux runtime setup is installing the chip tools"),
 ])
 async def test_nothing_runs_while_a_build_or_a_setup_is_running(make, busy: Busy) -> None:
     harness = make()

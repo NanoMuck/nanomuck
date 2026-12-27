@@ -43,6 +43,19 @@ describe("the Monte Carlo report", () => {
     expect(row(2)).toEqual(["2", "12", "0.100000 V", "inside", "passed"]);
   });
 
+  it("without any limit it says measured and not passed", async () => {
+    const none = { limits: { minimum: null, maximum: null } };
+    await show(report({ top: one("v(in)", none), average: one("v(in)", none) }));
+    expect(host.querySelector(".mc-summary")!.textContent).toContain("2 measured, no limits set");
+    expect(host.textContent).not.toContain("Pass fraction");
+    expect(row(2)).toEqual(["2", "12", "0.304000", "no limit", "not checked"]);
+  });
+
+  it("a limit of zero is a limit", async () => {
+    await show(report({ top: one("v(in)", { limits: { minimum: 0, maximum: null } }), average: one("v(in)", { limits: { minimum: null, maximum: null } }) }));
+    expect(host.textContent).toContain("Pass fraction: 1/2");
+  });
+
   it("a near limit is a line in the picture, a far one stands at the edge", async () => {
     await show(LIMITED);
     expect(host.textContent).toContain("highest value of the whole run");

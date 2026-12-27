@@ -38,6 +38,7 @@
 import { HTTP_BASE } from "./client";
 import { connectionFailure } from "./endpoints";
 import { countStart } from "./openStarts";
+import { askInLine } from "./slowLines";
 import { noteWrite } from "./written";
 import {
   ACTIVATE_PATH, INSTALL_PATH, RESTORE_PATH, normalizeChange, normalizeChannels, normalizeInstallJob, normalizeLockStatus,
@@ -95,13 +96,16 @@ function detailMessage(body: unknown, fallback: string): string {
 
 async function request(path: string, init: RequestInit = {}, timeoutMs = TOOLCHAIN_TIMEOUT_MS): Promise<unknown> {
   const control = new AbortController();
-  const timer = setTimeout(() => control.abort(new DOMException("The service did not answer in time.", "TimeoutError")), timeoutMs);
+  let timer: ReturnType<typeof setTimeout> | undefined; // it counts for the waiting in the line, and again from the moment when the question is sent
+  const limit = () => { clearTimeout(timer); timer = setTimeout(() => control.abort(new DOMException("The service did not answer in time.", "TimeoutError")), timeoutMs); };
+  const sent = () => { limit(); return fetch(`${HTTP_BASE}${path}`, { ...init, signal: control.signal }); };
   const outer = init.signal;
   const forward = () => control.abort(outer?.reason);
   if (outer) { if (outer.aborted) forward(); else outer.addEventListener("abort", forward, { once: true }); }
   const mutation = !["GET", "HEAD"].includes((init.method ?? "GET").toUpperCase());
   let response: Response;
-  try { response = await countStart(init, () => fetch(`${HTTP_BASE}${path}`, { ...init, signal: control.signal })); }
+  limit();
+  try { response = await askInLine(path, { ...init, signal: control.signal }, () => countStart(init, sent, path)); }
   catch (error) {
     if (outer?.aborted) throw error;                       // the caller gave up: not a failure to report
     if (control.signal.aborted) throw new ToolchainRequestError("The service did not answer the toolchain check in time. It may be busy starting the Linux runtime; check again in a moment.", null, { cause: error });

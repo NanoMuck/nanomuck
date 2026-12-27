@@ -20,6 +20,11 @@ describe("the line of a project file that has to be changed", () => {
     expect(at("analog.checks.1 (two).at: It must be a number.")).toBe(lineOf(good, '"at": 2'));
     expect(at("asic: Additional properties are not allowed ('flow' was unexpected)")).toBe(lineOf(good, '"flow"'));
     expect(at("project: Additional properties are not allowed ('name' was unexpected)")).toBe(lineOf(good, '"name": "Lab"'));
+    const newer = "The project may have been saved with a newer version of NanoMuck. Open it with that version, or correct the name";
+    expect(at(`asic: "flow" is not known here. ${newer}.`)).toBe(lineOf(good, '"flow"'));
+    expect(at(`project: "name" is not known here. ${newer}.`)).toBe(lineOf(good, '"name": "Lab"'));
+    expect(at(`asic: "flow" and "clock" are not known here. ${newer}s.`)).toBe(lineOf(good, '"flow"')); // the first of several
+    expect(at(`design: "top", "sources" and 4 more are not known here. ${newer}s.`)).toBe(lineOf(good, '"top"'));
   });
   it("is not guessed", () => {
     expect(wrongLine("Invalid project descriptor at project: 'schemaVersion' is a required property", good)).toBeNull();

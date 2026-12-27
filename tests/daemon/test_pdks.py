@@ -16,6 +16,7 @@ from nanomuckd.adapters.librelane import STAGES, LibreLaneAdapter
 from nanomuckd.events import EventHub
 from nanomuckd.jobs import FlowJobManager
 from nanomuckd.librelane_vars import LibreLaneCatalogue
+from nanomuckd.models import RuntimeStatus
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime.base import Runtime
 from nanomuckd.runtime.wsl import LOOK, WslRuntime
@@ -57,6 +58,17 @@ def test_predictive_node_is_never_fabricable_or_supported() -> None:
         assert profile.fabricable == bool(profile.routes)
 
 
+def test_each_kit_says_which_transistor_is_fast_in_a_mixed_corner() -> None:
+    """The two letters mean the opposite in SKY130, as the currents of one transistor show."""
+    fast = {name: profile.summary()["fastTransistor"] for name, profile in pdks.NODES.items()}
+    assert fast == {
+        "sky130A": {"sf": "n", "fs": "p"},
+        "gf180mcuD": {"sf": "p", "fs": "n"},
+        "ihp-sg13g2": {"sf": "p", "fs": "n"},
+        "ihp-sg13cmos5l": {"sf": "p", "fs": "n"},
+        "asap7": {}}
+
+
 def test_the_sentences_about_a_node_name_no_commit() -> None:
     """Process nodes shows them; the revision itself is in docs/PDKS.md."""
     said = [text for entry in pdks.NODES.values()
@@ -81,9 +93,18 @@ def test_pinned_klayout_deck_verifies_and_detects_tampering(tmp_path: Path,
         pdks.verified_asset("gf180mcu/klayout-drc")
 
 
-class FileRuntime:
+class FileRuntime(Runtime):
     def __init__(self, root: Path) -> None:
         self.root = root
+
+    def status(self) -> RuntimeStatus:
+        return RuntimeStatus(type="linux", status="available", detail="test")
+
+    async def tool_version(self, executable: str) -> str | None:
+        return None
+
+    async def run(self, *_: object) -> None:
+        raise AssertionError("only files are asked for")
 
     def default_pdk_root(self) -> str:
         return str(self.root)
@@ -114,7 +135,7 @@ def test_installation_reports_pin_and_missing_osdi(tmp_path: Path) -> None:
     assert not state["analogReady"]
     assert state["missing"] == ["compiled model mosvar.osdi"]
     missing = asyncio.run(pdks.installation(pdks.NODES["gf180mcuD"], FileRuntime(tmp_path)))
-    assert not missing["installed"] and "ciel" in missing["detail"]
+    assert not missing["installed"] and "How to install" in missing["detail"]
 
 
 @pytest.fixture
@@ -197,14 +218,6 @@ def test_all_kits_are_looked_up_with_one_question(tmp_path, monkeypatch) -> None
     monkeypatch.setattr(pdks, "pdk_root", lambda pdk, runtime: tmp_path.as_posix())
     there = _installed_kits(tmp_path)
 
-    class OneByOne(_DiskRuntime):
-        look = None
-
-        def __getattribute__(self, name):
-            if name == "look":
-                raise AttributeError(name)
-            return super().__getattribute__(name)
-
     class AtOnce(_DiskRuntime):
         looks = 0
 
@@ -213,7 +226,7 @@ def test_all_kits_are_looked_up_with_one_question(tmp_path, monkeypatch) -> None
             self.looks, self.questions = self.looks + 1, 0
             return found
 
-    slow, quick = OneByOne(tmp_path), AtOnce(tmp_path)
+    slow, quick = _DiskRuntime(tmp_path), AtOnce(tmp_path)
     old = [asyncio.run(pdks.installation(profile, slow)) for profile in pdks.NODES.values()]
     new = asyncio.run(pdks.installations(quick))
     assert new == old

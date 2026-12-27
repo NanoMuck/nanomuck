@@ -36,6 +36,35 @@ describe("W3b2-A2 filter, glob, regex and Hide constants (SIG-02)", () => {
     }
   });
 
+  const design = () => mustModel(parseText(makeVcd({
+    scopes: [{ name: "cpu_tb", signals: ["clk", "done"], children: [
+      { name: "u_core", signals: ["clk", "pc"], children: [{ name: "u_regs", signals: ["we", "wdata"], children: [{ name: "bank", signals: ["q0", "q1"] }] }, { name: "u_alu", signals: ["op", "regs_busy"] }] },
+    ] }],
+  })));
+  const shown = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[role="treeitem"]')].map((row) => row.querySelector(".wave-tree-name")!.textContent);
+  it("the name of a block finds the block with its signals, also with a wildcard", async () => {
+    tree = await mountTree({ header: design().header, activity: null, initialHideConstants: false, height: 600 });
+    for (const [text, mark] of [["u_regs", "u_regs"], ["U_REGS", "u_regs"], ["u_re?", "u_reg"]] as const) {
+      await typeInto(field(tree.host), text);
+      expect(matches(tree.host), text).toBe("4 of 10");
+      // The blocks on the way are open, the found one too; what lies deeper in it stays closed.
+      expect(shown(tree.host), text).toEqual(["cpu_tb", "u_core", "u_regs", "bank", "we", "wdata"]);
+      expect(tree.host.querySelector("[data-scope] mark.wave-match")!.textContent, text).toBe(mark);
+    }
+    // A signal and a block with the word in their names: both.
+    await typeInto(field(tree.host), "regs");
+    expect(shown(tree.host)).toEqual(["cpu_tb", "u_core", "u_regs", "bank", "we", "wdata", "u_alu", "regs_busy"]);
+  });
+
+  it("a block that holds the whole file does not undo a search, but its own name still finds it", async () => {
+    tree = await mountTree({ header: mustModel(parseText(makeVcd({ scopes: [{ name: "TOP", children: [{ name: "count_tb", signals: ["clk", "count"], children: [{ name: "dut", signals: ["clk", "count", "en"] }] }] }] }))).header, activity: null, initialHideConstants: false, height: 600 });
+    await typeInto(field(tree.host), "count");
+    expect(matches(tree.host)).toBe("2 of 5");
+    expect(shown(tree.host)).toEqual(["TOP", "count_tb", "dut", "count", "count"]);
+    await typeInto(field(tree.host), "count_tb");
+    expect(matches(tree.host)).toBe("5 of 5");
+  });
+
   it("W3b2-A2 an invalid pattern shows Not a valid pattern, nothing throws and the list stays whole", async () => {
     tree = await mountTree({ header: many().header, activity: null, initialHideConstants: false, height: 280 });
     await typeInto(field(tree.host), "/(/");

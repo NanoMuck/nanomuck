@@ -521,7 +521,7 @@ describe("learning workbench in the desktop window", () => {
       const { storage } = memoryStorage();
       const host = await mount(<LearningWorkbench engine={nandEngine} lessons={nandLessons} intro={nandIntro} storage={storage} />);
       const dead = () => [...host.querySelectorAll('a[target="_blank"]')].map(link => link.textContent);
-      const follow = async (name: string) => { await act(async () => { [...host.querySelectorAll("a")].find(link => link.textContent!.startsWith(name))!.click(); }); await vi.waitFor(() => expect(invoke).toHaveBeenCalled()); return (invoke.mock.calls.splice(0)[0] as unknown[]).slice(0, 2); };
+      const follow = async (name: string) => { await act(async () => { [...host.querySelectorAll("a")].find(link => link.textContent!.startsWith(name))!.click(); }); await vi.waitFor(() => expect(invoke).toHaveBeenCalled(), 5000); return (invoke.mock.calls.splice(0)[0] as unknown[]).slice(0, 2); };
       await act(async () => { button(host, /^Official Web IDE/).click(); });
       expect(dead()).toEqual([]);
       expect(host.textContent).toContain(OFFICIAL_WEB_IDE);

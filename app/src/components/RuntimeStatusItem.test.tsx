@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Health } from "../types";
+import type { Health, RuntimeSetupState } from "../types";
 import { normalizeReport } from "../ide/readiness";
 import { RuntimeStatusItem } from "./RuntimeStatusItem";
 
@@ -39,6 +39,13 @@ describe("the runtime item on the screen while the service does not answer", () 
     expect(host.textContent).toBe("Linux is busy1 run is going on. NanoMuck asks again by itself.");
     expect(host.querySelector("button")!.dataset.tone).toBe("unknown");
     expect(host.querySelector("button")!.title).toContain("Magic");
+  });
+
+  it("names the step of a setup that works", () => {
+    const setup = { status: "verifying", detail: "Verifying the managed environment", commands: [], logs: [] } as unknown as RuntimeSetupState;
+    act(() => root.render(<RuntimeStatusItem connection="connected" health={health} report={null} error={null} setup={setup} onOpen={() => undefined} onRetry={() => undefined} />));
+    expect(host.textContent).toBe("Setting up runtime, step 5 of 5");
+    expect(host.querySelector("button")!.dataset.tone).toBe("working");
   });
 
   it("says next to the item that a first start takes time, until it is given up", () => {

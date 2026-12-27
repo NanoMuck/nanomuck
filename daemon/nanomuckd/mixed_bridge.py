@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import hashlib
 import json
@@ -29,6 +30,11 @@ TIME_UNITS = {
 WIRES = {"wire", "reg", "logic", "bit"}  # the kinds of a signal that has wires
 MAX_WIRES = 32  # of one handoff, and of one AUTO SIGNALS line
 NO_VOLTAGE = "The voltage of a 1 is not known. Enter it."
+WHOLE_WAVE = 16 * 1024 * 1024  # bytes that are looked at in one piece
+LONGEST_WAVE = 256 * 1024 * 1024  # of a file: reading it takes about 20 seconds
+PIECE = 1024 * 1024
+PWM_VARIABLE = r"\$var\s+\w+\s+1\s+(\S+)\s+pwm_out\b"
+ORDINARY = {b"$dumpvars", b"$dumpall", b"$dumpon", b"$end"}  # they change no value by themselves
 
 
 class BridgeError(ValueError):
@@ -316,13 +322,93 @@ def signal_edges(vcd: str, selected: str) -> list[tuple[Decimal, int]]:
     return signal_trace(vcd, selected)[0]
 
 
+def only_these(stream, mappings: list[SignalMapping], digest, pwm: bool = False) -> str:
+    """A long wave without the values of all other signals, so that ``signal_sources``, and with
+    ``pwm`` also ``pwm_edges``, say the same about it as about the whole one. It is read in pieces,
+    and ``digest`` gets all of it."""
+    head = b""
+    while not re.search(rb"\$enddefinitions\s+\$end\s", head):
+        piece = stream.read(max(PIECE, len(head)))  # twice as much each time
+        digest.update(piece)
+        head += piece
+        if not piece or len(head) > WHOLE_WAVE:
+            break
+    found = re.search(rb"\$enddefinitions\s+\$end", head)
+    if not found:
+        return ""  # signal_sources says it
+    text = head[:found.end()].decode("utf-8")
+    symbols = {name.encode() for name in re.findall(PWM_VARIABLE, text)} if pwm else set()
+    try:
+        variables = header_of(text)[0]
+    except BridgeError:
+        variables = []  # this, too
+    for one in mappings:
+        with contextlib.suppress(BridgeError):  # and this, when it comes to this signal
+            symbols.add(selected_wires(variables, one.signal)[0].symbol.encode())
+    kept, size, tick, mark, told = [text], len(text), 0, b"", b""
+    value, comment, rest = None, False, head[found.end():]
+
+    def keep(*words: bytes) -> None:
+        nonlocal size, told
+        line = b" ".join(words).decode("utf-8")
+        if told != mark:  # on a line of its own, as pwm_edges reads it
+            line = f"{mark.decode()}\n{line}"
+        told, size = mark, size + len(line) + 1
+        if size > WHOLE_WAVE:
+            raise BridgeError("These signals change too often in this long wave file. Record a "
+                              "shorter time")
+        kept.append(line)
+
+    while True:
+        piece = stream.read(PIECE)
+        digest.update(piece)
+        # The last word may go on in the next piece.
+        words = (rest + piece).split()
+        rest = words.pop() if piece and words and not (rest + piece)[-1:].isspace() else b""
+        for word in words:
+            if comment:
+                comment = not word.endswith(b"$end")
+            elif value is not None:
+                if word in symbols:
+                    keep(value, word)
+                value = None
+            elif word[1:] in symbols and word[:1] not in b"#$bBrRsS":
+                keep(word)
+            elif word[:1] == b"#":
+                if not re.fullmatch(rb"#[0-9]{1,24}", word) or int(word[1:]) < tick:
+                    keep(word)  # it is refused there
+                else:
+                    tick, mark = int(word[1:]), word
+            elif word[:1] in b"bBrRsS":
+                value = word
+            elif word == b"$comment":
+                comment = True
+            elif word[:1] == b"$" and word not in ORDINARY:
+                keep(word)
+        if not piece:
+            break
+    keep(*([value] if value is not None else []))
+    return "\n".join(kept)
+
+
+def wave_text(vcd: Path, mappings: list[SignalMapping], digest, pwm: bool = False) -> str:
+    """The wave file, or what these signals need of a long one. ``digest`` gets all of it."""
+    size = vcd.stat().st_size
+    if size > LONGEST_WAVE:
+        raise BridgeError(f"This wave file has {size / 1024 ** 2:.1f} MB. Up to "
+                          f"{LONGEST_WAVE // 1024 ** 2} MB can be used. Record a shorter time")
+    with vcd.open("rb") as stream:
+        if size > WHOLE_WAVE:
+            return only_these(stream, mappings, digest, pwm)
+        raw = stream.read(WHOLE_WAVE)
+        digest.update(raw)
+        return raw.decode("utf-8")
+
+
 def export_signal_handoff(projects, project, request, vcd: Path) -> dict:
     """Create an include and manifest; never silently rewrite a user's SPICE deck."""
-    with vcd.open("rb") as stream:
-        raw = stream.read(16 * 1024 * 1024 + 1)
-    if len(raw) > 16 * 1024 * 1024:
-        raise BridgeError("Waveform handoff is limited to 16 MiB; export a smaller trace")
-    text = raw.decode("utf-8")
+    digest = hashlib.sha256()
+    text = wave_text(vcd, request.mappings, digest)
     volts = core_voltage(project.descriptor)
     mappings = [mapping if mapping.high is not None else mapping.model_copy(update={"high": volts})
                 for mapping in request.mappings]
@@ -336,7 +422,7 @@ def export_signal_handoff(projects, project, request, vcd: Path) -> dict:
         "mode": "recorded-digital-to-analog",
         "sourceJob": request.sourceJob,
         "artifactPath": request.artifactPath,
-        "vcdSha256": hashlib.sha256(raw).hexdigest(),
+        "vcdSha256": digest.hexdigest(),
         "inputFingerprint": projects.input_fingerprint(project),
         "provenanceScope": (
             "Hash of waveform bytes at export; not a stored simulation-time artifact hash"
@@ -400,7 +486,7 @@ def signal_defaults(projects, project, jobs: list, job: str | None = None,
 
 def pwm_edges(vcd: str) -> list[tuple[Decimal, int]]:
     scale = re.search(r"\$timescale\s+(\d+)\s*(fs|ps|ns|us|ms|s)\s+\$end", vcd)
-    symbols = re.findall(r"\$var\s+\w+\s+1\s+(\S+)\s+pwm_out\b", vcd)
+    symbols = re.findall(PWM_VARIABLE, vcd)
     if scale is None or not symbols:
         raise BridgeError("The digital waveform needs a timescale and one-bit pwm_out")
     if len(set(symbols)) != 1:
@@ -487,16 +573,29 @@ def signal_mappings(words: str) -> list[SignalMapping]:
         ) from error
 
 
-def bridged(deck: str, vcd: str, volts: float | None = 1.8) -> tuple[str, int]:
+def bridged(deck: str, vcd: str, volts: float | None = 1.8, model: str = "") -> tuple[str, int]:
     """The deck with its one marked block written new, and the number of edges in it. ``volts`` is
-    for the PWM block; the SIGNALS line says its own."""
+    for the PWM block; the SIGNALS line says its own. ``model``: for the test circuit of the layout,
+    the file whose block was right."""
     marker = re.compile(
-        r"(?<=\n)(\* BEGIN AUTO (PWM|SIGNALS)\b([^\n]*)\n).*?(?<=\n)(\* END AUTO \2)\b", re.S
+        r"^(\* BEGIN AUTO (PWM|SIGNALS)\b([^\n]*)\n).*?^(\* END AUTO \2)\b", re.M | re.S
     )
-    if len(re.findall(r"(?m)^\* BEGIN AUTO (?:PWM|SIGNALS)\b", deck)) != 1 or not (
-        block := marker.search(deck)
-    ):
-        raise BridgeError("The analog netlist needs one marked AUTO PWM or AUTO SIGNALS block")
+    begins = re.findall(r"(?m)^\* BEGIN AUTO (PWM|SIGNALS)\b", deck)
+    if len(begins) != 1 or not (block := marker.search(deck)):
+        needs = (f"The {'test circuit of the layout' if model else 'analog netlist'} needs one "
+                 "marked AUTO PWM or AUTO SIGNALS block")
+        if len(begins) > 1:
+            raise BridgeError(f"{needs}, and this file has {len(begins)}. Keep one, from its line "
+                              "* BEGIN AUTO to its line * END AUTO, and take the rest out.")
+        if begins:
+            raise BridgeError(f"{needs}. The line * END AUTO {begins[0]} is missing here: write it "
+                              "below the block, at the start of a line.")
+        if model:
+            raise BridgeError(f"{needs}, as {model} has it. Copy the lines from * BEGIN AUTO to "
+                              "* END AUTO from there.")
+        raise BridgeError(
+            f'{needs}. Without one, take the command "Use a digital signal in an analog circuit…": '
+            "it makes a source from any recorded signal, and your netlist gets one line.")
     if block[2] == "PWM":
         if volts is None:
             raise BridgeError(
@@ -513,13 +612,24 @@ def bridged(deck: str, vcd: str, volts: float | None = 1.8) -> tuple[str, int]:
 def bridge_pwm(projects: ProjectService, root: str, netlists: str | list[str], vcd: Path,
                volts: float | None = 1.8) -> int:
     """Write the recorded waveform into each deck. If one deck is refused, none is changed."""
-    trace, updated, count = vcd.read_text(encoding="utf-8"), {}, 0
+    decks, updated, count = {}, {}, 0
     for netlist in [netlists] if isinstance(netlists, str) else netlists:
         target = projects._inside_root(root, netlist)  # noqa: SLF001
         if not target.is_file():
             raise BridgeError(f"{netlist} is missing")
+        decks[netlist] = target, target.read_text(encoding="utf-8")
+    blocks = [block for _, text in decks.values() for block in re.findall(
+        r"(?m)^\* BEGIN AUTO (PWM|SIGNALS)\b([^\n]*)", text)]
+    asked: list[SignalMapping] = []
+    for kind, words in blocks:
+        with contextlib.suppress(BridgeError):  # ``bridged`` says it, with the name of the deck
+            asked += signal_mappings(words) if kind == "SIGNALS" else []
+    trace = wave_text(vcd, asked, hashlib.sha256(), any(kind == "PWM" for kind, _ in blocks))
+    first = next(iter(decks), "")  # the circuit of Run SPICE; another one is that of the layout
+    for netlist, (target, text) in decks.items():
         try:
-            updated[target], count = bridged(target.read_text(encoding="utf-8"), trace, volts)
+            updated[target], count = bridged(
+                text, trace, volts, "" if netlist == first else first)
         except BridgeError as error:
             raise BridgeError(f"{netlist}: {error}") from error
     for target, text in updated.items():

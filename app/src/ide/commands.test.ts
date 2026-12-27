@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { filterCommands } from "../components/CommandPalette";
 import { SHORTCUTS as HELP_SHORTCUTS } from "../components/HelpDialog";
 import { TOOL_STAGES } from "../components/ToolGuide";
+import { stopRows } from "./askToStop";
 import {
   COMMANDS, PANELS, SHORTCUTS, appMenu, closePanel, commandList, executeCommand, findCommand, homeOf, matchShortcut, openPanel, outputPanelId, paletteEntries,
   primaryAction, primaryMenu, projectMenu, togglePanel,
@@ -178,14 +179,14 @@ describe("the menu button: File, Edit, Run, Tools, Terminal, View and Help", () 
     expect(bare.find(node => node.label === "Learn: first gates from NAND")?.reason).toBe(true);
     const open = rows(submenu(appMenu(state({ asic: false, open: { ...closed, flow: true } })), "Panels").items);
     expect(open.find(node => node.command === "panel.toggle.flow")).toMatchObject({ checked: true, reason: true });
-    expect(open.find(node => node.command === "panel.toggle.pipeline")?.reason).toBe("This project has no ASIC flow.");
+    expect(open.find(node => node.command === "panel.toggle.pipeline")?.reason).toBe("This project has no chip build yet. Set it up in Project settings, part Digital ASIC build.");
   });
   it("Layout lists the four stages with a check on the current one, then Expand, Reset and the gate schematic", () => {
     const stages = (patch: Partial<CommandState>) => rows(appMenu(state(patch))).filter(node => node.command.startsWith("stage."));
     expect(stages({ stage: "build" }).map(node => [node.label, node.shortcut, node.checked])).toEqual([["Write", "Alt+1", false], ["Simulate", "Alt+2", false], ["Build", "Alt+3", true], ["Review", "Alt+4", false]]);
     expect(rows(appMenu(state({ expanded: true }))).find(node => node.command === "panel.expand")).toMatchObject({ label: "Restore panel size", shortcut: "Alt+M" });
     for (const node of rows(appMenu(nothing)).filter(candidate => candidate.command.startsWith("stage.") || ["panel.expand", "layout.reset", "view.gates"].includes(candidate.command))) expect(node.reason, node.command).toBe("Open a project first.");
-    expect(rows(appMenu(state({ asic: false }))).find(node => node.command === "view.gates")?.reason).toBe("This project has no ASIC flow.");
+    expect(rows(appMenu(state({ asic: false }))).find(node => node.command === "view.gates")?.reason).toBe("This project has no chip build yet. Set it up in Project settings, part Digital ASIC build.");
     expect(stages({ file: false, workspace: false }).map(node => node.reason)).toEqual(Array(4).fill("Open a file first."));
   });
   it("shows the theme and the density in force, and zoom only where the window can zoom", () => {
@@ -246,6 +247,7 @@ describe("what each command does when it runs", () => {
     ["tools.suite", ["chooseTools()"]], ["tools.characterization", ["mount:characterization", "activate:characterization@centre"]],
     ["tools.signal-to-analog", ['openDialog("signal-to-analog")']],
     ["tools.lint", ['showCheck("lint")', "mount:characterization", "activate:characterization@centre"]],
+    ...([["tools.conditions", "conditions"], ["tools.monte-carlo", "mc"], ["tools.cace", "cace"]] as const).map(([id, card]): [string, string[]] => [id, [`showCheck("${card}")`, "mount:characterization", "activate:characterization@centre"]]),
     ["tools.results", ['showResults("outputs")']], ["tools.run-review", ['showResults("review")']],
     ["tools.microfabrication", ['openDialog("microfabrication")']], ["tools.learning", ['openDialog("learn-nand")']],
     ["tools.xschem", ['launchTool("xschem")']], ["tools.magic", ['launchTool("magic")']], ["tools.klayout", ['launchTool("klayout")']], ["tools.openroad", ['launchTool("openroad")']],
@@ -274,7 +276,7 @@ describe("what each command does when it runs", () => {
   it("a command that cannot run changes nothing and says why", () => {
     for (const [id, reason] of [
       ["file.save", "No unsaved changes."], ["terminal.new", "Open a project to start a terminal."], ["terminal.toggle", "Open a project to start a terminal."],
-      ["run.primary", "Open a project first."], ["tools.chip", "Open a project first."], ["panel.go.flow", "This project has no ASIC flow."],
+      ["run.primary", "Open a project first."], ["tools.chip", "Open a project first."], ["panel.go.flow", "Open a project first."],
     ] as const) {
       const { calls, context } = fake();
       expect(executeCommand(id, { state: id === "file.save" ? state() : nothing, context })).toBe(reason);
@@ -303,9 +305,12 @@ describe("what each command does when it runs", () => {
     expect(run("tools.native", { embedded: true }).calls).toEqual(["mount:native", "activate:native@centre"]);
     expect(run("tools.settings").calls).toEqual(["openProjectSettings()"]);
     expect(run("project.settings", {}, { section: "asic" }).calls).toEqual(['openProjectSettings("asic")']);
+    expect(run("tools.blocks").calls).toEqual(['openProjectSettings("asic.macros")']); // the form for memories and finished blocks
+    expect(run("tools.blocks", { asic: false }).outcome).toEqual(run("run.asic", { asic: false }).outcome);
     expect(run("tools.characterization", {}, { check: "formal" }).calls[0]).toBe('showCheck("formal")');
+    expect(run("tools.lint", {}, { start: true }).calls[0]).toBe('showCheck("lint",true)'); // the button Check the code; the row of the palette only leads there
     expect(run("run.timing", { timing: false })).toEqual({ outcome: "This chip flow has no timing check before the layout.", calls: [] });
-    expect([run("run.timing", { asic: false }).outcome, run("run.timing", { design: false }).outcome, run("run.timing", { busy: true }).outcome]).toEqual(["This project has no ASIC flow.", "This project has no digital design.", "Another action is still running."]);
+    expect([run("run.timing", { asic: false }).outcome, run("run.timing", { design: false }).outcome, run("run.timing", { busy: true }).outcome]).toEqual(["This project has no chip build yet. Set it up in Project settings, part Digital ASIC build.", "This project has no digital design.", "Another action is still running."]);
   });
 });
 
@@ -314,6 +319,17 @@ describe("the top bar: the split primary button and the project switcher", () =>
     expect(primaryAction(state())).toEqual({ command: "run.primary", label: "Run simulation", reason: true });
     expect(primaryAction(state({ domain: "analog" })).label).toBe("Run SPICE");
     expect(primaryAction(state({ domain: "layout" })).label).toBe("Verify layout");
+  });
+  it("no menu has two rows, headings or lines with one id", () => {
+    const recent = [0, 1, 2].map(n => ({ path: `C:/p/${n}/x.nanomuck`, name: `P${n}`, folder: `p/${n}` }));
+    const runs = [{ id: "sim-1", kind: "simulation", status: "running" }, { id: "asic-1", kind: "asic_flow", status: "queued" }];
+    type Rows = readonly { id: string; kind?: string; label?: string; items?: Rows }[];
+    const twice = (menu: Rows, name: string): string[] => [...menu.map(node => node.id).filter((id, at, ids) => ids.indexOf(id) !== at).map(id => `${name}: ${id}`), ...menu.flatMap(node => node.items ? twice(node.items, `${name}, ${node.label}`) : [])];
+    expect(twice([{ id: "a" }, { id: "b", label: "B", items: [{ id: "c" }, { id: "c", kind: "separator" }] }], "m")).toEqual(["m, B: c"]);
+    for (const now of [nothing, state(), state({ recent, blocks: ["core", "sram"] }), state({ recent, domain: "layout", postLayout: true, chip: true, canZoom: false })]) {
+      expect([...twice(appMenu(now) as Rows, "main menu"), ...twice(projectMenu(now) as Rows, "project")]).toEqual([]);
+      for (const command of ["", "run.primary", "run.timing", "run.asic"]) expect(twice([...stopRows(runs, vi.fn()), ...primaryMenu(now, command ? { command } : undefined)] as Rows, `more runs, ${command}`)).toEqual([]);
+    }
   });
   it("the primary says why it cannot run", () => {
     expect(primaryAction(nothing).reason).toBe("Open a project first.");
@@ -327,7 +343,7 @@ describe("the top bar: the split primary button and the project switcher", () =>
       ["run.timing", "Check the timing before layout", true], ["run.asic", "Build ASIC", true], ["run.block.core", "Build block core", true], ["run.steps", "Inspect ASIC run steps…", "Build the ASIC first; there are no run steps yet."],
       ["run.experiments", "Build experiments…", true], "separator", ["run.options", "Run options…", true],
     ]);
-    expect(rows(primaryMenu(state({ asic: false }))).find(node => node.command === "run.asic")?.reason).toBe("This project has no ASIC flow.");
+    expect(rows(primaryMenu(state({ asic: false }))).find(node => node.command === "run.asic")?.reason).toBe("This project has no chip build yet. Set it up in Project settings, part Digital ASIC build.");
     expect(rows(primaryMenu(nothing)).every(node => node.reason !== true)).toBe(true);
   });
   it("the project switcher starts, opens, imports and shares a project, and opens this project's settings", () => {
@@ -402,7 +418,7 @@ describe("the palette keeps what the workflow menus said", () => {
   it("lists what a project cannot have as disabled with the reason, not as a dead end that opens", () => {
     const list = paletteEntries({ state: state({ design: false, asic: false }), context: fake().context });
     expect(list.find(entry => entry.id === "view.inference-open")).toMatchObject({ enabled: false, reason: "This project has no digital design." });
-    expect(list.find(entry => entry.id === "view.flow-open")).toMatchObject({ enabled: false, reason: "This project has no ASIC flow." });
+    expect(list.find(entry => entry.id === "view.flow-open")).toMatchObject({ enabled: false, reason: "This project has no digital design." }); // a chip build needs Verilog
   });
   it("disables every described command while no project is open", () => {
     const described = paletteEntries({ state: nothing, context: fake().context }).filter(entry => entry.description && ["Design", "Verify", "Implement", "Inspect"].includes(entry.group));
@@ -422,16 +438,58 @@ describe("the command palette", () => {
     expect(list.find(entry => entry.id === "view.problems")).toMatchObject({ group: "Verify", shortcut: "Ctrl+Shift+M" });
     expect(list.find(entry => entry.id === "run.primary")?.label).toBe("Simulate RTL");
     expect(list.map(entry => entry.id).slice(list.findIndex(entry => entry.id === "run.asic"))).toContain("run.block.core");
-    expect(list.find(entry => entry.id === "run.block.core")?.label).toBe("Build block core (hardened macro)");
+    expect(list.find(entry => entry.id === "run.block.core")?.label).toBe("Build block core");
   });
   it("does not list the actions the dashboard sends or the View > Panels checks", () => {
     const ids = entries().map(entry => entry.id);
     for (const hidden of ["open.file", "run.simulate", "run.outputs", "run.open", "workspace.focus-editor", "palette.open", "panel.toggle.results"]) expect(ids).not.toContain(hidden);
   });
+  it("finds the checks of an analog circuit by their names and by what they change", () => {
+    for (const domain of ["digital", "analog", "layout"] as const) {
+      const first = (query: string) => filterCommands(entries({ domain }), query)[0]?.id;
+      expect(["hot", "hot, cold", "Test hot, cold, slow, fast", "corners", "temperature", "worst case"].map(first)).toEqual(Array(6).fill("tools.conditions"));
+      expect(["monte", "Monte Carlo", "mismatch"].map(first)).toEqual(Array(3).fill("tools.monte-carlo")); expect(["cace", "datasheet"].map(first)).toEqual(Array(2).fill("tools.cace"));
+    }
+    expect(paletteEntries({ state: nothing, context: fake().context }).find(entry => entry.id === "tools.conditions")).toMatchObject({ enabled: false, reason: "Open a project first." });
+  });
   it("lists the RTL simulation beside a circuit or a layout, where the big button can ask for it", () => {
     for (const domain of ["analog", "layout"] as const) expect(filterCommands(entries({ domain }), "Simulate RTL")[0]).toMatchObject({ id: "run.simulate", enabled: true });
     expect(filterCommands(entries({ domain: "analog", busy: true }), "Simulate RTL")[0]).toMatchObject({ id: "run.simulate", reason: "Another action is still running." });
     expect(entries({ domain: "analog", design: false }).map(entry => entry.id)).not.toContain("run.simulate");
+  });
+  it("a project without a chip build finds the way to one, and each refused row names it", () => {
+    const list = entries({ asic: false }), way = list.find(entry => entry.id === "project.chip-build");
+    expect(way).toMatchObject({ label: "Set up the chip build…", enabled: true });
+    expect(filterCommands(list, "chip build")[0]!.id).toBe("project.chip-build");
+    for (const id of ["view.flow-open", "view.pipeline-open", "run.asic", "run.timing", "tools.blocks", "tools.waferspace"])
+      expect(list.find(entry => entry.id === id)?.reason, id).toBe("This project has no chip build yet. Set it up in Project settings, part Digital ASIC build.");
+    expect(run("project.chip-build", { asic: false }).calls).toEqual(['openProjectSettings("asic")']);
+    for (const patch of [{}, { asic: false, design: false }, { project: false, asic: false }]) expect(entries(patch).map(entry => entry.id)).not.toContain("project.chip-build");
+  });
+  it("offers the second simulator by its name, in a project with a testbench", () => {
+    expect(filterCommands(entries(), "Icarus")[0]).toMatchObject({ id: "run.simulate.icarus", label: "Simulate with Icarus Verilog", enabled: true });
+    expect(run("run.simulate.icarus").calls).toEqual(['simulate("iverilog")']);
+    expect(run("run.simulate.icarus", { busy: true }).calls).toEqual([]);
+    for (const patch of [{ hasBench: false }, { design: false }]) expect(entries(patch).map(entry => entry.id)).not.toContain("run.simulate.icarus");
+  });
+  it("names the run of several tests by all of them, and runs the failed ones again only when there are some", () => {
+    const list = entries({ tests: true, failedTests: true });
+    expect(list.find(entry => entry.id === "run.primary")?.label).toBe("Run all tests");
+    expect(list.find(entry => entry.id === "run.failedTests")).toMatchObject({ label: "Run failed tests again", enabled: true });
+    expect(run("run.failedTests", { tests: true, failedTests: true }).calls).toEqual(["runFailedTests()"]);
+    expect(run("run.failedTests", { tests: true })).toEqual({ outcome: "No test has failed.", calls: [] });
+    expect(run("run.failedTests", { tests: true, failedTests: true, busy: true }).calls).toEqual([]);
+    expect(entries({ domain: "analog", tests: true }).filter(entry => ["run.primary", "run.simulate"].includes(entry.id)).map(entry => entry.label)).toEqual(["Run SPICE", "Run all tests"]);
+    expect(entries().map(entry => entry.id)).not.toContain("run.failedTests"); // one test: nothing new
+  });
+  it("has a window for one test: the search finds it in a project with a test, and the Run menu has it only with several", () => {
+    const rows = (patch: Partial<CommandState>) => { const menu = appMenu(state(patch)).find(node => node.kind === "submenu" && node.label === "Run") as Extract<AppMenuNode, { kind: "submenu" }>; return menu.items.flatMap(item => item.kind === "item" ? [item.command] : []); };
+    const added = ["run.addTest", "run.editTest"];
+    expect(rows({ hasTest: true })).toEqual(rows({}));
+    expect(rows({ hasTest: true, tests: true })).toEqual([...rows({}), ...added]);
+    expect(entries({ hasTest: true }).filter(entry => added.includes(entry.id)).map(entry => [entry.label, entry.enabled])).toEqual([["Add another test…", true], ["Change the test…", true]]);
+    for (const id of added) expect([entries().some(entry => entry.id === id), run(id).outcome]).toEqual([false, "This project has no test yet. Press + in the Explorer and choose Testbench."]);
+    expect([run("run.addTest", { hasTest: true }).calls, run("run.editTest", { hasTest: true }).calls]).toEqual([["addTest()"], ["editTest()"]]);
   });
   it("finds a command by its keywords, below a match in its label", () => {
     const list = entries();

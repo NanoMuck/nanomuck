@@ -34,8 +34,18 @@ from nanomuckd.workspace_ops import WorkspaceOps
 
 EVENTS = re.compile(r"@\s*\(([^()]*)\)")
 EDGE = re.compile(r"\b(?:pos|neg)edge\s+([A-Za-z_]\w*)")
-#: What an always block with more than one edge asks first is its reset or set, not its clock.
+# What an always block with more than one edge asks first is its reset or set, not its clock.
 ASKED_FIRST = re.compile(r"\s*(?:begin\b(?:\s*:\s*\w+)?\s*)?if\s*\(([^;]*?)\)")
+STATEMENT = re.compile(r"\b(begin|end)\b(?:\s*:\s*\w+)?|;")
+ELSE = re.compile(r"\s*else\b")
+WORD = re.compile(r"[A-Za-z_]\w*")
+# Names that people give these signals: arst_n, sys_rst, clr, set_n; clk_i, sysclk, wck.
+RESET_LIKE = re.compile(r"reset|(?:^|[_\d])(?:[a-z]|sys|core)?(?:rst|clr|clear)"
+                        r"|(?:^|_)a?set(?:_?n)?i?$")
+CLOCK_LIKE = re.compile(r"cl(?:oc)?k|(?:^|_)[mrstw]?ck(?=$|[_\d])")
+# What stands behind the word clock when the signal only switches or watches one: clk_en, clk_sel.
+ABOUT_CLOCK = re.compile(r"(?:_|(?<=k))(?:en|ena|enable|gate|sel|select|req|ack|ok|good|valid|ready"
+                         r"|lock|locked|stop|on|off)(?:_?[ni]){0,2}$")
 SAME_NET = re.compile(r"\b(?:assign|wire|logic)\s+([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\s*;")
 MAX_DEPTH = 40
 
@@ -85,6 +95,46 @@ def _bodies(project: ProjectInfo, modules: dict[str, Module]) -> dict[str, str]:
     return found
 
 
+def is_reset(name: str) -> bool:
+    """Whether the name says so. ``clk_rst_n`` is the reset of clk, and ``rst_clk`` is a clock."""
+    said, clock, reset = name.lower(), -1, -1
+    for found in CLOCK_LIKE.finditer(said):
+        clock = found.start()
+    for found in RESET_LIKE.finditer(said):
+        reset = found.start()
+    return reset > clock
+
+
+def is_clock(name: str) -> bool:
+    """Whether the name says so."""
+    return bool(CLOCK_LIKE.search(name.lower())) and not (
+        is_reset(name) or ABOUT_CLOCK.search(name.lower()))
+
+
+def _block(body: str, at: int) -> str:
+    """The statement of an always block that begins at ``at``."""
+    depth = 0
+    for one in STATEMENT.finditer(body, at):
+        depth += {"begin": 1, "end": -1}.get(one[1] or "", 0)
+        if depth <= 0 and not ELSE.match(body, one.end()):
+            return body[at:one.end()]
+    return body[at:]
+
+
+def _clock_edge(body: str, events: re.Match[str]) -> str | None:
+    """The clock of an always block. Beside it can stand edges of a reset or a set: the block asks
+    for these first or reads them somewhere, and it never reads its clock."""
+    edges = list(dict.fromkeys(EDGE.findall(events[1])))
+    if len(edges) > 1:
+        asked = ASKED_FIRST.match(body, events.end())
+        for others in (set(WORD.findall(asked[1])) if asked else set(),
+                       set(WORD.findall(_block(body, events.end()))),
+                       set(filter(is_reset, edges))):
+            edges = [edge for edge in edges if edge not in others] or edges
+        edges.sort(key=lambda edge: not is_clock(edge))
+    return edges[0] if edges else None
+
+
 def _clocks(name: str, modules: dict[str, Module], bodies: dict[str, str],
             known: dict[str, set[str]], depth: int = 0) -> set[str]:
     """The ports of a module that make registers in it, or in a module below it, work."""
@@ -94,10 +144,8 @@ def _clocks(name: str, modules: dict[str, Module], bodies: dict[str, str],
     body = bodies.get(name, "")
     nets: set[str] = set()
     for events in EVENTS.finditer(body):
-        edges = EDGE.findall(events[1])
-        asked = ASKED_FIRST.match(body, events.end()) if len(edges) > 1 else None
-        first = set(re.findall(r"[A-Za-z_]\w*", asked[1])) if asked else set()
-        nets.update([edge for edge in edges if edge not in first][:1])
+        if edge := _clock_edge(body, events):
+            nets.add(edge)
     for instance in modules[name].instances:
         below = _clocks(instance.module, modules, bodies, known, depth + 1)
         ports = [port.name for port in modules[instance.module].ports] \
@@ -114,6 +162,16 @@ def _clocks(name: str, modules: dict[str, Module], bodies: dict[str, str],
     known[name] = nets & {port.name for port in modules[name].ports
                           if port.direction == "input" and not port.range}
     return known[name]
+
+
+def clock_inputs(project: ProjectInfo, modules: dict[str, Module]) -> list[str]:
+    """The inputs of the top module that clock registers, as far as the source shows it. The clock
+    of the settings is no proof, because it can be a wrong one, and a reset is never a clock."""
+    top = modules.get(str((project.descriptor.get("design") or {}).get("top") or ""))
+    if top is None:
+        return []
+    found = _clocks(top.name, modules, _bodies(project, modules), {})
+    return [port.name for port in top.ports if port.name in found and not is_reset(port.name)]
 
 
 def _listed(names: list[str]) -> str:
@@ -136,14 +194,14 @@ def _read(project: ProjectInfo, projects: ProjectService) -> dict[str, Any]:
     if not ports:
         return answer | {"unread": f"NanoMuck could not read the ports of {top}."}
     names = {port.name for port in ports if port.direction == "input"}
-    found = _clocks(top, modules, _bodies(project, modules), {})
+    found = clock_inputs(project, modules)
     clock = ((descriptor.get("asic") or {}).get("clock") or {}).get("port")
     return answer | {
         "ports": [{"name": port.name, "direction": port.direction, "range": port.range,
                    "width": _width(port.range)} for port in ports],
         # The clock of the settings first: the times count from its edges.
         "clocks": [*([clock] if clock in names else []),
-                   *(port.name for port in ports if port.name in found and port.name != clock)]}
+                   *(name for name in found if name != clock)]}
 
 
 def more_clocks(project: ProjectInfo, projects: ProjectService) -> list[str]:

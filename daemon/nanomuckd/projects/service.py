@@ -17,9 +17,10 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
+from nanomuckd import project_tests
 from nanomuckd.default_folder import default_projects_folder
 from nanomuckd.earlier_name import RUN_FOLDER
-from nanomuckd.freshness import Fingerprint
+from nanomuckd.freshness import RULES, Fingerprint
 from nanomuckd.job_records import may_be_this_folders
 from nanomuckd.models import ProjectFile, ProjectInfo
 from nanomuckd.projects.parent_folder import (
@@ -27,6 +28,7 @@ from nanomuckd.projects.parent_folder import (
     ProjectError,
     not_usable,
     parent_folder,
+    refuse_inside_project,
 )
 from nanomuckd.projects.plain_errors import json_fault, unreadable
 from nanomuckd.projects.project_file import OLD_ENDING, PROJECT_ENDING, is_project_file
@@ -38,6 +40,7 @@ WINDOWS_MAX_PATH = 260  # MAX_PATH, including the terminating NUL
 IS_WINDOWS = os.name == "nt"
 # The settings as they were last read and were good, one record for each project file.
 LAST_GOOD = Path(".wafersmith", "last-good")
+UNSURE = "layout:unclear part"  # in a fingerprint while Magic could take a wrong file
 
 
 def project_path_length(root: Path, name: str, template: Path) -> int:
@@ -127,6 +130,11 @@ class ProjectService:
             for group in ("sources", "testbenches", "includeDirs", "dependencies"):
                 for path in descriptor["design"].get(group, []):
                     self._safe_relative(path)
+        for test in project_tests.tests_of(descriptor):
+            for path in test.files or ():
+                self._safe_relative(path)
+        if said := project_tests.problem(descriptor):
+            raise ProjectError(said)
         verification = descriptor.get("digitalVerification", {})
         for path in (
             verification.get("formal", {}).get("sources", [])
@@ -164,8 +172,9 @@ class ProjectService:
                     self._safe_relative(descriptor["microfabrication"][key])
         if "monteCarlo" in descriptor:
             config = descriptor["monteCarlo"]
-            if not descriptor.get("analog", {}).get("netlist"):
-                raise ProjectError("Monte Carlo requires an analog.netlist")
+            analog = descriptor.get("analog", {})
+            if not (analog.get("netlist") or analog.get("schematic")):
+                raise ProjectError("Monte Carlo requires analog.schematic or analog.netlist")
             if config.get("variation", "tolerance") == "tolerance" and not config.get("parameters"):
                 raise ProjectError(
                     "Tolerance Monte Carlo requires at least one parameter distribution"
@@ -236,6 +245,7 @@ class ProjectService:
             if error.folder != default_projects_folder():
                 raise
             parent = error.folder.resolve(strict=False)
+        refuse_inside_project(parent, default_projects_folder())
         root = (parent / name).resolve(strict=False)
         if root != parent and parent not in root.parents:
             raise ProjectError("Project path escapes the selected parent")
@@ -380,7 +390,7 @@ class ProjectService:
         descriptor = project.descriptor
         groups: dict[str, set[str]] = {}
         result = Fingerprint(project.root, groups)
-        result["descriptor"] = hashlib.sha256(
+        result["descriptor"] = RULES + hashlib.sha256(
             json.dumps(descriptor, sort_keys=True).encode()
         ).hexdigest()
         paths = set()
@@ -412,6 +422,11 @@ class ProjectService:
         for block in (descriptor.get("blocks") or {}).values():
             design.update(block["sources"])
         tests = set(descriptor.get("design", {}).get("testbenches", []))
+        # Of several tests also what each one reads, so that it makes no other result old.
+        from nanomuckd.project_tests import files_of_tests
+
+        of_tests = {f"tests:{name}": set(files)
+                    for name, files in files_of_tests(descriptor).items()}
         verification = descriptor.get("digitalVerification", {})
         checks = {*verification.get("formal", {}).get("sources", []),
                   *verification.get("equivalence", {}).get("referenceSources", []),
@@ -434,25 +449,31 @@ class ProjectService:
             result.update({name: "missing" for name in missing})
             # What the files bring in themselves. Only when there is such a file is it asked again
             # which of them the design brings in; the others belong to a test or to a check.
-            if paths - named:
+            if paths - named or of_tests:   # one test can include a file of another one
                 reached = dependencies(project, self, design)[0]
                 design |= reached
-                for part in (tests, checks, build):
+                for part in (tests, checks, build, *of_tests.values()):
                     if part:
                         part |= dependencies(project, self, part)[0] - reached
         groups.update(design=design, tests=tests, checks=checks, build=build)
+        groups.update(of_tests)
         analog = {descriptor["analog"][key] for key in ("schematic", "netlist")
                   if descriptor.get("analog", {}).get(key)}
-        groups["analog"] = (analog | schematic_parts(project)
+        # What only the rules since 0.6.0 find, for each part.
+        new: dict[str, set[str]] = {"analog": set(), "layout": set(), "bench": set()}
+        groups["analog"] = (analog | schematic_parts(project, later=new["analog"])
                             | spice_includes(project, ("analog.netlist",)))
         layout = descriptor.get("layout", {})
         drawn = {name for name in (layout.get("source"), layout.get("reference", {}).get("spice"))
                  if name}
-        groups["layout"] = (drawn | drawing_parts(project)
-                            | spice_includes(project, ("layout.reference.spice",)))
+        unsure: set[str] = set()
+        groups["layout"] = (drawn | drawing_parts(project, unsure)
+                            | spice_includes(project, ("layout.reference.spice",))
+                            | schematic_parts(project, "layout.reference.spice", new["layout"]))
         bench = layout.get("postLayout", {}).get("bench")
         groups["bench"] = (({bench} if bench else set())
-                           | spice_includes(project, ("layout.postLayout.bench",)))
+                           | spice_includes(project, ("layout.postLayout.bench",))
+                           | schematic_parts(project, "layout.postLayout.bench", new["bench"]))
         paths |= groups["analog"] | groups["layout"] | groups["bench"]
         if descriptor.get("characterization"):
             datasheet = descriptor["characterization"]["datasheet"]
@@ -464,6 +485,9 @@ class ProjectService:
                     or path.name == "xschemrc"
                 ):
                     groups["characterization"].add(path.relative_to(project.root).as_posix())
+            from nanomuckd.run_reads import circuit_of_datasheet
+
+            new["characterization"] = circuit_of_datasheet(project)
             paths |= groups["characterization"]
         groups["signoff"] = set(descriptor.get("signoff", {}).get("inputs", []))
         paths |= groups["signoff"]
@@ -471,6 +495,12 @@ class ProjectService:
             paths.add(name)
             groups.setdefault("masks" if name.lower().endswith("masks.json") else "process",
                               set()).add(name)
+        # A record of an earlier version is silent about these files, and about no other one: what
+        # an older rule finds for any part of the project was in it.
+        result.later |= set().union(*new.values()) - paths
+        for part, names in new.items():
+            groups[part] |= names
+        paths |= result.later
         # A setting of the chip build can name any file, also one of another part.
         build |= {text.removeprefix("dir::") for part in ("asic", "chip", "target")
                   for text in words(descriptor.get(part))} & paths
@@ -489,6 +519,11 @@ class ProjectService:
                 for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                     digest.update(chunk)
             result[relative] = digest.hexdigest()
+        # No name of a file. It is of the layout also when it is gone again, so that it makes no
+        # other run old then.
+        groups["layout"].add(UNSURE)
+        if unsure:
+            result[UNSURE] = ", ".join(sorted(unsure))
         return result
 
     def list_files(self, root: str) -> list[ProjectFile]:
@@ -554,7 +589,7 @@ class ProjectService:
             now = self.read_file(root, path)
         except ProjectError:
             return False  # no longer text
-        plain = [re.sub(r"\r\n?", "\n", text).removeprefix("\ufeff") for text in (now, expected)]
+        plain = [re.sub(r"\r\n?", "\n", text).lstrip("\ufeff") for text in (now, expected)]
         if plain[0] == plain[1]:
             return True
         try:
@@ -585,16 +620,15 @@ class ProjectService:
 
     @staticmethod
     def _with_its_line_ends(target: Path, content: str) -> str:
-        """The text with the line ends that the file has on disk. An editor here shows and sends
-        plain line feeds. A file that has only Windows line ends keeps them: a change that is taken
-        back leaves the same bytes, so a result made with the file still belongs to it."""
-        if "\r" in content or not target.is_file():
-            return content
-        before = target.read_bytes()
-        windows = before.count(b"\r\n")
-        if windows and windows == before.count(b"\n"):
-            return content.replace("\n", "\r\n")
-        return content
+        """The text with the line ends that the file has on disk: a change that is taken back leaves
+        the same bytes, so a result made with the file still belongs to it. A new file, and one
+        without a line end yet, gets plain ones, because the Linux tools read it. An editor here
+        shows and sends plain ones, too, except for a file that was empty on a Windows PC."""
+        before = target.read_bytes() if target.is_file() else b""
+        windows, plain = before.count(b"\r\n"), content.replace("\r\n", "\n")
+        if not windows:
+            return plain
+        return plain.replace("\n", "\r\n") if windows == before.count(b"\n") else content
 
     @staticmethod
     def _atomic_write(target: Path, content: str) -> None:

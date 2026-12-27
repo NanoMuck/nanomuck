@@ -46,6 +46,7 @@ PAD_LEF = Path(__file__).parent / "fixtures" / "sky130_ef_io_interface.lef"
 
 RUNS_PROJECT_CODE: dict[tuple[str, str], tuple[str, dict]] = {
     ("POST", "/api/v1/simulations"): ("counter", {}),
+    ("POST", "/api/v1/test-lists"): ("counter", {}),
     ("POST", "/api/v1/simulations/spice"): ("sky130-ota", {}),
     ("POST", "/api/v1/engineering/rtl-lint"): ("counter", {}),
     ("POST", "/api/v1/engineering/digital"): ("digital-verification", {"mode": "formal"}),
@@ -54,11 +55,15 @@ RUNS_PROJECT_CODE: dict[tuple[str, str], tuple[str, dict]] = {
     ("POST", "/api/v1/timing/sta"): ("counter", {
         "netlist": "n.v", "liberty": ["l.lib"], "sdc": "c.sdc", "top": "counter",
         "trustedInputs": True}),
+    # Xschem reads the drawing, and Magic makes its parts.
+    ("POST", "/api/v1/layout/start"): ("empty", {}),
     ("POST", "/api/v1/layout/verify"): ("sky130-ota", {}),
     ("POST", "/api/v1/layout/transient"): ("sky130-ota", {}),
     ("POST", "/api/v1/layout/rc-transient"): ("sky130-ota", {}),
     ("POST", "/api/v1/characterization/cace"): ("rc-transient", {}),
     ("POST", "/api/v1/characterization/monte-carlo"): ("sky130-ota", {}),
+    ("POST", "/api/v1/characterization/conditions"): ("sky130-ota", {
+        "choice": {"corners": ["tt"], "temperatures": [27]}}),
     ("POST", "/api/v1/signoff/run"): ("counter", {}),
     ("POST", "/api/v1/flows/asic"): ("counter", {}),
     ("POST", "/api/v1/pipelines"): ("counter", {}),
@@ -85,6 +90,7 @@ RUNS_PROJECT_CODE: dict[tuple[str, str], tuple[str, dict]] = {
 RUNS_NO_PROJECT_CODE: dict[str, list[str]] = {
     "reads files or records, or answers from memory": [
         "GET /api/v1/activity",
+        "GET /api/v1/characterization/conditions",
         "GET /api/v1/experiments",
         "GET /api/v1/experiments/catalogue",
         "GET /api/v1/experiments/{experiment_id}",
@@ -102,8 +108,10 @@ RUNS_NO_PROJECT_CODE: dict[str, list[str]] = {
         "GET /api/v1/jobs/{job_id}/compare",
         "GET /api/v1/jobs/{job_id}/evidence",
         "GET /api/v1/jobs/{job_id}/findings",
+        "GET /api/v1/jobs/{job_id}/reached",
         "GET /api/v1/jobs/{job_id}/sim-events",
         "GET /api/v1/jobs/{job_id}/steps",
+        "GET /api/v1/layout/start",  # whether a layout can begin from the drawing
         "GET /api/v1/microfabrication/coupon",
         "GET /api/v1/microfabrication/device",
         "GET /api/v1/microfabrication/measurements",
@@ -126,6 +134,7 @@ RUNS_NO_PROJECT_CODE: dict[str, list[str]] = {
         "GET /api/v1/mnt/showcase",
         "GET /api/v1/pipelines",
         "GET /api/v1/pipelines/{run_id}",
+        "GET /api/v1/test-lists",
         "GET /api/v1/projects/cross-probe",
         "GET /api/v1/projects/declared-files",
         "GET /api/v1/projects/file-uses",
@@ -142,6 +151,7 @@ RUNS_NO_PROJECT_CODE: dict[str, list[str]] = {
         "GET /api/v1/projects/overview",
         "GET /api/v1/projects/portability",
         "GET /api/v1/projects/raw",
+        "GET /api/v1/projects/reached",
         "HEAD /api/v1/projects/raw",
         "GET /api/v1/projects/search",
         "GET /api/v1/projects/trash",
@@ -172,6 +182,8 @@ RUNS_NO_PROJECT_CODE: dict[str, list[str]] = {
         "POST /api/v1/mnt/calculators/{calculator_id}",
         "POST /api/v1/mnt/masks/preview",
         "POST /api/v1/mnt/process/simulate",
+        "POST /api/v1/projects/module-parameters",
+        "POST /api/v1/projects/new-test",
         "POST /api/v1/toolchains/custom/verdict",
         "WEBSOCKET /ws/v1/events",
     ],
@@ -246,6 +258,7 @@ RUNS_NO_PROJECT_CODE: dict[str, list[str]] = {
         "POST /api/v1/jobs/{job_id}/start-now",
         "POST /api/v1/pipelines/{run_id}/cancel",
         "POST /api/v1/terminals/{terminal_id}/close",
+        "POST /api/v1/test-lists/{list_id}/cancel",
         "POST /api/v1/tools/embedded/{launch_id}/probe",
         "POST /api/v1/tools/embedded/{launch_id}/stop",
         "POST /api/v1/tools/launch/{launch_id}/cancel",
@@ -406,6 +419,7 @@ def started(monkeypatch) -> list[str]:
     stop(JobManager, "JobManager.create_simulation", SimulationFailed("test double"))
     stop(FlowJobManager, "FlowJobManager.create", FlowFailed("test double"))
     stop(service.pipelines, "pipelines.start", FlowFailed("test double"))
+    stop(service.test_lists, "test_lists.start", SimulationFailed("test double"))
     for action in ("create", "resume", "retry"):
         stop(service.experiments, f"experiments.{action}", ExperimentConflict("test double"))
     stop(service.interactive_tools, "interactive_tools.launch", ProjectError("test double"))
@@ -450,6 +464,11 @@ def received(folder: Path, template: str = "counter"):
         descriptor["asic"] = {key: value for key, value in project.descriptor["asic"].items()
                               if key != "sdc"}
         project = service.projects.replace_descriptor(project, descriptor)
+    if template == "empty":  # a drawing whose layout is not begun
+        project = service.projects.replace_descriptor(project, {
+            **project.descriptor, "layout": {
+                "engine": "magic", "source": "layout/cell.mag", "cell": "cell", "pdk": "sky130A",
+                "reference": {"spice": "cell.sch", "cell": "cell"}}})
     return project
 
 

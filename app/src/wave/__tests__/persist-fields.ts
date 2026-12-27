@@ -7,6 +7,7 @@ export const EVERY_FIELD: Required<WaveViewState> = {
   rows: [
     { type: "signal", path: "TOP.tb.clk" },
     { type: "signal", path: "TOP.tb.count", key: "TOP.tb.count [7:0]", radix: "udec", color: 3, expanded: false },
+    { type: "signal", path: "TOP.tb.code", radix: "sdec", curve: "line", signed: true, height: 128 },
     { type: "signal", path: "TOP.tb.dut.state", radix: "names", names: { "0": "IDLE", "1": "FETCH", "-1": "NEG" } },
     { type: "group", name: "Failure at 1,230 ns", collapsed: true, color: 5, rows: [{ type: "signal", path: "TOP.tb.dut.ovf" }, { type: "group", name: "inner", collapsed: false, rows: [] }] },
     { type: "divider", label: "Outputs" },

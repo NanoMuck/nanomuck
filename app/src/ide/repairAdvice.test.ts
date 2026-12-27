@@ -16,6 +16,8 @@ it("gives each finding its own steps with buttons, in the order see, change, bui
   expect(steps("max_slew").map(step => typeof step.fix === "object" ? step.fix.label : step.fix)).toEqual(["evidence", "Open repair switch", "build"]);
   expect(steps("fill_drc").map(step => typeof step.fix === "object" ? step.fix.label : step.fix)).toEqual(["Show locations", "Open chip finishing", "build"]);
   expect(steps("lvs").map(step => [step.text, step.fix])).toEqual([["See the place in the report of the tool.", "evidence"], ["Do this.", undefined]]); // nothing to switch: no build that would find the same again
+  const clocks = { ...problem, source: "design" as const, job: undefined, check: "cdc", message: "No clock is named for button." };
+  expect(repairSteps(clocks, [])[0]!.fix).toMatchObject({ label: "Open clock settings", section: "digitalVerification", field: "digitalVerification.cdc.inputDomains" });
   for (const check of Object.keys(CHECK_FIXES)) for (const step of steps(check)) expect(step.text).not.toMatch(/→|Advanced LibreLane|Inspect the reported/);
 });
 it("knows the place of a memory block without a check, and says no general sentence when it knows nothing", () => {

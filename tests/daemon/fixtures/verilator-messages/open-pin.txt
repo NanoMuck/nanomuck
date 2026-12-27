@@ -1,0 +1,16 @@
+%Warning-PINMISSING: rtl/m.v:3:7: Cell has missing pin: 'x'
+    3 |   sub u (.y(w));
+      |       ^
+                     ... For warning description see https://verilator.org/warn/PINMISSING?v=5.020
+                     ... Use "/* verilator lint_off PINMISSING */" and lint_on around source to disable this message.
+%Warning-DECLFILENAME: rtl/m.v:6:8: Filename 'm' does not match MODULE name: 'sub'
+    6 | module sub (input [3:0] x, output [3:0] y);
+      |        ^~~
+%Warning-UNUSEDSIGNAL: rtl/m.v:1:28: Signal is not used: 's'
+                                   : ... note: In instance 'm'
+    1 | module m (input clk, input s, input [3:0] a, output reg [3:0] q);
+      |                            ^
+%Warning-UNUSEDSIGNAL: rtl/m.v:1:43: Signal is not used: 'a'
+                                   : ... note: In instance 'm'
+    1 | module m (input clk, input s, input [3:0] a, output reg [3:0] q);
+      |                                           ^

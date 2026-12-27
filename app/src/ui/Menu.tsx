@@ -6,10 +6,11 @@ import "./ui.css";
 /**
  * One row of a menu. Toggles are `check` rows (role menuitemcheckbox); headings are visual only. A `submenu` row opens its entries in
  * place of the list (with a Back row on top); it is how one button holds File, Panels and Help without a second popup. A disabled row
- * may say why in `reason`: it is the row's tooltip and its accessible description.
+ * may say why in `reason`: it is the row's tooltip and its accessible description. `gone`: the reason once the row has left the entries
+ * while its menu is open (see `steady` of MenuList).
  */
 export type MenuEntry =
-  | { kind?: "item"; id: string; label: string; onSelect: () => void; disabled?: boolean; shortcut?: string; reason?: string }
+  | { kind?: "item"; id: string; label: string; onSelect: () => void; disabled?: boolean; shortcut?: string; reason?: string; gone?: string }
   | { kind: "check"; id: string; label: string; checked: boolean; onSelect: () => void; disabled?: boolean; shortcut?: string; reason?: string; /** One of a row of colour swatches (the stylesheet draws it; the label stays its name). Left and Right move along the row. */ swatch?: number }
   | { kind: "submenu"; id: string; label: string; entries: MenuEntry[]; disabled?: boolean; reason?: string }
   | { kind: "separator"; id: string }
@@ -18,6 +19,18 @@ export type MenuEntry =
 type Submenu = Extract<MenuEntry, { kind: "submenu" }>;
 type Actionable = Exclude<MenuEntry, { kind: "separator" | "heading" }>;
 const actionable = (entry: MenuEntry): entry is Actionable => entry.kind !== "separator" && entry.kind !== "heading";
+
+/** What a row is known by: its id. An id that stands twice names nobody: the sort and the words of the row count then too, so that no row takes the place of another. */
+const knownBy = (...lists: MenuEntry[][]) => {
+  const twice = new Set(lists.flatMap(rows => rows.map(row => row.id).filter((id, at, ids) => ids.indexOf(id) !== at)));
+  return (row: MenuEntry) => twice.has(row.id) ? [row.id, actionable(row) ? "row" : row.kind, "label" in row ? row.label : ""].join("\n") : row.id;
+};
+const GONE = "This has changed while the menu was open. Open the menu again.";
+/** The rows of an open list keep their places, because a press may be on its way to one of them: a row that has left the entries stays and is switched off, and a new one comes at the end. */
+const inPlace = (before: MenuEntry[], now: MenuEntry[]): MenuEntry[] => {
+  const name = knownBy(before, now), live = new Map(now.map(entry => [name(entry), entry])), known = new Set(before.map(name));
+  return [...before.map(entry => live.get(name(entry)) ?? (actionable(entry) ? { ...entry, disabled: true, reason: ("gone" in entry && entry.gone) || GONE } : entry)), ...now.filter(entry => !known.has(name(entry)) && actionable(entry))];
+};
 
 export type MenuDismiss = "escape" | "tab" | "select";
 const BACK_ID = "menu-back";
@@ -36,19 +49,23 @@ const near = (box: Box | null, { clientX: x, clientY: y }: { clientX: number; cl
  * Home and End, Escape. Disabled rows are skipped. The caller decides where it is shown and what dismissing does.
  * With `back`, the list opens a level below another: its first row goes back, ArrowLeft too.
  */
-export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu, back, className, id, beforeSelect, rested = false }: {
+export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu, back, className, id, beforeSelect, rested = false, steady = false }: {
   entries: MenuEntry[]; label: string; start?: "first" | "last"; onDismiss: (reason: MenuDismiss) => void;
   /** A submenu row was chosen (Enter, click or ArrowRight), or the mouse rested on it (`rested`). The list itself stays as it is. */
   onSubmenu?: (entry: Submenu, rested?: boolean) => void;
   /** This list came by itself under a mouse that rested: a press that was meant for the row before it runs nothing here. */
   rested?: boolean;
+  /** The entries can change by themselves while the list is open: no row moves then. */
+  steady?: boolean;
   /** The way back to the level above: a first row, and ArrowLeft. */
   back?: { label: string; onBack: () => void };
   className?: string; id?: string;
   /** Runs just before the action of a chosen row, while the list is still shown. */
   beforeSelect?: () => void;
 }) {
-  const rows: MenuEntry[] = back ? [{ id: BACK_ID, label: `‹ ${back.label}`, onSelect: back.onBack }, ...entries] : entries;
+  const placed = useRef(entries);
+  placed.current = steady ? inPlace(placed.current, entries) : entries;
+  const rows: MenuEntry[] = back ? [{ id: BACK_ID, label: `‹ ${back.label}`, onSelect: back.onBack }, ...placed.current] : placed.current;
   const enabled = rows.flatMap((entry, index) => actionable(entry) && !entry.disabled ? [index] : []);
   const items = useRef(new Map<number, HTMLButtonElement>());
   const [current, setCurrent] = useState(() => (start === "last" ? enabled.at(-1) : (back ? enabled[1] : undefined) ?? enabled[0]) ?? -1);
@@ -91,7 +108,8 @@ export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     stopRest();
-    const at = enabled.indexOf(current);
+    // The row with the focus can have been switched off meanwhile: the arrows go on from its place.
+    const at = enabled.indexOf(current), below = enabled.find(index => index > current), above = enabled.filter(index => index < current).at(-1);
     const count = enabled.length;
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onDismiss("escape"); return; }
     if (event.key === "Tab") { onDismiss("tab"); return; }
@@ -109,8 +127,8 @@ export function MenuList({ entries, label, start = "first", onDismiss, onSubmenu
       return;
     }
     if (!count) return;
-    if (event.key === "ArrowDown") { event.preventDefault(); move(enabled[(at + 1) % count]); }
-    else if (event.key === "ArrowUp") { event.preventDefault(); move(enabled[(at - 1 + count) % count]); }
+    if (event.key === "ArrowDown") { event.preventDefault(); move(below ?? enabled[0]); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); move(above ?? enabled.at(-1)); }
     else if (event.key === "Home") { event.preventDefault(); move(enabled[0]); }
     else if (event.key === "End") { event.preventDefault(); move(enabled.at(-1)); }
     else if (event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) typeahead(event.key);
@@ -177,7 +195,7 @@ export function Menu({ label, trigger, entries, align = "end", triggerClassName,
     window.addEventListener("resize", close);
     return () => { document.removeEventListener("pointerdown", outside, true); window.removeEventListener("resize", close); };
   }, [open]);
-  // The entries on screen: follow the path through the live entries; a submenu that has gone leaves the menu at its parent.
+  // The entries on screen: follow the path through the live entries.
   let levels: { label: string; entries: MenuEntry[] }[] = [{ label, entries }];
   for (const id of path) {
     const parent = levels[levels.length - 1]!;
@@ -185,6 +203,8 @@ export function Menu({ label, trigger, entries, align = "end", triggerClassName,
     if (!next) break;
     levels = [...levels, { label: next.label, entries: next.entries }];
   }
+  // A submenu that has gone leaves the menu at its parent. That list came by itself, too.
+  if (levels.length <= path.length) { rested.current = true; setPath(path.slice(0, levels.length - 1)); }
   const shown = levels[levels.length - 1]!;
   const above = levels[levels.length - 2];
   const top = (anchor?.bottom ?? 0) + 4;
@@ -199,7 +219,7 @@ export function Menu({ label, trigger, entries, align = "end", triggerClassName,
       <div className="ui-menu-pop" {...layerProps} style={{ top, maxHeight: `calc(100vh - ${top + 8}px)`, ...(align === "end" ? { right: Math.max(8, window.innerWidth - (anchor?.right ?? 0)) } : { left: Math.max(8, anchor?.left ?? 0) }) }}>
         {/* The focus goes back to the button before the action runs: a dialog that the action opens then returns it there, not to a row that is gone. */}
         <MenuList key={path.join("/") || "root"} id={menuId} entries={shown.entries} label={shown.label} start={path.length ? "first" : open} onDismiss={dismiss}
-          beforeSelect={() => button.current?.focus()}
+          steady beforeSelect={() => button.current?.focus()}
           rested={rested.current} onSubmenu={(entry, byRest = false) => { rested.current = byRest; setPath(previous => [...previous, entry.id]); }}
           back={above ? { label: above.label, onBack: () => { rested.current = false; setPath(previous => previous.slice(0, -1)); } } : undefined} />
       </div>, document.body)}

@@ -204,7 +204,7 @@ test("repair: a missing settings folder is recreated after a confirmation, logge
   expect(existsSync(join(state, "runtime-setup.json"))).toBe(false);                 // repair did not write a setup record
 
   // The plan was read again: the fixed item is gone, the setup is still the person's, the log is shown.
-  await expect(dialog.locator('[data-item="state-folder"]')).toHaveCount(0);
+  await expect(dialog.locator('[data-item="state-folder"]')).toHaveCount(0, { timeout: 30_000 }); // the new plan looks at the PC first, as above
   await expect(setupFix).toBeVisible();
   await dialog.getByRole("button", { name: /^What repair has done on this PC \(1\)/ }).click();
   await expect(dialog.getByRole("list", { name: "Repair log, newest first" })).toContainText("Recreate NanoMuck's settings folder");

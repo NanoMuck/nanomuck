@@ -68,7 +68,7 @@ A proof ends in one of four ways, and `errorDetails.category` of the job says wh
 |---|---|---|
 | Proven | none, the job succeeded | Every rule holds for the configured steps, or with induction for all time |
 | Rule broken | `rule_broken` | There is a case that breaks a rule. The message names its file and line |
-| Not decided | `not_decided` | The time (60 s for one question, 300 s for all) or the solver's size limit was reached. The message says for how many steps the rules do hold; the job stays failed |
+| Not decided | `not_decided` | The time (60 s for one question, 300 s for all) or the solver's size limit was reached. The message says in how many steps no mistake was found; the job stays failed, and the Overview shows it as something to look at (`review`), not as a failure |
 | Not checked | `not_checked` | The tool could not read or handle the design, it gave a warning that is not known to be harmless, there is no rule, or the assumptions exclude every case. This says nothing about the design |
 
 `formal-report.json` lists every `assert` (`rules`), `assume` (`assumed`) and `cover` (`covers`) with

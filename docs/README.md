@@ -17,6 +17,7 @@ New here? Start with [First run](user-guide/FIRST_RUN.md), then let the window s
 | [Simulation](user-guide/SIMULATION.md) | Running a digital test and reading its result |
 | [Waveforms](user-guide/WAVEFORMS.md) | The viewer for recorded digital signals |
 | [ASIC flow](user-guide/ASIC_FLOW.md) | From Verilog to a layout: starting a build, watching it, reading its checks |
+| [Pads, memories and blocks](user-guide/PADS_AND_BLOCKS.md) | The pad plan, a memory or an own layout in a wafer.space chip, and blocks that are built once and placed often |
 | [Improve design](user-guide/DESIGN_REPAIR.md) | What blocks the design, and reviewed one-click repairs |
 | [Design suite](user-guide/DESIGN_SUITE.md) | Tool versions, a second simulator, digital signals in a circuit simulation, the AI helper |
 | [Open evidence](user-guide/OPEN_EVIDENCE.md) | From a finding of a failed build to its report in the run, at the line the tool names; what it never does |

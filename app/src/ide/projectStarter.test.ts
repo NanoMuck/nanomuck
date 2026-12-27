@@ -63,6 +63,10 @@ describe("new-project starter plans", () => {
     expect(analog({ nodeInstalled: true })).toMatchObject({ pdk: "gf180mcuD", corner: "tt", netlist: "analog/my_design_rc.cir" });
     expect(analog({ nodeInstalled: false })?.pdk).toBeUndefined(); // the RC example must run without a kit
     expect(analog({ nodeInstalled: true, files: starterPreset("analog").map(file => file.kind === "schematic" ? { ...file, enabled: false } : file) })?.pdk).toBeUndefined();
+    // Only a drawing, no example: the drawing is the circuit, with the transistors of the process.
+    const alone = analog({ nodeInstalled: true, files: starterPreset("analog").map(file => file.kind === "spice" ? { ...file, enabled: false } : file) });
+    expect(alone).toMatchObject({ pdk: "gf180mcuD", corner: "tt", schematic: "schematic/my_design.sch" });
+    expect(alone?.netlist).toBeUndefined();
   });
   it("supports a Verilog DUT and retains a single unambiguous top when both languages are selected", () => {
     const input = options();

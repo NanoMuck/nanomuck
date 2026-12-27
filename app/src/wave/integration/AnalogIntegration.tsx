@@ -23,7 +23,7 @@ import { AnalogDocument, type AnalogDocumentProps } from "../ui/analog";
 import { withComputed } from "../ui/analog/expr/computed";
 import { overlayCsv, runLabel, spelled, type OverlayCandidate } from "../ui/analog/overlay/runs";
 import { PlotData, readAt } from "../ui/analog/plot";
-import { FileTools, Notices } from "../ui/common";
+import { FileTools, ViewChips } from "../ui/common";
 import { S, fill } from "../ui/strings";
 import { formatSI } from "../view/units";
 import { currentBudget } from "../worker/cache";
@@ -408,9 +408,9 @@ function IntegratedPlot(props: AnalogIntegrationProps) {
   return (
     <div ref={rootRef} className="wave-root wave-analog-host">
       <div className="wave-analog-files" role="group" aria-label={S.export.toolbar}>
+        <ViewChips chip={chip} missing={missing} missingText={missingText} />
         <FileTools integration={tools} host={host} run={(command) => command.run(host)} canProbe={false} />
       </div>
-      <Notices integration={{ banner: null, dismissBanner: () => undefined, chip, missing, missingText }} />
       <AnalogDocument {...doc} env={env} />
       <div className="wave-sr-only" role="status" aria-live="polite" aria-atomic="true">{message}</div>
     </div>

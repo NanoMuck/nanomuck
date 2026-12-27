@@ -310,8 +310,8 @@ def test_with_several_clocks_the_steps_are_clock_edges(tmp_path):
     assert "-set-at 1 clk 0 -set-at 2 clk 1 -set-at 3 clk 0 " in ticks
     assert "-set-at 9 clk 0" in ticks
     _, _, error, _, report = prove(tmp_path / "some", Yosys(recorded()), multiclock=True)
-    assert str(error) == ("Not decided for 4 steps: the time was over. The rules hold for 2 "
-                          "steps.")
+    assert str(error) == ("Not decided for 4 steps: the time was over. No mistake found in the "
+                          "first 2 steps. Not proven for more.")
 
 
 def test_a_clock_that_the_assumptions_stop_proves_nothing(tmp_path):
@@ -386,8 +386,8 @@ def test_a_depth_that_is_not_decided_says_how_far_the_rules_hold(tmp_path):
     # From two steps on twice as many each time; then the ones in between.
     assert [name for name in yosys.scripts if name.startswith("steps-")] == [
         f"steps-{steps}.ys" for steps in (2, 4, 8, 6, 5)]
-    assert str(error) == ("Not decided for 100 steps: the time was over. The rules hold for 4 "
-                          "steps.")
+    assert str(error) == ("Not decided for 100 steps: the time was over. No mistake found in the "
+                          "first 4 steps. Not proven for more.")
     assert error.reason.hint.startswith("With 4 as the number of clock steps the proof comes to ")
     assert error.reason.action == "settings.digitalVerification"
     assert report["ending"] == "not_decided" and report["passed"] is False
@@ -397,6 +397,57 @@ def test_a_depth_that_is_not_decided_says_how_far_the_rules_hold(tmp_path):
     assert lines_of(report["covers"], "result", "withinSteps") == [
         (22, "reached", 4), (23, "not_reached", 4)]
     assert "sat -seq 6 " in yosys.scripts["reach-1.ys"]
+
+
+def now(log):
+    return [line.removeprefix("[nanomuck] Now: ") for line in log
+            if line.startswith("[nanomuck] Now: ")]
+
+
+def test_a_running_proof_says_where_it_is(tmp_path):
+    _, _, error, log, _ = prove(tmp_path / "steps", Yosys(recorded()))
+    assert error is None and now(log) == [
+        "reading the design", "checking step 1 of 4", "checking steps 1 to 3 of 4",
+        "checking steps 1 to 4 of 4", "checking which rules and cover lines come up"]
+    # Said before the solver is asked: its answer can take a minute.
+    assert log.index("[nanomuck] Now: checking steps 1 to 3 of 4") < log.index(
+        "[nanomuck] The rules hold for 3 steps.")
+    half = {"exit": 1, "lines": [
+        "Base case for induction length 1 proven.", "Base case for induction length 2 proven.",
+        "Base case for induction length 4 proven.",
+        "ERROR: Called with -verify and proof did fail!"]}
+    _, _, _, log, _ = prove(tmp_path / "forever", Yosys(recorded(forever=half)), mode="induction")
+    assert now(log)[1:4] == [f"looking for a proof for all time with {said} steps" for said in (
+        "at most 4", "1 of at most 4", "3 of at most 4")]
+
+
+CIRCUIT = "module ticks(input clk);\nendmodule\n"
+NOT_PART = ("ERROR: Module `\\ticks' referenced in module `\\lamps' in cell `\\dut' is not part of "
+            "the design.")
+
+
+def without_a_file(folder, **files):
+    run = {**recorded(), "files": {}, "read.ys": {"exit": 1, "lines": [NOT_PART]}}
+    return prove(folder, Yosys(run), files={name.replace("_v", ".v"): text
+                                            for name, text in files.items()})
+
+
+def test_a_module_that_the_proof_does_not_find_is_named_with_its_file(tmp_path):
+    _, _, error, _, report = without_a_file(tmp_path, ticks_v=CIRCUIT, note_v="// module ticks\n")
+    assert str(error) == ("Not checked, because the module ticks is in ticks.v, which is not on "
+                          "the list of the proof.")
+    assert error.reason.hint.startswith("Add it to the files of the proof and run again.")
+    assert error.reason.action == "settings.digitalVerification"
+    assert error.reason.category == report["ending"] == "not_checked"
+
+
+def test_a_module_in_two_files_is_a_choice_and_one_in_none_keeps_the_words_of_the_tool(tmp_path):
+    _, _, error, _, _ = without_a_file(tmp_path / "two", ticks_v=CIRCUIT, old_v=CIRCUIT)
+    assert str(error) == ("Not checked, because the module ticks is in old.v and ticks.v, which "
+                          "are not on the list of the proof.")
+    assert error.reason.hint.startswith("Add one of them to the files of the proof and run again.")
+    _, _, error, _, _ = without_a_file(tmp_path / "none")
+    assert "Module `\\ticks' referenced in module" in str(error)
 
 
 def test_a_rule_that_multiplies_is_named_as_the_hard_one(tmp_path):
@@ -417,7 +468,8 @@ def test_a_proof_is_stopped_before_it_takes_the_whole_computer(
     yosys = Yosys(recorded(), hangs="steps-8", other=NO_MODEL)
     _, _, error, _, report = prove(tmp_path, yosys, depth=50)
     held = 3 if limit == "PROOF_SECONDS" else 2  # the question about 4 steps has 4,865 clauses
-    assert str(error) == f"Not decided for 50 steps: {why}. The rules hold for {held} steps."
+    assert str(error) == (f"Not decided for 50 steps: {why}. No mistake found in the first {held} "
+                          "steps. Not proven for more.")
     assert report["holdsForSteps"] == held and error.reason.category == "not_decided"
 
 

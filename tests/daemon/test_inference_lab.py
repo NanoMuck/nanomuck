@@ -740,6 +740,20 @@ def test_switching_stage_drops_the_lab_defines_it_does_not_use(lab_project):
     assert info.descriptor["design"]["top"] == "inference_mac"
 
 
+def test_another_top_module_does_not_keep_the_values_of_the_last_one(lab_project):
+    """The new one may have no parameter of that name, and then no run could start."""
+    projects, info, _ = lab_project
+    info = apply(projects, info, "mv_accel", {})
+    given = copy.deepcopy(info.descriptor)
+    given["design"]["parameters"] = {"WIDTH": 16}
+    info = projects.save_settings(info.descriptorPath, info.descriptor, given)
+    info = apply(projects, info, "mv_accel", {"SB_LANES": 6})
+    assert info.descriptor["design"]["parameters"] == {"WIDTH": 16}
+    info = apply(projects, info, "mac", {})
+    assert info.descriptor["design"]["top"] == "inference_mac"
+    assert "parameters" not in info.descriptor["design"]
+
+
 def test_apply_changes_nothing_on_disk_when_nothing_changes(lab_project):
     projects, info, root = lab_project
     info = apply(projects, info, "mv_accel", {})
@@ -1833,7 +1847,7 @@ async def test_script_route_reports_missing_python_as_unavailable(api):
     api.runtime.python = None
     response = await api.client.post("/api/v1/scripts/run", json={
         "descriptorPath": api.path, "script": "ref/gen_vectors.py"})
-    assert response.status_code == 409 and "python3 is not available" in response.json()["detail"]
+    assert response.status_code == 409 and "Python 3 was not found" in response.json()["detail"]
 
 
 async def test_a_running_script_blocks_settings_changes_through_the_job_registry(api):
@@ -1871,7 +1885,7 @@ async def test_synth_route_needs_a_digital_design_and_yosys(api):
     api.runtime.yosys = None
     response = await api.client.post("/api/v1/engineering/synth-stats", json={
         "descriptorPath": api.path, "target": "generic"})
-    assert response.status_code == 409 and "Yosys is unavailable" in response.json()["detail"]
+    assert response.status_code == 409 and "Yosys was not found" in response.json()["detail"]
     put(api.root / "lab.sbproj", json.dumps({"schemaVersion": 1, "name": "No design"}))
     api.runtime.yosys = "Yosys 0.62"
     response = await api.client.post("/api/v1/engineering/synth-stats", json={

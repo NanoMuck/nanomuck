@@ -10,6 +10,7 @@ import tempfile
 from collections.abc import Awaitable, Callable, Collection
 from pathlib import Path
 
+from nanomuckd import reached
 from nanomuckd.adapters.run_output import run_watched, size
 from nanomuckd.blocks import check_sources, frame_notes, missing_files, no_test
 from nanomuckd.design_suite import short_version
@@ -18,11 +19,14 @@ from nanomuckd.failures import (
     Reason,
     diagnostics,
     first_error,
+    ignored,
     sentence,
     with_syntax_hint,
 )
 from nanomuckd.hdl import beside_folders, compiler_options, data_files, stage_data_files
 from nanomuckd.models import Job, JobArtifact, ProjectInfo, ToolStatus
+from nanomuckd.module_parameters import flags, tested
+from nanomuckd.project_tests import options
 from nanomuckd.projects import ProjectService
 from nanomuckd.runtime import ProcessResult, Runtime
 from nanomuckd.runtime.base import ToolAnswer
@@ -119,10 +123,13 @@ class SbResultCapture:
             return {"error": "SB_RESULT must be a JSON object", "line": self.line[:300]}
         return value
 
-    def report(self, projects: ProjectService, directory: Path, notes: list[str]) -> None:
-        """For ``run_verdict``: the last line of a test that passed, and what it did not see."""
+    def report(self, projects: ProjectService, directory: Path, notes: list[str],
+               left_out: list[dict] | None = None) -> None:
+        """For ``run_verdict``: the last line of a test that passed, what it did not see, and the
+        rules of the test that the simulator ignored."""
+        said = {"schemaVersion": 1, "lastLine": self.last[:200], "frames": notes}
         projects._atomic_write(directory / "simulation-report.json", json.dumps(  # noqa: SLF001
-            {"schemaVersion": 1, "lastLine": self.last[:200], "frames": notes}, indent=2) + "\n")
+            said | ({"ignored": left_out} if left_out else {}), indent=2) + "\n")
 
     def record(self, projects: ProjectService, directory: Path, root: Path) -> JobArtifact | None:
         value = self.parsed()
@@ -244,17 +251,20 @@ async def run_test(runtime: Runtime, command: list[str], directory: Path, root: 
 TIMESCALE = re.compile(r"^\s*`timescale\s+(\d+\s*[munpf]?s)\s*/\s*(\d+\s*[munpf]?s)", re.M)
 
 
+def declared_timescales(paths: list[Path]) -> list[str | None]:
+    """The first `timescale of each file, None for one that has none."""
+    found = (TIMESCALE.search(path.read_text(encoding="utf-8", errors="replace"))
+             for path in paths)
+    return [f"{one.group(1)}/{one.group(2)}".replace(" ", "") if one else None for one in found]
+
+
 def default_timescale(paths: list[Path]) -> str | None:
     """The timescale to give files that declare none, when others do.
 
     Icarus and commercial simulators carry a `timescale into later files; Verilator stops
     with TIMESCALEMOD instead (a testbench with `timescale and RTL without one, as in the
     Tiny Tapeout template). Use the first declared one, as those simulators would."""
-    declared = []
-    for path in paths:
-        match = TIMESCALE.search(path.read_text(encoding="utf-8", errors="replace"))
-        declared.append(f"{match.group(1)}/{match.group(2)}".replace(" ", "") if match
-                        else None)
+    declared = declared_timescales(paths)
     found = [value for value in declared if value]
     return found[0] if found and len(found) < len(declared) else None
 
@@ -267,8 +277,19 @@ def not_ready(name: str, answer: ToolAnswer) -> str:
     return TOOL_SENTENCES[answer.state].format(name=name)
 
 
+def no_simulator(name: str, answer: ToolAnswer) -> str:
+    """``not_ready`` for a simulation, with the next step after no answer."""
+    return not_ready(name, answer) + (" Try again." if answer.state == "no_answer" else "")
+
+
+NOT_MEASURED = ("Verilator could not measure the lines of this design. Switch off Measure which "
+                "lines the test reaches, and simulate again.")
+
+
 class VerilatorAdapter:
     """Transparent adapter for Verilator's SystemVerilog binary flow."""
+
+    measures = True   # it can count which lines a test reaches
 
     def __init__(self, runtime: Runtime, projects: ProjectService) -> None:
         self.runtime = runtime
@@ -284,7 +305,7 @@ class VerilatorAdapter:
             asked=answer.asked,
             detail="Verilator is ready." if answer.state == "ready"
             else f"{self.runtime.status().detail} Verilator simulation cannot start."
-            if answer.state == "missing" else not_ready("Verilator", answer),
+            if answer.state == "missing" else no_simulator("Verilator", answer),
         )
 
     async def run(
@@ -313,6 +334,7 @@ class VerilatorAdapter:
             before_start, project, self.projects, sources.files, "verilator", TEST, top)
         if wrong:
             raise failed("Nothing was started", wrong)
+        given = await asyncio.to_thread(tested, project, self.projects)
 
         run_dir = root / ".wafersmith" / "runs" / job.id
         object_dir = run_dir / "obj_dir"
@@ -344,6 +366,7 @@ class VerilatorAdapter:
             top,
             "-o",
             executable_name,
+            *flags(given.taken, "verilator", top),
         ]
         if simulation.get("trace", True):
             compile_command.append("--trace")
@@ -353,7 +376,14 @@ class VerilatorAdapter:
         timescale = default_timescale(source_paths)
         if timescale:
             compile_command.extend(["--timescale", timescale])
+        helper = None
+        if reached.measured(job):
+            compile_command.append("--coverage-line")
+            helper = reached.begin(run_dir, top, next(filter(None, declared_timescales(
+                source_paths)), None)).relative_to(root).as_posix()
         compile_command.extend(path.relative_to(root).as_posix() for path in source_paths)
+        if helper:
+            compile_command.append(helper)
         compile_command.extend(compiler_options(
             descriptor["design"], beside_folders(project, self.projects, sources.files)))
 
@@ -367,14 +397,20 @@ class VerilatorAdapter:
             if result.cancelled:
                 return []
             if result.returncode != 0:
-                raise failed(f"Verilator compilation failed with exit code {result.returncode}",
+                ended = f"Verilator compilation failed with exit code {result.returncode}"
+                if helper and getattr(first_error(
+                        compiler.lines, [*sources.files, helper]), "file", None) == helper:
+                    raise failed(ended, Reason(NOT_MEASURED))
+                raise failed(ended,
                              with_syntax_hint(root, first_error(compiler.lines, sources.files)))
 
-            run_command = [executable_argument]
+            run_command = [executable_argument, *options(job.test, "verilator")]
             await on_stage("run", run_command)
             for note in await asyncio.to_thread(
                     stage_data_files, project, self.projects, run_dir):
                 await on_log(f"[nanomuck] {note}")
+            if helper:   # a data file of the project can have this name
+                (run_dir / reached.COUNTS).unlink(missing_ok=True)
             data = MissingData(on_log)
             capture = SbResultCapture(data)
             result, artifacts = await run_test(
@@ -382,6 +418,9 @@ class VerilatorAdapter:
             if result.cancelled:
                 return []
             await compiler.repeat_warnings(sources.files, capture.count)
+            if helper:   # also of a test that failed
+                await asyncio.to_thread(reached.finish, project, self.projects, run_dir,
+                                        (job.test or {}).get("name") or top)
             sb_result = capture.record(self.projects, run_dir, root)
             if sb_result:
                 artifacts.append(sb_result)
@@ -393,7 +432,7 @@ class VerilatorAdapter:
                              if result.returncode else "",
                              missing_data
                              or first_error(capture.failure, sources.files, running=True))
-            capture.report(self.projects, run_dir, notes)
+            capture.report(self.projects, run_dir, notes, ignored(compiler.lines, sources.files))
             return artifacts
         finally:
             if object_dir_argument != object_dir.relative_to(root).as_posix():

@@ -11,6 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from nanomuckd import project_trust
 from nanomuckd.declared_files import existing, inside, places
+from nanomuckd.default_folder import default_projects_folder
 from nanomuckd.design_hierarchy import module_names
 from nanomuckd.hdl import (
     called_data,
@@ -21,13 +22,15 @@ from nanomuckd.hdl import (
     posix_path,
 )
 from nanomuckd.projects import ProjectError
+from nanomuckd.projects.parent_folder import refuse_inside_project
 from nanomuckd.projects.project_file import ENDINGS, PROJECT_ENDING
 
 GUIDE = """# FPGA-to-ASIC handoff
 
 This package contains selected project inputs, not a bitstream or a tapeout certificate.
-Preserve the source order, include directories, defines and separate simulation top
-in the project file. Package files must be compiled before modules that use them.
+Preserve the source order, include directories, defines, the values for the parameters
+of the top module and the separate simulation top in the project file. Package files
+must be compiled before modules that use them.
 
 1. Re-run the existing FPGA reference tests and record expected outputs/latency.
 2. Run NanoMuck simulation with a self-checking testbench, then RTL lint and
@@ -85,6 +88,7 @@ def import_rtl(request, projects):
     root = Path(request.root).expanduser().resolve(strict=True)
     if not root.is_dir():
         raise ProjectError("Choose an existing RTL project folder")
+    refuse_inside_project(root.parent, default_projects_folder(), root)
     if not request.sources:
         raise ProjectError("Select at least one ordered RTL source")
     if request.testbenches and not request.testbenchTop:

@@ -25,6 +25,7 @@ from nanomuckd.librelane_vars import (
 )
 from nanomuckd.models import Job
 from nanomuckd.projects import ProjectService
+from nanomuckd.runtime.base import ProcessResult, ToolAnswer
 from test_flow_jobs import FakeLibreLaneRuntime
 
 CATALOGUE = {"version": "3.0.14", "flows": {"Classic": {
@@ -251,21 +252,65 @@ def test_partial_flow_requires_catalogue_for_overrides(tmp_path: Path) -> None:
         adapter.input_files(project)
 
 
+# Word for word from LibreLane 3.0.14.
+WRONG = {
+    "RUN_POST_GRT_DESIGN_REPAIR": "Enables resizer design repair after global placement using the "
+    "OpenROAD.RepairDesignPostGPL step. This is experimental and may result in hangs and/or "
+    "extended run times.",
+    "MAX_FANOUT_CONSTRAINT": "The max load that the output ports can drive to be used as a "
+    "constraint on Synthesis and CTS.",
+    **{f"{at}DESIGN_REPAIR_MAX_WIRE_LENGTH": "Specifies the maximum wire length cap used by "
+       f"resizer to insert buffers during {kind}design repair. If set to 0, no buffers will be "
+       "inserted." for at, kind in (("", ""), ("GRT_", "post-grt "))}}
+RIGHT = "Enables resizer timing optimizations after global routing using the step."
+
+
+def test_a_wrong_text_of_librelane_is_corrected_wherever_it_is_shown() -> None:
+    """The switch of the repair for slow wires said "after global placement", and the limit of
+    inputs spoke of output ports: both are fields that a finding sends a person to."""
+    class Reads(FakeLibreLaneRuntime):
+        async def run(self, command, cwd, on_output, cancel):
+            variables = [{"name": name, "type": "bool", "default": False, "units": "cells",
+                          "pdk": False, "steps": [], "description": text} for name, text in
+                         (*WRONG.items(), ("RUN_POST_GRT_RESIZER_TIMING", RIGHT))]
+            (Path(cwd) / "librelane-catalogue.json").write_text(json.dumps(
+                {"version": "3.0.14", "flows": {flow: {"steps": [], "variables": variables}
+                                                for flow in ("Classic", "Chip")}}), "utf-8")
+            return ProcessResult(0)
+
+    found = asyncio.run(LibreLaneCatalogue(Reads(), ProjectService()).get("any"))
+    assert found is not None
+    for flow in found["flows"].values():
+        said = {one["name"]: one["description"] for one in flow["variables"]}
+        # A row of Key parameters shows the first sentence only.
+        first = {name: text.split(". ")[0] for name, text in said.items()}
+        assert "repair for slow wires after routing" in first["RUN_POST_GRT_DESIGN_REPAIR"]
+        assert "placement" not in said["RUN_POST_GRT_DESIGN_REPAIR"]
+        assert "experimental" in said["RUN_POST_GRT_DESIGN_REPAIR"]    # the warning stays
+        assert "how many inputs one signal may drive" in first["MAX_FANOUT_CONSTRAINT"].lower()
+        assert "output ports" not in said["MAX_FANOUT_CONSTRAINT"]
+        for name in ("DESIGN_REPAIR_MAX_WIRE_LENGTH", "GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH"):
+            assert "0 for no limit" in first[name] and "no buffers" not in said[name]
+        assert said["RUN_POST_GRT_RESIZER_TIMING"] == RIGHT
+        units = {one["name"]: one["units"] for one in flow["variables"]}
+        assert units["MAX_FANOUT_CONSTRAINT"] is None    # it counts inputs, not cells
+
+
 def test_a_refused_runtime_answers_the_catalogue_with_409_and_why(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
     from nanomuckd import app as app_module
     from nanomuckd.runtime import RuntimeUnavailable
 
-    async def version(_executable: str) -> str:
-        return "3.0.0-refused"
+    async def answer_of(_executable: str) -> ToolAnswer:
+        return ToolAnswer("ready", "3.0.0-refused")
 
     async def refused(*_args, **_kwargs):
         raise RuntimeUnavailable("This stand-in runs no tool.")
 
     catalogue = app_module.librelane_catalogue
     monkeypatch.setattr(catalogue, "_cache", {})
-    monkeypatch.setattr(catalogue.runtime, "tool_version", version)
+    monkeypatch.setattr(catalogue.runtime, "tool_answer", answer_of)
     monkeypatch.setattr(catalogue.runtime, "run", refused)
     client = TestClient(app_module.app, raise_server_exceptions=False)
     created = client.post("/api/v1/projects", json={
@@ -285,6 +330,6 @@ def test_a_missing_librelane_is_said_in_twelve_words(tmp_path: Path) -> None:
 
     adapter = LibreLaneAdapter(NoLibreLane(), ProjectService())
     status = asyncio.run(adapter.probe("sky130A", "sky130_fd_sc_hd"))
-    assert not status.available and status.detail.startswith("LibreLane is not available.")
+    assert not status.available and status.detail.startswith("LibreLane was not found.")
     assert len(status.detail.split()) <= 12, status.detail
     assert "Setup and health" in status.detail

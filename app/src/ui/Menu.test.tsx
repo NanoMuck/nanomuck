@@ -317,3 +317,82 @@ it("a disabled row says why: the reason is its tooltip and accessible descriptio
   expect(menu()).not.toBeNull();
   expect(items()[1]!.title).toBe("");
 });
+
+it("keeps every row in its place while it is open: one that has gone is switched off, a new one comes at the end", async () => {
+  const boxes = rowBoxes(), stop = vi.fn(), simulate = vi.fn(), check = vi.fn();
+  try {
+    const stopRow: MenuEntry = { id: "stop", label: "Stop the simulation", onSelect: stop, gone: "This run has ended." }, line: MenuEntry = { kind: "separator", id: "line" };
+    const rows: MenuEntry[] = [{ id: "sim", label: "Simulate RTL", onSelect: simulate }, { id: "check", label: "Check the timing", onSelect: check }];
+    let set!: (entries: MenuEntry[]) => void;
+    function Runs() { const [entries, change] = useState<MenuEntry[]>([stopRow, line, ...rows]); set = change; return <Menu label="More runs" trigger="v" entries={entries} />; }
+    const host = await mount(<Runs />), trigger = host.querySelector("button")!;
+    /** What a mouse sends to the row that lies at this height now. */
+    const at = (type: string, y: number) => act(async () => { items()[Math.floor(y / 30)]!.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 20, clientY: y, detail: type === "click" ? 1 : 0 })); });
+    await act(async () => trigger.click());
+    expect(document.activeElement).toBe(items()[0]);
+    await at("pointerdown", 10); await act(async () => set(rows)); await at("click", 10); // the run ends under the finger
+    expect([stop, simulate].map(ran => ran.mock.calls.length)).toEqual([0, 0]);
+    expect(labels()).toEqual(["Stop the simulation", "Simulate RTL", "Check the timing"]);
+    expect([items()[0]!.getAttribute("aria-disabled"), items()[0]!.title, menu()!.querySelectorAll('[role="separator"]').length]).toEqual(["true", "This run has ended.", 1]);
+    expect(document.activeElement).toBe(items()[0]); // the keyboard does not fall out of the menu, and goes on from here
+    await press(menu()!, "ArrowDown");
+    expect(document.activeElement).toBe(items()[1]);
+    await act(async () => trigger.click()); await act(async () => trigger.click()); // opened again, it is what it is now
+    expect(labels()).toEqual(["Simulate RTL", "Check the timing"]);
+    await at("pointerdown", 10); await act(async () => set([stopRow, line, rows[1]!])); await at("click", 10); // a run begins, and the button itself says Simulate RTL now
+    expect(labels()).toEqual(["Simulate RTL", "Check the timing", "Stop the simulation"]);
+    expect(items()[0]!.title).toBe("This has changed while the menu was open. Open the menu again.");
+    expect([stop, simulate].map(ran => ran.mock.calls.length)).toEqual([0, 0]);
+    await at("click", 40);
+    expect(check).toHaveBeenCalledTimes(1);
+  } finally { boxes.mockRestore(); }
+});
+
+/** A menu whose entries the test changes while it is open. */
+async function live(first: MenuEntry[]) {
+  let set!: (entries: MenuEntry[]) => void;
+  function Live() { const [entries, change] = useState(first); set = change; return <Menu label="Main menu" trigger="..." entries={entries} />; }
+  const trigger = (await mount(<Live />)).querySelector("button")!;
+  return { trigger, set: (entries: MenuEntry[]) => act(async () => set(entries)) };
+}
+
+it("keeps rows apart that share an id: a heading, a line and two rows never take each other's place", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined); // React names the double id there
+  try {
+    const one = vi.fn(), two = vi.fn();
+    const rows = (zoom: number, ...items: MenuEntry[]): MenuEntry[] => [{ kind: "heading", id: "x", label: "Recent projects" }, ...items, { kind: "separator", id: "x" }, { kind: "heading", id: "zoom", label: `Zoom ${zoom}%` }];
+    const first: MenuEntry = { id: "x", label: "One", onSelect: one }, second: MenuEntry = { id: "x", label: "Two", onSelect: two };
+    const drawn = () => [...menu()!.children].map(item => item.getAttribute("role") === "separator" ? "-" : `${item.querySelector(".ui-menu-label")?.textContent ?? `[${item.textContent}]`}${item.getAttribute("aria-disabled") ? " (off)" : ""}`);
+    const { trigger, set } = await live(rows(100, first, second));
+    await act(async () => trigger.click());
+    expect(drawn()).toEqual(["[Recent projects]", "One", "Two", "-", "[Zoom 100%]"]);
+    await set(rows(110, second)); // the words of a heading go on; the row that has gone is not the other one
+    expect(drawn()).toEqual(["[Recent projects]", "One (off)", "Two", "-", "[Zoom 110%]"]);
+    await act(async () => items()[0]!.click());
+    expect([one, two].map(ran => ran.mock.calls.length)).toEqual([0, 0]);
+    await act(async () => items()[1]!.click());
+    expect([one, two].map(ran => ran.mock.calls.length)).toEqual([0, 1]);
+  } finally { error.mockRestore(); }
+});
+
+it("an open submenu that has gone leaves the menu at its parent, where one Escape closes it", async () => {
+  const boxes = rowBoxes(), ran = vi.fn();
+  try {
+    const others: MenuEntry[] = [{ id: "a", label: "Open", onSelect: ran }, { id: "b", label: "Close", onSelect: ran }];
+    const recent: MenuEntry = { kind: "submenu", id: "recent", label: "Recent projects", entries: [{ id: "one", label: "One", onSelect: ran }] };
+    const { trigger, set } = await live([recent, ...others]);
+    await act(async () => trigger.click()); await act(async () => items()[0]!.click());
+    expect(labels()).toEqual(["‹ Main menu", "One"]);
+    const point = (type: string) => act(async () => { items()[1]!.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 20, clientY: 40, detail: type === "click" ? 1 : 0 }), { pointerType: "mouse" })); });
+    await point("pointermove");
+    await set(others);
+    expect(labels()).toEqual(["Open", "Close"]);
+    expect(document.activeElement).toBe(items()[0]);
+    await point("pointerdown"); await point("click"); // meant for the row "One", which lay there
+    expect(ran).not.toHaveBeenCalled();
+    await set([recent, ...others]); // there again: the list on the screen stays
+    expect(labels()).toEqual(["Open", "Close", "Recent projects"]);
+    await press(menu()!, "Escape");
+    expect(menu()).toBeNull(); expect(document.activeElement).toBe(trigger);
+  } finally { boxes.mockRestore(); }
+});

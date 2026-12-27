@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from nanomuckd import sim_events
+from nanomuckd import bench_words, sim_events, tool_words
 from nanomuckd.operator_hint import missing_operator
 
 DIAGNOSTIC = re.compile(
@@ -35,7 +35,9 @@ SOURCE_FILES = {".v", ".sv", ".vh", ".svh"}
 ICARUS = re.compile(
     r"^(?P<warning>WARNING: )?(?:(?P<path>[^:]+\.\w+):(?P<line>\d{1,9}): )?"
     r"(?:(?P<kind>error|sorry|internal error|warning): )?(?P<said>.+)$")
-WITHOUT_KIND = ("syntax error", "Include file ")
+WITHOUT_KIND = ("syntax error", "Include file ", "Syntax in ")
+# "src/a.sv:1:      : It was declared here as a module." goes on with the message before it.
+ICARUS_MORE = re.compile(r"^[^\s:]+\.\w+:\d{1,9}:\s+: ")
 STOPS = {"Verilog $stop", "$stop called"}
 STOP_SAID = "The test bench ended this run itself, with $stop"
 # Whether its checks passed is not known: a test can print "FAILED" and go on.
@@ -53,14 +55,51 @@ LOOP_HINT = ("Each signal on this way is made from the one before, so in the end
              "itself, and no clock is between. Break the way at one step: take the old value from "
              "a register (always @(posedge clk) with <=). When only different bits of one signal "
              "are meant, split it into two signals.")
+# Rules of a test that Verilator leaves out with a warning: the run goes on without them, and the
+# test can print PASS for values that it did not allow. By the code of the warning: one, several.
+IGNORED = {"CONSTRAINTIGN": ("rule for random numbers", "rules for random numbers")}
+# It warns with the same code about calls that it leaves out, and names the call first. What that
+# means for one call and for several, and what to write instead.
+CALLS = {
+    "constraint_mode": ("this version of Verilator leaves out the rule itself, too",
+                        "this version of Verilator leaves out the rules themselves, too",
+                        "Use an if in the test to choose which limits count."),
+    "rand_mode": ("the variable stays random or fixed as it was",
+                  "the variables stay random or fixed as they were",
+                  "To keep a value, write it again after randomize()."),
+}
+WRITE_LIMITS = ("Write the limits yourself, for example value = 10 + $urandom_range(20) for 10 to "
+                "30.")
+IGNORED_HINT = ("This version of Verilator leaves this rule out, so the random values can break "
+                f"it. {WRITE_LIMITS}")
+CALL_HINT = {
+    "constraint_mode": "This version of Verilator leaves this call out, and the rule itself, too.",
+    "rand_mode": "This version of Verilator leaves this call out, so the variable stays random or "
+                 "fixed as it was.",
+}
+# What it stops at, as it says it (UNSUPPORTED), and what to write instead.
+UNSUPPORTED = (
+    (("Unsupported: covergroup", "Unsupported: coverage clocking event",
+      "Unsupported: cover point"),
+     "This version of Verilator does not know covergroup. Count the cases yourself with a "
+     "variable."),
+    ("Unsupported: ##",
+     "This version of Verilator does not know ## in a check such as assert, not even ##1. For "
+     "exactly one clock later, write a |=> b in place of a |-> ##1 b. For more clocks or a range, "
+     "write the check in an always block, and count the clocks there with a variable."),
+)
 # How a tool says that it ends; the reason stands before.
 ENDINGS = re.compile(r"Exiting due to |Cannot continue|Command Failed |make .* exited with \d+$")
 # A memory that stayed empty is more than a warning; the simulators judge it by themselves.
 NO_DATA_FILE = re.compile(r"\$readmem.*(?:not found|Unable to open)")
 # Verilator, and Icarus.
 MISSING_MODULE = re.compile(
-    r"(?:Cannot find file containing module|Unknown module type): '?([A-Za-z_][\w$]*)")
+    r"(?:(?:Cannot find file containing module|Unknown module type): '?|"
+    r"No file on the list has the module )([A-Za-z_][\w$]*)")   # as tool_words.MISSING says it
+# Icarus goes on after these, and its next messages can be about nothing else (tool_words.follows).
+LEADS = re.compile(r"^syntax error|has already been declared")
 MESSAGE_CHARS = 400
+SYNTAX_HINT = "Often a ;, a bracket or an end is missing here or in the line before."
 # Said about the message before it, and only of use to a person who types the command.
 FOLLOWS = ("This may be because there's no search path specified",)
 
@@ -78,10 +117,14 @@ class Reason:
     severity: str = "error"  # or "warning"
     category: str | None = None  # of ``Job.errorDetails``; None: the caller names it
     # More about the same finding, which does not make it another one: the rule of the tool, the
-    # column, and the steps of a loop.
+    # column, the steps of a loop, the tool's own words when ``message`` has others, how many places
+    # of the file it stands for, and whether the test itself reports it.
     code: str | None = field(default=None, compare=False)
     column: int | None = field(default=None, compare=False)
     loop: tuple[dict[str, Any], ...] = field(default=(), compare=False)
+    said: tuple[str, ...] = field(default=(), compare=False)
+    places: int = field(default=1, compare=False)
+    by_test: bool = field(default=False, compare=False)
 
 
 def sentence(reason: Reason | None, ended: str = "") -> str:
@@ -144,6 +187,28 @@ def parse_diagnostics(lines: Iterable[str]) -> list[dict[str, Any]]:
     return diagnostics
 
 
+def ignored(lines: Iterable[str], names: Collection[str]) -> list[dict[str, Any]]:
+    """The rules of a test that the simulator left out, each place once. One line can hold two of
+    them, so the column counts, and one outside the project counts with the name that is printed.
+    ``call``: what is left out there is no rule but this call (CALLS)."""
+    found: dict[tuple, dict[str, str]] = {}
+    for entry in lines:
+        if any(code in entry for code in IGNORED):  # a log is long, and hardly one has them
+            for item in parse_diagnostics(entry.splitlines()):
+                if item["code"] in IGNORED:
+                    file = _project_file(item["path"], names) or item["path"]
+                    call = _ignored_call(item["message"])
+                    found[item["code"], file, item["line"], item["column"]] = (
+                        {"call": call} if call else {})
+    return [dict(zip(("code", "file", "line", "column"), place, strict=True)) | call
+            for place, call in found.items()]
+
+
+def _ignored_call(message: str) -> str | None:
+    """constraint_mode of "constraint_mode ignored (unsupported)". None: it is about a rule."""
+    return next((call for call in CALLS if message.startswith(call)), None)
+
+
 def missing_module(message: str) -> str | None:
     """The module that a simulator did not find in the files it was given."""
     found = MISSING_MODULE.search(message)
@@ -163,9 +228,32 @@ def _icarus(row: str) -> dict[str, Any] | None:
 
 def _reported(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
     """Each line in which a simulator reports something, in the form of ``parse_diagnostics``.
-    ``task``: what the test bench called for it. ``way``: the steps of a loop, which follow it."""
+    ``task``: what the test bench called for it, and ``printed`` the line in which it said before
+    that something is wrong. Two follow a message: ``way``, the steps of a loop, and ``more``, the
+    other rows that Verilator prints below."""
     last: dict[str, Any] = {}
-    for row in (row for entry in lines for row in entry.splitlines() if ":" in row):
+    before: list[str] = []   # what the program that runs now has printed
+
+    def reported(item: dict[str, Any]) -> dict[str, Any]:
+        if item.get("task"):
+            if _without_words(item["message"]):
+                item["printed"] = next((row.strip() for row in before if bench_words.judged(row)
+                                        in {"fail", "error"}), None)
+            before.clear()   # they belong to this report, and not to the next one
+        return item
+
+    for row in (row for entry in lines for row in entry.splitlines()):
+        if row.startswith("$ "):
+            before = []
+        goes_on = ICARUS_MORE.match(row)
+        if (goes_on or row[:1] == " ") and last and len(
+                last.setdefault("more", [])) < tool_words.MAX_MORE:
+            last["more"].append(row)
+        if goes_on:
+            continue
+        if ":" not in row:
+            before.append(row)
+            continue
         if step := LOOP_STEP.match(row):
             last.setdefault("way", []).append(step.groups())
         elif found := parse_diagnostics([TIME.sub("", row)]):
@@ -173,16 +261,25 @@ def _reported(lines: Iterable[str]) -> Iterator[dict[str, Any]]:
             if last["severity"] == "error" and ASSERTION_HEAD.match(last["message"]):
                 fatal = TIME.sub("", row).startswith("%Fatal")
                 last["task"] = "$fatal" if fatal else "$error or an assert"
-            yield last
+            yield reported(last)
         elif item := _icarus(row):
+            last = item
             yield item
         elif report := sim_events._report(row):  # noqa: SLF001 - Icarus in a run
             said = report.message
             if said.endswith(f": {report.file}:{report.line}"):  # a $fatal or $error without words
                 said = f"${said.partition(':')[0].lower()} called"
-            yield {"severity": "error", "code": None, "path": report.file, "line": report.line,
-                   "column": None, "message": said, "task": None if said in STOPS else
-                   "$fatal" if report.aborts else "$error or an assert"}
+            yield reported({
+                "severity": "error", "code": None, "path": report.file, "line": report.line,
+                "column": None, "message": said, "task": None if said in STOPS else
+                "$fatal" if report.aborts else "$error or an assert"})
+        else:
+            before.append(row)
+
+
+def _without_words(message: str) -> bool:
+    """Whether a $fatal or $error came without a text of the test."""
+    return message in {"$fatal called", "$error called"} or not ASSERTION_HEAD.sub("", message)
 
 
 def _short(said: str) -> str:
@@ -232,16 +329,32 @@ def _loop(way: list[tuple[str | None, str | None, str]],
 def diagnostics(lines: Iterable[str], names: Collection[str]) -> list[Reason]:
     """The errors and warnings that name a place in the project, in their order and each once.
     ``names`` are the files of the run."""
-    placed = [(item, file) for item in _reported(lines)
+    return worded(_reported(lines), names)
+
+
+def worded(items: Iterable[dict[str, Any]], names: Collection[str]) -> list[Reason]:
+    """The same for messages that are read already: in plain words where tool_words.py knows them,
+    and one entry for one cause."""
+    placed = [(item, file) for item in items
               if item["line"] and (file := _project_file(item["path"], names))
               and not (item["severity"] == "warning" and NO_DATA_FILE.search(item["message"]))]
     beside: dict[int, set[str]] = {}
     for item, file in placed:
         beside.setdefault(item["line"], set()).add(file)
     places: dict[tuple[str, int], str] = {}
-    found: dict[Reason, None] = {}
+    found: dict[Reason, _Same] = {}
+    copies: dict[Any, _Same] = {}
+    lead: _Same | None = None   # the last one that others can follow from
     for item, file in placed:
         said, line = ASSERTION_HEAD.sub("", item["message"]), item["line"]
+        if lead and tool_words.follows(lead.items[0]["message"], said):
+            lead.followed.append(item)
+            continue
+        copy = None if item.get("task") or said in STOPS else tool_words.copy_of(item)
+        if copy in copies:
+            copies[copy].add(item)
+            lead = copies[copy] if LEADS.search(said) else lead
+            continue
         if said.startswith(FOLLOWS) or (said in STOPS and any(
                 other.severity == "error" for other in found)):
             continue  # only the end of the run, after the line that says the reason
@@ -249,13 +362,94 @@ def diagnostics(lines: Iterable[str], names: Collection[str]) -> list[Reason]:
             # The line "Verilog $stop" of the same place has the folder; else a file of the run.
             places[file, line] = _with_folder(_with_folder(file, beside[line]), names)
         task, loop = item.get("task"), _loop(item.get("way") or [], names)
+        call = _ignored_call(said) if item["code"] in IGNORED else None
         hint = (STOP_HINT if said in STOPS else REPORT_HINT.format(task) if task else
-                LOOP_HINT if loop else None)
-        said = STOP_SAID if said in STOPS else said or f"{(task or '').partition(' ')[0]} called"
+                LOOP_HINT if loop else f"{CALL_HINT[call]} {CALLS[call][2]}" if call else
+                IGNORED_HINT if item["code"] in IGNORED else next(
+                    (instead for words, instead in UNSUPPORTED if said.startswith(words)), None))
+        words = None if hint or task else tool_words.plain(item)
+        if words:
+            said, hint = words.message, words.hint
+            if words.place and (there := _project_file(words.place[0], names)):
+                file, line = there, words.place[1]
+                places.setdefault((file, line), file)
+        by_test = bool(task) or said in STOPS
+        said = STOP_SAID if said in STOPS else item.get("printed") or said or (
+            f"{(task or '').partition(' ')[0]} called")
         reason = Reason(_short(said), places[file, line], line, hint, severity=item["severity"],
-                        code=item["code"], column=item["column"], loop=loop)
-        found[reason] = None
-    return list(found)
+                        code=item["code"], column=item["column"], loop=loop, by_test=by_test)
+        same = found.setdefault(reason, _Same(words))
+        same.add(item)
+        lead = same if LEADS.search(item["message"]) else lead
+        copies[copy or id(item)] = same
+    return _one_for_each_cause(found)
+
+
+class _Same:
+    """The messages of a tool that are one entry."""
+
+    def __init__(self, words: tool_words.Words | None) -> None:
+        self.words, self.items = words, []
+        self.followed: list[dict[str, Any]] = []   # what the tool tripped over because of it
+
+    def add(self, item: dict[str, Any]) -> None:
+        self.items.append(item)
+
+    @property
+    def places(self) -> int:
+        return len({tool_words.copy_of(item) for item in self.items})
+
+    def modules(self) -> frozenset[str]:
+        """The copies of modules that it was said about, as Verilator names them."""
+        return frozenset(found[1] for item in self.items for row in item.get("more") or []
+                         if (found := tool_words.INSTANCE.search(row)))
+
+    def often(self) -> str:
+        """How often it was said about one place: in several copies of a module, or in one of them
+        with other numbers."""
+        if (many := len(self.modules())) > 1:
+            return tool_words.COPIES.format(many)
+        times = len({item["message"] for item in self.items
+                     if item["column"] == self.items[0]["column"]})
+        return tool_words.TIMES.format(times) if times > 1 else ""
+
+    def said(self) -> list[str]:
+        """The tool's own words, each once; nothing when the entry has them already."""
+        first = self.items[0]["path"]
+        rows = [(f"{item['path']}, " * (item["path"] != first) + f"line {item['line']}: "
+                 + f"{item['code']}: " * bool(item["code"]) + _short(item["message"]))
+                for item in (*self.items, *self.followed)]
+        rows = list(dict.fromkeys(rows))
+        return rows if self.words or len(rows) > 1 else []
+
+
+def _one_for_each_cause(found: dict[Reason, _Same]) -> list[Reason]:
+    """The findings, those of one cause in one of them, at the place of the first one."""
+    rows = list(found.items())
+    causes = tool_words.causes([(reason.file, same.words.about if same.words else (),
+                                 same.modules()) for reason, same in rows])
+    ended = []
+    for at, (reason, same) in enumerate(rows):
+        cause = causes[at]
+        if cause and cause in causes[:at]:
+            continue
+        group = [one for one, its in zip(rows, causes, strict=True) if its == cause] if cause else [
+            (reason, same)]
+        message, hint, places = reason.message, reason.hint, sum(one.places for _, one in group)
+        if cause:
+            message, other = tool_words.together(
+                cause[1], [one.words.about for _, one in group if one.words],
+                [one.message for one, _ in group],
+                [item["line"] for _, one in group for item in one.items], places)
+            hint = other or hint
+        elif reason.code and (often := same.often()):
+            message = f"{message.removesuffix('.')} ({often})."
+        said = list(dict.fromkeys(text for _, one in group for text in one.said()))
+        ended.append(replace(
+            reason, message=_short(message), hint=hint, places=places,
+            said=tuple(said[:tool_words.MAX_SAID])))
+    # That a file has another name than its module is no fault, so it comes last.
+    return sorted(ended, key=lambda one: one.code == "DECLFILENAME")
 
 
 OPEN_END = re.compile(r"[\w\]}\"']$")  # not after ; , ( ) or an operator
@@ -337,10 +531,21 @@ def semicolon_hint(reason: Reason, text: str) -> str | None:
     return f"Often a ; is missing at the end of the line before (line {number})."
 
 
+def package_hint(reason: Reason, text: str) -> str | None:
+    """Icarus has no other words for a package that a file before this one has, too, and the line
+    that it names is right."""
+    lines = _code(text)[:reason.line or 0]
+    named = re.match(r"\s*package\s+(?:(?:automatic|static)\s+)?(\w+)\s*;", lines[-1] if lines
+                     else "")
+    return (f"Does another file of the list have a package {named[1]}, too? Then nothing is wrong "
+            "in this line. Take one of the two files out of the list in Project settings, RTL "
+            "inputs, or give one of the two packages another name."
+            ) if named and re.search(r"syntax error\.?$", reason.message) else None
+
+
 def with_syntax_hint(root: Path, reason: Reason | None) -> Reason | None:
     """A syntax error with the hint on a taken word, or on an operator or a ``;`` that is missing,
-    from its file as it is now.
-    So only for a run that has just read it."""
+    from its file as it is now. So only for a run that has just read it."""
     if reason is None or reason.hint or not reason.file:
         return reason
     try:
@@ -349,7 +554,9 @@ def with_syntax_hint(root: Path, reason: Reason | None) -> Reason | None:
         return reason
     return replace(reason, hint=reserved_hint(reason, text)
                    or missing_operator(reason.message, text, reason.line, reason.column,
-                                       LANGUAGE_WORDS) or semicolon_hint(reason, text))
+                                       LANGUAGE_WORDS) or semicolon_hint(reason, text)
+                   or package_hint(reason, text)
+                   or (SYNTAX_HINT if "syntax error" in reason.message else None))
 
 
 def first_error(lines: Iterable[str], names: Collection[str], *,
@@ -366,7 +573,9 @@ def first_error(lines: Iterable[str], names: Collection[str], *,
         return next(located, Reason(_short(first["message"]), file, first["line"]))
     place = f"{first['path']}, line {first['line']}: " if first["line"] else (
         f"{first['path']}: " if first["path"] else "")
-    return Reason(_short(place + first["message"]))
+    words = tool_words.plain(first)
+    return Reason(_short(place + (words.message if words else first["message"])),
+                  hint=words.hint if words else None)
 
 
 # ---- a chip build: LibreLane says only "exit code 2", the report of its last step says why ----
@@ -391,15 +600,15 @@ KNOWN_BUILD_ERRORS = tuple((re.compile(pattern), said, hint) for pattern, said, 
     (r"Module [`'](?P<name>[^`']+)[`'] referenced in module [`'](?P<user>[^`']+)[`'] in cell "
      r"[`'](?P<cell>[^`']+)[`'] is not part of the design",
      "The module {name} is used in {user}, but no file that the project uses holds it.",
-     "Correct the name, or add its file in Project settings, RTL inputs, sources."),
+     "Correct the name, or add its file in Project settings, RTL inputs, Circuit files."),
     (r"Module [`'](?P<name>[^`']+)[`'] referenced in module [`'](?P<user>[^`']+)[`'] in cell "
      r"[`'](?P<cell>[^`']+)[`'] does not have a port named [`'](?P<port>[^`']+)[`']",
      "The module {name} has no port {port}, but {user} connects one in {cell}.",
      "Compare the names of the ports with the module."),
     (r"Re-definition of module [`'](?:\$abstract)?\\*(?P<name>[^`'\s]+)[`']",
      "The module {name} stands in two files. The chip build stops at this.",
-     "Take one of the two files out of the list in Project settings, RTL inputs, sources. The file "
-     "itself stays in the project."),
+     "Take one of the two files out of the list in Project settings, RTL inputs, Circuit files. "
+     "The file itself stays in the project."),
     (r"[Mm]ultiple conflicting drivers for (?P<name>\S+)",
      "The signal {name} gets its value in two places.", "Set it in one block only."),
     (r"Latch inferred for signal [`'](?P<name>[^`']+)[`'] from always_comb",

@@ -18,7 +18,7 @@ export const FINISHED: ResultWord = { status: "not-run", label: "Finished" };
 
 /** "Needs review" means that a person has to decide. The service also says "review" for runs that mean something else: their words. */
 const LIMITS = "Limits not met";
-const REVIEW_WORDS: Record<string, string> = { rtl_lint: "Warnings", analog_simulation: LIMITS, post_layout_simulation: LIMITS, rc_transient: LIMITS, monte_carlo: LIMITS };
+const REVIEW_WORDS: Record<string, string> = { rtl_lint: "Warnings", analog_simulation: LIMITS, post_layout_simulation: LIMITS, rc_transient: LIMITS, monte_carlo: LIMITS, conditions: LIMITS };
 /** The other word for "review" of this kind of run; undefined where a person has to decide. */
 export const reviewWord = (kind?: string | null): string | undefined => REVIEW_WORDS[kind ?? ""];
 
@@ -38,7 +38,7 @@ export const errorOf = ({ error }: Pick<Job, "error">): string | null => error?.
 /** The one table of words for results, in every view. */
 export function resultWord({ state, checked, status, kind, ending }: { state: ResultState; checked?: boolean; status?: string; kind?: string; ending?: ProofEnding }): ResultWord {
   if (status === "cancelled") return { status: "not-run", label: "Cancelled" };
-  if (state === "failed" && ending) return ENDING_WORDS[ending];
+  if (ending && (state === "failed" || state === "review")) return ENDING_WORDS[ending];
   if (state === "review") return { ...WORDS.review, label: reviewWord(kind) ?? WORDS.review.label };
   return state === "passed" && checked === false ? FINISHED : WORDS[state];
 }

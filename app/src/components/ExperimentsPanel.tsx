@@ -2,6 +2,7 @@ import { When } from "./When";
 import { formatWhen } from "../ide/dates";
 import { plural } from "../ide/diagnostics";
 import { minutesSince } from "../ide/closing";
+import { notStarted } from "../ide/startQuestion";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { Button, EmptyState, Modal, NumberInput, useNumberProblems } from "../ui";
@@ -18,7 +19,8 @@ import { Help } from "./FieldHelp";
 export interface ExperimentsPanelProps {
   project: ProjectInfo;
   hidden?: boolean;
-  beforeRun: () => Promise<void>;
+  /** Before the runs start: saves the open file and asks about settings that are not applied. NotStarted: the person did not start them. */
+  beforeRun: (workflow: ExperimentWorkflow) => Promise<void>;
   beforePromote: () => Promise<void>;
   onPromoted: (project: ProjectInfo) => Promise<void>;
   onOpenOutput: (job: Job, artifact: JobArtifact) => void;
@@ -133,7 +135,10 @@ function NoExperiments({ project, catalogue, onSettings }: { project: ProjectInf
   </div>;
 }
 
-function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project: ProjectInfo; catalogue: ExperimentCatalogue; beforeRun: () => Promise<void>; onCreated: (experiment: Experiment) => Promise<void> }) {
+/** A plan without the hashes of its settings: they change with every setting, also with one that the person has just applied. */
+const shownPlan = (plan: ExperimentPlan) => JSON.stringify(plan, (key, value: unknown) => key === "descriptorSha256" ? undefined : value);
+
+function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project: ProjectInfo; catalogue: ExperimentCatalogue; beforeRun: ExperimentsPanelProps["beforeRun"]; onCreated: (experiment: Experiment) => Promise<void> }) {
   const firstSupported = catalogue.workflows.find((workflow) => workflow.supported)?.id as ExperimentWorkflow | undefined;
   const [workflowId, setWorkflowId] = useState<ExperimentWorkflow | undefined>(firstSupported);
   const [name, setName] = useState("Experiment 1");
@@ -180,13 +185,22 @@ function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project
     // requestKey captures every field of the request; a new catalogue means that the project can have changed.
   }, [requestKey, problem, catalogue]);
 
+  const starter = useRef<HTMLButtonElement>(null), [asked, setAsked] = useState(0);
+  // The button was off while the question stood there, so the question could not give the focus back to it.
+  useEffect(() => { if (asked && (!document.activeElement || document.activeElement === document.body)) starter.current?.focus(); }, [asked]);
   const start = async () => {
     if (!request || !plan || plan.errors.length) return;
     setBusy(true); setError(null);
     try {
-      await beforeRun();
+      await beforeRun(request.workflow);
+      // The project can have other settings now, and the plan on the screen is from before: it is made again, and another one is looked at first.
+      const now = await api.previewExperiment(request);
+      if (shownPlan(now) !== shownPlan(plan)) {
+        setPlan(now);
+        throw new Error("The project has changed, and the plan of the runs with it. Nothing was started. Look at the new plan, then start again.");
+      }
       await onCreated(await api.createExperiment(request));
-    } catch (reason) { setError(message(reason)); } finally { setBusy(false); }
+    } catch (reason) { if (notStarted(reason)) setAsked(count => count + 1); else setError(message(reason)); } finally { setBusy(false); }
   };
 
   const selectedCount = request?.parameters.length ?? 0;
@@ -254,7 +268,7 @@ function ExperimentSetup({ project, catalogue, beforeRun, onCreated }: { project
       </table></div>}
       {plan && plan.inputs.length > 0 && <details><summary>Inputs ({plan.inputs.length}) {workflowId === "asic" ? "snapshotted at start" : "hash-verified before each run"}</summary><ul>{plan.inputs.map((path) => <li key={path}><code>{path}</code></li>)}</ul><small>{workflowId === "asic" ? "The PDK and LibreLane are referenced from the runtime and recorded, not copied." : "Local symbols and .include files beyond the declared inputs are not covered by verification."}</small></details>}
       {error && <p role="alert" className="runtime-error">{error}</p>}
-      <button className="primary" disabled={!canStart} onClick={() => void start()}>{busy ? "Starting…" : plan ? `Start ${plan.runCount} run${plan.runCount === 1 ? "" : "s"}` : "Start experiment"}</button>
+      <button ref={starter} className="primary" disabled={!canStart} onClick={() => void start()}>{busy ? "Starting…" : plan ? `Start ${plan.runCount} run${plan.runCount === 1 ? "" : "s"}` : "Start experiment"}</button>
     </div>
   </div>;
 }
@@ -305,7 +319,7 @@ function ExperimentResults({ experiment, project, onChanged, beforePromote, onPr
         <div className="experiment-progress" role="progressbar" aria-valuemin={0} aria-valuemax={experiment.candidates.length} aria-valuenow={done}><span style={{ width: `${(done / Math.max(1, experiment.candidates.length)) * 100}%` }} /></div>
       </div>
       <div className="experiment-actions">
-        {live && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.experimentAction(project.descriptorPath, experiment.id, "cancel")))}>Cancel experiment</button>}
+        {live && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.experimentAction(project.descriptorPath, experiment.id, "cancel")))}>Stop the experiment</button>}
         {!live && counts.pending ? <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.experimentAction(project.descriptorPath, experiment.id, "resume")))}>Resume {counts.pending} pending</button> : null}
         <button disabled={busy} onClick={() => void act(async () => { const result = await api.exportExperiment(project.descriptorPath, experiment.id); setExported(result); setNotice(`Exported to ${result.directory}/ (JSON + CSV). Not a tapeout certificate.`); })}>Export JSON + CSV</button>
       </div>
@@ -402,7 +416,7 @@ function CandidateDetail({ experiment, candidate, project, readOnly, onChanged, 
       {candidate.status === "succeeded" && <button title="Puts the settings of this run into your project. You see the old and the new values first." disabled={busy || readOnly} onClick={() => void act(async () => { setConfirmed(false); setNotice(null); setPreview(await api.promotionPreview(project.descriptorPath, experiment.id, candidate.id)); })}>Use in project…</button>}
       {candidate.jobId && <button disabled={busy} onClick={() => void act(async () => { const job = await api.getJob(candidate.jobId!); setLogs(job.logs.slice(-400)); })}>{logs ? "Refresh log" : "Show log"}</button>}
       {candidate.jobId && onInspectSteps && <button disabled={busy} onClick={() => void act(async () => onInspectSteps(await api.getJob(candidate.jobId!)))}>Inspect steps</button>}
-      {["pending", "running"].includes(candidate.status) && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.candidateAction(project.descriptorPath, experiment.id, candidate.id, "cancel")))}>Cancel run</button>}
+      {["pending", "running"].includes(candidate.status) && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.candidateAction(project.descriptorPath, experiment.id, candidate.id, "cancel")))}>Stop</button>}
       {["failed", "cancelled", "interrupted"].includes(candidate.status) && <button disabled={busy || readOnly} onClick={() => void act(async () => onChanged(await api.candidateAction(project.descriptorPath, experiment.id, candidate.id, "retry")))}>Retry (new job)</button>}
     </div>
     {error && <p role="alert" className="runtime-error">{error}</p>}

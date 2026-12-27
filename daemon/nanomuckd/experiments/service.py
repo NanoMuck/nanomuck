@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from nanomuckd import __version__, pdks, timing_file
+from nanomuckd import __version__, pdks, timing_file, windows_wait
 from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.events import EventHub
 from nanomuckd.experiments import metrics
@@ -61,6 +61,7 @@ from nanomuckd.models import EventEnvelope, Job, ProjectInfo
 from nanomuckd.projects import ProjectError, ProjectService
 from nanomuckd.run_names import run_word
 from nanomuckd.runtime import Runtime
+from nanomuckd.runtime.base import a_person_started
 from nanomuckd.targets import tinytapeout, wafer_space
 
 
@@ -451,6 +452,43 @@ class ExperimentManager:
         }
 
     # ------------------------------------------------------------------ creation
+    async def _tools(self, workflow: str,
+                     descriptor: dict[str, Any]) -> tuple[dict[str, Any], list[ReferencedInput]]:
+        """What the runs of an experiment are made with. Refuses when its tool is missing."""
+        with a_person_started():
+            if workflow == "asic":
+                asic = descriptor["asic"]
+                tool = await self.librelane.probe(asic["pdk"], asic["scl"])
+            else:
+                tool = await self.analog_jobs.adapter.probe()
+        if not tool.available:
+            raise ExperimentConflict(tool.detail)
+        environment = await self._environment(workflow, descriptor)
+        if workflow == "asic":
+            return environment, [
+                ReferencedInput(
+                    kind="pdk",
+                    name=f"{descriptor['asic']['pdk']}/{descriptor['asic']['scl']}",
+                    location=environment.get("pdkRoot", ""),
+                    note="Referenced from the runtime PDK root; not copied.",
+                ),
+                ReferencedInput(
+                    kind="tool", name="librelane",
+                    location=environment["toolVersions"]["librelane"],
+                    note="Runtime installation; version string recorded at experiment start.",
+                ),
+            ]
+        referenced = [ReferencedInput(
+            kind="tool", name="ngspice", location=environment["toolVersions"]["ngspice"],
+            note="Runtime installation; version string recorded at experiment start.",
+        )]
+        if environment.get("pdk"):
+            referenced.append(ReferencedInput(
+                kind="pdk", name=environment["pdk"], location=environment.get("pdkRoot", ""),
+                note="Model library referenced from the runtime PDK root; not copied.",
+            ))
+        return environment, referenced
+
     async def _environment(self, record_workflow: str, descriptor: dict[str, Any]) -> dict:
         environment: dict[str, Any] = {"runtime": self.runtime.status().model_dump()}
         if record_workflow == "asic":
@@ -493,15 +531,10 @@ class ExperimentManager:
         if plan["errors"]:
             raise ExperimentError(" ".join(plan["errors"]))
         descriptor = project.descriptor
-        if request.workflow == "asic":
-            asic = descriptor["asic"]
-            status = await self.librelane.probe(asic["pdk"], asic["scl"])
-            if not status.available:
-                raise ExperimentConflict(status.detail)
-        else:
-            tool = await self.analog_jobs.adapter.probe()
-            if not tool.available:
-                raise ExperimentConflict(tool.detail)
+        # As long as Windows is silent no tool can be asked: then the experiment is there at once
+        # with its Cancel, and asks for them itself (_ask_late).
+        environment, referenced = ({}, []) if await windows_wait.is_silent(
+            self.runtime) else await self._tools(request.workflow, descriptor)
 
         experiment_id = f"exp-{uuid4().hex[:10]}"
         root = Path(project.root)
@@ -511,31 +544,7 @@ class ExperimentManager:
         inputs = await asyncio.to_thread(
             self._snapshot_inputs, project, directory, request.workflow, plan["inputs"]
         )
-        environment = await self._environment(request.workflow, descriptor)
-        if request.workflow == "asic":
-            inputs.referenced = [
-                ReferencedInput(
-                    kind="pdk",
-                    name=f"{descriptor['asic']['pdk']}/{descriptor['asic']['scl']}",
-                    location=environment.get("pdkRoot", ""),
-                    note="Referenced from the runtime PDK root; not copied.",
-                ),
-                ReferencedInput(
-                    kind="tool", name="librelane",
-                    location=environment["toolVersions"]["librelane"],
-                    note="Runtime installation; version string recorded at experiment start.",
-                ),
-            ]
-        else:
-            inputs.referenced = [ReferencedInput(
-                kind="tool", name="ngspice", location=environment["toolVersions"]["ngspice"],
-                note="Runtime installation; version string recorded at experiment start.",
-            )]
-            if environment.get("pdk"):
-                inputs.referenced.append(ReferencedInput(
-                    kind="pdk", name=environment["pdk"], location=environment.get("pdkRoot", ""),
-                    note="Model library referenced from the runtime PDK root; not copied.",
-                ))
+        inputs.referenced = referenced
         record = ExperimentRecord(
             id=experiment_id,
             name=request.name.strip(),
@@ -631,6 +640,8 @@ class ExperimentManager:
         try:
             record.status = "queued"
             await self._save(record)
+            if not record.environment:
+                await self._ask_late(record)
             async with self._slot:
                 while not record.cancelRequested:
                     candidate = next((c for c in record.candidates if c.status == "pending"), None)
@@ -664,6 +675,31 @@ class ExperimentManager:
                     c.status == "pending" for c in record.candidates
                 ):
                     self._start(record)
+
+    async def _ask_late(self, record: ExperimentRecord) -> None:
+        """For an experiment that was made before Windows had said which Linux it has."""
+        def pending() -> list[Candidate]:
+            return [] if record.cancelRequested else [
+                candidate for candidate in record.candidates if candidate.status == "pending"]
+
+        async def on_wait(what: str) -> None:
+            record.notes.append(Note(message=windows_wait.text(what), waitsFor=what,
+                                     since=datetime.now(UTC)))
+            await self._save(record)
+
+        try:
+            found = await windows_wait.ask(
+                self.runtime,
+                lambda: self._tools(record.workflow, record.baseline.descriptor),
+                lambda: not pending(), on_wait)
+            if found:
+                record.environment, record.inputs.referenced = found
+        except (ExperimentConflict, FlowFailed, SimulationFailed, ProjectError, OSError) as error:
+            for candidate in pending():
+                self._fail_before_start(record, candidate, str(error))
+        if record.notes and record.notes[-1].waitsFor:  # the window says what the last note does
+            record.notes.append(Note(message="The waiting is over."))
+        await self._save(record)
 
     async def _wait_for_idle(self, record: ExperimentRecord) -> bool:
         manager = self._manager(record)

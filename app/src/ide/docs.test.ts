@@ -4,7 +4,7 @@ import { DOC_GO, DOC_PAGES, loadDoc, withOpenButtons, type DocPage } from "./doc
 
 const NAMED = /Ctrl\+Shift\+P`?\)?\s+for\s+\*\*([^*]+)\*\*/g;
 /** Commands that a guide names and that start a run, a program or a question: no button, the person starts them. */
-const STARTS = ["Simulate RTL", "Build ASIC", "Build block", "New terminal", "Open project…"];
+const STARTS = ["Simulate RTL", "Simulate with Icarus Verilog", "Build ASIC", "Build block", "New terminal", "Open project…"];
 
 describe("the commands that a guide names", () => {
   it("each has a button, or starts something and is on the list of those", async () => {

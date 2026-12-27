@@ -329,7 +329,8 @@ def _timing_fault(report: Path, kind: str, counted: object) -> str | None:
         pins = all(match[2] == "in" for match in found)
         count = len({match[3] for match in found}) if pins else len(found)
         place = f"{worst[3]}" if pins else f"{worst[3]} to {worst[4]}"
-        more = f", worst {place} by {-float(worst[5]):.3f} ns"
+        on = f" on {len(found)} paths" if pins and len(found) > count else ""
+        more = f"{on}, worst {place} by {-float(worst[5]):.3f} ns"
     elif isinstance(counted, int) and counted > 0:
         pins, count, more = False, counted, ""
     else:

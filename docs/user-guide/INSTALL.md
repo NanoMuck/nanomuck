@@ -12,7 +12,9 @@ cannot be used on that PC. Do not turn it off.** (Not yet checked on such a PC.)
 
 * Windows 11 on a 64-bit Intel or AMD PC (x64). Not supported: Windows 10, ARM, Linux, macOS.
 * At least 20 GB free on a drive inside the PC, better 40 GB. The chip tools run in a small Linux system that
-  NanoMuck adds to Windows with WSL2, a part of Windows.
+  NanoMuck adds to Windows with WSL2, a part of Windows. The drive of Windows, normally `C:`, needs 5 GB free besides
+  that, also when you put the Linux system on another drive: Windows keeps WSL2 itself there. With one drive for
+  everything that is 25 GB.
 * Virtualization turned on in the PC's firmware. NanoMuck checks this for you after the installation.
 * Internet access, for the installation, for the setup and afterwards: most chip tools check for small downloads when they
   start ([the internet after setup](RUNTIME_SETUP.md#the-internet-after-setup)). What happens to a run without internet was
@@ -61,8 +63,18 @@ blocks the file, stop there. Do not turn any protection off: this version cannot
    you run it. If a project is locked to other versions than yours, a chip build does not start, and a dialog names both
    versions and shows what you can do.
 4. **Runtime Setup** fills in a folder for the Linux system, normally `%LOCALAPPDATA%\NanoMuck-Linux`. You can
-   choose another one before the installation, not afterwards. Write the folder down. You need it if you ever remove
-   everything.
+   choose another one before the installation, not afterwards. It has to be a new or an empty folder, so never the one with
+   the program NanoMuck in it. Write the folder down. You need it if you ever remove
+   everything. Then choose **Install runtime**.
+5. **How you see that it works.** **Runtime Setup** lists the steps: check Windows, turn on or update WSL, download
+   Ubuntu, install the chip tools, check everything. Each one says **Done**, **Running** or **Waiting**. If Windows asks
+   for your permission, choose **Yes**. *Last sign: 12 s ago* tells when something last happened. Big downloads can be
+   quiet for many minutes; Runtime Setup says when it is time to look, and what to do then. You can close this window:
+   setup goes on, and the line at the bottom of NanoMuck says *Setting up runtime, step 3 of 5*. Keep the PC on and awake.
+6. **How you know that it is done.** Runtime Setup says **Ready**. If you closed it, a message says *Runtime setup is
+   finished* and stays until you close it. Soon after, the line at the bottom says *Runtime ready*. **Stopped** means that
+   a step went wrong: Runtime Setup shows the reason, and **Resume setup** goes on. If Windows must restart first, choose
+   **Restart**, not **Shut down**, open NanoMuck again and choose **Resume setup**.
 
 These folders have similar names. `%LOCALAPPDATA%` is `C:\Users\<you>\AppData\Local`.
 

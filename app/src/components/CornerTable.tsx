@@ -1,5 +1,6 @@
 import { plural } from "../ide/diagnostics";
 import { cornerWords } from "../ide/runName";
+import { HelpMark } from "./FieldHelp";
 import "./corner-table.css";
 
 type Limit = { /** Pins over the limit. */ count: number | null; /** How many of them belong to pads; not set when none does. */ pads?: number; /** Of the pin of the core that breaks its limit most, or of a pad when only pads are over it; the tools write it only for such a pin. */ value: number | null; limit: number | null; slack: number | null; pin: string | null; /** A miss here makes a build fail; null: not recorded. */ enforced: boolean | null };
@@ -130,8 +131,10 @@ export function CornerTable({ corners, early, before, pathOf, onWires }: Stage &
         {detail && <small>{detail}</small>}</span>
     </td>;
   };
+  /** How the table is made. What it found stands below it, never behind the (i). */
+  const made = [quiet && "Where no pin is over the limit, the largest value is not recorded: the tools write it only for a pin that is over.", apart && "Pins of pads are counted apart: the limits are made for the cells inside the chip."].filter(Boolean).join(" ");
   return <section className="corner-table" aria-label="All cases in one table">
-    <strong>All cases in one table</strong>
+    <div><strong>All cases in one table</strong> {made && <HelpMark name="the numbers in the table" text={made} />}</div>
     <p>{cornerHeadline(corners, { early, before })}</p>
     {noCase.map(one => <p className="eng-needs" key={one.check}>{noCaseWords(one, { early, before })}</p>)}
     <p className="corner-legend"><span><span className="corner-dot" data-enforced="true" aria-hidden="true" /> a miss makes {early ? "a" : "the"} build fail</span>
@@ -140,11 +143,9 @@ export function CornerTable({ corners, early, before, pathOf, onWires }: Stage &
       <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Case</th>{checks.map(check => <th key={check} role="columnheader" scope="col">{NAMES[check]}<small>{MEANING[check]}</small></th>)}</tr></thead>
       <tbody role="rowgroup">{rows.map(row => <tr role="row" key={row.corner}><th role="rowheader" scope="row" title={row.corner}>{cornerWords(row.corner) ?? row.corner}</th>{checks.map(check => cell(row, check))}</tr>)}</tbody>
     </table>
-    {quiet && <p className="eng-muted">Where no pin is over the limit, the largest value is not recorded: the tools write it only for a pin that is over.</p>}
     {noFanout && <p className="eng-needs">The fanout is not checked: the timing file of this {early ? "run" : "build"} sets no limit for it (set_max_fanout).</p>}
     {fanoutLimit === null && <p className="eng-muted">Whether a limit for the fanout was set is not recorded. Without one, nothing can be over it.</p>}
     {pads.length > 0 && <p className="eng-muted">{and(pads.map(check => NAMES[check]))}: only pins of the pads are over the limit. It is made for the cells inside the chip, so this is no fault.</p>}
-    {apart && <p className="eng-muted">Pins of pads are counted apart: the limits are made for the cells inside the chip.</p>}
     {unconstrained === null ? <p className="eng-muted">Whether every end of a path has a time to keep is not recorded.</p>
       : unconstrained > 0 && <p className={endsKnown ? "eng-muted" : "eng-needs"}>{plural(unconstrained, "end of a path has", "ends of paths have")} no time to keep, so this table says nothing about {unconstrained === 1 ? "it" : "them"}. {endsKnown ? "The check of the constraints knows them and says why they pass." : "Give them a time in your timing file."}</p>}
     {unconstrained === 0 && <p className="eng-muted">Every end of a path has a time to keep.</p>}

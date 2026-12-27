@@ -1,5 +1,7 @@
 import { nativeSize } from "../ide/nativeSize";
 import type {
+  ConditionsChoice,
+  ConditionsOffer,
   CellChoices,
   ChipPlanResult,
   ChipPort,
@@ -27,11 +29,13 @@ import type {
   ToolLaunch,
   ToolchainStatus,
 } from "../types";
+import type { TestListRecord } from "../ide/testList";
 import { answerAfterTrust } from "../ide/projectTrust";
 import { answerAfterQuestion, type StartPoint } from "../ide/startQuestion";
 import { connectionFailure, daemonEndpoints } from "./endpoints";
-import { RequestError, readRefusal } from "./requestError";
+import { RequestError, fileChanged, readRefusal } from "./requestError";
 import { countStart } from "./openStarts";
+import { askInLine } from "./slowLines";
 import { noteWrite } from "./written";
 import { checkHealthAnswer, installTokenTransport, tokenHeaders, withTokenQuery } from "./token";
 
@@ -46,7 +50,7 @@ export const WS_URL = endpoints.events;
 installTokenTransport({ http: HTTP_BASE, ws: WS_URL });
 
 async function fetchFrom(path: string, init?: RequestInit): Promise<Response> {
-  try { return await countStart(init, () => fetch(`${HTTP_BASE}${path}`, init)); }
+  try { return await askInLine(path, init, () => countStart(init, () => fetch(`${HTTP_BASE}${path}`, init), path)); }
   catch (error) {
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new Error(connectionFailure(HTTP_BASE, !["GET", "HEAD"].includes((init?.method ?? "GET").toUpperCase())), { cause: error });
@@ -77,6 +81,39 @@ async function request<T>(path: string, init?: RequestInit, ask = true): Promise
   const response = await send(path, init, ask);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+/** Per file, the texts of saves whose answer never came. The file may hold one of them: that is no change by another program. */
+const unanswered = new Map<string, Set<string>>();
+const fileKey = (root: string, path: string) => `${root}\n${path}`;
+/** As the service compares two texts: line ends and byte order marks at the beginning do not count. */
+const plain = (text: string) => text.replace(/\r\n?/g, "\n").replace(/^\ufeff+/, "");
+/** Whether a text that was read from a file is one of this window's own saves whose answer never came. */
+export const ownLostSave = (root: string, path: string, text: string): boolean => [...unanswered.get(fileKey(root, path)) ?? []].some(sent => plain(sent) === plain(text));
+
+async function writeFile(root: string, path: string, content: string, expected?: string): Promise<void> {
+  const file = fileKey(root, path);
+  const put = async (held: string | undefined) => {
+    try {
+      await request<void>("/api/v1/projects/file", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ root, path, content, expected: held }),
+      });
+      unanswered.delete(file);
+    } catch (reason) {
+      if (!(reason instanceof RequestError)) unanswered.set(file, (unanswered.get(file) ?? new Set()).add(content));
+      throw reason;
+    }
+  };
+  try { await put(expected); }
+  catch (refused) {
+    if (!fileChanged(refused) || !unanswered.has(file)) throw refused;
+    // The file is read once. Without an answer nobody knows whose text it holds, so nobody says that another program changed it.
+    const now = await api.readFile(root, path).catch((reason: unknown) => { throw reason instanceof TypeError ? new Error(connectionFailure(HTTP_BASE, false), { cause: reason }) : refused; });
+    if (!ownLostSave(root, path, now)) throw refused;
+    await put(now); // the service compares again: what came between the two is not written over
+  }
 }
 
 export const api = {
@@ -195,21 +232,18 @@ export const api = {
       const body = (await response.json()) as { detail?: string };
       throw new Error(body.detail ?? response.statusText);
     }
-    return response.text();
+    const text = await response.text();
+    if (!ownLostSave(root, path, text)) unanswered.delete(fileKey(root, path)); // somebody else wrote since: the lost saves are over
+    return text;
   },
   rawFileUrl: (root: string, path: string) => withTokenQuery(`${HTTP_BASE}/api/v1/projects/raw?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`),
   /** The same route for code that fetches by itself (the waveform engine): no token in the URL; it travels as a header. */
   rawFileRequest: (root: string, path: string) => ({ url: `${HTTP_BASE}/api/v1/projects/raw?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}`, headers: tokenHeaders() }),
-  /** `expected` is the text last read or written here: when the file holds another one by now, nothing is written (`fileChanged`). */
   /** A file of this PC as it is, for what is no text. */
   uploadFile: (descriptorPath: string, path: string, file: Blob, replace: boolean) =>
     send(`/api/v1/projects/upload?descriptorPath=${encodeURIComponent(descriptorPath)}&path=${encodeURIComponent(path)}&replace=${replace}`, { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: file }).then(() => undefined),
-  writeFile: (root: string, path: string, content: string, expected?: string) =>
-    request<void>("/api/v1/projects/file", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ root, path, content, expected }),
-    }),
+  /** `expected` is the text last read or written here: when the file holds another one by now, nothing is written (`fileChanged`). */
+  writeFile,
   verilatorStatus: (descriptorPath?: string) => request<ToolStatus>(`/api/v1/tools/verilator${descriptorPath ? `?descriptorPath=${encodeURIComponent(descriptorPath)}` : ""}`),
   yosysStatus: (descriptorPath?: string) => request<ToolStatus>(`/api/v1/tools/yosys${descriptorPath ? `?descriptorPath=${encodeURIComponent(descriptorPath)}` : ""}`),
   ngspiceStatus: (descriptorPath?: string) => request<ToolStatus>(`/api/v1/tools/ngspice${descriptorPath ? `?descriptorPath=${encodeURIComponent(descriptorPath)}` : ""}`),
@@ -226,12 +260,19 @@ export const api = {
     request<FlowAdapterStatus>(
       `/api/v1/tools/librelane?pdk=${encodeURIComponent(pdk)}&scl=${encodeURIComponent(scl)}`,
     ),
-  startSimulation: (descriptorPath: string, engine: "verilator" | "iverilog" = "verilator") =>
+  /** One test: without `test` the first one, and without `engine` in the simulator that its settings name. `seed`: the random number of this one run, in place of the one of the settings. */
+  startSimulation: (descriptorPath: string, engine?: "verilator" | "iverilog", test?: string, seed?: number, measure?: boolean) =>
     request<Job>("/api/v1/simulations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ descriptorPath, engine }),
+      body: JSON.stringify({ descriptorPath, engine, test, seed, measure }),
     }),
+  /** Every test of the project, or those that have failed, one after the other. */
+  startTests: (descriptorPath: string, which: "all" | "failed", measure?: boolean) =>
+    request<TestListRecord>("/api/v1/test-lists", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath, which, measure }) }),
+  /** The tests that run now, else the last ones that did since the service began. */
+  testList: (descriptorPath: string) => request<TestListRecord | null>(`/api/v1/test-lists?descriptorPath=${encodeURIComponent(descriptorPath)}`),
+  cancelTests: (id: string) => request<TestListRecord | null>(`/api/v1/test-lists/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   prepareAiFile: (descriptorPath: string, path: string, content: string) => request<{ id: string; diff: string; warning: string }>("/api/v1/ai/proposals", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath, path, content }) }),
   approveAiFile: (id: string) => request<{ recovery: string }>("/api/v1/ai/proposals/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, approved: true }) }),
   rejectAiFile: (id: string) => request("/api/v1/ai/proposals/reject", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) }),
@@ -248,11 +289,13 @@ export const api = {
     }),
   prepareSubmission: (descriptorPath: string) => request<{ directory: string; readyForTapeout: boolean; templateRevision: string; blockers: string[]; files: Record<string, string>; integration?: { layout: string; precheck: { passed: number; failed: number }; pdkRevision: string; lvsScope: string } | null }>("/api/v1/submission/prepare", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath }) }),
   bridgePwm: (descriptorPath: string) =>
-    request<{ edges: number; paths: string[]; sourceJob: string }>("/api/v1/mixed/bridge-pwm", {
+    request<{ edges: number; paths: string[]; sourceJob: string; /** The test that made the waveform, in a project with several. */ test?: string }>("/api/v1/mixed/bridge-pwm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ descriptorPath }),
     }),
+  canStartLayout: (descriptorPath: string) => request<{ possible: boolean; reason: string | null }>(`/api/v1/layout/start?descriptorPath=${encodeURIComponent(descriptorPath)}`, undefined, false),
+  startLayoutFromDrawing: (descriptorPath: string) => request<import("../components/LayoutStart").LayoutBegun>("/api/v1/layout/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath }) }),
   startLayoutVerification: (descriptorPath: string) =>
     request<Job>("/api/v1/layout/verify", {
       method: "POST",
@@ -292,6 +335,10 @@ export const api = {
   }),
   startMonteCarlo: (descriptorPath: string) => request<Job>("/api/v1/characterization/monte-carlo", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath }),
+  }),
+  conditions: (descriptorPath: string) => request<ConditionsOffer>(`/api/v1/characterization/conditions?descriptorPath=${encodeURIComponent(descriptorPath)}`),
+  startConditions: (descriptorPath: string, choice: ConditionsChoice) => request<Job>("/api/v1/characterization/conditions", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descriptorPath, choice }),
   }),
   startAsicFlow: (descriptorPath: string, options: { toStep?: string; skipSteps?: string[]; block?: string; again?: boolean } = {}) =>
     request<Job>("/api/v1/flows/asic", {

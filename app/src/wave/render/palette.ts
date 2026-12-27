@@ -31,6 +31,13 @@ export function readPalette(style: StyleReader | null | undefined, fallback: Pal
   return palette;
 }
 
+/** The colours on a selected row under forced colours: its band is Highlight there, which one of the traces may be as well. */
+export function onHighlight(palette: Palette): Palette {
+  const on = { ...palette } as { -readonly [K in keyof Palette]: string };
+  for (const key of ["text", "textMuted", "x", "z", "density", "trace1", "trace2", "trace3", "trace4", "trace5", "trace6", "trace7", "trace8"] as const) on[key] = "HighlightText";
+  return on;
+}
+
 export function samePalette(a: Palette, b: Palette): boolean {
   return PALETTE_KEYS.every((key) => a[key] === b[key]);
 }

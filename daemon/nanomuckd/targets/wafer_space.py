@@ -469,6 +469,22 @@ def pad_ring(descriptor: dict) -> dict[str, list[dict[str, str]]]:
     return ring
 
 
+SLOW_WIRES = "RUN_POST_GRT_DESIGN_REPAIR"
+
+
+def repair_offer(descriptor: dict) -> dict[str, str] | None:
+    """The repair for slow wires, which LibreLane and the template leave off, with what it did here.
+    Only an offer: a build takes it when the person has switched it on. None: the project has
+    decided already, for it or against it."""
+    if SLOW_WIRES in ((descriptor.get("asic") or {}).get("overrides") or {}):
+        return None
+    return {"setting": SLOW_WIRES, "said": (
+        "The repair for slow wires after routing is off in this project. One small chip was built "
+        "in this frame both ways: without it 7 pins had too slow an edge, and none with it. The "
+        "build took as long as before (53 and 52 minutes). Your chip can come out differently. "
+        "LibreLane calls this step experimental.")}
+
+
 def status(descriptor: dict) -> dict[str, Any]:
     """Everything the IDE's wafer.space panel shows about the target itself (no jobs)."""
     target = target_of(descriptor)
@@ -495,6 +511,7 @@ def status(descriptor: dict) -> dict[str, Any]:
         result["assetsError"] = str(error)
     if target is None:
         return result
+    result["repairOffer"] = repair_offer(descriptor)
     try:
         result["pads"] = pads_of(descriptor)
         result["padRing"] = pad_ring(descriptor)

@@ -36,6 +36,8 @@ let root: Root;
 const text = () => document.body.textContent!.replace(/\s+/g, " ");
 const cells = (column: string) => [...document.querySelectorAll<HTMLElement>(`td[data-label="${column}"]`)];
 const show = (element: React.ReactElement) => act(async () => { root.render(element); });
+/** Opens the explanation behind an (i). */
+const about = (name: string) => act(async () => [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === `About ${name}`)!.click());
 beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("div"))); Element.prototype.scrollIntoView = vi.fn(); });
 afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ""; });
 
@@ -88,6 +90,8 @@ describe("the table", () => {
     expect(cells("Slew")[0]!.textContent).toBe("94 pins over the limit worst (only analysed)_5156_/B1: 1.812 ns, limit 1.5 ns, 0.312 ns too much");
     expect(cells("Capacitance")[0]!.textContent).toContain("7 pins over the limit worst (only analysed)_3508_/X: 0.2366 pF, limit 0.195 pF");
     expect(cells("Slew")[3]!.textContent).toBe("none over the limit (only analysed)");
+    expect(text()).not.toContain("Where no pin is over the limit"); // how the table is made stands behind the (i)
+    await about("the numbers in the table");
     expect(text()).toContain("Where no pin is over the limit, the largest value is not recorded");
   });
   it("marks the worst value of a column with a word, once", async () => {
@@ -134,6 +138,7 @@ describe("the table", () => {
     expect(cells("Capacitance")[0]!.textContent).toBe("9 pins over the limit worst (only analysed)_4212_/Y: 0.1236 pF, limit 0.07966 pF, 0.04393 pF too much. 132 pins of pads are not counted");
     expect(cells("Capacitance")[1]!.textContent).toBe("only pins of pads over the limit (only analysed)132 pins, pad_dout0/PAD: 6.117 pF, limit 0.2 pF, 5.917 pF too much");
     expect(cells("Capacitance").map(cell => [cell.dataset.missed, cell.querySelectorAll(".corner-worst, button").length])).toEqual([["true", 2], ...Array(8).fill([undefined, 0])]);
+    await about("the numbers in the table");
     expect(text()).toContain("Pins of pads are counted apart: the limits are made for the cells inside the chip.");
     await show(<CornerTable corners={table} />);
     expect(text()).not.toContain("Pins of pads");

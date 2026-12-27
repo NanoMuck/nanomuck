@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from nanomuckd import project_tests
+from nanomuckd.freshness import same_inputs
 from nanomuckd.job_records import read_record, readable
 from nanomuckd.models import ProjectInfo
 from nanomuckd.projects import ProjectService
@@ -22,8 +24,21 @@ def assess_signoff(project: ProjectInfo, projects: ProjectService) -> dict:
             recorded.append(job)
 
     fingerprint = projects.input_fingerprint(project)
+    of_tests: dict[int, dict[str, str]] = {}
+
+    def inputs(job: dict) -> dict[str, str]:
+        """The files of today. A simulation was given only those of its test, so it is compared
+        with what this test would get now."""
+        test = project_tests.owner_of(job, project.descriptor) if job.get(
+            "kind") == "simulation" else None
+        if test is None or (seen := project_tests.view(project, test)) is project:
+            return fingerprint
+        if test.number not in of_tests:
+            of_tests[test.number] = projects.input_fingerprint(seen)
+        return of_tests[test.number]
+
     recorded.sort(key=lambda job: job.get("createdAt") or "", reverse=True)
-    current = [job for job in recorded if job.get("inputFingerprint") == fingerprint]
+    current = [job for job in recorded if same_inputs(job, inputs(job))]
 
     checks = []
 

@@ -1,0 +1,14 @@
+rtl/m.v:4: syntax error
+tb.v:2: error: Malformed statement
+tb.v:3: syntax error
+tb.v:3: Syntax in assignment statement l-value.
+tb.v:3: syntax error
+tb.v:3: Syntax in assignment statement l-value.
+tb.v:3: syntax error
+tb.v:3: Syntax in assignment statement l-value.
+tb.v:3: syntax error
+tb.v:3: error: Malformed statement
+tb.v:4: syntax error
+tb.v:4: error: Malformed statement
+tb.v:5: syntax error
+tb.v:5: error: Malformed statement

@@ -9,8 +9,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from nanomuckd.adapters.verilator import SimulationFailed
 from nanomuckd.events import EventHub
+from nanomuckd.flows import FlowFailed
+from nanomuckd.job_records import read_record
 from nanomuckd.jobs import FlowJobManager
+from nanomuckd.jobs.flow_manager import owned_job_ids
 from nanomuckd.models import FlowAdapterStatus, ProjectInfo
 from nanomuckd.pipeline import (
     STAGE_IDS,
@@ -23,6 +27,9 @@ from nanomuckd.pipeline import (
 )
 from nanomuckd.pipeline_runs import PipelineBusy, PipelineManager
 from nanomuckd.projects import ProjectService
+from nanomuckd.runtime.base import waits_for_the_system
+from nanomuckd.runtime.wsl import WslRuntime
+from nanomuckd.toolchains.resolve import ToolchainRefused
 from pipeline_fixtures import (
     CLASSIC_STAGES,
     PASSING,
@@ -34,6 +41,9 @@ from pipeline_fixtures import (
     write_job,
     write_run,
 )
+from test_tests_row import FAIL, NAMES, PASS, SILENT, ThreeTests
+from test_tests_run import World
+from test_windows_answer import windows  # noqa: F401
 
 
 def test_constraints_that_the_target_brings_are_no_open_point(tmp_path: Path) -> None:
@@ -479,8 +489,8 @@ def test_a_test_that_took_one_of_two_files_is_not_plainly_green(tmp_path: Path) 
 
 @pytest.mark.parametrize(("newest", "said"), [
     ("FAIL: 2 errors", "Passed with the files of this build. The newest test failed."),
-    ("count is 3", "Passed with the files of this build. The newest test did not say whether it "
-     "passed."),
+    ("count is 3", "Passed with the files of this build. The newest test ended, but it does not "
+     "count as passed."),
     ("PASS: 9 checks", "Passed with the files of this build. The newest test passed, too."),
 ])
 def test_the_test_of_a_build_and_a_newer_one_are_told_apart(
@@ -544,6 +554,27 @@ def test_a_new_timing_file_leaves_the_simulation_with_the_build(tmp_path: Path) 
     saved["inputFingerprint"]["src/older.sv"] = "0" * 64
     record.write_text(json.dumps(saved), encoding="utf-8")
     assert simulation() == (None, "not_run")
+
+
+def test_a_simulation_with_another_frame_of_a_hard_block_is_not_the_one_of_the_build(
+        tmp_path: Path) -> None:
+    """The page said "matched by its identical source files" and "design files changed since"."""
+    projects, project = new_project(tmp_path)
+    frame = Path(project.root) / "hard" / "pll.v"
+    frame.parent.mkdir()
+    frame.write_text("module pll(input a); endmodule\n", encoding="utf-8")
+    project = project.model_copy(update={"descriptor": project.descriptor | {
+        "target": {"blocks": [{"verilog": "hard/pll.v", "cell": "pll"}]}}})
+    bench_said(projects, project, "sim-aaaaaaaaaaaa", "PASS: 9 checks")
+    write_job(projects, project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+    write_run(project, "asic-aaaaaaaaaaaa")
+    assert stage_map(build_pipeline(project, projects))["simulation"]["state"] == "passed"
+    frame.write_text("module pll(input a, input b); endmodule\n", encoding="utf-8")
+    write_job(projects, project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+    record = build_pipeline(project, projects)
+    stage = stage_map(record)["simulation"]
+    assert (stage["jobId"], stage["state"], stage.get("stale")) == (None, "not_run", None)
+    assert record["stale"] is None and record["link"] == "none"
 
 
 def test_the_age_of_the_simulation_is_not_the_age_of_the_build(tmp_path: Path) -> None:
@@ -677,10 +708,30 @@ def test_runs_can_be_listed_and_reopened_by_id(tmp_path: Path) -> None:
     assert build_pipeline(project, projects, run_id="asic-aaaaaaaaaaaa")["id"] == \
         "asic-aaaaaaaaaaaa"
     assert build_pipeline(project, projects)["id"] == "asic-bbbbbbbbbbbb"  # newest by default
+    assert [r["toStep"] for r in runs] == [None, None]
     with pytest.raises(PipelineError, match="No ASIC build"):
         build_pipeline(project, projects, run_id="asic-000000000000")
     with pytest.raises(PipelineError, match="No pipeline run"):
         build_pipeline(project, projects, run_id="pl-000000000000")
+
+
+def test_the_list_says_after_which_step_a_run_was_to_end(tmp_path: Path) -> None:
+    """A timing check that was stopped or failed has no other mark: it read "Build"."""
+    projects, project = new_project(tmp_path)
+    timing = {"toStep": "OpenROAD.STAPrePNR"}
+    write_job(projects, project, "asic-aaaaaaaaaaaa", status="failed", options=timing)
+    write_job(projects, project, "asic-bbbbbbbbbbbb", minutes=9)
+    write_job(projects, project, "asic-cccccccccccc", minutes=12, status="cancelled",
+              options=timing)
+    folder = Path(project.root) / ".wafersmith" / "pipelines" / "pl-0123456789ab"
+    folder.mkdir(parents=True)
+    (folder / "pipeline.json").write_text(json.dumps({
+        "schemaVersion": 1, "id": "pl-0123456789ab", "projectRoot": project.root,
+        "createdAt": stamp(11), "status": "cancelled", "options": {"simulate": True, **timing},
+        "asicJobId": "asic-cccccccccccc"}), encoding="utf-8")
+    assert {run["id"]: run["toStep"] for run in list_runs(project, projects)} == {
+        "asic-aaaaaaaaaaaa": "OpenROAD.STAPrePNR", "asic-bbbbbbbbbbbb": None,
+        "pl-0123456789ab": "OpenROAD.STAPrePNR"}
 
 
 # --- the run manager -------------------------------------------------------------------
@@ -697,7 +748,7 @@ class FakeSimulations:
     async def _probe(self):
         return SimpleNamespace(available=True, detail="")
 
-    async def create_simulation(self, project: ProjectInfo):
+    async def create_simulation(self, project: ProjectInfo, **_):
         write_job(self.projects, project, "sim-111111111111", kind="simulation",
                   status="succeeded" if self.passes else "failed",
                   error=None if self.passes else "testbench failed")
@@ -721,7 +772,7 @@ class FakeBuilds:
     def __init__(self, projects: ProjectService, project: ProjectInfo) -> None:
         self.projects, self.project, self.options = projects, project, None
 
-    async def create(self, project: ProjectInfo, *, options=None):
+    async def create(self, project: ProjectInfo, *, options=None, **_):
         self.options = options
         write_job(self.projects, project, "asic-222222222222", minutes=3,
                   evidence=evidence(PASSING))
@@ -764,6 +815,109 @@ async def test_a_pipeline_run_simulates_then_builds_and_can_be_reopened(tmp_path
     assert record["jobs"] == {"simulation": "sim-111111111111", "build": "asic-222222222222"}
     assert stage_map(record)["simulation"]["state"] == "passed"
     assert [r["source"] for r in list_runs(project, projects)] == ["pipeline"]
+
+
+async def test_a_pipeline_run_waits_for_windows_like_every_run(tmp_path: Path) -> None:
+    """Right after the start nothing knows yet which Linux there is, and it was refused."""
+    asked = []
+
+    def noted(answer):
+        async def probe(*_: str) -> SimpleNamespace:
+            asked.append(waits_for_the_system())
+            return answer
+        return probe
+
+    projects, project = new_project(tmp_path)
+    manager, sims, _ = make_manager(projects, project)
+    sims.adapter.probe = noted(SimpleNamespace(available=True, detail=""))
+    manager.flows = SimpleNamespace(get=lambda _: SimpleNamespace(
+        probe=noted(SimpleNamespace(toolAvailable=True, detail=""))))
+    await manager.wait((await manager.start(project))["id"])
+    assert asked == [True, True] and not waits_for_the_system()
+
+
+def late_linux(tmp_path: Path, there: bool = True):
+    """A project, and a manager whose tools lie in a Linux that Windows has not named yet."""
+    projects, project = new_project(tmp_path)
+    manager, sims, builds = make_manager(projects, project)
+    asked: list[bool] = []
+
+    async def probe(*_: str) -> SimpleNamespace:
+        asked.append(waits_for_the_system())
+        return SimpleNamespace(toolAvailable=there, detail="LibreLane is missing")
+
+    async def resolve(*_, **more) -> dict:
+        assert asked, "the tools are asked first"
+        return {"state": "unpinned", **more}
+
+    async def record(folder: Path, environment: dict) -> dict:
+        return {"file": folder.name, "state": environment["state"]}
+
+    flow = SimpleNamespace(probe=probe, runtime=WslRuntime("NanoMuck"))
+    manager.flows = SimpleNamespace(get=lambda _: flow)
+    manager.environment = SimpleNamespace(
+        resolve=resolve, record=record, hand_off=lambda *_: None, clear_handoff=lambda _: None)
+    return projects, project, manager, sims, builds, asked
+
+
+@pytest.mark.parametrize("simulate", [True, False])
+async def test_a_pipeline_run_is_there_with_stop_while_windows_has_not_answered(
+        windows, tmp_path: Path, simulate: bool) -> None:  # noqa: F811
+    """For up to a minute the button did nothing: no run, no word and no Stop."""
+    projects, project, manager, _, builds, asked = late_linux(tmp_path)
+    manifest = await asyncio.wait_for(manager.start(project, simulate=simulate), 3)
+    await asyncio.sleep(0.1)
+    live = manager.live_ids()
+    assert live == {manifest["id"]} and not asked
+    record = build_pipeline(project, projects, run_id=manifest["id"], live_pipeline_ids=live)
+    assert record["status"] == "running" and record["now"] == {
+        "text": "Waiting for Windows to say whether Linux is there.",
+        "since": manifest["createdAt"]}
+    # The service ended during the waiting: nothing waits any more.
+    assert build_pipeline(project, projects, run_id=manifest["id"],
+                          live_pipeline_ids=set())["now"] is None
+    with pytest.raises(PipelineBusy):
+        await manager.start(project)
+    windows.list = ["NanoMuck"]
+    done = await asyncio.wait_for(manager.wait(manifest["id"]), 5)
+    assert done["status"] == "succeeded" and asked == [True] and builds.options is None
+    assert done["environment"] == {"file": manifest["id"], "state": "unpinned"}
+    assert build_pipeline(project, projects, run_id=manifest["id"])["now"] is None
+    assert bool(done["simulationJobId"]) is simulate
+
+
+async def test_stop_ends_a_pipeline_run_that_waits_for_windows(
+        windows, tmp_path: Path) -> None:  # noqa: F811
+    projects, project, manager, _, builds, asked = late_linux(tmp_path)
+    manifest = await asyncio.wait_for(manager.start(project), 3)
+    await asyncio.sleep(0.05)
+    await manager.cancel(manifest["id"])
+    done = await asyncio.wait_for(manager.wait(manifest["id"]), 5)
+    assert done["status"] == "cancelled" and not asked
+    assert done["simulationJobId"] is None and done["asicJobId"] is None
+    assert not manager.active_for(project.root)
+    assert build_pipeline(project, projects, run_id=manifest["id"])["now"] is None
+
+
+@pytest.mark.parametrize("there,why", [
+    (False, "LibreLane is missing"), (True, "This project is pinned to other versions.")])
+async def test_a_pipeline_run_that_waited_for_nothing_says_what_is_missing(
+        windows, tmp_path: Path, there: bool, why: str) -> None:  # noqa: F811
+    _, project, manager, _, _, _ = late_linux(tmp_path, there)
+
+    async def refuse(*_, **more) -> dict:
+        raise ToolchainRefused({"message": why, "state": "refused", "problems": [], "options": []})
+
+    manager.environment.resolve = refuse
+    manifest = await asyncio.wait_for(manager.start(project), 3)
+    windows.list = ["NanoMuck"] if there else []
+    done = await asyncio.wait_for(manager.wait(manifest["id"]), 5)
+    assert (done["status"], done["error"]) == ("failed", why)
+    assert done["simulationJobId"] is None and done["asicJobId"] is None
+    # When Windows has answered, this is said before there is a run, as ever.
+    with pytest.raises(FlowFailed, match=why):
+        await manager.start(project)
+    assert not manager.active_for(project.root) and len(manager.history(project)) == 1
 
 
 async def test_a_failed_simulation_stops_the_run_and_the_build_is_shown_as_not_run(
@@ -887,3 +1041,402 @@ def test_the_utilisation_of_a_stage_is_a_percent(tmp_path: Path, stage: str) -> 
                            {"design__instance__utilization": 0.568115})
     assert found == [{"key": "design__instance__utilization", "label": "Utilisation",
                       "value": 56.8115, "unit": "%"}]
+
+
+# ------------------------------------------------------------------------ several tests
+
+
+class Several(World):
+    """A project with three tests, its pipeline and a build that only counts how often it began."""
+
+    def __init__(self, folder: Path) -> None:
+        super().__init__(folder)
+        self.builds, projects = FakeBuilds(self.files.projects, self.project), self.files.projects
+        self.pipelines = PipelineManager(
+            projects, self.events, self.simulations, {"librelane": self.builds},
+            SimpleNamespace(get=lambda _id: SimpleNamespace(probe=_probe_flow)), self.lists)
+
+    def record(self, run_id: str | None = None) -> dict:
+        return build_pipeline(
+            self.project, self.files.projects, run_id=run_id,
+            live_job_ids=owned_job_ids([self.simulations]),
+            live_pipeline_ids=self.pipelines.live_ids(),
+            at_work=lambda: self.lists.at_work(self.root))
+
+    async def build(self) -> tuple[dict, dict]:
+        """A whole run: its manifest at the end, and the stage of the simulation."""
+        done = await self.pipelines.wait((await self.pipelines.start(self.project))["id"])
+        return done, stage_map(self.record(done["id"]))["simulation"]
+
+    async def until(self, name: str) -> dict:
+        """Also the records on the disk have it, which are written a moment later: the one of its
+        last step and the one of the build."""
+        test = await super().until(name)
+        run = Path(self.root, ".wafersmith/runs", test["jobId"], "job.json")
+        while (read_record(run) or {}).get("stage") != "run":
+            await asyncio.sleep(0.01)
+        for run_id in self.pipelines.live_ids():
+            while self.saved(run_id)["simulationJobId"] != test["jobId"]:
+                await asyncio.sleep(0.05)
+        return test
+
+    def saved(self, run_id: str) -> dict:
+        return json.loads(Path(self.root, ".wafersmith/pipelines", run_id, "pipeline.json")
+                          .read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+async def several(tmp_path: Path) -> Several:
+    return Several(tmp_path)
+
+
+def told(stage: dict, key: str = "state") -> list:
+    return [test[key] for test in stage["tests"]]
+
+
+async def test_a_build_waits_for_every_test(several: Several) -> None:
+    several.held = {NAMES[2]}
+    manifest = await several.pipelines.start(several.project)
+    assert manifest["tests"] == [{"name": name, "jobId": None} for name in NAMES]
+    assert several.pipelines.tests_to_come(several.root)
+    going = await several.until(NAMES[2])
+    assert several.builds.options is None and not list(Path(
+        several.root, ".wafersmith/runs").glob("asic-*")), "the build waits"
+    saved = several.saved(manifest["id"])
+    assert [test["name"] for test in saved["tests"] if test["jobId"]] == list(NAMES)
+    assert saved["simulationJobId"] == saved["tests"][2]["jobId"] == going["jobId"]
+    record = several.record(manifest["id"])
+    stage = stage_map(record)["simulation"]
+    assert (record["status"], stage["state"], stage["jobId"]) == (
+        "running", "running", going["jobId"])
+    assert stage["detail"] == "Test 3 of 3 is running: Random steps."
+    assert told(stage) == ["passed", "passed", "running"] and stage["completedAt"] is None
+    several.held.clear()
+    done = await several.pipelines.wait(manifest["id"])
+    assert (done["status"], done["asicJobId"]) == ("succeeded", "asic-222222222222")
+    assert not several.pipelines.tests_to_come(several.root)
+    record = several.record(manifest["id"])
+    stage = stage_map(record)["simulation"]
+    assert (stage["state"], stage["detail"]) == ("passed", "All 3 tests passed.")
+    assert told(stage, "jobId") == [test["jobId"] for test in done["tests"]]
+    assert {"verilator", "icarus", "librelane"} <= record["tools"].keys()
+    assert record["jobs"] == {"simulation": stage["jobId"], "build": "asic-222222222222"}
+    assert stage["jobId"] == done["tests"][0]["jobId"], "the first one that is so"
+
+
+async def test_a_build_runs_the_tests_that_the_project_file_names(several: Several) -> None:
+    several.files.save()
+    project = several.files.projects.open(several.files.made.descriptorPath)
+    done = await several.pipelines.wait((await several.pipelines.start(project))["id"])
+    assert several.ran == [test["name"] for test in done["tests"]] == list(NAMES)
+    assert done["asicJobId"] == "asic-222222222222"
+    stage = stage_map(build_pipeline(project, several.files.projects, run_id=done["id"]))[
+        "simulation"]
+    assert (stage["state"], stage["detail"]) == ("passed", "All 3 tests passed.")
+
+
+async def test_a_failed_test_starts_no_build_and_the_others_still_run(several: Several) -> None:
+    several.says = {NAMES[0]: FAIL[0], NAMES[1]: None}      # one says it, one does not compile
+    done, stage = await several.build()
+    assert several.ran == list(NAMES) and done["asicJobId"] is None
+    assert (done["status"], done["error"]) == ("failed", (
+        "2 of 3 tests failed: Counts up and Reset. So the build was not started."))
+    assert (stage["state"], stage["detail"]) == ("failed",
+                                                 "2 of 3 tests failed: Counts up and Reset.")
+    assert told(stage) == ["failed", "failed", "passed"]
+    assert stage["jobId"] == done["simulationJobId"] == done["tests"][0]["jobId"]
+    assert several.record(done["id"])["status"] == "failed"
+
+
+async def test_a_test_that_cannot_start_starts_no_build(several: Several, monkeypatch) -> None:
+    create = several.simulations.create_simulation
+
+    async def refuses(project, *, test, **stop):
+        if test == NAMES[1]:
+            raise SimulationFailed("The file tb/reset_tb.sv is not there.")
+        return await create(project, test=test, **stop)
+
+    monkeypatch.setattr(several.simulations, "create_simulation", refuses)
+    alone = ('The test "Reset" could not be started: The file tb/reset_tb.sv is not there. '
+             "So the build was not started.")
+    done, stage = await several.build()
+    assert (done["status"], done["error"], done["asicJobId"]) == ("failed", alone, None)
+    assert told(stage) == ["passed", "not_run", "passed"]
+    assert stage["tests"][1]["detail"] == "This test did not run."
+    several.says = {NAMES[2]: FAIL[0]}
+    done, stage = await several.build()
+    assert done["error"] == f"1 of 3 tests failed: Random steps. {alone}"
+
+
+async def test_the_next_step_after_silent_tools_is_said_once_and_last(
+        several: Several, monkeypatch) -> None:
+    create, silent = several.simulations.create_simulation, (
+        "Verilator gave no answer. Linux may be busy. Try again.")
+    why = {NAMES[1]: silent}
+
+    async def refuses(project, *, test, **stop):
+        if test in why:
+            raise SimulationFailed(why[test])
+        return await create(project, test=test, **stop)
+
+    monkeypatch.setattr(several.simulations, "create_simulation", refuses)
+    for said, words in ((silent, "Verilator gave no answer. Linux may be busy."),
+                        ("The file tb/random_tb.sv is not there.",
+                         "The file tb/random_tb.sv is not there.")):
+        why[NAMES[2]] = said
+        done, _stage = await several.build()
+        assert done["error"] == (
+            'The test "Reset" could not be started: Verilator gave no answer. Linux may be busy. '
+            f'The test "Random steps" could not be started: {words} '
+            "So the build was not started. Try again.")
+
+
+async def test_a_test_that_says_nothing_lets_the_build_start(several: Several) -> None:
+    several.says = {NAMES[1]: SILENT[0]}
+    done, stage = await several.build()
+    assert done["status"] == "succeeded" and stage["state"] == "review"
+    assert stage["detail"] == "2 of 3 tests passed. Reset did not say whether it passed."
+    assert told(stage) == ["passed", "review", "passed"]
+
+
+async def test_a_test_without_an_end_starts_no_build(several: Several, monkeypatch) -> None:
+    """Whatever became of its run: without a result the build does not start."""
+    wait = several.simulations.wait
+
+    async def lost(job_id: str):
+        job = await wait(job_id)
+        return job.model_copy(update={"status": "running", "completedAt": None}) if (
+            job.test == {"name": NAMES[1]}) else job
+
+    monkeypatch.setattr(several.simulations, "wait", lost)
+    done, _stage = await several.build()
+    assert done["status"] == "failed" and done["asicJobId"] is None
+    assert done["error"].endswith("So the build was not started.")
+
+
+async def test_cancel_ends_the_list_and_the_run(several: Several) -> None:
+    several.held = {NAMES[1]}
+    manifest = await several.pipelines.start(several.project)
+    going = await several.until(NAMES[1])
+    await several.pipelines.cancel(manifest["id"])
+    done = await asyncio.wait_for(several.pipelines.wait(manifest["id"]), 5)
+    assert (done["status"], done["error"], done["asicJobId"]) == ("cancelled", "Cancelled.", None)
+    assert several.ran == list(NAMES[:2]) and several.free()
+    stopped = several.simulations.get(going["jobId"])
+    assert stopped.status == "cancelled"
+    assert stopped.logs.count("[nanomuck] Cancellation requested") == 1
+    stage = stage_map(several.record(manifest["id"]))["simulation"]
+    assert stage["state"] == "cancelled" and told(stage) == ["passed", "cancelled", "not_run"]
+    # Stop on the run of a test means the same.
+    manifest = await several.pipelines.start(several.project)
+    await several.simulations.cancel((await several.until(NAMES[1]))["jobId"])
+    done = await asyncio.wait_for(several.pipelines.wait(manifest["id"]), 5)
+    assert (done["status"], done["error"], done["asicJobId"]) == ("cancelled", "Cancelled.", None)
+
+
+async def test_a_cancel_while_the_list_starts(several: Several) -> None:
+    manifest = await several.pipelines.start(several.project)
+    several.answer.clear()                     # now the list asks the simulators for itself
+    while not several.lists.live_ids():
+        await asyncio.sleep(0)
+    await several.pipelines.cancel(manifest["id"])
+    several.answer.set()
+    done = await asyncio.wait_for(several.pipelines.wait(manifest["id"]), 5)
+    assert (done["status"], done["asicJobId"], several.ran) == ("cancelled", None, [])
+    assert several.free() and not several.pipelines.active_for(several.root)
+
+
+async def test_a_running_list_refuses_the_pipeline(several: Several) -> None:
+    several.held = {NAMES[0]}
+    busy = "^The tests of this project are running. Wait for them, or press Stop.$"
+    listed = await several.lists.start(several.project)
+    for simulate in (True, False):
+        with pytest.raises(PipelineBusy, match=busy):
+            await several.pipelines.start(several.project, simulate=simulate)
+    await several.lists.cancel(listed["id"])
+    await several.lists.wait(listed["id"])
+    # One test alone: the list of the pipeline could not begin beside it.
+    job = await several.simulations.create_simulation(several.project)
+    with pytest.raises(PipelineBusy, match=busy):
+        await several.pipelines.start(several.project)
+    several.pipelines.refuse(several.project, simulate=False)
+    await several.simulations.cancel(job.id)
+    await several.simulations.wait(job.id)
+    several.pipelines.refuse(several.project)
+
+
+async def test_a_missing_simulator_of_a_further_test_starts_nothing(several: Several) -> None:
+    several.missing = {"icarus"}
+    with pytest.raises(SimulationFailed, match='and the test "Random steps" needs it'):
+        await several.pipelines.start(several.project)
+    assert several.ran == [] and not several.pipelines.active_for(several.root)
+    assert not Path(several.root, ".wafersmith/pipelines").exists()
+
+
+async def test_one_test_writes_the_record_of_before(tmp_path: Path) -> None:
+    projects, project = new_project(tmp_path)
+    manager, _sims, _builds = make_manager(projects, project)
+    done = await manager.wait((await manager.start(project))["id"])
+    assert list(done) == ["schemaVersion", "id", "projectRoot", "descriptorPath", "createdAt",
+                          "completedAt", "status", "phase", "options", "simulationJobId",
+                          "asicJobId", "error", "flow"]
+    stage = stage_map(build_pipeline(project, projects, run_id=done["id"]))["simulation"]
+    assert "tests" not in stage and stage["jobId"] == "sim-111111111111"
+    # Its own simulator is asked, not the one that most projects have.
+    async def gone():
+        return SimpleNamespace(available=False, detail="Icarus is not there.")
+
+    manager.simulations.adapters = {"icarus": SimpleNamespace(probe=gone)}
+    project.descriptor["simulation"]["engine"] = "icarus"
+    with pytest.raises(SimulationFailed, match="Icarus is not there"):
+        await manager.start(project)
+
+
+def test_tests_without_a_build_are_all_shown(tmp_path: Path) -> None:
+    several = ThreeTests(tmp_path)
+
+    def seen(at_work: dict | None = None) -> tuple[dict, dict]:
+        record = build_pipeline(several.project, several.projects, at_work=lambda: at_work)
+        return record, stage_map(record)["simulation"]
+
+    record, stage = seen()
+    assert (record["status"], stage["state"], stage["jobId"]) == ("not_run", "not_run", None)
+    assert "testList" not in record
+    assert stage["detail"] == "None of the 3 tests has run yet."
+    several.run(NAMES[0], PASS)
+    failed = several.run(NAMES[1], FAIL)
+    record, stage = seen()
+    assert (record["source"], record["status"], stage["state"], stage["jobId"]) == (
+        "simulation", "failed", "failed", failed)
+    assert stage["detail"] == "1 of 3 tests failed: Reset."
+    assert told(stage) == ["passed", "failed", "not_run"]
+    several.run(NAMES[1], PASS)
+    several.run(NAMES[2], PASS)
+    record, stage = seen()
+    assert (record["status"], stage["state"]) == ("incomplete", "passed"), "nothing was built"
+    several.change("tb/reset_tb.sv")
+    record, stage = seen()
+    assert stage["state"] == "passed" and stage["stale"] == "design files changed since"
+    assert stage["detail"] == "All 3 tests passed. (Reset: design files changed since.)"
+    # The list that runs now speaks, also between two of its tests.
+    began = "2026-10-16T01:00:00+00:00"
+    record, stage = seen({"id": "tl-1", "status": "running", "pipeline": None, "createdAt": began,
+                          "tests": [
+        {"name": name, "jobId": None, "state": state, "error": None}
+        for name, state in zip(NAMES, ("ended", "waiting", "waiting"), strict=True)]})
+    assert (record["status"], stage["state"], stage["detail"]) == (
+        "running", "running", "Test 2 of 3 is running: Reset.")
+    # Its Stop needs the list: until the first run is there, the record names one from before.
+    assert record["testList"] == {"id": "tl-1", "createdAt": began, "stopping": False}
+
+
+def test_a_build_without_a_record_has_the_runs_of_its_files(tmp_path: Path) -> None:
+    several = ThreeTests(tmp_path)
+    ran = [several.run(name, PASS) for name in NAMES]
+    write_job(several.projects, several.project, "asic-aaaaaaaaaaaa", evidence=evidence(PASSING))
+    write_run(several.project, "asic-aaaaaaaaaaaa")
+    several.change("tb/reset_tb.sv")
+    several.run(NAMES[1], FAIL)        # on other files than those of the build
+    record = build_pipeline(several.project, several.projects)
+    stage = stage_map(record)["simulation"]
+    assert record["link"] == "fingerprint" and told(stage, "jobId") == ran
+    assert told(stage) == ["passed"] * 3 and "Reset: " in stage["detail"]
+    # A list that a person starts now is none of this build, however the build is asked for.
+    working = {"id": "tl-1", "status": "running", "pipeline": None, "createdAt": "", "tests": [
+        {"name": name, "jobId": None, "state": state, "error": None}
+        for name, state in zip(NAMES, ("running", "waiting", "waiting"), strict=True)]}
+    for run_id in (None, "asic-aaaaaaaaaaaa"):
+        beside = build_pipeline(several.project, several.projects, run_id=run_id,
+                                at_work=lambda: working)
+        assert beside["status"] == record["status"] == "review" and "testList" not in beside
+        assert stage_map(beside)["simulation"] == stage
+
+
+async def test_a_build_names_tests_with_long_names(several: Several) -> None:
+    """A test without a name is called by its top module, and that can be as long as it likes."""
+    first = several.project.descriptor["simulation"]
+    del first["name"]
+    first["top"] = "t" * 64
+    several.held = {NAMES[2]}
+    manifest = await several.pipelines.start(several.project)
+    await several.until(NAMES[2])
+    assert told(stage_map(several.record(manifest["id"]))["simulation"]) == [
+        "passed", "passed", "running"]
+    several.held.clear()
+    done = await several.pipelines.wait(manifest["id"])
+    stage = stage_map(several.record(done["id"]))["simulation"]
+    assert told(stage) == ["passed"] * 3 and stage["tests"][0]["name"] == "t" * 64
+    assert told(stage, "jobId") == [test["jobId"] for test in done["tests"]]
+
+
+def test_a_stage_names_three_tests_that_are_out_of_date(tmp_path: Path) -> None:
+    several = ThreeTests(tmp_path)
+    more = several.descriptor["simulation"]["moreTests"]
+    more += [{"name": f"Extra {number}", "top": "random_tb", "files": ["tb/random_tb.sv"]}
+             for number in range(4)]
+    for name in (*NAMES, *(f"Extra {number}" for number in range(4))):
+        several.run(name, PASS)
+    several.change("tb/random_tb.sv")
+    stage = stage_map(build_pipeline(several.project, several.projects))["simulation"]
+    assert stage["detail"] == ("All 7 tests passed. (Random steps, Extra 0, Extra 1 and 2 more: "
+                               "design files changed since.)")
+
+
+async def test_only_a_build_that_simulates_has_tests_to_come(several: Several) -> None:
+    """Also while its tools are being asked and there is no record yet."""
+    for simulate in (False, True):
+        several.answer.clear()
+        flow = asyncio.Event()
+
+        async def slowly(*_given, wait=flow):
+            await wait.wait()
+            return await _probe_flow(*_given)
+
+        several.pipelines.flows = SimpleNamespace(get=lambda _id, ask=slowly: SimpleNamespace(
+            probe=ask))
+        start = asyncio.create_task(several.pipelines.start(several.project, simulate=simulate))
+        while not several.pipelines.active_for(several.root):
+            await asyncio.sleep(0)
+        assert several.pipelines.tests_to_come(several.root) is simulate
+        flow.set()
+        several.answer.set()
+        await several.pipelines.wait((await start)["id"])
+        assert not several.pipelines.tests_to_come(several.root)
+
+
+async def test_a_record_outlives_the_tests_it_names(several: Several) -> None:
+    """A test that is new says that it did not run; with one test left its own run speaks."""
+    several.says = {NAMES[2]: FAIL[0]}
+    done, _stage = await several.build()
+    more = several.project.descriptor["simulation"]["moreTests"]
+    more.append({"name": "Overflow", "top": "random_tb", "files": ["tb/random_tb.sv"]})
+    stage = stage_map(several.record(done["id"]))["simulation"]
+    assert told(stage) == ["passed", "passed", "failed", "not_run"]
+    assert stage["tests"][3]["detail"] == "This test did not run."
+    del several.project.descriptor["simulation"]["moreTests"]
+    stage = stage_map(several.record(done["id"]))["simulation"]
+    assert stage["jobId"] == done["tests"][0]["jobId"] and "tests" not in stage
+
+
+def test_the_run_of_a_removed_test_is_not_shown(tmp_path: Path) -> None:
+    several = ThreeTests(tmp_path)
+    mine = several.run(NAMES[0], PASS)
+    several.run(NAMES[2], FAIL)
+    del several.descriptor["simulation"]["moreTests"]
+    stage = stage_map(build_pipeline(several.project, several.projects))["simulation"]
+    assert (stage["state"], stage["jobId"]) == ("passed", mine)
+
+
+async def test_an_interrupted_test_is_no_result(several: Several) -> None:
+    several.held = {NAMES[1]}
+    manifest = await several.pipelines.start(several.project)
+    await several.until(NAMES[1])
+    # Another service reads the same project: nobody there runs it.
+    record = build_pipeline(several.project, several.files.projects, run_id=manifest["id"],
+                            live_job_ids=set(), live_pipeline_ids=set())
+    stage = stage_map(record)["simulation"]
+    assert told(stage) == ["passed", "not_run", "not_run"]
+    assert stage["tests"][1]["detail"] == "It was interrupted. Run it again."
+    assert stage["state"] == "not_run" and record["manifest"]["status"] == "interrupted"
+    await several.pipelines.cancel(manifest["id"])
+    await several.pipelines.wait(manifest["id"])

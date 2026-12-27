@@ -201,6 +201,8 @@ def timing_text(top: str, ports: dict[str, dict[str, Any]], clock: dict[str, Any
     one is named in the file and in the answer. ``more_clocks``: inputs that are clocks as well;
     the settings have a period for one clock only. ``pdk``, ``scl`` and ``overrides``: as in
     ``sdc_template``."""
+    from nanomuckd.timing_check import speed  # it needs this module itself
+
     config, kit = config or {}, KITS.get((pdk or "", scl or ""))
     delays = config.get("ioDelays", {})
     port = (clock or {}).get("port", "")
@@ -228,7 +230,7 @@ def timing_text(top: str, ports: dict[str, dict[str, Any]], clock: dict[str, Any
     known = {name: item for name, item in plain.items()
              if name in delays and item["direction"] in {"input", "output"}
              and PLAIN_NAME.fullmatch(name)}
-    lines = [*head, f"# Clock: {1000 / period:.4g} MHz on {port}.",
+    lines = [*head, f"# Clock: {speed(period)} on {port}.",
              f"create_clock -name {port} -period {period:g} [get_ports {{{port}}}]",
              *(f"set_clock_uncertainty -{check} {margin.get(check, usual):g} "
                f"[get_clocks {{{port}}}]" for check in ("setup", "hold")),
@@ -293,6 +295,8 @@ def sdc_template(top: str, ports: dict[str, dict[str, Any]], clock_port: str,
     that LibreLane's own timing file sets: this file takes its place, and they would be gone.
     ``overrides``: the build settings, whose limits would be gone too.
     ``more_clocks``: inputs that clock registers as well. Nobody gave their period."""
+    from nanomuckd.timing_check import speed  # it needs this module itself
+
     if clock_port not in ports:
         raise ValueError(f"Clock port {clock_port} is not a port of {top}")
     kit = KITS.get((pdk or "", scl or ""))
@@ -316,7 +320,7 @@ def sdc_template(top: str, ports: dict[str, dict[str, Any]], clock_port: str,
         "# below is an ASSUMPTION: replace it with the timing of the devices this chip",
         "# talks to. Build acceptance reports any port or register left unconstrained.",
         "",
-        f"# Clock: {1000 / period_ns:.4g} MHz on {clock_port}.",
+        f"# Clock: {speed(period_ns)} on {clock_port}.",
         f"create_clock -name {clock_port} -period {period_ns:g} [get_ports {clock_port}]",
         *_clock_lines(more, clock_port),
         f"set_clock_uncertainty {uncertainty_ns:g} [all_clocks]",

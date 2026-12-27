@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from nanomuckd.runtime import with_service, wsl
-from nanomuckd.runtime.with_service import ends_with_service
+from nanomuckd.runtime.with_service import ends_with_service, run_with_service
 
 DAEMON = Path(with_service.__file__).parents[2]
 
@@ -28,6 +28,22 @@ question = subprocess.Popen([sys.executable, "-c", outer, inner], stdout=subproc
                             stdin=subprocess.DEVNULL)
 tied = ends_with_service(question.pid) if sys.argv[1] == "tied" else None
 print(question.pid, question.stdout.readline().strip(), tied, flush=True)
+sys.stdin.readline()
+"""
+
+
+# A service that asked Windows for its Linux systems and has no answer. Nothing real is started.
+LISTING = """
+import subprocess, sys
+from nanomuckd.runtime import wsl
+start = subprocess.Popen.__init__
+asked = []
+def stand_in(self, command, **options):
+    start(self, [sys._base_executable, "-c", "import time; time.sleep(60)"], **options)
+    asked.append((self.pid, *command))
+subprocess.Popen.__init__ = stand_in
+wsl.DistributionList(patience=1.5).names()
+print(*asked[0], flush=True)
 sys.stdin.readline()
 """
 
@@ -64,6 +80,34 @@ def test_an_open_question_ends_with_the_service(end: str) -> None:
     while (alive(int(outer)) or alive(int(inner))) and time.monotonic() < until:
         time.sleep(0.05)
     assert not alive(int(outer)) and not alive(int(inner))
+
+
+def test_the_question_for_the_linux_systems_ends_with_the_service() -> None:
+    """Seen in the real window: Linux hung, NanoMuck was closed, and ``wsl.exe --list`` stayed."""
+    service = subprocess.Popen([sys.executable, "-c", LISTING], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, text=True,
+                               env={**os.environ, "PYTHONPATH": str(DAEMON)})
+    question, *command = service.stdout.readline().split()
+    assert command == ["wsl.exe", "--list", "--quiet"] and alive(int(question))
+    service.stdin.close()
+    service.wait(20)
+    until = time.monotonic() + 10
+    while alive(int(question)) and time.monotonic() < until:
+        time.sleep(0.05)
+    assert not alive(int(question))
+
+
+def test_a_short_question_gives_its_answer_and_ends_after_its_time() -> None:
+    python = sys._base_executable
+    said = run_with_service([python, "-c", "import sys; print(sys.stdin.read() or 'empty');"
+                             "print('no', file=sys.stderr); sys.exit(3)"], timeout=30)
+    assert (said.returncode, said.stdout.split(), said.stderr.split()) == (3, [b"empty"], [b"no"])
+    began = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_with_service([python, "-c", "import time; time.sleep(60)"], timeout=0.5)
+    assert time.monotonic() - began < 20
+    with pytest.raises(OSError):
+        run_with_service(["nanomuck-no-such-program.exe"], timeout=1)
 
 
 def test_a_program_that_has_ended_is_no_error() -> None:

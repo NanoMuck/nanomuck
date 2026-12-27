@@ -360,10 +360,10 @@ async def test_python_availability_is_probed_and_reported(lab):
     runtime.python = None
     status = await ScriptRunner(runtime, projects).probe()
     assert status.name == "python3" and status.available is False
-    assert "python3 is not available" in status.detail
+    assert "Python 3 was not found" in status.detail
     manager = manager_for(projects, runtime)
     request = ScriptRequest(descriptorPath=info.descriptorPath, script="ref/hello.py")
-    with pytest.raises(SimulationFailed, match="python3 is not available"):
+    with pytest.raises(SimulationFailed, match="Python 3 was not found"):
         await manager.create_simulation(info, adapter=ScriptRunner(runtime, projects, request))
     runtime.python = "Python 3.12.3"
     assert (await ScriptRunner(runtime, projects).probe()).version == "Python 3.12.3"

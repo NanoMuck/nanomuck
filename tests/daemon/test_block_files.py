@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -70,7 +71,11 @@ async def test_three_files_come_from_one_check(tmp_path: Path) -> None:
     assert (answer["state"], answer["files"]) == ("made", names)
     made = root / ".wafersmith" / "runs" / job.id
     assert (root / names[0]).read_bytes() == (made / "layout.gds").read_bytes()
-    assert (root / names[1]).read_bytes() == (made / "block.lef").read_bytes()
+    lef = (root / names[1]).read_text(encoding="utf-8")
+    # The outline of Magic, and nothing but the words that it left out at the pins.
+    assert [line for line in lef.splitlines() if not re.match(r"    (DIRECTION|USE) ", line)
+            ] == (made / "block.lef").read_text(encoding="utf-8").splitlines()
+    assert "\r" not in lef
     text = (root / names[2]).read_text(encoding="utf-8")
     assert "(* blackbox *)" in text and "\r" not in text
     assert not list((root / "layout").glob(".adding.*"))
@@ -118,6 +123,69 @@ def test_a_block_with_nothing_but_supplies_is_still_verilog() -> None:
 def test_names_that_verilog_cannot_have_are_named(names: list[str]) -> None:
     with pytest.raises(BlockFilesError, match="Verilog cannot have these pins"):
         block_files.frame("a", block_files.pins(outline(*map(pin, names))))
+
+
+def told(lef: str) -> dict[str, tuple[str, str]]:
+    """Direction and use of each pin in a LEF."""
+    return {name: (re.search(r"DIRECTION ([A-Z ]+) ;", body)[1], re.search(r"USE (\w+) ;", body)[1])
+            for name, body in re.findall(r"  PIN (\S+)\n(.*?)  END \1\n", lef, re.S)}
+
+
+CIRCUIT = """** sch_path: schematic/amp.sch
+.subckt other en vbg
+*.PININFO en:O vbg:I
+.ends
+.subckt {cell} vdd VBG en d1 d0 vss
+*.PININFO en:I VBG:O
+*.PININFO d1:B vdd:B vss:B
+.ends
+"""
+
+
+async def test_the_drawing_says_what_the_pins_are(tmp_path: Path) -> None:
+    projects, project, job = await checked(tmp_path)
+    layout = project.descriptor["layout"]
+    run_dir = Path(project.root) / ".wafersmith" / "runs" / job.id
+    (run_dir / "reference.spice").write_text(
+        CIRCUIT.replace("{cell}", layout["reference"]["cell"]), encoding="utf-8")
+    answer = make(projects, project, job)
+    lef, verilog = ((Path(project.root) / name).read_text(encoding="utf-8")
+                    for name in answer["files"][1:])
+    assert ports(verilog) == {"vdd": ("inout", ""), "vss": ("inout", ""), "en": ("input", ""),
+                              "vbg": ("output", ""), "d1": ("inout", ""), "d0": ("input", "")}
+    # Without a direction a chip build takes every pin for an input, and vbg would have no driver.
+    assert told(lef) == {
+        "vdd": ("INOUT", "POWER"), "vss": ("INOUT", "GROUND"), "en": ("INPUT", "SIGNAL"),
+        "vbg": ("OUTPUT", "SIGNAL"), "d1": ("INOUT", "SIGNAL"), "d0": ("INPUT", "SIGNAL")}
+    assert "it does not show a resistor: d0)" in answer["message"]  # only d0 is a conclusion
+    assert make(projects, project, job)["state"] == "made"
+
+
+async def test_the_outline_says_the_same_as_the_frame(tmp_path: Path) -> None:
+    projects, project, job = await checked(tmp_path)
+    _, lef, verilog = (Path(project.root) / name for name in make(projects, project, job)["files"])
+    assert told(lef.read_text(encoding="utf-8"))["vbg"] == ("INOUT", "SIGNAL")
+    # A direction that a person corrected in the frame goes into the outline too.
+    verilog.write_text(verilog.read_text(encoding="utf-8").replace(
+        "inout wire vbg", "output wire vbg"), encoding="utf-8")
+    assert make(projects, project, job)["files"] == [f"layout/{lef.name}"]
+    assert make(projects, project, job, overwrite=True)["state"] == "made"
+    assert told(lef.read_text(encoding="utf-8"))["vbg"] == ("OUTPUT", "SIGNAL")
+
+
+async def test_what_the_layout_says_is_not_said_twice(tmp_path: Path) -> None:
+    projects, project, job = await checked(tmp_path, SAID)
+    lef = Path(project.root) / make(projects, project, job)["files"][1]
+    made = Path(project.root) / ".wafersmith" / "runs" / job.id / "block.lef"
+    assert lef.read_text(encoding="utf-8") == made.read_text(encoding="utf-8")
+
+
+def test_an_output_with_the_name_of_a_supply_is_an_output() -> None:
+    lef = outline(pin("vcc", DIFFUSION), pin("vdd", DIFFUSION))
+    macro = wafer_space.lef_macro(lef.replace("{cell}", "ldo"), "ldo")
+    drawn = block_files.drawn_pins(".subckt LDO vdd vcc\n*.PININFO vdd:I vcc:O\n.ends\n", "ldo")
+    found = {one.name: (one.direction, one.supply) for one in block_files.pins(macro, drawn)}
+    assert found == {"vcc": ("output", False), "vdd": ("inout", True)}
 
 
 async def test_a_file_that_is_there_is_replaced_only_after_a_yes(tmp_path: Path) -> None:

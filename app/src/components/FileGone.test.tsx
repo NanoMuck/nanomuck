@@ -15,3 +15,13 @@ it("offers both ways and nothing else", async () => {
   buttons[1]!.click(); expect([save, close].map(call => call.mock.calls.length)).toEqual([1, 1]);
   await act(async () => root.unmount());
 });
+
+it("a file that has another name now is offered under that name, before a second copy is made", async () => {
+  const host = document.createElement("div"), root = createRoot(host), save = vi.fn(), go = vi.fn();
+  await act(async () => root.render(<FileGone path="rtl/counter.v" now="rtl/other.v" onGo={go} onSave={save} onClose={() => undefined} />));
+  expect(host.querySelector('[role="alert"]')!.textContent).toContain("rtl/counter.v is called rtl/other.v now: the project has a file with the same text.");
+  const buttons = [...host.querySelectorAll("button")];
+  expect(buttons.map(button => button.textContent)).toEqual(["Go on in rtl/other.v", "Save it again as rtl/counter.v", "Close it"]);
+  buttons[0]!.click(); expect([go, save].map(call => call.mock.calls.length)).toEqual([1, 0]);
+  await act(async () => root.unmount());
+});

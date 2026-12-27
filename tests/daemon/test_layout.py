@@ -493,11 +493,13 @@ async def test_ihps_second_comparison_must_match_too(tmp_path: Path) -> None:
 async def test_a_node_that_is_not_there_starts_no_tool_and_no_download(tmp_path: Path) -> None:
     runtime = FakeLayoutRuntime()
     runtime.absent = ("gf180mcuD.magicrc", f"ready-{pdks.NODES[SG13CMOS5L].toolchain.commit[:12]}")
-    for pdk, words in ((GF180, "Magic configuration is missing: /pdk/gf180mcuD/"),
-                       (SG13CMOS5L, "needs its own tools (about 1.7 GB, 6.5 GB on disk)")):
-        job = await verify(tmp_path / pdk, runtime, pdk)
-        assert job.status == "failed" and words in job.error and not job.commands
-        assert "docs/PDKS.md" in job.error
+    for pdk, words, way in (
+            (GF180, "Magic configuration is missing: /pdk/gf180mcuD/", "How to install"),
+            (SG13CMOS5L, "needs its own tools (about 1.7 GB, 6.5 GB on disk)", "first ASIC build")):
+        with pytest.raises(SimulationFailed) as refused:   # as when no kit is there: at the start
+            await verify(tmp_path / pdk, runtime, pdk)
+        assert words in str(refused.value) and way in str(refused.value)
+        assert not list(tmp_path.rglob("job.json"))
 
 
 @pytest.mark.parametrize("adapter_class", KINDS)
@@ -865,3 +867,368 @@ def test_circuit_reference_and_drawing_hold_the_same_transistors(sample: str) ->
     for kind, (_, width, length) in circuit.items():
         gate = at[f"{kind.lower()}mos"].bbox()
         assert (gate.height() / UM, gate.width() / UM) == pytest.approx((width, length))
+
+
+class DrawnCircuit(FakeLayoutRuntime):
+    """Xschem writes the inverter as a circuit with pins, and a test sheet that uses it."""
+
+    block = ".subckt inverter A Y VDD VSS\n*.PININFO A:I Y:O\nXM1 Y A VSS VSS nfet\n.ends\n"
+    sheet = ("** sch_path: a drawing\n**.subckt test\nx1 y a VDD 0 inverter\nVDD VDD 0 3.3\n"
+             "**.ends\n\n* expanding   symbol:  schematic/inverter.sym # of pins=4\n"
+             ".subckt inverter Y A VDD VSS\nXM1 Y A VSS VSS nfet\n.ends\n.end\n")
+
+    async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+        if "xschem" in command:
+            folder = cwd / command[command.index("--netlist_path") + 1]
+            block = "--preinit" in command
+            (folder / f"{Path(command[-1]).stem}.spice").write_text(
+                self.block if block else self.sheet, encoding="utf-8")
+        return await super().run(command, cwd, on_output, cancel)
+
+
+def from_drawings(tmp_path: Path, **layout) -> tuple[ProjectService, ProjectInfo]:
+    projects, project = node_project(tmp_path, GF180)
+    for name in ("inverter", "test"):
+        (Path(project.root) / f"{name}.sch").write_text("v {xschem version=3.4.6}\n")
+    project.descriptor["layout"]["reference"]["spice"] = "inverter.sch"
+    project.descriptor["layout"]["postLayout"].pop("checks", None)
+    project.descriptor["layout"]["postLayout"].update(layout)
+    return projects, project
+
+
+async def test_a_layout_is_compared_with_the_drawing(tmp_path: Path) -> None:
+    projects, project = from_drawings(tmp_path)
+    _, job = await run(LayoutVerificationAdapter, DrawnCircuit(), projects, project)
+    assert job.status == "succeeded", job.error
+    folder = f".wafersmith/runs/{job.id}"
+    xschem = next(command for command in job.commands if "xschem" in command)
+    # Not "lvs_netlist": GF180MCU's symbols then write MN1, and Netgen looks for XMN1.
+    assert xschem[-5:] == ["--preinit", "set top_is_subckt 1", "--netlist_path",
+                           f"{folder}/drawing", "inverter.sch"]
+    netgen = next(command for command in job.commands if "netgen" in command)
+    assert f"{folder}/reference.spice inverter" in netgen
+    assert "reference.spice" in {item.name for item in job.artifacts}
+    assert any("compared with the drawing inverter.sch" in line for line in job.logs)
+
+
+async def test_sky130_drawings_are_written_in_the_form_of_their_symbols(tmp_path: Path) -> None:
+    projects, project = node_project(tmp_path, SKY130)
+    (Path(project.root) / "inverter.sch").write_text("v {xschem version=3.4.6}\n")
+    project.descriptor["layout"]["reference"] = {"spice": "inverter.sch", "cell": "inverter"}
+    _, job = await run(LayoutVerificationAdapter, DrawnCircuit(), projects, project)
+    xschem = next(command for command in job.commands if "xschem" in command)
+    assert "set lvs_netlist 1" in xschem
+
+
+@pytest.mark.parametrize(("block", "said"), [
+    (".subckt other A Y\n.ends\n", "inverter.sch has no circuit inverter."),
+    (".subckt inverter\n.ends\n", "inverter.sch has no pins."),
+])
+async def test_a_drawing_that_is_no_circuit_with_pins_stops_the_check(
+    tmp_path: Path, block: str, said: str,
+) -> None:
+    projects, project = from_drawings(tmp_path)
+    runtime = DrawnCircuit()
+    runtime.block = block
+    _, job = await run(LayoutVerificationAdapter, runtime, projects, project)
+    assert job.status == "failed"
+    assert said in job.error
+
+
+@AFTER_THE_LAYOUT
+async def test_the_test_after_the_layout_can_be_a_drawing(
+    tmp_path: Path, adapter_class, deck: str,
+) -> None:
+    projects, project = from_drawings(tmp_path, bench="test.sch")
+    runtime = DrawnCircuit()
+    runtime.waveform = "0 0 3.3\n2e-8 3.3 0\n"
+    layouts, checked = await run(LayoutVerificationAdapter, runtime, projects, project)
+    assert checked.status == "succeeded", checked.error
+    _, job = await run(adapter_class, runtime, projects, project, layouts)
+    assert job.status == "succeeded", job.error
+    run_dir = Path(project.root) / ".wafersmith" / "runs" / job.id
+    # The sheet connects the pins in the order of its symbol (Y A VDD VSS), so that one counts.
+    circuit, = included(run_dir, deck)
+    assert ".subckt inverter Y A VDD VSS" in circuit
+    text = (run_dir / deck).read_text(encoding="utf-8")
+    assert "x1 y a VDD 0 inverter" in text
+    assert "XM1" not in text  # the drawn transistors: the run uses those of the layout
+    assert any("The test is the drawing test.sch" in line for line in job.logs)
+
+
+@AFTER_THE_LAYOUT
+async def test_an_unknown_model_in_a_test_drawing_is_changed_in_the_drawing(
+    tmp_path: Path, adapter_class, deck: str,
+) -> None:
+    """The run writes its own copy of the circuit every time: nobody shall write a line into it."""
+    class Stops(DrawnCircuit):
+        async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+            if "ngspice" not in command:
+                return await super().run(command, cwd, on_output, cancel)
+            lines = (cwd / command[-1]).read_text(encoding="utf-8").splitlines()
+            await on_output(f"Error on line {lines.index(self.unknown) + 1} or its substitute:")
+            await on_output(f"  {self.unknown.lower()}")
+            await on_output("could not find a valid modelname")
+            await on_output("ERROR: fatal error in ngspice, exit(1)")
+            return ProcessResult(returncode=1, cancelled=False)
+
+    projects, project = from_drawings(tmp_path, bench="test.sch")
+    runtime = Stops()
+    runtime.unknown = "M9 load y VDD VDD pmos w=1u l=0.28u"
+    runtime.sheet = runtime.sheet.replace("VDD VDD 0 3.3\n", f"VDD VDD 0 3.3\n{runtime.unknown}\n")
+    layouts, checked = await run(LayoutVerificationAdapter, runtime, projects, project)
+    assert checked.status == "succeeded", checked.error
+    _, job = await run(adapter_class, runtime, projects, project, layouts)
+    assert (job.status, job.errorDetails.file) == (
+        "failed", f".wafersmith/runs/{job.id}/{deck}")
+    assert f"{deck}, line " in job.errorDetails.message
+    assert "There is no transistor model pmos: M9 load y" in job.errorDetails.message
+    assert job.errorDetails.hint == ("Take a transistor of GF180MCU in the drawing, for example "
+                                     "pfet_03v3, in place of M9.")
+
+
+@AFTER_THE_LAYOUT
+async def test_a_test_drawing_without_the_circuit_stops_the_run(
+    tmp_path: Path, adapter_class, deck: str,
+) -> None:
+    projects, project = from_drawings(tmp_path, bench="test.sch")
+    runtime = DrawnCircuit()
+    runtime.sheet = "** sch_path: a drawing\nVDD VDD 0 3.3\n.end\n"
+    layouts, _ = await run(LayoutVerificationAdapter, runtime, projects, project)
+    _, job = await run(adapter_class, runtime, projects, project, layouts)
+    assert job.status == "failed"
+    assert "test.sch does not use the circuit inverter. Place the symbol inverter.sym" in job.error
+
+
+# ------------------------------------------------------------ Netgen gave no report
+
+class NoReport(DrawnCircuit):
+    """Netgen 1.5.316 ends well and writes no report when a file lacks the circuit, as that of
+    Magic 8.3.623 and 8.3.660 for a drawing that has only metal. ``part``: a line in it."""
+
+    part = ""
+    last: tuple[str, ...] = ("Cannot find cell {cell} in file {file}",)
+    code = 0
+
+    async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+        self.netgen_says = ()
+        done = await super().run(command, cwd, on_output, cancel)
+        if command[-1].endswith("verify.tcl"):
+            for name, inside in (("extracted", self.part),
+                                 ("parasitic", f"{self.part}C0 m1_0_0# VSUBS -22.4983f\n")):
+                (cwd / command[-1]).with_name(f"{name}.spice").write_text(
+                    "* NGSPICE file created from inverter.ext - technology: sky130A\n\n\n"
+                    f"* Top level circuit {self.cell}\n\n{inside}.end\n\n", encoding="utf-8")
+        elif "netgen" in command:
+            lvs = command[command.index("netgen"):]
+            (cwd / lvs[-2]).unlink()
+            file, cell = lvs[3].split()
+            for line in ("Netgen 1.5.316 compiled on Tue Feb 10 11:09:08 UTC 2026",
+                         "Warning: netgen command 'format' use fully-qualified name "
+                         "'::netgen::format'", "Generating JSON file result",
+                         f"Reading netlist file {file} for {lvs[3]}",
+                         f"Reading netlist file {lvs[4].split()[0]} for {lvs[4]}",
+                         *(line.format(cell=cell, file=file) for line in self.last), ""):
+                await on_output(line)
+            return ProcessResult(returncode=self.code, cancelled=False)
+        return done
+
+
+NO_PART = ("{0} has no transistor, resistor or other part yet, so there is nothing to compare with "
+           "the circuit {1}. Place the parts of the circuit in Magic first, then check again.")
+BY_BUTTON = (' While the layout is still empty, "Start the layout from the drawing" does this for '
+             "you.")
+
+
+@pytest.mark.parametrize("found", [0, 1])
+@pytest.mark.parametrize("pdk", TEMPLATES)
+async def test_a_layout_without_a_part_says_what_comes_first(
+        tmp_path: Path, pdk: str, found: int) -> None:
+    """A person who had drawn the first metal read "Netgen LVS did not complete successfully: it
+    wrote no report", and nothing about the metal that is too wide."""
+    runtime = NoReport()
+    runtime.foundry_items = found * "<item><category>'m1.2'</category></item>"
+    projects, project = node_project(tmp_path, pdk)
+    layout = project.descriptor["layout"]
+    runtime.cell = layout["cell"]
+    layouts, job = await run(LayoutVerificationAdapter, runtime, projects, project)
+    rules = "The foundry's KLayout rules found 1 DRC violation(s) (m1.2 x1). " * found
+    assert (job.status, job.error) == ("failed", rules + NO_PART.format(
+        layout["source"], layout["reference"]["cell"]))
+    assert (job.errorDetails.stage, job.errorDetails.file) == ("lvs", None)
+    assert {"drc.json", "drc.lyrdb", "layout.gds", "layout.png", "klayout-drc.log"} <= {
+        item.name for item in job.artifacts}
+    # There is nothing for the second comparison of IHP either.
+    assert sum("netgen" in command for command in job.commands) == 1 and len(job.commands) == 4
+    for adapter in (PostLayoutAdapter, RcTransientAdapter):
+        _, later = await run(adapter, runtime, projects, project, layouts)
+        assert later.error == "Verify the current saved layout with DRC + LVS first."
+
+
+async def test_a_layout_without_a_part_names_the_button_that_places_them(tmp_path: Path) -> None:
+    runtime = NoReport()
+    projects, project = from_drawings(tmp_path)
+    runtime.cell = "inverter"
+    _, job = await run(LayoutVerificationAdapter, runtime, projects, project)
+    assert job.error == NO_PART.format("layout/inverter.mag", "inverter") + BY_BUTTON
+
+
+@pytest.mark.parametrize(("last", "code", "said"), [
+    (("Cannot find cell inverter in file reference/inverter.spice",), 0,
+     ". Its last words: Cannot find cell inverter in file reference/inverter.spice"),
+    (("Cannot find cell {cell} in file {file}",), 0,
+     ". Its last words: Cannot find cell inverter in file extracted.spice"),
+    (("child process exited abnormally",), 1,
+     ". Its last words: child process exited abnormally"),
+    (("x" * 999,), 0, ". Its last words: " + "x" * 300),
+    ((), 0, ": it wrote no report"),
+    ((), 1, ": it wrote no report")],
+    ids=["the reference", "the layout", "stopped", "long", "no word", "stopped without a word"])
+async def test_netgens_last_words_say_why_there_is_no_report(
+        tmp_path: Path, last: tuple, code: int, said: str) -> None:
+    runtime = NoReport()
+    runtime.cell, runtime.part = "inverter", "X0 Y A VSS VSS nfet_03v3 w=1u l=0.28u\n"
+    runtime.last, runtime.code = last, code
+    runtime.foundry_items = "<item><category>'m1.2'</category></item>"
+    job = await verify(tmp_path, runtime, GF180)
+    assert job.status == "failed"
+    assert job.error == ("The foundry's KLayout rules found 1 DRC violation(s) (m1.2 x1). Netgen "
+                         "LVS did not complete successfully" + said)
+
+
+class MetalAndPins(DrawnCircuit):
+    """Metal with two pins and no part, as Magic 8.3.623 and 8.3.660 and Netgen 1.5.316 answered.
+    Both pins lay on one metal, so Magic named one of them. ``report``: another one of Netgen."""
+
+    circuit = ".subckt {cell} b\n.ends\n"
+    report = ('[\n  {\n   "pins": [\n      [\n        "b",\n        "(no matching pin)"\n      ], '
+              '[\n        "b",\n        "a"\n      ]\n   ]\n  }\n]\n')
+    netgen_says = (
+        "Contents of circuit 1:  Circuit: 'odd'", "Circuit odd contains 0 device instances.",
+        "Circuit contains 0 nets, and 1 disconnected pin.",
+        "Contents of circuit 2:  Circuit: 'odd'", "Circuit odd contains 1 device instances.",
+        "  Class: r                     instances:   1", "Circuit contains 2 nets.",
+        "Circuit odd contains no devices.", "Final result:",
+        "Top level cell failed pin matching.", "LVS Done.")
+
+    async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+        done = await super().run(command, cwd, on_output, cancel)
+        if command[-1].endswith("verify.tcl"):
+            (cwd / command[-1]).with_name("extracted.spice").write_text(
+                "* NGSPICE file created from odd.ext - technology: sky130A\n\n"
+                f"{self.circuit.format(cell=self.cell)}\n", encoding="utf-8")
+        elif "netgen" in command:
+            (cwd / command[-2]).write_text(self.report, encoding="utf-8")
+        return done
+
+
+@pytest.mark.parametrize("pins", ["b", "a b"])
+@pytest.mark.parametrize("found", [0, 1])
+@pytest.mark.parametrize("pdk", TEMPLATES)
+async def test_a_layout_with_pins_and_no_part_says_what_comes_first(
+        tmp_path: Path, pdk: str, found: int, pins: str) -> None:
+    """The person read "Netgen's report lvs.json is unreadable or incomplete"."""
+    runtime = MetalAndPins()
+    runtime.circuit = f".subckt {{cell}} {pins}\n.ends\n"
+    runtime.foundry_items = found * "<item><category>'m1.2'</category></item>"
+    projects, project = node_project(tmp_path, pdk)
+    layout = project.descriptor["layout"]
+    runtime.cell = layout["cell"]
+    _, job = await run(LayoutVerificationAdapter, runtime, projects, project)
+    rules = "The foundry's KLayout rules found 1 DRC violation(s) (m1.2 x1). " * found
+    assert (job.status, job.error) == ("failed", rules + NO_PART.format(
+        layout["source"], layout["reference"]["cell"]))
+
+
+@pytest.mark.parametrize("report", ["", MetalAndPins.report], ids=["not readable", "only pins"])
+async def test_a_report_that_nobody_can_read_hides_no_design_rule(
+        tmp_path: Path, report: str) -> None:
+    runtime = MetalAndPins()
+    runtime.cell, runtime.report = "inverter", report
+    runtime.circuit = ".subckt {cell} A Y\nX0 Y A VSS VSS nfet_03v3 w=1u l=0.28u\n.ends\n"
+    runtime.foundry_items = "<item><category>'m1.2'</category></item>"
+    job = await verify(tmp_path, runtime, GF180)
+    assert (job.status, job.error) == (
+        "failed", "The foundry's KLayout rules found 1 DRC violation(s) (m1.2 x1). Netgen's report "
+        "lvs.json is unreadable or incomplete")
+
+
+async def test_a_circuit_file_without_the_circuit_is_named_before_the_empty_layout(
+        tmp_path: Path) -> None:
+    """With "place the parts of the circuit" alone the person looks for them in vain."""
+    class Another(NoReport):
+        last = ("Cannot find cell inverter in file reference/inverter.spice",)
+
+        async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+            done = await super().run(command, cwd, on_output, cancel)
+            if command[-1].endswith("verify.tcl"):
+                (cwd / command[-1]).with_name("extracted.spice").write_text(
+                    "* NGSPICE file created from odd.ext - technology: gf180mcuD\n\n"
+                    ".subckt inverter b\n.ends\n\n", encoding="utf-8")
+            return done
+
+    runtime = Another()
+    runtime.cell = "inverter"
+    job = await verify(tmp_path, runtime, GF180)
+    assert job.error == ("Netgen LVS did not complete successfully. Its last words: Cannot find "
+                         "cell inverter in file reference/inverter.spice")
+
+
+# ------------------------------------------------------------ nothing is drawn yet
+
+class NothingDrawn(DrawnCircuit):
+    """What Magic 8.3.623 and 8.3.660 say and write for a drawing that Magic saved empty."""
+
+    magic_says = ("Warning:  There is nothing here to extract.",
+                  "   Generating output for cell odd", *FakeLayoutRuntime.magic_says,
+                  "No errors found.")
+
+    async def run(self, command, cwd, on_output, cancel) -> ProcessResult:
+        done = await super().run(command, cwd, on_output, cancel)
+        if command[-1].endswith("verify.tcl"):
+            for name in ("extracted", "parasitic"):
+                (cwd / command[-1]).with_name(f"{name}.spice").unlink()
+        return done
+
+
+EMPTY = ("{0} is still empty. Place the parts of the circuit {1} in Magic first, then check the "
+         "layout with DRC + Extract + LVS.")
+
+
+@pytest.mark.parametrize("pdk", [*TEMPLATES, "drawn"])
+async def test_a_layout_with_nothing_drawn_says_what_comes_first(tmp_path: Path, pdk: str) -> None:
+    """The person read "Magic did not produce the capacitance-aware SPICE netlist"."""
+    projects, project = from_drawings(tmp_path) if pdk == "drawn" else node_project(tmp_path, pdk)
+    layout, runtime = project.descriptor["layout"], NothingDrawn()
+    source = Path(project.root) / layout["source"]
+    source.write_text(f"magic\ntech {layout['pdk']}\nmagscale 1 2\ntimestamp 1700000000\n"
+                      "<< end >>\n", encoding="utf-8")
+    said = EMPTY.format(layout["source"], layout["reference"]["cell"]) + (
+        pdk == "drawn") * ' "Start the layout from the drawing" places them for you.'
+    layouts, job = await run(LayoutVerificationAdapter, runtime, projects, project)
+    assert (job.status, job.error, job.errorDetails.stage) == ("failed", said, "drc_extract")
+    # They sent the person to the check, which said this only then.
+    for adapter in (PostLayoutAdapter, RcTransientAdapter):
+        _, later = await run(adapter, runtime, projects, project, layouts)
+        assert (later.status, later.error, later.commands) == ("failed", said, [])
+
+
+async def test_a_layout_with_only_a_name_in_it_is_not_called_empty(tmp_path: Path) -> None:
+    """The button that begins a layout refuses such a file, so nobody is sent there."""
+    projects, project = node_project(tmp_path, GF180)
+    layout = project.descriptor["layout"]
+    (Path(project.root) / layout["source"]).write_text(
+        "magic\ntech gf180mcuD\nmagscale 1 2\ntimestamp 1700000000\n<< labels >>\n"
+        "rlabel space 0 0 0 0 0 A\n<< end >>\n", encoding="utf-8")
+    _, job = await run(LayoutVerificationAdapter, NothingDrawn(), projects, project)
+    assert (job.status, job.error) == ("failed", NO_PART.format(
+        layout["source"], layout["reference"]["cell"]))
+
+
+async def test_a_netlist_that_is_missing_for_another_reason_is_no_empty_layout(
+        tmp_path: Path) -> None:
+    runtime = NothingDrawn()
+    runtime.magic_says = FakeLayoutRuntime.magic_says
+    job = await verify(tmp_path, runtime)
+    assert (job.status, job.error) == (
+        "failed", "Magic did not produce the capacitance-aware SPICE netlist")

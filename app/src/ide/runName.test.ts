@@ -18,6 +18,12 @@ it("says what a circuit run was, as far as it is recorded", () => {
   expect(runWhat({ kind: "asic_flow" })).toBe("ASIC build");
 });
 
+it("a run that has a random number and no name of a test is called as before", () => {
+  const run = { kind: "simulation", benchId: "counter_tb", projectName: "Count", createdAt: "2026-10-12T07:30:00Z" };
+  for (const test of [{ seed: 5 }, { plusargs: ["+LEN=20"] }]) expect([runWhat({ ...run, test }), runName({ ...run, test })]).toEqual([runWhat(run), runName(run)]);
+  expect(runWhat({ ...run, test: { name: "Reset", seed: 5 } })).toBe("RTL simulation / Reset");
+});
+
 it("finds problems by readable test name and still accepts internal run IDs", () => {
   const problem = { id: "problem-1", source: "build" as const, severity: "warning" as const, message: "Slew limit", job: "asic-dgee46cb", runName: "Tiny8 timing test" };
   const all = new Set(["warning" as const]);
@@ -67,4 +73,12 @@ it("says a timing case in words, and nothing for a folder of another form", () =
 it("gives the four digital checks four names, by the start of their id", () => {
   for (const [mode, name] of Object.entries(CHECK_NAMES)) expect(runWhat({ id: `${mode}-1a2b`, kind: "digital_verification" })).toBe(name);
   expect(runWhat({ id: "script-1", kind: "digital_verification" })).toBe("Digital verification");
+});
+
+it("names a run of one of several tests with the test, as the service does", () => {
+  const run = { id: "sim-1", kind: "simulation", benchId: "reset_tb", createdAt: "2026-12-26T10:00:00Z", test: { name: "Reset" } };
+  expect(runWhat(run)).toBe("RTL simulation / Reset");
+  expect(runName({ ...run, projectName: "Counter" })).toMatch(/^Counter · RTL simulation \/ Reset · /);
+  expect(runHeadings([run, { ...run, runName: "Counter · RTL simulation / Reset · 26 Dec 2026, 10:00:00 UTC" }]).map(({ title }) => title)).toEqual(["RTL simulation / Reset", "RTL simulation / Reset"]);
+  for (const test of [null, undefined]) expect(runWhat({ ...run, test })).toBe("RTL simulation, reset_tb");
 });

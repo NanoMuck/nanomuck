@@ -32,7 +32,7 @@ export function minutesSince(startedAt: string | null | undefined, now = Date.no
 export function runLines(runs: readonly RunningWork[], now = Date.now()): string[] {
   const lines = runs.slice(0, MOST).map(run => {
     const time = minutesSince(run.startedAt, now);
-    return time ? `${run.summary}, ${time} so far` : run.summary;
+    return time ? `${run.summary.replace(/\.$/, "")}, ${time} so far` : run.summary;
   });
   return runs.length > MOST ? [...lines, `And ${runs.length - MOST} more`] : lines;
 }
@@ -42,12 +42,14 @@ export function runQuestion(work: readonly RunningWork[], endsWithWindow = false
   const runs = work.filter(isRun), installs = work.filter(isInstall), unknown = work.filter(item => item.kind === "unknown");
   if (runs.length) {
     const what = runs.some(run => /chip build|RTL-to-GDS/i.test(run.summary)) ? "build" : "run", list = runLines(runs);
-    if (endsWithWindow) return { question: { title: `A ${what === "build" ? "chip build" : "run"} is running`, message: `Closing the window stops the ${what}.`, list, yes: `Stop the ${what} and close`, danger: "yes" }, yes: "stop" };
-    return { question: { title: `A ${what === "build" ? "chip build" : "run"} is running`, list,
-      message: `Stop the ${what}, or let it continue in the background? In the background NanoMuck saves the result and ends by itself when the ${what} is done. You can open it again at any time.`,
+    const starting = runs.every(run => / is starting$/.test(run.summary)), title = `A ${what === "build" ? "chip build" : "run"} is ${starting ? "just starting" : "running"}`;
+    if (endsWithWindow) return { question: { title, message: `Closing the window stops the ${what}.`, list, yes: `Stop the ${what} and close`, danger: "yes" }, yes: "stop" };
+    return { question: { title, list,
+      // Linux can be busy, or hang. Then nobody can say when the run begins.
+      message: starting ? `Nothing has run yet: NanoMuck still asks Linux for the tools. In the background it waits for the answer, also when that takes long, and then does the ${what}.` : `Stop the ${what}, or let it continue in the background? In the background NanoMuck saves the result and ends by itself when the ${what} is done. You can open it again at any time.`,
       yes: "Continue in the background", other: `Stop the ${what} and close`, danger: "other" }, yes: "finish", other: "stop" };
   }
-  if (installs.length) return { question: { title: "NanoMuck is installing tools", message: "It finishes this in the background and then ends.", list: runLines(installs), yes: "Close" }, yes: "finish" };
+  if (installs.length) return { question: { title: "NanoMuck is installing tools", message: endsWithWindow ? "Closing the window stops this. You can go on with it at the next start." : "It finishes this in the background and then ends.", list: runLines(installs), yes: "Close" }, yes: "finish" };
   if (unknown.length) return { question: { title: "Something may still run", message: "NanoMuck cannot tell whether something still runs. If so, it is finished in the background.", yes: "Close" }, yes: "finish" };
   return null;
 }

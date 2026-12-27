@@ -20,6 +20,8 @@ const show = async (answer: unknown, status = "succeeded", ok = true, name = "fo
   await act(async () => root.render(<ProofReport onSource={onSource} job={{ id: `formal-${++runs}`, status, artifacts: [{ name, path: `a/${name}` }] } as unknown as Job} />));
   return { ask, onSource };
 };
+/** Opens the explanation behind an (i). */
+const about = (name: string) => act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === `About ${name}`)!.click());
 const list = (name: string) => [...host.querySelectorAll(`ul[aria-label="${name}"] li`)].map(item => [item.querySelector(".ui-chip")?.textContent ?? null, item.querySelector("code")!.textContent]);
 
 it("lists the rules, what was taken as true and the cover lines, each with its answer", async () => {
@@ -38,16 +40,23 @@ it("lists the rules, what was taken as true and the cover lines, each with its a
 it("says which registers begin with a value that a chip does not have", async () => {
   const at = (name: string) => ({ name, file: "src/cpu.v", line: 9 });
   await show(report({ startValues: [at("past"), at("ram")] }));
-  expect(host.textContent).toContain("The proof begins with the start values that your files give to past, ram. In a chip they can have any value when the power comes: a register needs a reset, and a memory has to be written first.");
+  expect(host.textContent).toContain("The proof begins with the start values that your files give to past, ram. A chip does not have them.");
+  expect(host.textContent).not.toContain("a register needs a reset");
+  await about("start values");
+  expect(document.body.textContent).toContain("In a chip they can have any value when the power comes: a register needs a reset, and a memory has to be written first.");
   await show(report({ startValues: Array.from({ length: 9 }, (_, index) => at(`r${index}`)) }));
-  expect(host.textContent).toContain("to r0, r1, r2, r3, r4, r5 and 3 more. In a chip");
+  expect(host.textContent).toContain("to r0, r1, r2, r3, r4, r5 and 3 more. A chip does not have them.");
   await show(report({ startValues: [] }));
   expect(host.textContent).not.toContain("start values");
 });
 
 it("says that a proof with several clocks does not show a safe crossing", async () => {
   await show(report({ severalClocks: true }));
-  expect(host.textContent).toContain("This proof has more than one clock. A step is one clock edge, and each clock ticks at its own time: take more steps than with one clock. Edges of several clocks at the same moment are one step. In the proof all bits that go from one clock to another arrive at the same moment. In a chip they do not, so the proof does not show that a crossing is safe. Look at \"Clock / reset review\" for that.");
+  // What the proof does not show stands there at once; how it counts its steps is behind the (i).
+  expect(host.textContent).toContain("This proof has more than one clock. It does not show that a crossing from one clock to another is safe. Look at \"Clock / reset review\" for that, and take more steps than with one clock.");
+  expect(host.textContent).not.toContain("at its own time");
+  await about("a proof with several clocks");
+  expect(document.body.textContent).toContain("A step is one clock edge, and each clock ticks at its own time. Edges at the same moment are one step. In the proof all bits of a crossing arrive together; in a chip they do not.");
   await show(report({ severalClocks: false }));
   expect(host.textContent).not.toContain("crossing");
   // Both edges of one clock: nothing goes from one clock to another.

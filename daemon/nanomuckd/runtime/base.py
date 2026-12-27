@@ -5,12 +5,127 @@ import os
 import shlex
 import subprocess
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
-from typing import Literal
+from time import monotonic
+from typing import Literal, TypeVar
 
 from nanomuckd.models import RuntimeStatus
+
+Answer = TypeVar("Answer")
+# After each of these pauses, in seconds, a run asks once more for what gave no answer. Then it is
+# refused. After ASK_AGAIN_LIMIT seconds nothing is asked again, however long the questions took.
+ASK_AGAIN_PAUSES = (0.5, 2.0, 5.0)
+ASK_AGAIN_LIMIT = 60.0
+
+
+class Start:
+    """What a person started, with the moment from which on it waits for the system."""
+
+    waits_since: float | None = None
+
+
+_started: ContextVar[Start | None] = ContextVar("nanomuck_started", default=None)
+
+
+@contextmanager
+def a_person_started() -> Iterator[None]:
+    """For a run: it waits until Windows has said which Linux it has. A view does not: the window
+    has only a few lines to the service, and nobody can stop a view."""
+    token = _started.set(_started.get() or Start())
+    try:
+        yield
+    finally:
+        _started.reset(token)
+
+
+def waits_for_the_system() -> bool:
+    return _started.get() is not None
+
+
+def waits_since(asked: float) -> float:
+    """When the waiting of this start began: with this question, or with an earlier one. A run asks
+    for several tools, one after the other, and together they wait only once."""
+    start = _started.get()
+    if start is None:
+        return asked
+    if start.waits_since is None:
+        start.waits_since = asked
+    return start.waits_since
+
+
+class RunStopped(Exception):
+    """Stop was pressed while a run waited for an answer (``stops_with_run``)."""
+
+
+_stop: ContextVar[asyncio.Event | None] = ContextVar("nanomuck_stop", default=None)
+
+
+def stops_with_run(method):  # noqa: ANN001, ANN201
+    """For the ``run`` of an adapter: its Stop also ends the waiting in ``asked_again``. A run that
+    was stopped there has no result and no fault."""
+    @wraps(method)
+    async def run(self, job, project, cancel, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202
+        token = _stop.set(cancel)
+        try:
+            return await method(self, job, project, cancel, *args, **kwargs)
+        except RunStopped:
+            return []
+        finally:
+            _stop.reset(token)
+
+    return run
+
+
+async def unless_stopped(stop: asyncio.Event, asked: Awaitable[Answer]) -> Answer | None:
+    """The same for a start that has no job yet: ``stop`` ends the waiting, and there is no answer
+    then. Only for the question for the tools: what else is asked can be kept for other runs."""
+    token = _stop.set(stop)
+    try:
+        return await asked
+    except RunStopped:
+        return None
+    finally:
+        _stop.reset(token)
+
+
+async def _or_stop(asked: Awaitable[Answer]) -> Answer:
+    if (stop := _stop.get()) is None:
+        return await asked
+    waits = {asyncio.ensure_future(asked), stopping := asyncio.ensure_future(stop.wait())}
+    try:
+        done, _ = await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+        if stopping in done:
+            raise RunStopped
+        return done.pop().result()
+    finally:
+        for waiting in waits:
+            waiting.cancel()
+
+
+async def asked_again(runtime: Runtime, ask: Callable[[], Awaitable[Answer]],
+                      silent: Callable[[Answer], bool]) -> Answer:
+    """The answer to a small question to Linux. In what ``a_person_started`` one without an answer
+    is asked again: on a busy PC a question fails now and then, and the next one does not. Never in
+    a view, and never after the questions were ended or while Windows has not said that there is a
+    Linux. A question is not ended here: each has its own limit, or none (``tool_version``)."""
+    began = monotonic()
+    answer = await _or_stop(ask())
+    for pause in ASK_AGAIN_PAUSES if waits_for_the_system() else ():
+        if (not silent(answer) or monotonic() - began >= ASK_AGAIN_LIMIT
+                or runtime.known_status().status != "available"):
+            break
+        await _or_stop(asyncio.sleep(pause))
+        if runtime.questions_ended(began):
+            break
+        answer = await _or_stop(ask())
+    if silent(answer) and (stop := _stop.get()) and stop.is_set():
+        raise RunStopped
+    return answer
 
 
 def background_process_kwargs() -> dict[str, int]:
@@ -86,7 +201,7 @@ def version_line(output: str) -> str | None:
             continue
         if line.startswith(("warning:", "waiting for ")):
             continue
-        return line.strip("* ")
+        return line.strip("* ").removesuffix(" ()")     # Icarus: "12.0 (stable) ()"
     return None
 
 
@@ -112,6 +227,14 @@ class Runtime(ABC):
         which waits for an answer."""
         return self.status()
 
+    async def answered_status(self, limit: float | None = None,
+                              stop: Callable[[], bool] = lambda: False) -> RuntimeStatus:
+        """``status`` for a run: while the system has not said yet whether there is a runtime
+        ("unknown"), this waits for it, up to ``limit`` seconds or until ``stop`` says so. None: a
+        usual time for what ``a_person_started``, one for all its questions together, and no
+        waiting for anything else. It only asks, so nothing is started twice."""
+        return await asyncio.to_thread(self.status)
+
     def on_change(self, changed: Callable[[], None]) -> None:
         """``changed`` is called, in any thread, when ``known_status`` has become another one."""
         del changed   # a runtime that is asked anew each time has nothing to tell
@@ -124,8 +247,18 @@ class Runtime(ABC):
         """Whether the program can be found, without starting it. None: could not be asked."""
         return False
 
+    def questions_ended(self, since: float) -> bool:
+        """Whether all questions to the system were ended after this moment (``monotonic``), for
+        the end of the service for example. Then nobody asks again."""
+        return False
+
     async def tool_answer(self, executable: str) -> ToolAnswer:
-        """``tool_version`` with the reason when there is none."""
+        """``tool_version`` with the reason when there is none. The one way in which a run asks
+        whether it has a tool: "no_answer" stands there only after ``asked_again``."""
+        return await asked_again(self, lambda: self._tool_answer(executable),
+                                 lambda answer: answer.state == "no_answer")
+
+    async def _tool_answer(self, executable: str) -> ToolAnswer:
         try:
             version = await self.tool_version(executable)
             if version is not None:
@@ -162,9 +295,9 @@ class Runtime(ABC):
         configured = os.environ.get("NANOMUCK_PDK_ROOT") or os.environ.get("PDK_ROOT")
         return configured or str(Path.home() / ".ciel")
 
-    async def own_version(self, executable: str) -> str | None:
-        """The version of the tool that is installed here, whatever a project asks for."""
-        return await self.tool_version(executable)
+    async def own_answer(self, executable: str) -> ToolAnswer:
+        """``tool_answer`` for the tool that is installed here, whatever a project asks for."""
+        return await self.tool_answer(executable)
 
     def project_wish(self, executable: str) -> str | None:
         """What the project asks for: a version of the tool, "own program" or "off".
@@ -175,6 +308,8 @@ class Runtime(ABC):
         """What is started for the tool: its name, or the program that the project names."""
         return executable
 
+    # These three raise ``NoAnswer`` when the system does not say whether something is there. That
+    # is never a "no": who reads "install it" has to be able to rely on it.
     async def path_is_file(self, path: str) -> bool:
         return Path(path).expanduser().is_file()
 
@@ -218,3 +353,11 @@ class ProcessResult:
 
 class RuntimeUnavailable(RuntimeError):
     pass
+
+
+class NoAnswer(RuntimeUnavailable, TimeoutError):
+    """The system did not say whether something is there. Also a TimeoutError, because everything
+    that asks for a file or a tool shows the words of an OSError already."""
+
+    def __init__(self, said: str = "Linux gave no answer. It may be busy. Try again.") -> None:
+        super().__init__(said)

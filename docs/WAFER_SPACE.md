@@ -64,12 +64,17 @@ recomputes the hash from the real source. The LibreLane revision is unchanged.
    counts), supply domain, chip-on-board packaging, the template's example SRAMs, your own
    SRAM macros (a table plus a floorplan of the core area; a macro outside the core or
    overlapping another is refused before a build starts) and the asynchronous input pads
-   (tick one pad, a range with **From** and **to**, or all pads between two clicks with Shift).
+   (tick one pad, a range with **From** and **to**, or all pads between two clicks with Shift). Beside each input pad
+   stands which signal of your `chip_core` takes its value. **Project settings** has the same lists of memories and own blocks.
    Unsaved edits are checked as you make them: the slot list marks slots your SRAM
    placements do not fit, macros that do not fit are drawn red, and **Save** stays off
    with the reason until they fit (placements are absolute coordinates, so a smaller slot
    needs new ones). A build stopped by a target setting is listed in Problems as a
    *target* problem that opens this panel.
+   Before the first build the panel offers the repair for slow wires after routing, above
+   **Build chip**. **Switch it on for this project** writes it into the project file. In one
+   small chip 7 pins had too slow an edge without it and none with it, and both builds took
+   about 53 minutes. Your chip can come out differently.
    Once there is a build, its result stands at the top, before the settings: acceptance and
    freshness, the official precheck, every check that did not pass, and **setup and hold slack
    at all nine corners** (the template requires setup only at the typical corners; the others

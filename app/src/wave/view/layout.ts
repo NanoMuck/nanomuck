@@ -26,6 +26,10 @@ export const MIN_LABEL_PX = 24;
 /** Segment ends of a bus are drawn with this bevel. */
 export const BEVEL_PX = 3;
 
+/** The heights of a row that shows a curve; its range stands beside it on two lines of its own, so the lowest has room for three. */
+export const CURVE_HEIGHTS = [48, 64, 96, 128, 192, 256] as const;
+export const CURVE_HEIGHT = 64;
+
 export interface PaneGeometry {
   width: number;
   height: number;
@@ -36,6 +40,8 @@ export interface PaneGeometry {
   scrollTop: number;
   /** Height of the overview strip at the bottom; 0 or absent when it is hidden (below 300 px of height). */
   overviewHeight?: number;
+  /** When some rows are higher than the rest: where each starts, and where the last ends (`rowCount + 1` figures from 0). */
+  rowTops?: ArrayLike<number>;
 }
 
 export interface RowBox {
@@ -54,8 +60,31 @@ export function rowsViewport(g: PaneGeometry): { top: number; bottom: number; he
   return { top, bottom, height: bottom - top };
 }
 
+/** The top of row `index` in the list of rows (0 is the top of the first); `rowCount` gives the end of the last. */
+export function rowTop(g: PaneGeometry, index: number): number {
+  return g.rowTops ? g.rowTops[Math.min(Math.max(0, index), g.rowTops.length - 1)] ?? 0 : index * g.rowHeight;
+}
+
+export const rowSize = (g: PaneGeometry, index: number): number => rowTop(g, index + 1) - rowTop(g, index);
+
+/** The row at `y` px of the list; past the end it is `rowCount` or more, above the start below 0. */
+function rowAt(g: PaneGeometry, y: number): number {
+  if (!g.rowTops) return Math.floor(y / g.rowHeight);
+  if (y < 0) return -1;
+  let lo = 0;
+  let hi = g.rowCount;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (rowTop(g, mid + 1) <= y) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+/** The gap between two rows that is nearest to `y` px of the list: 0 before the first, `rowCount` after the last. */
+export function gapAt(g: PaneGeometry, y: number): number {
+  const row = Math.max(0, rowAt(g, y));
+  return Math.min(g.rowCount, y - rowTop(g, row) >= rowSize(g, row) / 2 ? row + 1 : row);
+}
+
 export function contentHeight(g: PaneGeometry): number {
-  return g.rowCount * g.rowHeight;
+  return rowTop(g, g.rowCount);
 }
 
 export function maxScroll(g: PaneGeometry): number {
@@ -72,13 +101,14 @@ export function visibleRows(g: PaneGeometry): { first: number; last: number } {
   if (g.rowCount <= 0 || g.rowHeight <= 0) return { first: 0, last: 0 };
   const view = rowsViewport(g);
   const scroll = clampScroll(g);
-  const first = Math.min(g.rowCount, Math.max(0, Math.floor(scroll / g.rowHeight)));
-  const last = Math.min(g.rowCount, Math.max(first, Math.ceil((scroll + view.height) / g.rowHeight)));
+  const first = Math.min(g.rowCount, Math.max(0, rowAt(g, scroll)));
+  const edge = rowAt(g, scroll + view.height);
+  const last = Math.min(g.rowCount, Math.max(first, rowTop(g, edge) < scroll + view.height ? edge + 1 : edge));
   return { first, last };
 }
 
 export function rowBox(g: PaneGeometry, index: number): RowBox {
-  return { index, y: g.rulerHeight + index * g.rowHeight - clampScroll(g), h: g.rowHeight };
+  return { index, y: g.rulerHeight + rowTop(g, index) - clampScroll(g), h: rowSize(g, index) };
 }
 
 /** The boxes of the visible rows, in order. */
@@ -93,17 +123,18 @@ export function layoutRows(g: PaneGeometry): RowBox[] {
 export function rowAtY(g: PaneGeometry, y: number): number {
   const view = rowsViewport(g);
   if (!(y >= view.top) || y >= view.bottom || g.rowHeight <= 0) return -1;
-  const index = Math.floor((y - g.rulerHeight + clampScroll(g)) / g.rowHeight);
+  const index = rowAt(g, y - g.rulerHeight + clampScroll(g));
   return index >= 0 && index < g.rowCount ? index : -1;
 }
 
 /** The scroll position that brings row `index` fully into view with the least movement (a partly visible row scrolls into view too). */
 export function scrollToRow(g: PaneGeometry, index: number): number {
   const view = rowsViewport(g);
-  const top = index * g.rowHeight;
+  const top = rowTop(g, index), size = rowSize(g, index);
   const scroll = clampScroll(g);
-  if (top < scroll) return clampScroll(g, top);
-  if (top + g.rowHeight > scroll + view.height) return clampScroll(g, top + g.rowHeight - view.height);
+  // A row higher than the pane shows its top.
+  if (top < scroll || size > view.height) return clampScroll(g, top);
+  if (top + size > scroll + view.height) return clampScroll(g, top + size - view.height);
   return scroll;
 }
 

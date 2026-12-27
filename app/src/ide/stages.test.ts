@@ -71,6 +71,9 @@ describe("the marks come from saved run records only", () => {
     expect(stageMarks(evidence({ runs: [run("asic_flow", "succeeded")], findings: 1 })).review.detail).toBe("1 finding to review.");
     expect(stageMarks(evidence({ runs: [run("asic_flow", "succeeded")], findings: 4 })).review.detail).toBe("4 findings to review.");
   });
+  it("calls the chip build what the rest of the window calls it", () => {
+    expect(stageMarks({ runs: [], findings: 0, hasBench: true, hasAsic: false }).build.detail).toBe("This project has no chip build yet.");
+  });
   it("a project without a bench or an ASIC flow has no mark there, unless a run of that kind is recorded", () => {
     expect(statuses({ hasBench: false, hasAsic: false })).toEqual({ write: "none", simulate: "none", build: "none", review: "none" });
     expect(statuses({ hasAsic: false, runs: [run("asic_flow", "failed")] }).build).toBe("failed");
@@ -90,6 +93,12 @@ describe("the overview says which run counts and what it is worth", () => {
     const sim = run("simulation", "succeeded"), said = (state: "passed" | "failed", checked: boolean, detail: string) => stageMarks(evidence({ runs: [sim], results: [{ kind: sim.kind, job: sim.id, state, checked, detail }] })).simulate;
     expect(said("failed", true, "The test says that it failed: FAIL 3 of 8.")).toEqual({ status: "failed", detail: "The test says that it failed: FAIL 3 of 8." });
     expect(said("passed", false, "Finished. The test did not say whether it passed.")).toEqual({ status: "not-run", label: "Finished", detail: "Finished. The test did not say whether it passed." });
+  });
+  it("a proof without its answer is not a failed stage, and a broken rule is", () => {
+    const proof = run("digital_verification", "failed"), said = (state: "failed" | "review", ending: "rule_broken" | "not_decided" | "not_checked", detail: string) => stageMarks(evidence({ runs: [proof], results: [{ kind: proof.kind, job: proof.id, state, ending, detail }] })).simulate;
+    expect(said("review", "not_decided", "Not decided for 20 steps.")).toEqual({ status: "needs-review", label: "Not decided", detail: "Not decided for 20 steps." });
+    expect(said("failed", "not_checked", "The file was not found.")).toEqual({ status: "needs-review", label: "Not checked", detail: "The file was not found." });
+    expect(said("failed", "rule_broken", "src/a.v, line 3").status).toBe("failed");
   });
   it("a run that compared nothing is Finished, and one that broke a limit failed", () => {
     const spice = run("analog_simulation", "succeeded"), said = (state: "passed" | "failed" | "review", checked: boolean, detail: string) => stageMarks(evidence({ runs: [spice], results: [{ kind: spice.kind, job: spice.id, state, checked, detail }] })).simulate;
@@ -116,6 +125,32 @@ describe("honest status: a run recorded on other inputs reads Out of date", () =
     const marks = stageMarks(evidence({ runs: [sim, build], results: [{ job: sim.id, state: "passed" }, stale("some-older-run", "design files changed since")] }));
     expect(marks.simulate.status).toBe("passed");
     expect(marks.build.status).toBe("passed");
+  });
+});
+
+describe("a project with several tests", () => {
+  const part = (label: string, state: string) => ({ label, state, detail: "" });
+  const row = (state: string, detail: string, extra: Record<string, unknown> = {}) =>
+    ({ kind: "simulation", job: "simulation-1", state, detail, parts: [part("Main", "passed"), part("Reset", state)], ...extra }) as unknown as NonNullable<StageEvidence["results"]>[number];
+  const passedRun = run("simulation", "succeeded", { id: "simulation-1" });
+  const simulate = (found: ReturnType<typeof row>, patch: Partial<StageEvidence> = {}) => stageMarks(evidence({ runs: [passedRun], ...patch, results: [found, ...(patch.results ?? [])] })).simulate;
+  it("a test that was not run is no pass, although the last run passed", () => {
+    expect(simulate(row("not_run", "1 of 2 tests was not run: Reset.", { job: undefined }))).toEqual({ status: "not-run", detail: "1 of 2 tests was not run: Reset." });
+    expect(simulate({ ...row("passed", ""), parts: undefined }).status).toBe("passed"); // one test, as before
+  });
+  it("nor beside a passed SPICE run", () => {
+    const spice = run("analog_simulation", "succeeded", { id: "spice-1" }), said = { kind: "analog_simulation", job: "spice-1", state: "passed", detail: "" } as unknown as NonNullable<StageEvidence["results"]>[number];
+    expect(simulate(row("not_run", "1 of 2 tests was not run: Reset."), { runs: [passedRun, spice], results: [said] }).status).toBe("not-run");
+  });
+  it("runs also between two of them, where no run is at work", () => {
+    expect(simulate(row("running", "Test 2 of 2 is running: Reset."))).toEqual({ status: "running", detail: "Test 2 of 2 is running: Reset." });
+  });
+  it("says the sentence of the row when one failed, is out of date or checked nothing", () => {
+    expect(simulate(row("failed", "1 of 2 tests failed: Reset."))).toMatchObject({ status: "failed", detail: "1 of 2 tests failed: Reset." });
+    expect(simulate(row("stale", "1 of 2 tests is out of date: Reset."))).toMatchObject({ status: "out-of-date", detail: "1 of 2 tests is out of date: Reset." });
+    const said = simulate(row("passed", "2 tests ran. Nothing was checked in Reset.", { checked: false }));
+    expect([said.status === "passed", said.detail]).toEqual([false, "2 tests ran. Nothing was checked in Reset."]);
+    expect(simulate(row("passed", "All 2 tests passed."))).toMatchObject({ status: "passed", detail: "All 2 tests passed." });
   });
 });
 
